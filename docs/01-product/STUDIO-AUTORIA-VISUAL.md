@@ -7,12 +7,10 @@ Entrega iniciada em 2026-11-06 sobre `aff0f65c52ec4d311c7d5961ee125d5ed5a19bb3`
 
 ## Procedência do design
 
-A referência aprovada pelo proprietário é um protótipo local de revisão
-(`build/agent-runs/design-steamzero/studio-experiencia/`: `ESCOPO.md`,
-`JORNADA.md`, `index.html` e sete capturas). Esse diretório é material
-temporário não versionado; as decisões necessárias à retomada estão
-consolidadas aqui. Nenhum asset do protótipo foi copiado para o repositório.
-Os testes usam PNGs sintéticos gerados em tempo de execução.
+A [referência aprovada pelo proprietário](../09-operations/evidence/2026-11-06-studio-autoria-visual/README.md)
+está preservada como evidência de design. O protótipo navegável acompanha
+os guias de cena e Jornada, duas artes fictícias e sete capturas. Os testes
+do produto usam PNGs sintéticos gerados em tempo de execução.
 
 ## Decisões e contratos
 
@@ -45,12 +43,18 @@ Níveis: **M** = modelo/serviço (pytest), **Q** = Qt offscreen pela bridge real
 
 ## Retomada
 
+No host novo, siga o [guia de retomada](../recovery/2026-10-16/RETOMADA-HOST-NOVO-2026-10-24.md)
+para preparar a raiz única e o ambiente gerenciado. No checkout pronto:
+
 ```bash
-git clone https://github.com/<owner>/SteamZero.git "$HOME/Projects/SteamZero"
 cd "$HOME/Projects/SteamZero"
-git checkout codex/product-recovery-2026-10-16
-./bootstrap-dev.sh --apply            # prepara .venv e .steamzero-dev gerenciadas
-.venv/bin/python tools/run_tests_isolated.py tests/unit/test_scene_authoring.py tests/unit/test_journey_authoring_v3.py tests/integration/test_studio_scene_authoring_e2e.py -q
+. .steamzero-dev/env.sh
+rtk proxy .venv/bin/python tools/run_tests_isolated.py -q \
+  tests/unit/test_scene_authoring.py \
+  tests/unit/test_scene_studio.py \
+  tests/unit/test_journey_authoring_v3.py \
+  tests/unit/test_launcher_journey_runtime.py \
+  tests/integration/test_studio_scene_authoring_e2e.py
 ```
 
 O teste Qt exige `qmltestrunner` do Qt 6 (`--ui` no bootstrap do Arch/Manjaro).

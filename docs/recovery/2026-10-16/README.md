@@ -1,6 +1,6 @@
 # Recuperação da proposta SteamZero
 
-> **Continuidade vigente em 26/10/2026:** raiz única em `$HOME/Projects/SteamZero`, na branch existente `codex/product-recovery-2026-10-16`. Leia primeiro [RETOMADA-HOST-NOVO-2026-10-24.md](RETOMADA-HOST-NOVO-2026-10-24.md), incluindo a atualização de 26/10: recuperação do histórico e WIP, ambiente, testes e próxima ação. Permanecem **sem senha, nova autenticação ou instalação neste host**. [R3 em fonte](../../09-operations/evidence/2026-10-24-r3-launch-readiness/CHECKPOINT.md) e [recibos do handoff](../../09-operations/evidence/2026-10-24-new-host-handoff/CHECKPOINT.md). A cópia privada externa ainda exige comprovação; código remoto não preserva biblioteca pessoal.
+> **Continuidade em 22/11/2026.** Comece pelo [guia de retomada após a formatação](RETOMADA-HOST-NOVO-2026-10-24.md#ponto-de-partida-após-a-formatação--22112026). Use a raiz única `$HOME/Projects/SteamZero`, a branch `codex/product-recovery-2026-10-16` e o [PR #269](https://github.com/Misael-art/steam-zero/pull/269). O guia identifica o código já preservado, como reconstruir o ambiente e a próxima prova do Studio. A cópia externa dos dados privados ainda exige comprovação.
 
 > O plano de [reinstalação de 21/10](REINSTALACAO-HOST-2026-10-21.md) é referência histórica; o ponto de entrada atual é o handoff de 24/10 acima.
 

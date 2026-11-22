@@ -130,11 +130,17 @@
       "reference": "docs/09-operations/evidence/2026-10-24-new-host-handoff/CHECKPOINT.md",
       "command": "2026-11-05 08:24 UTC: stop e disable exclusivamente de codex-quota-panel.service autorizados; 473 reinícios antes, inactive/disabled/PID0 depois, zero novos registros em69.66s, SHA original preservado. Sem instalação ou causa do reboot comprovada.",
       "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/RETOMADA-HOST-NOVO-2026-10-24.md",
+      "command": "22/11: branch e CI do SHA b5e0909c conferidos no GitHub. Planos do bootstrap e CLI de fonte conferidos no Linux x86_64 existente. O ensaio em SO recém-instalado e a cópia externa do snapshot privado continuam pendentes.",
+      "result": "recorded"
     }
   ],
-  "nextAction": "Contenção da unit privada concluída/autorizada: inactive/disabled, 69.66 s sem novos logs, arquivo e backup íntegros. Retomar desenvolvimento no workstream Studio; investigar reboot separadamente se houver nova evidência. Backup externo e instalação em host vazio continuam pendentes.",
+  "nextAction": "Seguir o guia de 22/11 para reconstruir o ambiente na branch do PR #269 e rodar o teste focado do Studio. Preservar em destino privado externo os dados que precisarem sobreviver à formatação.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-11-05",
+  "updatedAt": "2026-11-22",
   "notes": "Bootstrap e ferramentas de handoff recuperados do WIP e testados por runner isolado; backup privado local verificado. Raiz e governanca alinhadas com Projects. Ambiente herdado preservado sem adocao ficticia; instalacao limpa do SO, ownership futuro, upload privado e produto instalado mantem aceites independentes. Ambiente herdado isolado in-place dos pacotes globais;13dependencias faltantes instaladas pelo lock com hashes, pip check aprovado, sem recriar ambiente nem inventar ownership. Corrigido PYTEST_DEBUG_TEMPROOT herdado no runner, com regressao de subprocesso real e130testes focados aprovados. 28/10: nomes historicos Port_Steam/Port_Steam-claude explicitados no README/handoff; revisao exclusivamente documental, estados e evidencias funcionais anteriores preservados.\n\n2026-10-31: escopo compartilhado renovado pelo incremento nativo d9392bec. Integral oficial7181passed/48skipped/26warnings, cobertura com branches85,72395128552097%>=85,71972259810555%, guardas/hashes/perfil preservados. Provas de fonte/Qt e PCM virtual; sem revalidar instalação/hardware deste item, promover eixos ou fechar gaps. Histórico preservado.\n\n02/11/2026: reconciliação serial após testes focados contexto/Qt25, importador/renderer57 e tema/herança118 (rodada final111). Recibo studio-native-context.json separa fonte, CI e instalação. Integral inicial cancelada para corrigir integração UI identificada por revisão; sem aprovação parcial. Goldens preservados. Provas instaladas/físicas anteriores são históricas e não certificam esta candidata.\n02/11: Central primary/copy e duas regressões Launcher corrigidas;54 focados aprovados.131 testes de segurança/tema e127 Dashboard/bootstrap/Qt/renderer aprovados. Integral final pendente; sem alterar goldens.\n02/11 atualização corrente: r2 concluída7219/48/3 somente imagens antigas; três referências autorizadas/revisadas em1f6be082,22 focados verdes, r3 final em execução. Notas anteriores de espera de autorização/log403 descrevem etapas superadas; recibo atual distingue log histórico acessível via helper existente sem login de símbolo SSL ainda não observado. Nenhuma promoção instalada/física.\n02/11 resultado r3:7221pass/48skip/1falha documental, cobertura85,74876854203798% acima da base e171 guardas passam. Falha por atualização documental durante execução; resultado original preservado e correção restrita de status conforme AGENTS§6. Sem selo de integral verde nem novo aceite instalado.",
-  "scopeDigest": "7315aea7cd56bb9b0134538856d803741a2f8eba0d682f66da0ae14e7bd104cb"
+  "scopeDigest": "a6617b644e5362ea985ebfd604c58b206167bf0560293208d707273166c72f90"
 }

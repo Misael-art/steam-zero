@@ -16086,3 +16086,21 @@ Complemento 2026-11-06: resultado observado do lançamento roteado no Launcher
 `operation-outcome`; `LauncherMain.qml` informa sucesso (emulador visível),
 falha e tempo esgotado. 522 testes Launcher/Jornada verdes. Prova instalada
 segue pendente da liberação de autenticação.
+
+## 2026-11-22 — continuidade antes da formatação
+
+Os seis objetos vazios do Git local foram recuperados pelo remoto. A branch
+`codex/product-recovery-2026-10-16` estava no mesmo SHA do PR #269, `b5e0909c`,
+com oito verificações de produto aprovadas. O plano do bootstrap e a CLI de
+fonte foram conferidos no Linux x86_64. A bateria isolada de bootstrap,
+exportação, Studio e Launcher passou com 47 testes, sem alteração do estado
+pessoal. O catálogo passou com o `AGENTS.md` versionado. O arquivo de trabalho
+continha apenas `@AGENTS.md` e foi preservado localmente.
+
+O guia de retomada aponta para a branch e distingue o código da prova instalada.
+O protótipo aprovado do Studio, suas artes de demonstração e as sete capturas
+foram reunidos na [evidência de design](09-operations/evidence/2026-11-06-studio-autoria-visual/README.md).
+As referências locais e a sintaxe do JavaScript foram conferidas. A release
+consultada era `2.0.0rc1-c58195919b07`. A cópia externa do snapshot privado
+continua sem comprovação. No novo host, seguir o guia e retomar a prova dos
+critérios 2–4 no Launcher instalado quando houver autorização.

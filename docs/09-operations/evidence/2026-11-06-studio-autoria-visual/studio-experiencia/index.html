@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio · Oficina de experiências</title>
+<link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="journey.css">
+<script src="studio.js" defer></script>
+<script src="journey-model.js" defer></script>
+<script src="journey.js" defer></script>
+</head>
+<body>
+<header class="app-head">
+  <div class="brand">
+    <img src="../assets/steamzero-mark.png" alt="" width="30" height="30">
+    <div><strong>SteamZero Studio</strong><small>Oficina de experiências</small></div>
+  </div>
+  <div class="project-label"><span class="eyebrow">Projeto local</span><strong id="project-name">Oficina Meridiano</strong></div>
+  <nav class="studio-modes" aria-label="Áreas do Studio">
+    <button type="button" id="show-scene" aria-pressed="true" aria-controls="scene-editor">Cena</button>
+    <button type="button" id="show-journey" aria-pressed="false" aria-controls="journey">Jornada</button>
+  </nav>
+  <div class="head-actions">
+    <button type="button" id="open-project">Abrir projeto</button>
+    <button type="button" id="export-project">Baixar projeto</button>
+    <button type="button" class="primary" id="preview-open"><span aria-hidden="true">▷</span> Prévia</button>
+  </div>
+</header>
+<main class="workbench" id="scene-editor">
+  <aside class="library" aria-labelledby="media-title">
+    <div class="panel-head"><div><span class="eyebrow">Origens</span><h2 id="media-title">Biblioteca</h2></div><span class="counter" id="media-count"></span></div>
+    <div class="import-row">
+      <button type="button" id="files-open"><span aria-hidden="true">＋</span> Fotos</button>
+      <button type="button" id="folder-open">Pasta</button>
+    </div>
+    <input type="file" id="files" accept="image/png,image/jpeg,image/webp" multiple hidden>
+    <input type="file" id="folder" webkitdirectory multiple hidden>
+    <input type="file" id="project-file" accept=".szstudio,.json,application/json" hidden>
+    <input type="search" id="media-search" placeholder="Buscar uma foto" aria-label="Buscar uma foto">
+    <div class="chips" aria-label="Filtrar por origem">
+      <button type="button" data-source="all" aria-pressed="true">Todas</button>
+      <button type="button" data-source="stock" aria-pressed="false">Exemplos</button>
+      <button type="button" data-source="local" aria-pressed="false">Minhas fotos</button>
+    </div>
+    <div class="media-grid" id="media-grid"></div>
+    <p class="library-hint">Arraste uma foto para a cena ou clique para inseri-la no centro.</p>
+    <details class="import-help"><summary>Fotos de uma pasta compartilhada</summary><p>Escolha uma pasta disponível no sistema. As fotos são carregadas nesta aba.</p></details>
+  </aside>
+  <section class="work-area" aria-labelledby="scene-name">
+    <div class="work-head">
+      <div><span class="eyebrow">Cena em edição</span><h1 id="scene-name"></h1></div>
+      <div class="work-actions">
+        <button type="button" id="undo" aria-label="Desfazer" title="Desfazer"><span aria-hidden="true">↶</span></button>
+        <button type="button" id="redo" aria-label="Refazer" title="Refazer"><span aria-hidden="true">↷</span></button>
+        <button type="button" id="add-text">＋ Texto</button>
+      </div>
+    </div>
+    <div class="desk">
+      <div class="desk-tools">
+        <span id="board-size">1280 × 720</span>
+        <div class="desk-actions">
+          <button type="button" id="toggle-grid" aria-pressed="false" title="Exibir grade sobre a cena">Grade</button>
+          <button type="button" id="toggle-snap" aria-pressed="true" title="Encaixar em bordas, centros e camadas">Encaixe</button>
+          <select id="zoom" aria-label="Escala da área de edição"><option value="1">Ajustar à janela</option><option value=".85">85% da área</option><option value=".7">70% da área</option></select>
+        </div>
+      </div>
+      <div id="viewport" class="board-viewport">
+        <div id="board" class="artboard" aria-label="Área da cena. Arraste fotos e objetos para compor.">
+          <div id="composition" class="composition"></div>
+          <div class="grid-overlay" aria-hidden="true"></div>
+          <div id="guide-x" class="guide vertical" hidden></div>
+          <div id="guide-y" class="guide horizontal" hidden></div>
+          <div id="selection" class="selection" hidden>
+            <div id="bounds-label" class="bounds-label"></div>
+            <button type="button" data-handle="nw" aria-label="Redimensionar pelo canto superior esquerdo"></button>
+            <button type="button" data-handle="n" aria-label="Redimensionar pelo centro superior"></button>
+            <button type="button" data-handle="ne" aria-label="Redimensionar pelo canto superior direito"></button>
+            <button type="button" data-handle="e" aria-label="Redimensionar pela lateral direita"></button>
+            <button type="button" data-handle="se" aria-label="Redimensionar pelo canto inferior direito"></button>
+            <button type="button" data-handle="s" aria-label="Redimensionar pelo centro inferior"></button>
+            <button type="button" data-handle="sw" aria-label="Redimensionar pelo canto inferior esquerdo"></button>
+            <button type="button" data-handle="w" aria-label="Redimensionar pela lateral esquerda"></button>
+          </div>
+          <div id="blank-note" class="blank-note" hidden>Arraste a primeira foto para esta cena.</div>
+        </div>
+      </div>
+      <div class="desk-foot"><span id="canvas-hint">Arraste um item para mover · use as alças para redimensionar</span><span id="zoom-label"></span></div>
+    </div>
+    <section class="scene-tray" aria-label="Cenas do projeto">
+      <div class="tray-head"><h2>Cenas</h2><button type="button" id="add-scene">＋ Nova cena</button></div>
+      <div id="scene-list" class="scene-list"></div>
+    </section>
+  </section>
+  <aside class="inspector" aria-labelledby="inspect-title">
+    <div class="panel-head"><div><span class="eyebrow">Seleção</span><h2 id="inspect-title">Propriedades</h2></div><span id="selected-count" class="counter"></span></div>
+    <div id="properties"></div>
+    <section class="layer-section" aria-labelledby="layers-title">
+      <div class="layer-head"><h2 id="layers-title">Camadas</h2><span id="layer-count" class="counter"></span></div>
+      <div id="layers"></div>
+    </section>
+  </aside>
+</main>
+<main id="journey" hidden aria-labelledby="journey-title">
+  <div class="journey-header">
+    <div><span class="eyebrow">Autoria da navegação</span><h1 id="journey-title">Jornada da experiência</h1><p>Monte a entrada, conecte menus e decida para onde o jogador vai em cada situação.</p></div>
+    <div class="journey-tools">
+      <label>Jornada <select id="j-project" aria-label="Escolher jornada"></select></label>
+      <button id="j-new-project" type="button">＋ Jornada</button>
+      <button id="j-undo" type="button" aria-label="Desfazer alteração da jornada" title="Desfazer"><span aria-hidden="true">↶</span></button>
+      <button id="j-redo" type="button" aria-label="Refazer alteração da jornada" title="Refazer"><span aria-hidden="true">↷</span></button>
+      <button id="j-play" class="primary" type="button">▷ Testar jornada</button>
+    </div>
+  </div>
+  <div class="journey-workbench">
+    <aside class="j-panel j-catalog" aria-labelledby="j-catalog-title">
+      <div class="panel-head"><div><span class="eyebrow">Organização</span><h2 id="j-catalog-title">Instâncias</h2></div><span class="counter" id="j-count"></span></div>
+      <button id="j-add" class="j-add" type="button">＋ Nova instância</button>
+      <input id="j-search" type="search" placeholder="Buscar instância" aria-label="Buscar instância">
+      <div id="j-list"></div>
+    </aside>
+    <section class="j-graph" aria-labelledby="j-map-title">
+      <div class="j-graph-head"><div><h2 id="j-map-title">Mapa de navegação</h2><p>Arraste pelo topo do cartão. Use uma saída para conectar.</p></div><div class="j-graph-tools"><button id="j-open-checks" type="button" hidden>Ver revisão</button><button id="j-fit" type="button">Enquadrar</button></div></div>
+      <div id="j-viewport" class="j-viewport">
+        <div id="j-sizer" class="j-sizer"><div id="j-plane" class="j-plane">
+          <svg id="j-lines" class="j-lines" aria-hidden="true"></svg>
+          <div id="j-cards"></div>
+        </div></div>
+      </div>
+      <div class="j-graph-foot"><span id="j-map-status" role="status"></span><div class="j-graph-tools" id="j-wire-tools" hidden><label>Evento <select id="j-wire-event" aria-label="Evento da ligação no mapa"></select></label><button id="j-cancel-wire" type="button">Cancelar ligação</button></div></div>
+    </section>
+    <aside class="j-panel j-inspect" aria-labelledby="j-inspect-title">
+      <div class="panel-head"><div><span class="eyebrow">Instância selecionada</span><h2 id="j-inspect-title">Inspetor</h2></div><code id="j-id"></code></div>
+      <div id="j-inspector"></div>
+    </aside>
+  </div>
+  <details class="j-checks" id="j-checks-details"><summary id="j-checks-summary"></summary><ul id="j-checks"></ul><a href="JORNADA.md">Decisões e limites da Jornada ↗</a></details>
+</main>
+<dialog id="j-add-dialog" aria-labelledby="j-add-title"><form id="j-add-form">
+  <h2 id="j-add-title">Nova instância</h2>
+  <label>Nome <input id="j-add-name" maxlength="64" required placeholder="Ex. Categorias"></label>
+  <label id="j-add-type">Natureza <select id="j-add-kind"></select></label>
+  <p id="j-add-description"></p>
+  <div class="j-dialog-actions"><button id="j-add-cancel" type="button">Cancelar</button><button type="submit" class="primary" id="j-add-submit">Criar instância</button></div>
+</form></dialog>
+<dialog id="j-delete-dialog" aria-labelledby="j-delete-title"><form method="dialog">
+  <h2 id="j-delete-title">Excluir instância</h2><p id="j-delete-text"></p>
+  <div class="j-dialog-actions"><button value="cancel">Cancelar</button><button value="remove" class="j-danger">Excluir instância</button></div>
+</form></dialog>
+<dialog id="j-run-dialog" aria-labelledby="j-run-title">
+  <header class="j-run-head"><div><span class="eyebrow">Dados de exemplo · sem iniciar jogo</span><h2 id="j-run-title">Prévia da jornada</h2></div><button id="j-run-close" type="button">Voltar ao mapa</button></header>
+  <div class="j-run-controls">
+    <label>Jogo na entrada <select id="j-run-context"><option value="">Nenhum jogo</option><option value="meridiano">Meridiano Boreal</option><option value="linha">Linha Vermelha</option></select></label>
+    <label>Resultado de lançamento <select id="j-run-outcome"><option value="success">Sucesso</option><option value="error">Falha</option><option value="timeout">Tempo esgotado</option></select></label>
+    <label class="j-check"><input type="checkbox" id="j-run-bezel" checked> Bezel disponível</label>
+    <button id="j-run-reset" type="button">Reiniciar prévia</button>
+  </div>
+  <div class="j-run-body">
+    <section id="j-run-view" class="j-run-view" aria-label="Etapa em execução"></section>
+    <section class="j-run-log" aria-labelledby="j-log-title"><h3 id="j-log-title">Eventos observados</h3><ol id="j-trace"></ol></section>
+  </div>
+</dialog>
+<footer class="status-bar"><div role="status" id="status">Projeto de exemplo · escolha uma foto ou mova a seleção na cena.</div><a href="ESCOPO.md">Escopo e limites ↗</a></footer>
+<div class="drag-ghost" id="drag-ghost" aria-hidden="true" hidden></div>
+<dialog id="preview" aria-labelledby="preview-title">
+  <div class="preview-head"><div><span class="eyebrow">Prévia no Studio</span><h2 id="preview-title"></h2></div><button type="button" id="preview-close">Voltar ao editor</button></div>
+  <div id="preview-board" class="artboard"><div id="preview-composition" class="composition"></div></div>
+  <div class="preview-foot"><button type="button" id="previous-scene">← Cena anterior</button><span id="preview-index"></span><button type="button" id="next-scene">Próxima cena →</button></div>
+</dialog>
+<dialog id="replace-dialog" aria-labelledby="replace-title">
+  <h2 id="replace-title">Abrir outro projeto?</h2>
+  <p>As mudanças em edição serão substituídas. Baixe este projeto primeiro se quiser guardá-lo.</p>
+  <form method="dialog"><button value="cancel">Cancelar</button><button value="open" class="primary">Abrir projeto</button></form>
+</dialog>
+</body>
+</html>
