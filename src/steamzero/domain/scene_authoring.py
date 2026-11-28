@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from steamzero.core import fs
+from steamzero.domain.media_registry import IMAGE_MEDIA_FIELDS
 from steamzero.domain.theme_effects import (
     EffectSpec,
     EffectType,
@@ -67,8 +68,12 @@ SCENE_TEXT_FIELDS = {
     "platformName": "string",
     "year": "integer",
     "genre": "string",
+    "developer": "string",
+    "publisher": "string",
+    "releaseDate": "string",
+    "players": "integer",
 }
-SCENE_ACTIONS = ("select", "play")
+SCENE_ACTIONS = ("select", "play", "back", "retry", "open-saves")
 _COLOR = re.compile(r"^#[0-9a-f]{6}$")
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
@@ -176,12 +181,17 @@ def authoring_controls() -> dict[str, Any]:
         "effects": {effect.value: schema[effect.value]["parameters"] for effect in SCENE_EFFECTS},
         "content": {
             "fields": list(SCENE_TEXT_FIELDS),
+            "imageFields": sorted(IMAGE_MEDIA_FIELDS),
             "actions": list(SCENE_ACTIONS),
             "example": {
                 "title": "Meridiano Boreal",
                 "platformName": "Amiga",
                 "year": 1991,
                 "genre": "Aventura",
+                "developer": "Horizonte Digital",
+                "publisher": "Editora Aurora",
+                "releaseDate": "1991-08-09",
+                "players": 2,
             },
         },
         "motion": {
@@ -193,11 +203,13 @@ def authoring_controls() -> dict[str, Any]:
     }
 
 
-def validate_content(raw: Any) -> dict[str, str]:
+def validate_content(raw: Any, kind: str) -> dict[str, str]:
     if not isinstance(raw, Mapping) or set(raw) - {"field", "action"}:
         raise SceneAuthoringError("conteúdo da camada inválido")
+    fields = tuple(SCENE_TEXT_FIELDS) if kind == "text" else IMAGE_MEDIA_FIELDS
+    actions = SCENE_ACTIONS if kind == "text" else ()
     result: dict[str, str] = {}
-    for key, allowed in (("field", tuple(SCENE_TEXT_FIELDS)), ("action", SCENE_ACTIONS)):
+    for key, allowed in (("field", fields), ("action", actions)):
         if key not in raw:
             continue
         value = raw[key]
@@ -525,9 +537,11 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
             elif "style" in layer:
                 raise SceneAuthoringError("tipografia só se aplica a camadas de texto")
             if "content" in layer:
-                if version == SCHEMA_VERSION or layer["kind"] != "text":
-                    raise SceneAuthoringError("conteúdo contextual exige uma camada de texto v2")
-                if content := validate_content(layer.pop("content")):
+                if version == SCHEMA_VERSION or layer["kind"] not in {"text", "image"}:
+                    raise SceneAuthoringError(
+                        "conteúdo contextual exige camada de texto ou imagem v2"
+                    )
+                if content := validate_content(layer.pop("content"), layer["kind"]):
                     layer["content"] = content
     result: dict[str, Any] = document
     return result
@@ -1085,12 +1099,11 @@ class SceneAuthoringSession:
         return self.layer(layer_id)
 
     def set_content(self, layer_id: str, content: Any) -> None:
-        fields = validate_content(content)
-
         def mutate(data: dict[str, Any]) -> None:
             layer = self._editable(data, layer_id)
-            if layer["kind"] != "text":
-                raise SceneAuthoringError("conteúdo contextual só se aplica a texto")
+            if layer["kind"] not in {"text", "image"}:
+                raise SceneAuthoringError("conteúdo contextual só se aplica a texto ou imagem")
+            fields = validate_content(content, layer["kind"])
             if fields:
                 layer["content"] = fields
             else:
@@ -1492,6 +1505,12 @@ def compile_scene(
             }
         if layer["kind"] == "image":
             element["source"] = master_source(str(layer["mediaId"]))
+            if media_field := layer.get("content", {}).get("field"):
+                element["contextualImage"] = {
+                    "source": "item",
+                    "field": media_field,
+                    "valueType": "string",
+                }
             recipe = layer["recipe"]
             element["appearance"].update(
                 fit=recipe["fit"],

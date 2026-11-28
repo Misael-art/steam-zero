@@ -10,8 +10,10 @@ project can verify integrity even if the source later moves.
 
 from __future__ import annotations
 
+import os
 import re
 import secrets
+import stat
 import struct
 import threading
 from collections.abc import Mapping
@@ -22,6 +24,44 @@ from steamzero.core import fs
 from steamzero.domain import scene_authoring as sa
 
 _PROJECT_ID = re.compile(r"^[a-z0-9]+(?:[.-][a-z0-9]+)+$")
+PORTABLE_SCENE_BYTES = 36 * 1024 * 1024
+PORTABLE_SCENE_PROJECTS = 32
+PORTABLE_SCENE_MASTERS = 128
+
+
+def read_portable_file(path: Path, limit: int) -> bytes:
+    """Read a selected file with a hard cap and without following a link."""
+    descriptor = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
+    with os.fdopen(descriptor, "rb") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+            raise sa.SceneAuthoringError("arquivo do pacote excede o limite ou não é regular")
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise sa.SceneAuthoringError("arquivo do pacote excede o limite")
+    return data
+
+
+def portable_project(payload: bytes) -> dict[str, Any]:
+    try:
+        document = sa.parse(payload)
+        for master in document["masters"]:
+            source = str(master.get("sourceRef", "")).replace(chr(92), "/")
+            master["sourceRef"] = source.rsplit("/", 1)[-1]
+        return document
+    except (AttributeError, OverflowError, TypeError) as exc:
+        raise sa.SceneAuthoringError("projeto do pacote inválido") from exc
+
+
+def validate_portable_master(master: Mapping[str, Any], payload: bytes) -> None:
+    if len(payload) != int(master["bytes"]) or sa.master_id(payload) != master["id"]:
+        raise sa.SceneAuthoringError("identidade ou tamanho do original não confere")
+    try:
+        actual = sniff_image(payload)
+    except struct.error as exc:
+        raise sa.SceneAuthoringError("original do pacote incompleto") from exc
+    if actual != (master["mediaType"], int(master["width"]), int(master["height"])):
+        raise sa.SceneAuthoringError("tipo ou dimensões do original não conferem")
 
 
 def sniff_image(payload: bytes) -> tuple[str, int, int]:
@@ -378,6 +418,69 @@ class SceneStudioService:
                 # An older, unacknowledged draft is kept until restored or discarded.
                 fs.remove_file(self._draft_path(project_id))
             return {"status": "saved", "projectId": project_id, "snapshot": self.snapshot(token)}
+
+    def export_projects(
+        self, references: Mapping[str, set[str]]
+    ) -> tuple[dict[str, bytes], dict[str, bytes]]:
+        """Collect saved scene projects and each referenced original only once."""
+        if len(references) > PORTABLE_SCENE_PROJECTS:
+            raise sa.SceneAuthoringError("pacote excede o limite de projetos")
+        projects: dict[str, bytes] = {}
+        masters: dict[str, bytes] = {}
+        remaining = PORTABLE_SCENE_BYTES
+        with self._lock:
+            if self.root.is_symlink() or self._masters_dir().is_symlink():
+                raise sa.SceneAuthoringError("armazenamento de cenas indisponível")
+            for project_id, scene_ids in sorted(references.items()):
+                document = portable_project(
+                    read_portable_file(
+                        self._project_path(project_id), min(remaining, sa.MAX_DOCUMENT_BYTES)
+                    )
+                )
+                if not scene_ids <= {scene["id"] for scene in document["scenes"]}:
+                    raise sa.SceneAuthoringError("a Jornada referencia uma cena ainda não salva")
+                projects[project_id] = sa.serialize(document)
+                remaining -= len(projects[project_id])
+                for master in document["masters"]:
+                    media_id = master["id"]
+                    if media_id not in masters:
+                        if len(masters) >= PORTABLE_SCENE_MASTERS:
+                            raise sa.SceneAuthoringError("pacote excede o limite de originais")
+                        masters[media_id] = read_portable_file(
+                            self.master_path(media_id), min(remaining, sa.MAX_MASTER_BYTES)
+                        )
+                        remaining -= len(masters[media_id])
+                    validate_portable_master(master, masters[media_id])
+                if remaining < 0:
+                    raise sa.SceneAuthoringError("pacote excede o limite de cenas e originais")
+        return projects, masters
+
+    def import_projects(self, projects: Mapping[str, bytes], masters: Mapping[str, bytes]) -> None:
+        """Publish validated copies with fresh IDs and reuse identical originals."""
+        with self._lock:
+            if self.root.is_symlink() or self._masters_dir().is_symlink():
+                raise sa.SceneAuthoringError("armazenamento de cenas indisponível")
+            for media_id, data in masters.items():
+                target = self.master_path(media_id)
+                try:
+                    fs.write_atomic(target, data, must_not_exist=True)
+                except FileExistsError:
+                    if read_portable_file(target, sa.MAX_MASTER_BYTES) != data:
+                        raise sa.SceneAuthoringError("original local em conflito") from None
+            published: list[Path] = []
+            try:
+                for project_id, data in projects.items():
+                    target = self._project_path(project_id)
+                    if self._draft_path(project_id).exists() or any(
+                        active_id == project_id for active_id, _session in self._sessions.values()
+                    ):
+                        raise sa.SceneAuthoringError("já existe edição local com o ID da cópia")
+                    fs.write_atomic(target, data, must_not_exist=True)
+                    published.append(target)
+            except (OSError, sa.SceneAuthoringError):
+                for target in published:
+                    fs.remove_file(target)
+                raise
 
     def compiled(self, project_id: str, scene_id: str) -> dict[str, Any]:
         """Compile the saved revision (never the draft) for the shared renderer.

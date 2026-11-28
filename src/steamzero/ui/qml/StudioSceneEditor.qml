@@ -166,7 +166,7 @@ Item {
     readonly property var selection: snapshot ? snapshot.selection : []
     readonly property var authoringControls: snapshot && snapshot.authoringControls
         ? snapshot.authoringControls : {effects: {}, motion: {events: [], easings: [], maxKeyframes: 0, maxTimeMs: 0}}
-    readonly property var contentControls: authoringControls.content || {fields: [], actions: [], example: {}}
+    readonly property var contentControls: authoringControls.content || {fields: [], imageFields: [], actions: [], example: {}}
     readonly property var selectedLayer: {
         if (selection.length !== 1)
             return null
@@ -385,8 +385,21 @@ Item {
         case "platformName": return qsTr("Plataforma selecionada")
         case "year": return qsTr("Ano do jogo")
         case "genre": return qsTr("Gênero do jogo")
+        case "developer": return qsTr("Desenvolvedora")
+        case "publisher": return qsTr("Publicadora")
+        case "releaseDate": return qsTr("Data de lançamento")
+        case "players": return qsTr("Número de jogadores")
+        case "coverUrl": return qsTr("Capa do jogo")
+        case "fanartUrl": return qsTr("Arte de fundo")
+        case "iconUrl": return qsTr("Ícone do jogo")
+        case "logoUrl": return qsTr("Logo do jogo")
+        case "marqueeUrl": return qsTr("Letreiro do jogo")
+        case "screenshotUrl": return qsTr("Captura de tela do jogo")
         case "select": return qsTr("Selecionar na Jornada")
         case "play": return qsTr("Jogar pela Jornada")
+        case "back": return qsTr("Voltar na Jornada")
+        case "retry": return qsTr("Tentar novamente")
+        case "open-saves": return qsTr("Abrir partidas salvas")
         default: return key
         }
     }
@@ -1536,13 +1549,32 @@ Item {
                             Layout.fillWidth: true
                             visible: editor.selectedLayer !== null && editor.selectedLayer.kind === "image"
                             spacing: 4
+                            Label { text: qsTr("Fonte da imagem"); color: editor.textColor; font.bold: true }
+                            ComboBox {
+                                objectName: "sceneImageBinding"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                readonly property var values: [""].concat(Array.from(editor.contentControls.imageFields || []))
+                                model: values.map(key => key ? editor.contentLabel(key) : qsTr("Imagem do projeto"))
+                                currentIndex: Math.max(0, values.indexOf(editor.selectedLayer?.content?.field || ""))
+                                enabled: !editor.busy && !editor.selectedLayer?.locked
+                                Accessible.name: qsTr("Fonte da imagem")
+                                onActivated: index => editor.setLayerContent("field", values[index])
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                visible: !!editor.selectedLayer?.content?.field
+                                wrapMode: Text.WordWrap
+                                color: editor.mutedColor; font.pixelSize: 12
+                                text: qsTr("O canvas mostra a imagem de reserva. Veja a mídia do item atual na prévia da Jornada. O recorte manual se aplica à imagem de reserva.")
+                            }
                             Label { text: qsTr("Tratamento da foto"); color: editor.textColor; font.bold: true }
                             Label {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
                                 color: editor.mutedColor; font.pixelSize: 12
                                 text: editor.selectedLayer && editor.selectedLayer.kind === "image"
-                                    ? qsTr("Fonte: %1 — o original não é alterado.").arg(editor.masterName(editor.selectedLayer.mediaId)) : ""
+                                    ? editor.masterName(editor.selectedLayer.mediaId) : ""
                             }
                             Label {
                                 objectName: "sceneRecipeBackendNotice"
