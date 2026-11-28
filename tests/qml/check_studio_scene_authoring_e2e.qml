@@ -340,6 +340,13 @@ Item {
             tryVerify(function() { return Math.abs(editor.selectedLayer.style.fontSize - 90 / 720) < 1e-9 }, 5000)
             // Hex without '#': keyboard mapping of '#' differs across Qt builds.
             typeInto(find("sceneTextColor"), "f2b84b")
+            // No inspector field may overflow the reduced window (it hid the color field).
+            const names = ["sceneTextSize", "sceneTextColor", "sceneLayerName"]
+            for (let i = 0; i < names.length; ++i) {
+                const item = find(names[i])
+                const right = item.mapToItem(editor, item.width, 0).x
+                verify(right <= editor.width, names[i] + " right edge " + right + " > " + editor.width)
+            }
             const colorField = find("sceneTextColor")
             tryVerify(function() { return editor.selectedLayer.style.color === "#f2b84b" }, 5000,
                       "color=" + editor.selectedLayer.style.color + " field=" + colorField.text

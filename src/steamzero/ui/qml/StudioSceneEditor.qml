@@ -1196,6 +1196,10 @@ Item {
                             spacing: 4
                             SyncedField {
                                 objectName: "sceneLayerName"
+                                // Cresce até a coluna, nunca além: a largura implícita do TextField
+                                // empurrava o inspetor para fora da janela em 1024 px (gate canônico).
+                                Layout.preferredWidth: 40
+                                Layout.minimumWidth: 0
                                 Layout.fillWidth: true
                                 modelText: editor.selectedLayer ? editor.selectedLayer.name : ""
                                 font.bold: true
@@ -1217,6 +1221,10 @@ Item {
                                         Label { text: modelData[1]; color: editor.mutedColor; font.pixelSize: 12 }
                                         SyncedField {
                                             objectName: "sceneGeometry-" + modelData[0]
+                                            // Cresce até a coluna, nunca além: a largura implícita do TextField
+                                            // empurrava o inspetor para fora da janela em 1024 px (gate canônico).
+                                            Layout.preferredWidth: 40
+                                            Layout.minimumWidth: 0
                                             Layout.fillWidth: true
                                             enabled: editor.selectedLayer !== null && !editor.selectedLayer.locked
                                             modelText: editor.selectedLayer ? String(editor.px(editor.selectedLayer[modelData[0]], modelData[2])) : ""
@@ -1399,6 +1407,10 @@ Item {
                                 Label { text: qsTr("Tamanho"); color: editor.mutedColor; font.pixelSize: 12 }
                                 SyncedField {
                                     objectName: "sceneTextSize"
+                                    // Cresce até a coluna, nunca além: a largura implícita do TextField
+                                    // empurrava o inspetor para fora da janela em 1024 px (gate canônico).
+                                    Layout.preferredWidth: 40
+                                    Layout.minimumWidth: 0
                                     Layout.fillWidth: true
                                     modelText: typography.style.fontSize !== undefined ? String(Math.round(typography.style.fontSize * editor.referenceHeight)) : ""
                                     validator: IntValidator { bottom: 8; top: 360 }
@@ -1418,6 +1430,10 @@ Item {
                                     }
                                     SyncedField {
                                         objectName: "sceneTextColor"
+                                        // Cresce até a coluna, nunca além: a largura implícita do TextField
+                                        // empurrava o inspetor para fora da janela em 1024 px (gate canônico).
+                                        Layout.preferredWidth: 40
+                                        Layout.minimumWidth: 0
                                         Layout.fillWidth: true
                                         modelText: typography.style.color || ""
                                         // Aceita com ou sem '#'; o documento guarda sempre #rrggbb.
