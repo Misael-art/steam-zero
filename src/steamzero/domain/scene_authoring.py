@@ -475,6 +475,17 @@ def _painted_rect(
     }
 
 
+def _bounding_rect(rectangles: Sequence[dict[str, float]]) -> dict[str, float]:
+    x = min(rect["x"] for rect in rectangles)
+    y = min(rect["y"] for rect in rectangles)
+    return {
+        "x": x,
+        "y": y,
+        "w": max(rect["x"] + rect["w"] for rect in rectangles) - x,
+        "h": max(rect["y"] + rect["h"] for rect in rectangles) - y,
+    }
+
+
 def _write_layer_geometry(
     layer: dict[str, Any], values: Mapping[str, float], aspect: str
 ) -> dict[str, Any]:
@@ -789,11 +800,28 @@ def _group_members(groups: Sequence[Mapping[str, Any]]) -> dict[str, set[str]]:
     return members
 
 
+def _complete_groups(
+    groups: Sequence[Mapping[str, Any]], members: Mapping[str, set[str]], selected: set[str]
+) -> dict[str, set[str]]:
+    complete = {group_id for group_id, leaves in members.items() if leaves <= selected}
+    return {
+        str(group["id"]): members[group["id"]]
+        for group in groups
+        if group["id"] in complete and group.get("parentId") not in complete
+    }
+
+
 @dataclass
 class SnapResult:
     x: float
     y: float
     guides: tuple[dict[str, Any], ...]
+
+
+@dataclass
+class _CompositionUnit:
+    bounds: dict[str, float]
+    layers: dict[str, dict[str, float]]
 
 
 def _edges(x: float, size: float) -> tuple[float, float, float]:
@@ -939,6 +967,7 @@ class SceneAuthoringSession:
                     ),
                     None,
                 )
+        complete_groups = _complete_groups(groups, members, chosen)
         return {
             "rows": rows,
             "members": {
@@ -946,6 +975,9 @@ class SceneAuthoringSession:
                 for group_id, leaves in members.items()
             },
             "selectedGroupId": active,
+            "compositionGroupIds": list(complete_groups),
+            "compositionCount": len(chosen)
+            + sum(1 - len(leaves) for leaves in complete_groups.values()),
             "canGroupSelection": (
                 len(chosen) >= 2
                 and active is None
@@ -1332,14 +1364,9 @@ class SceneAuthoringSession:
     def group_bounds(self, group_id: str, aspect: str) -> dict[str, float]:
         """Axis-aligned envelope of all transformed descendants, including nested groups."""
         rectangles = self._group_rectangles(group_id, aspect)
-        bounds = [_painted_rect(rect, basis, ASPECTS[aspect]) for _, rect, basis in rectangles]
-        x, y = min(rect["x"] for rect in bounds), min(rect["y"] for rect in bounds)
-        return {
-            "x": x,
-            "y": y,
-            "w": max(rect["x"] + rect["w"] for rect in bounds) - x,
-            "h": max(rect["y"] + rect["h"] for rect in bounds) - y,
-        }
+        return _bounding_rect(
+            [_painted_rect(rect, basis, ASPECTS[aspect]) for _, rect, basis in rectangles]
+        )
 
     def set_group_geometry(self, group_id: str, aspect: str, geometry: Any) -> None:
         if (
@@ -1487,73 +1514,106 @@ class SceneAuthoringSession:
         self._commit(mutate)
         return self.layer(layer_id)
 
-    def align(self, layer_ids: Sequence[str], mode: str) -> None:
-        """One layer aligns to the scene; a group aligns to its own bounds."""
-        if mode not in ALIGN_MODES:
-            raise SceneAuthoringError(f"alinhamento desconhecido: {mode}")
-        current = [self.layer(item) for item in layer_ids]
-        if not current:
-            raise SceneAuthoringError("selecione ao menos uma camada")
-        if len(current) == 1:
-            bounds = (0.0, 0.0, 1.0, 1.0)
-        else:
-            bounds = (
-                min(layer["x"] for layer in current),
-                min(layer["y"] for layer in current),
-                max(layer["x"] + layer["w"] for layer in current),
-                max(layer["y"] + layer["h"] for layer in current),
-            )
-
-        def mutate(data: dict[str, Any]) -> None:
-            for layer_id in layer_ids:
-                layer = self._editable(data, layer_id)
-                if mode == "left":
-                    layer["x"] = bounds[0]
-                elif mode == "right":
-                    layer["x"] = bounds[2] - layer["w"]
-                elif mode == "hcenter":
-                    layer["x"] = (bounds[0] + bounds[2]) / 2 - layer["w"] / 2
-                elif mode == "top":
-                    layer["y"] = bounds[1]
-                elif mode == "bottom":
-                    layer["y"] = bounds[3] - layer["h"]
-                else:
-                    layer["y"] = (bounds[1] + bounds[3]) / 2 - layer["h"] / 2
-
-        self._commit(mutate)
-
-    def distribute(self, layer_ids: Sequence[str], axis: str, aspect: str = BASE_ASPECT) -> None:
-        """Equalize the gaps between selected layers within their combined span."""
-        if axis not in ("x", "y") or aspect not in ASPECTS:
-            raise SceneAuthoringError("eixo ou proporção de distribuição inválidos")
+    def _composition_units(
+        self, layer_ids: Sequence[str], aspect: str, keep_groups: bool
+    ) -> list[_CompositionUnit]:
+        if aspect not in ASPECTS:
+            raise SceneAuthoringError("proporção de composição inválida")
         ids = set(layer_ids)
-        if len(ids) < 3:
-            raise SceneAuthoringError("selecione pelo menos três camadas")
-        layers = [layer for layer in self.layers() if layer["id"] in ids]
+        scene = self._scene()
+        layers = [layer for layer in scene["layers"] if layer["id"] in ids]
         if len(layers) != len(ids) or any(layer.get("locked") for layer in layers):
             raise SceneAuthoringError("a seleção contém camadas ausentes ou bloqueadas")
-        size = "w" if axis == "x" else "h"
-        rectangles = [(layer["id"], effective_geometry(layer, aspect)) for layer in layers]
-        rectangles.sort(key=lambda item: item[1][axis])
-        start = rectangles[0][1][axis]
-        end = max(rectangle[axis] + rectangle[size] for _, rectangle in rectangles)
-        space = end - start - sum(rectangle[size] for _, rectangle in rectangles)
-        if space < -1e-10:
-            raise SceneAuthoringError("afaste as camadas para abrir espaço no eixo escolhido")
-        gap = max(0.0, space) / (len(rectangles) - 1)
+        groups = scene.get("groups", []) if keep_groups else []
+        complete = _complete_groups(groups, _group_members(groups), ids)
+        owners = {
+            layer_id: group_id for group_id, leaves in complete.items() for layer_id in leaves
+        }
+        nominal: dict[tuple[str, str], dict[str, dict[str, float]]] = {}
+        painted: dict[tuple[str, str], list[dict[str, float]]] = {}
+        for layer in layers:
+            layer_id = layer["id"]
+            key = ("group", owners[layer_id]) if layer_id in owners else ("layer", layer_id)
+            geometry = effective_geometry(layer, aspect)
+            nominal.setdefault(key, {})[layer_id] = geometry
+            painted.setdefault(key, []).append(
+                _painted_rect(geometry, effective_transform(layer, aspect), ASPECTS[aspect])
+            )
+        return [
+            _CompositionUnit(_bounding_rect(painted[key]), values)
+            for key, values in nominal.items()
+        ]
 
+    def _offset_composition(
+        self, placements: Sequence[tuple[_CompositionUnit, float]], axis: str, aspect: str
+    ) -> None:
         def mutate(data: dict[str, Any]) -> None:
-            position = start
-            for layer_id, rectangle in rectangles:
-                if abs(rectangle[axis] - position) > 1e-10:
+            for unit, offset in placements:
+                if abs(offset) <= 1e-10:
+                    continue
+                for layer_id, geometry in unit.layers.items():
                     layer = self._editable(data, layer_id)
-                    if aspect == BASE_ASPECT:
-                        layer[axis] = position
-                    else:
-                        _write_layer_geometry(layer, {**rectangle, axis: position}, aspect)
-                position += rectangle[size] + gap
+                    _write_layer_geometry(
+                        layer, {**geometry, axis: geometry[axis] + offset}, aspect
+                    )
 
         self._commit(mutate)
+
+    def align(
+        self,
+        layer_ids: Sequence[str],
+        mode: str,
+        aspect: str = BASE_ASPECT,
+        *,
+        keep_groups: bool = False,
+    ) -> None:
+        """Align one unit to the stage or several units to their combined bounds."""
+        if mode not in ALIGN_MODES:
+            raise SceneAuthoringError(f"alinhamento desconhecido: {mode}")
+        units = self._composition_units(layer_ids, aspect, keep_groups)
+        if not units:
+            raise SceneAuthoringError("selecione ao menos uma camada")
+        axis, size = ("x", "w") if mode in {"left", "hcenter", "right"} else ("y", "h")
+        factor = 0.5 if mode in {"hcenter", "vcenter"} else float(mode in {"right", "bottom"})
+        reference = (
+            {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
+            if len(units) == 1
+            else _bounding_rect([unit.bounds for unit in units])
+        )
+        target = reference[axis] + factor * reference[size]
+        self._offset_composition(
+            [(unit, target - (unit.bounds[axis] + factor * unit.bounds[size])) for unit in units],
+            axis,
+            aspect,
+        )
+
+    def distribute(
+        self,
+        layer_ids: Sequence[str],
+        axis: str,
+        aspect: str = BASE_ASPECT,
+        *,
+        keep_groups: bool = False,
+    ) -> None:
+        """Equalize the gaps between selected units within their combined span."""
+        if axis not in ("x", "y"):
+            raise SceneAuthoringError("eixo de distribuição inválido")
+        units = self._composition_units(layer_ids, aspect, keep_groups)
+        if len(units) < 3:
+            raise SceneAuthoringError("selecione pelo menos três itens para distribuir")
+        size = "w" if axis == "x" else "h"
+        units.sort(key=lambda unit: unit.bounds[axis])
+        position = units[0].bounds[axis]
+        end = max(unit.bounds[axis] + unit.bounds[size] for unit in units)
+        space = end - position - sum(unit.bounds[size] for unit in units)
+        if space < -1e-10:
+            raise SceneAuthoringError("afaste os itens para abrir espaço no eixo escolhido")
+        gap = max(0.0, space) / (len(units) - 1)
+        placements = []
+        for unit in units:
+            placements.append((unit, position - unit.bounds[axis]))
+            position += unit.bounds[size] + gap
+        self._offset_composition(placements, axis, aspect)
 
     def reorder(self, layer_id: str, index: int) -> None:
         def mutate(data: dict[str, Any]) -> None:

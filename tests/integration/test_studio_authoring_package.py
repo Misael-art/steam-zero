@@ -82,7 +82,10 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
         targetId=outer,
     )
     edit("set-group-geometry", groupId=outer, aspect="21:9", geometry={"w": 0.64})
-    edit("rotate-group", groupId=inner, aspect="21:9", degrees=90)
+    rotated = edit("rotate-group", groupId=inner, aspect="21:9", degrees=90)
+    aligned = edit("align", layerIds=[audio, caption], mode="top", aspect="21:9", keepGroups=True)
+    assert aligned["groupBounds"]["21:9"]["y"] == pytest.approx(0)
+    assert aligned["groupBounds"]["21:9"]["h"] == pytest.approx(rotated["groupBounds"]["21:9"]["h"])
     saved = post("/studio/scene/save", sessionId=scene_session)["snapshot"]["document"]
     edit("set-text", layerId=label, text="Rascunho local")
     photo.unlink()
@@ -152,6 +155,10 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     assert elements[audio]["kind"] == "audio"
     assert elements[audio]["playback"] == playback
     assert elements[caption]["variants"]["21:9"]["transform"][1] == pytest.approx(-1)
+    caption_variant = next(
+        layer for layer in saved["scenes"][0]["layers"] if layer["id"] == caption
+    )["variants"]["21:9"]
+    assert elements[caption]["variants"]["21:9"]["y"] == caption_variant["y"]
     assert (
         receiver.import_file(path, copy_name="Outra cópia")["document"]["id"]
         != copied["document"]["id"]

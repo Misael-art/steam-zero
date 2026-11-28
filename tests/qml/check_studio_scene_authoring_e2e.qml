@@ -595,7 +595,13 @@ Item {
             }, 5000)
             compare(editor.selectedLayer.x, base.x)  // the 16:9 base is untouched
             verify(find("sceneVariantState").text.indexOf("Variante 16:10") === 0)
-            verify(!find("sceneAlign-left").enabled)
+            const align = reveal(find("sceneAlign-left"))
+            const click = spyComponent.createObject(editor, {target: align, signalName: "clicked"})
+            mouseClick(align)
+            compare(click.count, 1, "O clique precisa alinhar logo após a edição do campo X.")
+            click.destroy()
+            tryVerify(() => !editor.busy && Math.abs(editor.selectedLayer.variants["16:10"].x) < 1e-9, 5000, editor.notice)
+            compare(editor.selectedLayer.x, base.x)
             mouseClick(find("sceneSave"))
             tryVerify(function() { return !editor.dirty }, 5000)
             const sessionBefore = editor.snapshot.sessionId
@@ -863,7 +869,7 @@ Item {
             tryVerify(() => !editor.busy && editor.layers.length === count, 5000, editor.notice)
         }
 
-        function test_19_missing_original_is_restored_without_rebinding_layers() {
+        function test_20_missing_original_is_restored_without_rebinding_layers() {
             loader.visible = false
             recoveryLoader.active = true
             const editor = recoveryLoader.item
@@ -1255,6 +1261,77 @@ Item {
             editor.edit("open-scene", {sceneId: sceneId})
             tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
             compare(JSON.stringify(editor.currentScene), document)
+        }
+
+        function test_19_align_and_space_a_subgroup_with_other_layers() {
+            const editor = loader.item
+            editor.edit("add-scene", {name: "Alinhamento de blocos"})
+            tryVerify(() => !editor.busy && editor.currentScene.name === "Alinhamento de blocos")
+            compare(editor.previewAspect, "21:9")
+            const ids = []
+            for (const [text, x, y] of [["Esquerda", 0.08, 0.2], ["Título", 0.31, 0.34],
+                    ["Subtítulo", 0.39, 0.43], ["Rodapé", 0.5, 0.73], ["Direita", 0.83, 0.60]]) {
+                editor.edit("add-text", {text: text, x: x, y: y})
+                tryVerify(() => !editor.busy && editor.layers.length === ids.length + 1)
+                const id = editor.selectedLayer.id
+                ids.push(id)
+                editor.edit("set-geometry", {layerId: id, w: 0.08, h: 0.08})
+                tryVerify(() => !editor.busy && editor.selectedLayer.w === 0.08)
+            }
+            editor.edit("group-layers", {layerIds: ids.slice(1, 4), name: "Cabeçalho"})
+            tryVerify(() => !editor.busy && editor.groups.length === 1)
+            editor.edit("group-layers", {layerIds: ids.slice(1, 3), name: "Identificação"})
+            tryVerify(() => !editor.busy && editor.groups.length === 2)
+            const subgroup = editor.selectedGroup.id
+            editor.edit("rotate-group", {groupId: subgroup, aspect: "21:9", degrees: 25})
+            tryVerify(() => !editor.busy && !!editor.layers[1].variants?.["21:9"]?.transform)
+            const originalBounds = editor.groupBounds
+            const document = canonical(editor.currentScene)
+            mouseClick(reveal(find("sceneAlign-hcenter")))
+            tryVerify(() => !editor.busy && Math.abs(editor.groupBounds.x + editor.groupBounds.w / 2 - 0.5) < 0.001)
+            fuzzyCompare(editor.groupBounds.w, originalBounds.w, 0.001)
+            mouseClick(find("sceneUndo"))
+            tryVerify(() => !editor.busy && canonical(editor.currentScene) === document)
+
+            const left = reveal(find("sceneLayerRow-" + ids[0]))
+            mouseClick(left, left.width / 2, left.height / 2, Qt.LeftButton, Qt.ShiftModifier)
+            tryVerify(() => !editor.busy && editor.compositionCount === 2)
+            reveal(find("sceneLayerRow-" + ids[4])).forceActiveFocus()
+            keyClick(Qt.Key_Space, Qt.ShiftModifier)
+            tryVerify(() => !editor.busy && editor.compositionCount === 3)
+            compare(editor.compositionGroupIds, [subgroup])
+            const toggle = reveal(find("sceneKeepCompositionGroups"))
+            mouseClick(toggle)
+            compare(editor.compositionCount, 4)
+            mouseClick(toggle)
+            compare(editor.compositionCount, 3)
+
+            const stage = find("sceneStage")
+            function rect(i) { return SceneTransform.mappedBounds(liveLayer(stage, ids[i]), stage) }
+            const beforeGroup = [rect(1), rect(2)]
+            mouseClick(reveal(find("sceneDistribute-x")))
+            tryVerify(() => !editor.busy && canonical(editor.currentScene) !== document)
+            const gapLeft = Math.min(rect(1).x, rect(2).x) - (rect(0).x + rect(0).width)
+            const gapRight = rect(4).x - Math.max(rect(1).x + rect(1).width, rect(2).x + rect(2).width)
+            fuzzyCompare(gapLeft, gapRight, 0.1)
+            fuzzyCompare(rect(2).x - rect(1).x, beforeGroup[1].x - beforeGroup[0].x, 0.1)
+            compare(editor.layers[3].x, 0.5)
+            verify(!editor.layers[3].variants)
+
+            if (bridgeConfig.evidenceDir) {
+                reveal(find("sceneAlign-top"))
+                grabImage(editor).save(bridgeConfig.evidenceDir + "/studio-group-alignment.png")
+            }
+            const sceneId = editor.currentScene.id
+            const distributed = canonical(editor.currentScene)
+            mouseClick(find("sceneSave"))
+            tryVerify(() => !editor.busy && !editor.dirty)
+            const session = editor.snapshot.sessionId
+            editor.open(false)
+            tryVerify(() => editor.snapshot?.sessionId !== session && !editor.busy)
+            editor.edit("open-scene", {sceneId: sceneId})
+            tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
+            compare(canonical(editor.currentScene), distributed)
         }
     }
 }

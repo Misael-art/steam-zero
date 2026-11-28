@@ -962,3 +962,80 @@ def test_rotated_group_snaps_by_its_painted_bounds() -> None:
     assert moved.x == 0
     assert {"axis": "vertical", "at": 0} in moved.guides
     assert session.group_bounds(group, "16:9")["x"] == pytest.approx(0, abs=1e-12)
+
+
+def test_aligning_a_group_to_the_scene_uses_the_visible_envelope() -> None:
+    session = sa.SceneAuthoringSession()
+    ids = [session.add_text(str(i), 0.1 + 0.14 * i, 0.23 + 0.08 * i) for i in range(3)]
+    parent = session.group_layers(ids, "Cabeçalho")
+    child = session.group_layers(ids[:2], "Identificação")
+    session.rotate_group(child, "21:9", 30)
+    session.set_anchor(ids[2], "top")
+    session.select_group(parent)
+    aspect = "21:9"
+    before = session.document
+    old = session.group_bounds(parent, aspect)
+    current = [sa.effective_geometry(session.layer(layer_id), aspect) for layer_id in ids]
+    session.align(ids, "hcenter", aspect, keep_groups=True)
+    centered = session.group_bounds(parent, aspect)
+    assert centered["x"] + centered["w"] / 2 == pytest.approx(0.5)
+    assert centered["w"] == pytest.approx(old["w"])
+    for layer_id, original, old_layer in zip(
+        ids, current, before["scenes"][0]["layers"], strict=True
+    ):
+        layer = session.layer(layer_id)
+        assert sa.effective_geometry(layer, aspect) == pytest.approx(
+            {
+                **original,
+                "x": original["x"] + centered["x"] - old["x"],
+            }
+        )
+        assert sa.effective_transform(layer, aspect) == sa.effective_transform(old_layer, aspect)
+        assert sa.effective_geometry(layer, "16:9") == sa.effective_geometry(old_layer, "16:9")
+    assert session.layer_tree()["compositionCount"] == 1
+    session.undo()
+    assert session.document == before
+    session.align(ids, "left", aspect, keep_groups=False)
+    for layer_id in ids:
+        layer = session.layer(layer_id)
+        rect = sa.effective_geometry(layer, aspect)
+        a, b, _, _ = sa.effective_transform(layer, aspect)
+        half_width = (abs(a) * rect["w"] + abs(b) * rect["h"] * 9 / 21) / 2
+        assert rect["x"] + rect["w"] / 2 - half_width == pytest.approx(old["x"])
+
+
+def test_mixed_distribution_counts_a_complete_subtree_once() -> None:
+    session = sa.SceneAuthoringSession()
+    layers = [
+        session.add_text(str(i), x, 0.3) for i, x in enumerate((0.05, 0.28, 0.37, 0.50, 0.82))
+    ]
+    for layer_id in layers:
+        session.set_geometry(layer_id, w=0.07, h=0.06)
+    left, first, second, excluded, right = layers
+    session.group_layers([first, second, excluded], "Cabeçalho")
+    child = session.group_layers([first, second], "Identificação")
+    session.rotate_group(child, "21:9", 25)
+    session.select_group(child)
+    session.select(left, extend=True)
+    session.select(right, extend=True)
+    ids = session.selection
+    assert session.layer_tree()["compositionCount"] == 3
+    assert session.layer_tree()["compositionGroupIds"] == [child]
+    before = session.document
+    old = session.group_bounds(child, "21:9")
+    session.distribute(ids, "x", "21:9", keep_groups=True)
+    spaced = session.group_bounds(child, "21:9")
+    assert spaced["x"] - 0.12 == pytest.approx(0.82 - (spaced["x"] + spaced["w"]))
+    assert spaced["w"] == pytest.approx(old["w"])
+    assert session.layer(excluded) == before["scenes"][0]["layers"][3]
+    assert "variants" not in session.layer(left)
+    assert "variants" not in session.layer(right)
+    session.undo()
+    assert session.document == before
+    session.set_flag(second, "locked", True)
+    locked = session.document
+    with pytest.raises(sa.SceneAuthoringError, match="bloqueadas"):
+        session.align(ids, "top", "21:9", keep_groups=True)
+    with pytest.raises(sa.SceneAuthoringError, match="bloqueadas"):
+        session.distribute(ids, "x", "21:9", keep_groups=True)
+    assert session.document == locked

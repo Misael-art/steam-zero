@@ -56,6 +56,7 @@ Item {
     property point dragOffset: Qt.point(0, 0)
     property var groupResizePreview: null
     property bool keepGroupAspect: true
+    property bool keepCompositionGroups: true
     // Foco de prévia por wheel (não persistido): navegar não altera o documento.
     property var wheelPreview: ({})
     readonly property var compiledWheels: snapshot && snapshot.compiledWheels ? snapshot.compiledWheels : ({})
@@ -214,10 +215,13 @@ Item {
         rows: layers.slice().reverse().map(layer => ({kind: "layer", id: layer.id, depth: 0, parentId: null})),
         members: ({}), selectedGroupId: null, canGroupSelection: false
     })
+    readonly property var compositionGroupIds: hierarchy.compositionGroupIds || []
+    readonly property int compositionCount: keepCompositionGroups
+        ? (hierarchy.compositionCount ?? selection.length) : selection.length
+    readonly property bool selectionLocked: layers.some(layer => layer.locked && selection.includes(layer.id))
     readonly property var selectedGroup: groupsById[hierarchy.selectedGroupId] || null
     readonly property var groupBounds: snapshot?.groupBounds?.[previewAspect] || null
-    readonly property bool canTransformGroup: !!groupBounds && !busy
-        && !layers.some(layer => layer.locked && selection.includes(layer.id))
+    readonly property bool canTransformGroup: !!groupBounds && !busy && !selectionLocked
     readonly property bool canGroupSelection: hierarchy.canGroupSelection
     readonly property var selectedTreeNode: selectedGroup
         ? hierarchy.rows.find(node => node.kind === "group" && node.id === selectedGroup.id)
@@ -1954,7 +1958,7 @@ Item {
                                             inputMethodHints: Qt.ImhFormattedNumbersOnly
                                             rightPadding: 28
                                             Accessible.name: qsTr("%1 em pixels de referência").arg(modelData[1])
-                                            onEditingFinished: editor.setGeometryField(modelData[0], text)
+                                            onEditingFinished: if (text !== modelText) editor.setGeometryField(modelData[0], text)
                                             Label { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: "px"; color: editor.mutedColor; font.pixelSize: 11 }
                                         }
                                     }
@@ -2027,9 +2031,19 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 wrapMode: Text.WordWrap
-                                text: editor.variantMode ? qsTr("Alinhar ajusta a geometria 16:9; volte à prévia 16:9 para alinhar")
-                                    : editor.selection.length > 1 ? qsTr("Pelos limites da seleção") : qsTr("Pelos limites da cena")
+                                text: editor.selectionLocked ? qsTr("Desbloqueie as camadas selecionadas para ajustar a composição.")
+                                    : editor.compositionCount > 1 ? qsTr("Pelos limites da seleção · %1 itens").arg(editor.compositionCount)
+                                    : qsTr("Pelos limites da cena")
                                 color: editor.mutedColor; font.pixelSize: 12
+                            }
+                            CheckBox {
+                                objectName: "sceneKeepCompositionGroups"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                visible: editor.compositionGroupIds.length > 0 && editor.selection.length > 1
+                                text: qsTr("Manter grupos juntos")
+                                checked: editor.keepCompositionGroups
+                                onToggled: editor.keepCompositionGroups = checked
                             }
                             GridLayout {
                                 Layout.minimumWidth: 0
@@ -2045,21 +2059,22 @@ Item {
                                         objectName: "sceneAlign-" + modelData[0]
                                         Layout.fillWidth: true
                                         text: modelData[1]
-                                        enabled: editor.selection.length > 0 && !editor.variantMode
+                                        enabled: editor.compositionCount > 0 && !editor.busy && !editor.selectionLocked
                                         Accessible.name: qsTr("Alinhar: %1").arg(modelData[1])
-                                        onClicked: editor.edit("align", {layerIds: editor.selection, mode: modelData[0]}, qsTr("Alinhamento aplicado."))
+                                        onClicked: editor.edit("align", {layerIds: editor.selection, mode: modelData[0],
+                                            aspect: editor.previewAspect, keepGroups: editor.keepCompositionGroups}, qsTr("Alinhamento aplicado."))
                                     }
                                 }
                             }
                             Label {
-                                visible: editor.selection.length >= 3
+                                visible: editor.compositionCount >= 3
                                 text: qsTr("Espaçamento uniforme")
                                 color: editor.textColor
                                 font.bold: true
                             }
                             RowLayout {
                                 Layout.fillWidth: true
-                                visible: editor.selection.length >= 3
+                                visible: editor.compositionCount >= 3
                                 Repeater {
                                     model: [["x", qsTr("Horizontal")], ["y", qsTr("Vertical")]]
                                     delegate: Button {
@@ -2070,10 +2085,10 @@ Item {
                                         Layout.minimumHeight: editor.minimumInteractiveTarget
                                         text: modelData[1]
                                         Accessible.name: qsTr("Espaçamento uniforme: %1").arg(modelData[1])
-                                        enabled: !editor.busy && !editor.layers.some(layer =>
-                                            layer.locked && editor.selection.includes(layer.id))
+                                        enabled: !editor.busy && !editor.selectionLocked
                                         onClicked: editor.edit("distribute", {layerIds: editor.selection,
-                                            axis: modelData[0], aspect: editor.previewAspect})
+                                            axis: modelData[0], aspect: editor.previewAspect, keepGroups: editor.keepCompositionGroups},
+                                            qsTr("Espaçamento aplicado."))
                                     }
                                 }
                             }
@@ -2893,6 +2908,7 @@ Item {
                                         }
                                     }
                                     Button {
+                                        id: treeSelection
                                         objectName: treeRow.group ? "sceneGroupRow-" + treeRow.group.id
                                             : "sceneLayerRow-" + (treeRow.entryLayer?.id || "")
                                         Layout.fillWidth: true
@@ -2900,14 +2916,30 @@ Item {
                                         text: treeRow.group ? treeRow.group.name
                                             : (treeRow.entryLayer?.kind === "text" ? "T  " : "▣  ") + (treeRow.entryLayer?.name || "")
                                         highlighted: treeRow.group ? editor.selectedGroup?.id === treeRow.group.id
+                                            || editor.compositionGroupIds.includes(treeRow.group.id)
                                             : editor.selection.includes(treeRow.entryLayer?.id || "")
                                         Accessible.name: treeRow.group ? qsTr("Selecionar grupo %1").arg(treeRow.group.name)
                                             : qsTr("Selecionar camada %1").arg(treeRow.entryLayer?.name || "")
-                                        onClicked: {
+                                        function select(extend) {
                                             if (treeRow.group)
-                                                editor.edit("select-group", {groupId: treeRow.group.id})
-                                            else
-                                                editor.edit("select", {layerId: treeRow.entryLayer.id})
+                                                editor.edit("select-group", {groupId: treeRow.group.id, extend: extend})
+                                            else if (treeRow.entryLayer)
+                                                editor.edit("select", {layerId: treeRow.entryLayer.id, extend: extend})
+                                        }
+                                        onClicked: select(false)
+                                        Keys.onPressed: event => {
+                                            if (event.key === Qt.Key_Space && (event.modifiers & Qt.ShiftModifier)) {
+                                                treeSelection.select(true)
+                                                event.accepted = true
+                                            }
+                                        }
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            onPressed: mouse => {
+                                                mouse.accepted = !!(mouse.modifiers & Qt.ShiftModifier)
+                                                if (mouse.accepted) treeSelection.forceActiveFocus(Qt.MouseFocusReason)
+                                            }
+                                            onClicked: treeSelection.select(true)
                                         }
                                     }
                                     Label {

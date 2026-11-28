@@ -404,12 +404,22 @@ class SceneStudioService:
                     float(payload["y"]),
                     keep_aspect=None if keep is None else bool(keep),
                 )
-            elif operation == "align":
-                session.align(ids, str(payload["mode"]))
-            elif operation == "distribute":
-                if set(payload) != {"layerIds", "axis", "aspect"}:
-                    raise sa.SceneAuthoringError("campos inválidos para distribuição")
-                session.distribute(ids, str(payload["axis"]), str(payload["aspect"]))
+            elif operation in {"align", "distribute"}:
+                keep_groups = payload.get("keepGroups", False)
+                field = "mode" if operation == "align" else "axis"
+                required = (
+                    {"layerIds", field} if operation == "align" else {"layerIds", field, "aspect"}
+                )
+                if not isinstance(keep_groups, bool) or not required <= set(payload) <= required | {
+                    "aspect",
+                    "keepGroups",
+                }:
+                    raise sa.SceneAuthoringError("campos inválidos para composição")
+                aspect = str(payload.get("aspect", sa.BASE_ASPECT))
+                if operation == "align":
+                    session.align(ids, str(payload[field]), aspect, keep_groups=keep_groups)
+                else:
+                    session.distribute(ids, str(payload[field]), aspect, keep_groups=keep_groups)
             elif operation == "select":
                 layer = payload.get("layerId")
                 session.select(
