@@ -275,6 +275,8 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
         assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_12" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_13" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_14" in output, output[-7000:]
+    assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_15" in output, output[-7000:]
+    assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_16" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_05" in output, output[-7000:]
     assert saved_path.read_bytes() == saved_bytes
     assert (master_root / original).read_bytes() == recovery_source.read_bytes()

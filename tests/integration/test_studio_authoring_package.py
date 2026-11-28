@@ -54,6 +54,7 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
 
     image = edit("drop", mediaId=master, x=0.2, y=0.2)["selection"][0]
     edit("set-content", layerId=image, content={"field": "coverUrl"})
+    edit("set-anchor", layerId=image, anchor="bottom-left")
     label = edit("add-text", text="Sem publicadora", x=0.1, y=0.1)["selection"][0]
     edit("set-content", layerId=label, content={"field": "publisher", "action": "back"})
     audio = edit("drop", mediaId=audio_master, x=0.7, y=0.7)["selection"][0]
@@ -125,6 +126,7 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     )["scene"]
     elements = {element["origin"]["layerId"]: element for element in scene["views"][0]["elements"]}
     assert elements[image]["contextualImage"]["field"] == "coverUrl"
+    assert elements[image]["anchor"]["y"] == 1.0
     assert elements[label]["binding"]["field"] == "publisher"
     assert elements[label]["sceneAction"] == "back"
     assert elements[label]["fallbackText"] == "Sem publicadora"

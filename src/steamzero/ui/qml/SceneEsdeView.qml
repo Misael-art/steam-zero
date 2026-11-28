@@ -418,7 +418,27 @@ Item {
     function layoutFor(element) {
         const base = element && element.layout ? element.layout : ({})
         const variant = element && element.variants ? element.variants[view.aspectName] : undefined
-        return variant ? Object.assign({}, base, variant) : base
+        if (variant) return Object.assign({}, base, variant)
+        const anchor = element?.origin?.kind === "steamzero-scene-authoring-v2" ? element.anchor : null
+        if (!anchor || view.width <= 0 || view.height <= 0 || !(base.width > 0 && base.height > 0))
+            return base
+        const ratio = view.width / view.height
+        // Match the Studio's normalized contain projection, with the chosen
+        // point fixed to the equivalent corner, edge or center of the stage.
+        let sx = Math.min(1, anchor.referenceAspect / ratio)
+        let sy = Math.min(1, ratio / anchor.referenceAspect)
+        const minimum = Math.max(1, anchor.minimumSize / (base.width * sx),
+                                 anchor.minimumSize / (base.height * sy))
+        sx *= minimum
+        sy *= minimum
+        const layout = Object.assign({}, base, {
+            x: anchor.x + (base.x - anchor.x) * sx,
+            y: anchor.y + (base.y - anchor.y) * sy,
+            width: Math.max(anchor.minimumSize, base.width * sx),
+            height: Math.max(anchor.minimumSize, base.height * sy)
+        })
+        if (base.fontSize !== undefined) layout.fontSize = base.fontSize * sy
+        return layout
     }
 
     function isDrawable(element) {
@@ -695,6 +715,11 @@ Item {
             readonly property real fh: view.numberOr(lay, "height", 0)
             readonly property real ox: view.numberOr(lay, "xOrigin", 0)
             readonly property real oy: view.numberOr(lay, "yOrigin", 0)
+            readonly property bool authoredMotion: modelData.origin?.kind === "steamzero-scene-authoring-v2"
+            // Authored timelines store positions against the 16:9 rectangle.
+            // Resolve the origin at paint time so resizing does not restart them.
+            readonly property real motionX: authoredMotion ? view.numberOr(modelData.layout, "x", 0) : fx
+            readonly property real motionY: authoredMotion ? view.numberOr(modelData.layout, "y", 0) : fy
 
             // Largura zero em `size` significa "derive do conteúdo" no ES-DE,
             // não "invisível": cair para a tela inteira encobriria a cena, e
@@ -723,7 +748,7 @@ Item {
             readonly property real baseOpacity: view.numberOr(app, "opacity", 1)
             readonly property var sampledMotion: view.motionPreviewTime >= 0
                 ? view.sampleTimeline(modelData, view.motionPreviewEvent, view.motionPreviewTime,
-                                      {alpha: baseOpacity, x: fx, y: fy, scale: 1}) : null
+                                      {alpha: baseOpacity, x: motionX, y: motionY, scale: 1}) : null
             property bool entryReady: false
             property int entryIndex: 0
             property real entryProgress: 1
@@ -751,8 +776,8 @@ Item {
                     return false
                 entryClock.stop()
                 entryValues = {
-                    alpha: entryValue("alpha", baseOpacity), x: entryValue("x", fx),
-                    y: entryValue("y", fy), scale: entryValue("scale", 1)}
+                    alpha: entryValue("alpha", baseOpacity), x: entryValue("x", motionX),
+                    y: entryValue("y", motionY), scale: entryValue("scale", 1)}
                 entryTo = ({})
                 entryProgress = 1
                 phaseEvent = eventName
@@ -790,7 +815,7 @@ Item {
                 entryClock.stop()
                 phaseEvent = "enter"
                 entryIndex = 0
-                entryValues = {alpha: baseOpacity, x: fx, y: fy, scale: 1}
+                entryValues = {alpha: baseOpacity, x: motionX, y: motionY, scale: 1}
                 entryTo = ({})
                 if (entryVisible)
                     advanceEntry()
@@ -870,8 +895,8 @@ Item {
                 }
             }
 
-            x: renderedValue("x", fx) * view.width - ox * width
-            y: renderedValue("y", fy) * view.height - oy * height
+            x: (fx + (renderedValue("x", motionX) - motionX)) * view.width - ox * width
+            y: (fy + (renderedValue("y", motionY) - motionY)) * view.height - oy * height
             width: pw > 0 ? pw : implicitWidth
             height: ph > 0 ? ph : implicitHeight
             z: view.numberOr(app, "layer", 0)

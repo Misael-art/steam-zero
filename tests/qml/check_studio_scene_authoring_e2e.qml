@@ -862,7 +862,7 @@ Item {
             tryVerify(() => !editor.busy && editor.layers.length === count, 5000, editor.notice)
         }
 
-        function test_14_missing_original_is_restored_without_rebinding_layers() {
+        function test_16_missing_original_is_restored_without_rebinding_layers() {
             loader.visible = false
             recoveryLoader.active = true
             const editor = recoveryLoader.item
@@ -923,6 +923,113 @@ Item {
             tryVerify(() => editor.snapshot?.sessionId !== session && !editor.busy)
             compare(editor.mediaStatus[master], "available")
             compare(JSON.stringify(editor.documentData), document)
+        }
+
+        function test_14_anchor_matches_canvas_and_runtime_across_aspects() {
+            const editor = loader.item
+            const count = editor.layers.length
+            mouseClick(find("sceneAddText"))
+            tryVerify(() => !editor.busy && editor.layers.length === count + 1)
+            const id = editor.selectedLayer.id
+            editor.edit("set-geometry", {layerId: id, x: 0.65, y: 0.72, w: 0.26, h: 0.17})
+            tryVerify(() => !editor.busy && editor.selectedLayer.x === 0.65)
+            const anchor = find("sceneLayerAnchor")
+            mouseClick(reveal(anchor))
+            tryVerify(() => anchor.popup.opened)
+            const choices = anchor.popup.contentItem
+            const bottomRight = anchor.values.indexOf("bottom-right")
+            choices.positionViewAtIndex(bottomRight, ListView.Contain)
+            tryVerify(() => !!choices.itemAtIndex(bottomRight))
+            mouseClick(choices.itemAtIndex(bottomRight))
+            tryVerify(() => !editor.busy && editor.selectedLayer.anchor === "bottom-right")
+            anchor.forceActiveFocus()
+            tryCompare(anchor, "activeFocus", true)
+            keyClick(Qt.Key_Up)
+            tryVerify(() => !editor.busy && editor.selectedLayer.anchor === "bottom")
+            keyClick(Qt.Key_Down)
+            tryVerify(() => !editor.busy && editor.selectedLayer.anchor === "bottom-right")
+            const stage = find("sceneStage")
+            const aspects = find("sceneAspect")
+            mouseClick(aspects)
+            tryVerify(() => aspects.popup.opened)
+            mouseClick(aspects.popup.contentItem.itemAtIndex(2))
+            tryCompare(editor, "previewAspect", "21:9")
+            const layer = liveLayer(stage, id)
+            const canvasX = layer.x / stage.width
+            fuzzyCompare(canvasX, 1 - 0.35 * 16 / 21, 0.001)
+            fuzzyCompare(layer.width / stage.width, 0.26 * 16 / 21, 0.001)
+            fuzzyCompare(layer.y / stage.height, 0.72, 0.001)
+
+            const frames = [
+                {timeMs: 0, offsetX: -0.1, offsetY: 0, opacity: 1, scale: 1, easing: "linear"},
+                {timeMs: 100, offsetX: 0, offsetY: 0, opacity: 1, scale: 1, easing: "linear"}
+            ]
+            editor.edit("set-timeline", {layerId: id, event: "enter", frames: frames})
+            tryVerify(() => !editor.busy && !!editor.selectedLayer.timelines?.enter)
+            let compiled = null
+            editor.call("studio.scene.transact", {sessionId: editor.snapshot.sessionId,
+                operation: "preview-motion", payload: {}}, result => { compiled = result.view })
+            tryVerify(() => compiled !== null)
+            if (bridgeConfig.evidenceDir)
+                grabImage(editor).save(bridgeConfig.evidenceDir + "/studio-anchored-composition.png")
+            const runtime = createTemporaryObject(runtimeRenderer, harness, {
+                width: 210, height: 90, viewData: compiled, motionPreviewTime: 0
+            })
+            tryVerify(() => !!runtime.elementAt(count))
+            const node = runtime.elementAt(count).parent
+            fuzzyCompare(node.x / runtime.width, canvasX - 0.1, 0.001)
+            runtime.motionPreviewTime = 100
+            tryVerify(() => Math.abs(node.x / runtime.width - canvasX) < 0.001)
+            runtime.width = 180 // an exact 2:1 runtime, between the Studio's presets
+            tryVerify(() => Math.abs(node.x / runtime.width - (1 - 0.35 * 8 / 9)) < 0.001)
+            runtime.destroy()
+
+            editor.edit("set-geometry", {layerId: id, x: 0.1, aspect: "21:9"})
+            tryVerify(() => !editor.busy && !!editor.selectedLayer.variants?.["21:9"])
+            fuzzyCompare(liveLayer(stage, id).x / stage.width, 0.1, 0.001)
+            mouseClick(reveal(find("sceneClearVariant")))
+            tryVerify(() => !editor.busy && !editor.selectedLayer.variants)
+            fuzzyCompare(liveLayer(stage, id).x / stage.width, 1 - 0.35 * 16 / 21, 0.001)
+            mouseClick(find("sceneSave"))
+            tryVerify(() => !editor.busy && !editor.dirty)
+            const session = editor.snapshot.sessionId
+            editor.open(false)
+            tryVerify(() => editor.snapshot?.sessionId !== session && !editor.busy)
+            compare(editor.layers.find(item => item.id === id).anchor, "bottom-right")
+        }
+
+        function test_15_even_spacing_in_the_selected_aspect_is_undoable() {
+            const editor = loader.item
+            const ids = []
+            const positions = [0.1, 0.25, 0.8]
+            const widths = [0.1, 0.2, 0.1]
+            compare(editor.previewAspect, "21:9")
+            for (let i = 0; i < positions.length; ++i) {
+                const count = editor.layers.length
+                mouseClick(find("sceneAddText"))
+                tryVerify(() => !editor.busy && editor.layers.length === count + 1)
+                const id = editor.selectedLayer.id
+                ids.push(id)
+                editor.edit("set-geometry", {layerId: id, x: positions[i], w: widths[i]})
+                tryVerify(() => !editor.busy && editor.selectedLayer.x === positions[i]
+                          && editor.selectedLayer.w === widths[i])
+            }
+            for (const id of ids) {
+                if (editor.selection.includes(id)) continue
+                editor.edit("select", {layerId: id, extend: true})
+                tryVerify(() => !editor.busy && editor.selection.includes(id))
+            }
+            compare(editor.selection.length, 3)
+            const document = JSON.stringify(editor.documentData)
+            const horizontal = find("sceneDistribute-x")
+            verify(horizontal.visible && horizontal.enabled)
+            mouseClick(reveal(horizontal))
+            tryVerify(() => !editor.busy && !!editor.layers.find(layer => layer.id === ids[1]).variants)
+            const middle = editor.layers.find(layer => layer.id === ids[1])
+            fuzzyCompare(middle.variants["21:9"].x, 0.4, 0.001)
+            compare(middle.x, 0.25)
+            mouseClick(find("sceneUndo"))
+            tryVerify(() => !editor.busy && JSON.stringify(editor.documentData) === document)
         }
     }
 }

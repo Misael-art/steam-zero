@@ -12,6 +12,7 @@ Dialog {
     required property var controls
     required property int referenceWidth
     required property int referenceHeight
+    readonly property real previewRatio: referenceWidth / referenceHeight
     property bool busy: false
     property bool reducedMotion: false
     property string errorMessage: ""
@@ -152,8 +153,8 @@ Dialog {
             SceneEsdeView {
                 objectName: "sceneTimelineRenderer"
                 anchors.centerIn: parent
-                width: Math.min(previewFrame.width, previewFrame.height * 16 / 9)
-                height: width * 9 / 16
+                width: Math.min(previewFrame.width, previewFrame.height * timelineDialog.previewRatio)
+                height: width / timelineDialog.previewRatio
                 viewData: timelineDialog.preview ? timelineDialog.preview.view : null
                 motionPreviewEvent: timelineDialog.eventName
                 motionPreviewTime: Math.round(playhead.value)

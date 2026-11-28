@@ -63,6 +63,9 @@ def _launch(
     authored = scenes.transact(sid, "add-text", {"text": "Meridiano", "x": 0.1, "y": 0.1})
     if with_content:
         scenes.transact(
+            sid, "set-anchor", {"layerId": authored["selection"][0], "anchor": "top-right"}
+        )
+        scenes.transact(
             sid,
             "set-content",
             {
@@ -212,6 +215,7 @@ def test_launcher_cinema_delivers_the_authored_binding_and_current_public_record
     assert cinema["theme"]["sceneRevision"] == preview["revision"]
     assert element["sceneAction"] == "select"
     assert element["binding"]["valueType"] == "string"
+    assert (element["anchor"]["x"], element["anchor"]["y"]) == (1.0, 0.0)
     assert audio["kind"] == "audio"
     assert audio["playback"] == {
         "volume": 0.4,
