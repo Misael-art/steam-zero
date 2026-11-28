@@ -870,6 +870,31 @@ def _recipe_is_neutral(recipe: Mapping[str, Any]) -> bool:
     )
 
 
+def recipe_effects(recipe: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Allowlisted renderer effects for a recipe (same mapping as the editor)."""
+    effects: list[dict[str, Any]] = []
+    saturation = -1.0 if recipe["preset"] == "mono" else float(recipe["saturation"]) - 1.0
+    if saturation != 0:
+        effects.append(
+            {"type": "saturation", "parameters": {"amount": max(-1.0, min(1.0, saturation))}}
+        )
+    if float(recipe["brightness"]) != 0:
+        effects.append(
+            {"type": "brightness", "parameters": {"amount": float(recipe["brightness"])}}
+        )
+    if recipe["preset"] in ("warm", "cool"):
+        effects.append(
+            {
+                "type": "colorize",
+                "parameters": {
+                    "strength": 0.25,
+                    "color": "#ff9a3c" if recipe["preset"] == "warm" else "#3c9aff",
+                },
+            }
+        )
+    return effects
+
+
 def compile_scene(
     document: Mapping[str, Any],
     scene_id: str,
@@ -880,8 +905,9 @@ def compile_scene(
     The IR is the one ``SceneEsdeView`` already renders for imported scenes
     (normalized ``layout`` and ``appearance`` per element), so the Studio and
     the Launcher can draw the same persisted revision with the same component.
-    Anything that renderer does not execute yet is reported per layer in
-    ``fidelity.losses`` instead of being claimed as reproduced (section 22.8).
+    Recipe effects, exact ``cover`` with focal point and typography travel in
+    ``appearance``; a renderer that cannot draw an effect (Qt software backend)
+    reports the element as ``partial`` at runtime instead of success (22.8).
     ``master_source`` maps a master SHA-256 to the URI the renderer loads.
     """
     data = validate_document(document)
@@ -890,10 +916,6 @@ def compile_scene(
         raise SceneAuthoringError(f"cena não existe: {scene_id}")
     elements: list[dict[str, Any]] = []
     losses: list[dict[str, str]] = []
-
-    def lose(layer: Mapping[str, Any], feature: str, detail: str) -> None:
-        losses.append({"layerId": str(layer["id"]), "feature": feature, "detail": detail})
-
     for index, layer in enumerate(scene["layers"]):
         element: dict[str, Any] = {
             "id": f"{scene_id}-{layer['id']}",
@@ -911,21 +933,23 @@ def compile_scene(
         if layer["kind"] == "image":
             element["source"] = master_source(str(layer["mediaId"]))
             recipe = layer["recipe"]
-            if not _recipe_is_neutral(recipe):
-                lose(layer, "recipe", "tratamento de cor não é executado pelo renderer de cena")
-            if recipe["fit"] == "cover":
-                lose(layer, "fit-cover", "renderer de cena mostra a foto inteira (conter)")
-            if (recipe["focalX"], recipe["focalY"]) != (0.5, 0.5):
-                lose(layer, "focal-point", "ponto focal não é aplicado pelo renderer de cena")
+            element["appearance"].update(
+                fit=recipe["fit"],
+                focalX=float(recipe["focalX"]),
+                focalY=float(recipe["focalY"]),
+                effects=recipe_effects(recipe),
+            )
         else:
             style = layer["style"]
             element["text"] = str(layer.get("text", ""))
             element["layout"]["fontSize"] = float(style["fontSize"])
-            element["appearance"]["color"] = str(style["color"])
-            if style["align"] != "left":
-                lose(layer, "text-align", "alinhamento horizontal do texto não é aplicado")
-            if style["family"] != "sans" or style["weight"] != "bold":
-                lose(layer, "text-font", "família e peso da fonte seguem o padrão do renderer")
+            element["appearance"].update(
+                color=str(style["color"]),
+                weight=str(style["weight"]),
+                family=str(style["family"]),
+                align=str(style["align"]),
+                wrap=True,
+            )
         elements.append(element)
     return {
         "scene": {

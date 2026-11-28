@@ -12,6 +12,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Window
 
 Item {
     id: view
@@ -172,7 +173,8 @@ Item {
             let state = !loader.visible || loader.opacity <= 0 ? "hidden"
                 : !item || loader.width <= 0 || loader.height <= 0 ? "notDrawn" : "rendered"
             if (state === "rendered" && loader.modelData.kind === "image")
-                state = item.sourceStatus === Image.Ready ? "rendered"
+                state = item.sourceStatus === Image.Ready
+                    ? (item.effectsDrawn === false ? "partial" : "rendered")
                     : item.sourceStatus === Image.Error ? "decodeFailed" : "loading"
             out.push({id: loader.modelData.id, kind: loader.modelData.kind, state: state})
         }
@@ -757,22 +759,59 @@ Item {
             Component {
                 id: imageComponent
                 Item {
+                    id: imageElement
                     readonly property int sourceStatus: artwork.status
+                    // Receita nativa (cena do Studio): efeitos allowlisted pelo
+                    // renderer compartilhado. O renderer de software do Qt Quick
+                    // não executa MultiEffect; a foto original continua visível e
+                    // a observação vira "partial" em vez de sucesso.
+                    // A lista do IR chega como sequência do Qt, não como Array JS:
+                    // Array.isArray seria sempre falso e a receita sumiria calada.
+                    readonly property var effects: app.effects && app.effects.length !== undefined
+                        ? Array.from(app.effects) : []
+                    readonly property bool effectsDrawn: effects.length === 0
+                        || (effectLoader.status === Loader.Ready && effectLoader.item !== null)
+                    // `cover` exato: a foto cobre o slot e o ponto focal (fração da
+                    // sobra, como object-position) escolhe o recorte; sem terços.
+                    readonly property bool coverMode: lay.tile !== true && app.fit === "cover"
+                    clip: coverMode
                     Image {
                         id: artwork
-                        anchors.fill: parent
+                        readonly property real coverScale: implicitWidth > 0 && implicitHeight > 0
+                            ? Math.max(imageElement.width / implicitWidth, imageElement.height / implicitHeight) : 1
+                        width: imageElement.coverMode && implicitWidth > 0 ? implicitWidth * coverScale : imageElement.width
+                        height: imageElement.coverMode && implicitHeight > 0 ? implicitHeight * coverScale : imageElement.height
+                        x: imageElement.coverMode ? (imageElement.width - width) * (app.focalX === undefined ? 0.5 : app.focalX) : 0
+                        y: imageElement.coverMode ? (imageElement.height - height) * (app.focalY === undefined ? 0.5 : app.focalY) : 0
                         source: view.sourceFor(modelData, view.selectedItem, "cover")
                         // `tile` e o resto do IR pedem preenchimento distinto; sem
                         // isto um fundo 1x1 esticaria em vez de repetir.
-                        fillMode: lay.tile === true ? Image.Tile : Image.PreserveAspectFit
+                        fillMode: lay.tile === true ? Image.Tile
+                            : imageElement.coverMode ? Image.Stretch : Image.PreserveAspectFit
                         asynchronous: true
                         cache: true
                         smooth: true
                         visible: source.toString().length > 0
+                            && (effectLoader.status !== Loader.Ready || effectLoader.item === null)
+                        layer.enabled: effectLoader.status === Loader.Ready
+                    }
+                    Loader {
+                        id: effectLoader
+                        x: artwork.x; y: artwork.y
+                        width: artwork.width; height: artwork.height
+                        active: imageElement.effects.length > 0 && GraphicsInfo.api !== GraphicsInfo.Software
+                            && !view.highContrast
+                        source: active ? "MediaMultiEffectRenderer.qml" : ""
+                        onLoaded: {
+                            item.sourceItem = artwork
+                            item.effects = Qt.binding(function() { return imageElement.effects })
+                        }
                     }
                     Rectangle {
                         anchors.fill: parent
-                        visible: artwork.status === Image.Error || !artwork.visible
+                        // Sem fonte ou com erro de decode; a foto oculta por estar
+                        // sendo desenhada pelo efeito não é arte ausente.
+                        visible: artwork.status === Image.Error || artwork.source.toString().length === 0
                         color: view.highContrast ? "#000000" : "#172532"
                         border.color: view.highContrast ? "#ffffff" : view.esdeColor(app.textColor, "#5d7182")
                         border.width: view.highContrast ? 2 : 1
@@ -972,6 +1011,14 @@ Item {
                     color: view.highContrast ? "#ffffff" : view.esdeColor(app.color, "#e8eef6")
                     font.pixelSize: Math.max(10, view.numberOr(lay, "fontSize", 0.035)
                                                  * view.height)
+                    // Tipografia nativa (cena do Studio); ausente no IR importado.
+                    font.bold: app.weight === "bold"
+                    font.family: app.family === "serif" ? "serif"
+                        : app.family === "mono" ? "monospace"
+                        : app.family === "sans" ? "sans-serif" : font.family
+                    horizontalAlignment: app.align === "center" ? Text.AlignHCenter
+                        : app.align === "right" ? Text.AlignRight : Text.AlignLeft
+                    wrapMode: app.wrap === true ? Text.WordWrap : Text.NoWrap
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignVCenter
                 }

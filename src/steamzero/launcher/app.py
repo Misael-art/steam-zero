@@ -834,6 +834,29 @@ def main(argv: Sequence[str] | None = None) -> int:
             resolved_themes: dict[str, dict[str, Any]] = {}
 
             def resolve_journey_theme(_menu_id: str, appearance: object) -> Mapping[str, Any]:
+                if isinstance(appearance, Mapping) and appearance.get("mode") == "authored-scene":
+                    from steamzero.adapters.scene_studio import resolve_journey_authored_scene
+
+                    authored = resolve_journey_authored_scene(
+                        str(appearance["projectId"]), str(appearance["sceneId"])
+                    )
+                    base = resolve_journey_theme(_menu_id, None)
+                    theme = dict(base)
+                    theme.pop("compiledScene", None)
+                    theme["requestedSceneId"] = (
+                        f"authored:{appearance['projectId']}/{appearance['sceneId']}"
+                    )
+                    theme["sceneResolutionState"] = (
+                        authored["state"]
+                        if authored["state"] in ("resolved", "degraded")
+                        else "failed"
+                    )
+                    theme["sceneDiagnostic"] = authored["diagnostic"]
+                    if authored["scene"] is not None:
+                        theme["compiledScene"] = authored["scene"]
+                        theme["sceneFidelity"] = authored["fidelity"]
+                        theme["sceneRevision"] = authored["revision"]
+                    return theme
                 if isinstance(appearance, Mapping) and appearance.get("mode") == "imported-scene":
                     from steamzero.domain.theme_scene import resolve_journey_imported_scene
 

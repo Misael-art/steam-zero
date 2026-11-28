@@ -132,6 +132,29 @@
               "maxLength": 128
             }
           }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "projectId",
+            "sceneId"
+          ],
+          "properties": {
+            "mode": {
+              "const": "authored-scene"
+            },
+            "projectId": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(?:[.-][a-z0-9]+)+$",
+              "maxLength": 128
+            },
+            "sceneId": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,63}$"
+            }
+          }
         }
       ]
     },

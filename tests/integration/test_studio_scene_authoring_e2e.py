@@ -210,3 +210,108 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     assert completed.returncode == 0, output[-7000:]
     assert "FAIL!" not in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_03" in output, output[-7000:]
+
+
+def _gradient_png(path: Path, width: int, height: int) -> Path:
+    rows = []
+    for y in range(height):
+        row = bytearray(b"\x00")
+        for x in range(width):
+            row += bytes((x * 255 // max(1, width - 1), 60, y * 255 // max(1, height - 1)))
+        rows.append(bytes(row))
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        )
+
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(b"".join(rows)))
+        + chunk(b"IEND", b"")
+    )
+    return path
+
+
+@pytest.mark.visual
+def test_saved_revision_renders_the_same_in_studio_and_shared_renderer(tmp_path: Path) -> None:
+    from steamzero.adapters.scene_studio import SceneStudioService, resolve_journey_authored_scene
+
+    assert RUNNER is not None, "qmltestrunner Qt 6 é obrigatório para esta prova"
+    root_scenes = tmp_path / "scenes"
+    service = SceneStudioService(root_scenes)
+    sid = service.create("org.test.parity", "Paridade")["sessionId"]
+    wide = _gradient_png(tmp_path / "wide.png", 320, 120)
+    tall = _gradient_png(tmp_path / "tall.png", 90, 200)
+    first = service.import_media(sid, wide, origin="folder")["mediaId"]
+    second = service.import_media(sid, tall, origin="library")["mediaId"]
+    a = service.transact(sid, "drop", {"mediaId": first, "x": 0.3, "y": 0.4})["selection"][0]
+    service.transact(sid, "set-geometry", {"layerId": a, "x": 0.05, "y": 0.1, "w": 0.4, "h": 0.5})
+    service.transact(sid, "set-recipe", {"layerId": a, "recipe": {"focalX": 0.9, "fit": "cover"}})
+    b = service.transact(sid, "drop", {"mediaId": second, "x": 0.7, "y": 0.5})["selection"][0]
+    service.transact(sid, "set-geometry", {"layerId": b, "x": 0.55, "y": 0.1, "w": 0.4, "h": 0.4})
+    service.transact(
+        sid, "set-recipe", {"layerId": b, "recipe": {"fit": "contain", "preset": "mono"}}
+    )
+    t = service.transact(sid, "add-text", {"text": "Meridiano", "x": 0.05, "y": 0.7})["selection"]
+    service.transact(
+        sid,
+        "set-text",
+        {"layerId": t[0], "style": {"fontSize": 0.1, "color": "#f2b84b", "align": "center"}},
+    )
+    service.transact(sid, "set-geometry", {"layerId": t[0], "w": 0.6, "h": 0.2})
+    service.transact(sid, "select", {"layerId": None})
+    saved = service.save(sid)["snapshot"]
+    published = resolve_journey_authored_scene("org.test.parity", "scene-1", root=root_scenes)
+    assert published["state"] == "resolved" and published["fidelity"]["losses"] == []
+    project_root = Path(__file__).resolve().parents[2]
+    config = project_root / "build" / "studio-scene-parity.json"
+    assert not config.exists(), "há um arquivo efêmero anterior que precisa ser inspecionado"
+    capture_dir = project_root / "build" / "agent-runs" / "studio-parity"
+    capture_dir.mkdir(parents=True, exist_ok=True)
+    config.write_text(
+        json.dumps(
+            {
+                "snapshot": saved,
+                "compiled": published["scene"],
+                "captureDir": str(capture_dir),
+            }
+        ),
+        encoding="utf-8",
+    )
+    env = os.environ.copy()
+    env.update(
+        {
+            "QT_QPA_PLATFORM": "offscreen",
+            "QT_QUICK_BACKEND": env.get("STEAMZERO_PARITY_BACKEND", "software"),
+            "QT_FORCE_STDERR_LOGGING": "1",
+            "QT_LOGGING_RULES": "",
+            "QML_XHR_ALLOW_FILE_READ": "1",
+        }
+    )
+    try:
+        completed = subprocess.run(
+            [
+                str(RUNNER),
+                "-input",
+                str(project_root / "tests" / "qml" / "check_studio_scene_renderer_parity.qml"),
+            ],
+            cwd=project_root,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    finally:
+        config.unlink(missing_ok=True)
+    output = (completed.stdout or "") + (completed.stderr or "")
+    assert completed.returncode == 0, output[-7000:]
+    assert "PASS   : qmltestrunner::StudioRendererParity::test_same_revision_same_pixels" in output
+    metric = next(
+        (line.split("qml: ", 1)[-1] for line in output.splitlines() if "PARITY" in line), ""
+    )
+    (capture_dir / "parity.json").write_text(
+        json.dumps({"metric": metric, "revision": published["revision"]}), encoding="utf-8"
+    )

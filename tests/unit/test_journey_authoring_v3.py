@@ -389,3 +389,35 @@ def test_return_after_session_restores_selection_filters_focus_and_scroll(tmp_pa
     executor.navigator.update_context(selected_item_id="g8")
     assert not executor.navigator.restore_return_context(stale)
     assert executor.navigator.context.selected_item_id == "g8"
+
+
+def test_authored_scene_appearance_migrates_to_v3_and_resolves_by_key(tmp_path: Path) -> None:
+    from steamzero.domain.experience_journey import scene_reference_key
+
+    service = JourneyStudioService(tmp_path)
+    snap = service.create(template="blank", journey_id="org.test.authored")
+    sid = snap["sessionId"]
+    appearance = {"mode": "authored-scene", "projectId": "org.test.res", "sceneId": "scene-1"}
+    snap = service.transact(
+        sid, "set-menu-appearance", {"menuId": "home", "appearance": appearance}
+    )
+    assert snap["document"]["schemaVersion"] == 3
+    assert snap["document"]["menus"][0]["appearance"] == appearance
+    key = scene_reference_key(appearance)
+    assert key == "authored:org.test.res/scene-1"
+    assert scene_reference_key({"mode": "imported-scene", "sceneId": "x"}) == "x"
+    assert scene_reference_key({"mode": "custom", "themeId": "t"}) is None
+    common = {"used_stages": ["menu:home"], "themes": {}, "aura_version": "1.0.0"}
+    resolved = service.coverage(sid, imported_scenes={key: "resolved"}, **common)
+    stage = resolved["stages"][0]
+    assert stage["appearance"] == "custom" and stage["reason"] == "authored-scene"
+    missing = service.coverage(sid, imported_scenes={}, **common)["stages"][0]
+    assert missing["appearance"] == "missing-reference"
+    assert missing["reason"] == "authored-scene-unavailable"
+    with pytest.raises(ValidationError):
+        service.transact(
+            sid,
+            "set-menu-appearance",
+            {"menuId": "home", "appearance": {"mode": "authored-scene", "projectId": "Bad"}},
+        )
+    assert service.snapshot(sid)["document"]["menus"][0]["appearance"] == appearance

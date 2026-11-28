@@ -344,6 +344,26 @@ class SceneStudioService:
             result["projectId"] = project_id
             return result
 
+    def catalog(self) -> list[dict[str, str]]:
+        """Saved scenes the Journey can reference (never drafts)."""
+        rows: list[dict[str, str]] = []
+        for project_id in self.list():
+            try:
+                document = sa.load(self._project_path(project_id))
+            except (OSError, sa.SceneAuthoringError):
+                continue
+            for scene in document["scenes"]:
+                rows.append(
+                    {
+                        "projectId": project_id,
+                        "sceneId": str(scene["id"]),
+                        "name": str(scene["name"]),
+                        "projectName": str(document["name"]),
+                        "key": f"authored:{project_id}/{scene['id']}",
+                    }
+                )
+        return rows
+
     def list(self) -> list[str]:
         if not self.root.is_dir():
             return []
@@ -352,3 +372,33 @@ class SceneStudioService:
             for path in self.root.glob("*.scene.json")
             if not path.name.endswith(".scene.draft.json")
         )
+
+
+def resolve_journey_authored_scene(
+    project_id: str, scene_id: str, *, root: Path | None = None
+) -> dict[str, Any]:
+    """Publish a saved authored scene to the Studio preview and the Launcher.
+
+    Same shape as ``theme_scene.resolve_journey_imported_scene``: both consumers
+    receive the compiled IR of the same saved revision, its hash and its losses.
+    """
+    from steamzero.core import paths
+
+    service = SceneStudioService(root if root is not None else paths.data_home() / "scenes")
+    try:
+        compiled = service.compiled(project_id, scene_id)
+    except FileNotFoundError:
+        return {"state": "missing", "scene": None, "diagnostic": "Cena do Studio não salva."}
+    except (OSError, ValueError) as exc:
+        state = "missing" if "não foi salvo" in str(exc) or "não existe" in str(exc) else "failed"
+        return {"state": state, "scene": None, "diagnostic": str(exc)[:240]}
+    losses = compiled["fidelity"]["losses"]
+    missing_master = any(str(loss["feature"]).startswith("master-") for loss in losses)
+    return {
+        "state": "degraded" if missing_master else "resolved",
+        "scene": compiled["scene"],
+        "fidelity": compiled["fidelity"],
+        "revision": compiled["revision"],
+        "source": "authored",
+        "diagnostic": "Foto da cena ausente ou alterada." if missing_master else "",
+    }

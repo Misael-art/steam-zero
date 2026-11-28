@@ -209,3 +209,34 @@ def test_compiled_reads_saved_revision_and_reports_missing_master(tmp_path: Path
     degraded = service.compiled("org.test.compiled", "scene-1")
     assert degraded["fidelity"]["state"] == "partial"
     assert any(loss["feature"] == "master-missing" for loss in degraded["fidelity"]["losses"])
+
+
+def test_catalog_and_journey_resolver_publish_the_saved_revision(tmp_path: Path) -> None:
+    from steamzero.adapters.scene_studio import resolve_journey_authored_scene
+
+    root = tmp_path / "scenes"
+    service = SceneStudioService(root)
+    assert resolve_journey_authored_scene("org.test.res", "scene-1", root=root)["state"] == (
+        "missing"
+    )
+    sid = service.create("org.test.res", "Oficina")["sessionId"]
+    service.transact(sid, "add-text", {"text": "Salvo", "x": 0.1, "y": 0.1})
+    service.save(sid)
+    service.transact(sid, "add-scene", {"name": "Rascunho"})  # unsaved: not published
+    assert service.catalog() == [
+        {
+            "projectId": "org.test.res",
+            "sceneId": "scene-1",
+            "name": "Cena 1",
+            "projectName": "Oficina",
+            "key": "authored:org.test.res/scene-1",
+        }
+    ]
+    first = resolve_journey_authored_scene("org.test.res", "scene-1", root=root)
+    second = resolve_journey_authored_scene("org.test.res", "scene-1", root=root)
+    assert first["state"] == "resolved" and first["source"] == "authored"
+    assert first["revision"] == second["revision"] and first["scene"] == second["scene"]
+    assert first["scene"]["views"][0]["elements"][0]["text"] == "Salvo"
+    assert resolve_journey_authored_scene("org.test.res", "scene-9", root=root)["state"] == (
+        "missing"
+    )

@@ -107,10 +107,28 @@ def uses_v3_features(raw: Mapping[str, Any]) -> bool:
     for menu in raw.get("menus", []):
         if isinstance(menu, Mapping) and any(key in menu for key in V3_MENU_KEYS):
             return True
+        appearance = menu.get("appearance") if isinstance(menu, Mapping) else None
+        if isinstance(appearance, Mapping) and appearance.get("mode") == "authored-scene":
+            return True
     return any(
         isinstance(item, Mapping) and item.get("event") in {"complete", "context-missing"}
         for item in raw.get("connections", [])
     )
+
+
+def scene_reference_key(appearance: object) -> str | None:
+    """Key of a scene appearance in the scene-state maps shared by both consumers.
+
+    Imported RetroFE scenes keep their bare ``sceneId``; scenes authored in the
+    Studio are ``authored:<projectId>/<sceneId>`` so the two never collide.
+    """
+    if not isinstance(appearance, Mapping):
+        return None
+    if appearance.get("mode") == "imported-scene":
+        return str(appearance["sceneId"])
+    if appearance.get("mode") == "authored-scene":
+        return f"authored:{appearance['projectId']}/{appearance['sceneId']}"
+    return None
 
 
 @dataclass(frozen=True)
@@ -1893,16 +1911,20 @@ def resolve_theme_coverage(
             packaged_aura = themes.get("org.steamzero.aura")
             if isinstance(packaged_aura, Mapping) and packaged_aura.get("version"):
                 source_version = str(packaged_aura["version"])
-        elif isinstance(assignment, Mapping) and assignment.get("mode") == "imported-scene":
-            scene_id = str(assignment["sceneId"])
-            state = (imported_scenes or {}).get(scene_id, "missing")
-            scene_details = {"declaredSceneId": scene_id, "sceneResolutionState": state}
+        elif isinstance(assignment, Mapping) and assignment.get("mode") in (
+            "imported-scene",
+            "authored-scene",
+        ):
+            prefix = str(assignment["mode"])
+            scene_key = scene_reference_key(assignment) or ""
+            state = (imported_scenes or {}).get(scene_key, "missing")
+            scene_details = {"declaredSceneId": scene_key, "sceneResolutionState": state}
             if state in ("resolved", "degraded"):
                 appearance_state = "custom"
-                reason = "imported-scene" if state == "resolved" else "imported-scene-degraded"
+                reason = prefix if state == "resolved" else f"{prefix}-degraded"
             else:
                 appearance_state = "missing-reference" if state == "missing" else "incompatible"
-                reason = "imported-scene-unavailable"
+                reason = f"{prefix}-unavailable"
         elif isinstance(assignment, Mapping) and assignment.get("mode") == "custom":
             theme_id = str(assignment.get("themeId", ""))
             declared_theme_id = theme_id

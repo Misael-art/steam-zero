@@ -817,32 +817,42 @@ Item {
                                             visible: modelData.visible
                                             z: index
 
-                                            Image {
-                                                id: layerImage
-                                                objectName: "sceneLayerImage"
+                                            // Recorte de `cover` só na foto: as alças ficam fora do clip
+                                            // e continuam recebendo o ponteiro.
+                                            Item {
                                                 anchors.fill: parent
-                                                visible: layerItem.modelData.kind === "image"
-                                                    && (layerEffect.status !== Loader.Ready || layerEffect.item === null)
-                                                source: layerItem.modelData.kind === "image" ? editor.masterUrl(layerItem.modelData.mediaId) : ""
-                                                fillMode: layerItem.modelData.recipe.fit === "contain" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
-                                                horizontalAlignment: layerItem.modelData.recipe.focalX < 0.34 ? Image.AlignLeft
-                                                    : (layerItem.modelData.recipe.focalX > 0.66 ? Image.AlignRight : Image.AlignHCenter)
-                                                verticalAlignment: layerItem.modelData.recipe.focalY < 0.34 ? Image.AlignTop
-                                                    : (layerItem.modelData.recipe.focalY > 0.66 ? Image.AlignBottom : Image.AlignVCenter)
-                                                layer.enabled: layerEffect.status === Loader.Ready
-                                                clip: true
-                                            }
-                                            Loader {
-                                                id: layerEffect
-                                                objectName: "sceneLayerEffect"
-                                                anchors.fill: parent
-                                                readonly property var effects: editor.recipeEffects(layerItem.modelData.recipe)
-                                                active: editor.recipeEffectsAvailable
-                                                    && layerItem.modelData.kind === "image" && effects.length > 0
-                                                source: active ? "MediaMultiEffectRenderer.qml" : ""
-                                                onLoaded: {
-                                                    item.sourceItem = layerImage
-                                                    item.effects = Qt.binding(function() { return layerEffect.effects })
+                                                clip: layerItem.modelData.kind === "image"
+                                                Image {
+                                                    id: layerImage
+                                                    objectName: "sceneLayerImage"
+                                                    // Mesmo recorte exato do renderer comum (SceneEsdeView):
+                                                    // `cover` cobre o slot e o ponto focal desloca a sobra.
+                                                    readonly property bool coverMode: layerItem.modelData.recipe.fit !== "contain"
+                                                    readonly property real coverScale: implicitWidth > 0 && implicitHeight > 0
+                                                        ? Math.max(layerItem.width / implicitWidth, layerItem.height / implicitHeight) : 1
+                                                    width: coverMode && implicitWidth > 0 ? implicitWidth * coverScale : layerItem.width
+                                                    height: coverMode && implicitHeight > 0 ? implicitHeight * coverScale : layerItem.height
+                                                    x: coverMode ? (layerItem.width - width) * layerItem.modelData.recipe.focalX : 0
+                                                    y: coverMode ? (layerItem.height - height) * layerItem.modelData.recipe.focalY : 0
+                                                    visible: layerItem.modelData.kind === "image"
+                                                        && (layerEffect.status !== Loader.Ready || layerEffect.item === null)
+                                                    source: layerItem.modelData.kind === "image" ? editor.masterUrl(layerItem.modelData.mediaId) : ""
+                                                    fillMode: coverMode ? Image.Stretch : Image.PreserveAspectFit
+                                                    layer.enabled: layerEffect.status === Loader.Ready
+                                                }
+                                                Loader {
+                                                    id: layerEffect
+                                                    objectName: "sceneLayerEffect"
+                                                    x: layerImage.x; y: layerImage.y
+                                                    width: layerImage.width; height: layerImage.height
+                                                    readonly property var effects: editor.recipeEffects(layerItem.modelData.recipe)
+                                                    active: editor.recipeEffectsAvailable
+                                                        && layerItem.modelData.kind === "image" && effects.length > 0
+                                                    source: active ? "MediaMultiEffectRenderer.qml" : ""
+                                                    onLoaded: {
+                                                        item.sourceItem = layerImage
+                                                        item.effects = Qt.binding(function() { return layerEffect.effects })
+                                                    }
                                                 }
                                             }
                                             Rectangle {

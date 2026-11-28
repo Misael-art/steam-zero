@@ -1671,6 +1671,19 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 scene_id = str(appearance["sceneId"])
                 imported_preview = resolve_journey_imported_scene(scene_id)
                 imported_states[scene_id] = imported_preview["state"]
+            elif isinstance(appearance, Mapping) and appearance.get("mode") == "authored-scene":
+                # Same key and same preview contract as imported scenes: the
+                # panel draws it with the shared scene renderer, from the
+                # saved revision the Launcher also reads.
+                from steamzero.adapters.scene_studio import resolve_journey_authored_scene
+                from steamzero.domain.experience_journey import scene_reference_key
+
+                imported_preview = resolve_journey_authored_scene(
+                    str(appearance["projectId"]),
+                    str(appearance["sceneId"]),
+                    root=self._control_server.scene_studio.root,
+                )
+                imported_states[str(scene_reference_key(appearance))] = imported_preview["state"]
             declared_theme_id = (
                 str(appearance.get("themeId"))
                 if isinstance(appearance, Mapping)
@@ -1868,10 +1881,12 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                     appearance.get("themeId"), str
                 ):
                     theme_ids.add(appearance["themeId"])
-                elif appearance.get("mode") == "imported-scene" and (
+                elif appearance.get("mode") in ("imported-scene", "authored-scene") and (
                     f"menu:{menu['id']}" in requested_stages
                 ):
-                    scene_ids.add(appearance["sceneId"])
+                    from steamzero.domain.experience_journey import scene_reference_key
+
+                    scene_ids.add(str(scene_reference_key(appearance)))
             for stage in document.get("sessionStages", []):
                 appearance = stage.get("appearance", {})
                 if appearance.get("mode") == "custom" and isinstance(
@@ -2261,16 +2276,24 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
         result["sourceState"] = str(model.get("state") or "unavailable")
         return result, session, menu, model
 
-    @staticmethod
-    def _journey_imported_scene_states(scene_ids: set[str]) -> dict[str, str]:
+    def _journey_imported_scene_states(self, scene_ids: set[str]) -> dict[str, str]:
+        from steamzero.adapters.scene_studio import resolve_journey_authored_scene
         from steamzero.domain.theme_scene import resolve_journey_imported_scene
 
         if len(scene_ids) > 32:
-            raise SteamZeroError("E-THEME-LIMIT", detail="consulte até 32 cenas RetroFE por vez")
-        return {
-            scene_id: str(resolve_journey_imported_scene(scene_id)["state"])
-            for scene_id in sorted(scene_ids)
-        }
+            raise SteamZeroError("E-THEME-LIMIT", detail="consulte até 32 cenas por vez")
+        states: dict[str, str] = {}
+        for key in sorted(scene_ids):
+            if key.startswith("authored:"):
+                project_id, _, scene_id = key.removeprefix("authored:").partition("/")
+                states[key] = str(
+                    resolve_journey_authored_scene(
+                        project_id, scene_id, root=self._control_server.scene_studio.root
+                    )["state"]
+                )
+            else:
+                states[key] = str(resolve_journey_imported_scene(key)["state"])
+        return states
 
     def _journey_catalog(self, models: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
         from steamzero.domain.theme_scene import list_imported_scene_ids
@@ -2319,6 +2342,7 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             "readModels": read_models,
             "themes": themes,
             "importedScenes": [{"id": scene_id} for scene_id in list_imported_scene_ids()],
+            "authoredScenes": self._control_server.scene_studio.catalog(),
             "bezels": list_bezel_resources(),
             "limits": {
                 "maxRecords": MAX_PUBLIC_RECORDS,

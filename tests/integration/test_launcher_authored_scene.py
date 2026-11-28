@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A Studio scene reaches the Launcher through the real ``main`` path.
+
+The menu appearance ``authored-scene`` is resolved by the Launcher from the
+saved revision, with the same compiled IR and revision hash that the Studio
+preview receives from ``resolve_journey_authored_scene``.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from steamzero.adapters.scene_studio import SceneStudioService, resolve_journey_authored_scene
+from steamzero.domain.experience_journey import JourneyDocument, JourneyStore
+from steamzero.launcher.app import main as launcher_main
+
+
+def _document(appearance: dict[str, str]) -> JourneyDocument:
+    return JourneyDocument.parse(
+        {
+            "schemaVersion": 3,
+            "kind": "steamzero-experience-journey-v3",
+            "id": "org.steamzero.authored-scene",
+            "name": "Cena do Studio",
+            "entryMenuId": "platforms",
+            "organization": [],
+            "menus": [
+                {
+                    "id": "platforms",
+                    "name": "Plataformas",
+                    "source": {"readModelId": "library.platforms"},
+                    "filters": [],
+                    "sort": [],
+                    "appearance": appearance,
+                }
+            ],
+            "connections": [],
+            "sessionStages": [],
+        }
+    )
+
+
+def _launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, appearance: dict[str, str]) -> Any:
+    isolated_root = tmp_path / "isolated-root"
+    isolated_root.mkdir(mode=0o700)
+    data_root = isolated_root / "data"
+    data_root.mkdir(mode=0o700)
+    app_data = data_root / "steamzero"
+    scenes = SceneStudioService(app_data / "scenes")
+    sid = scenes.create("org.test.launcher-scene", "Oficina")["sessionId"]
+    scenes.transact(sid, "add-text", {"text": "Meridiano", "x": 0.1, "y": 0.1})
+    scenes.save(sid)
+    store = JourneyStore(app_data / "journeys")
+    document = _document(appearance)
+    store.save(document)
+    assert store.set_active(store.load(document.id)) is None
+    library = tmp_path / "library.json"
+    library.write_text(
+        json.dumps({"games": [{"id": "celeste", "name": "Celeste", "platform": "nes"}]}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    monkeypatch.setenv("DISPLAY", ":0")
+
+    def forbidden(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("o launcher isolado consultou uma capacidade do host")
+
+    monkeypatch.setattr("steamzero.launcher.app._steam_catalog", forbidden)
+    monkeypatch.setattr("steamzero.launcher.app._host_accessibility", forbidden)
+    captured: dict[str, Any] = {}
+
+    def capture_bridge(bridge: Any) -> int:
+        captured["bridge"] = bridge
+        return 0
+
+    monkeypatch.setattr("steamzero.adapters.launcher_ui.launch_launcher_ui", capture_bridge)
+    argv = ["--library", str(library), "--isolated-library", "--isolated-root", str(isolated_root)]
+    assert launcher_main(argv) == 0
+    captured["scenes"] = app_data / "scenes"
+    return captured
+
+
+def test_launcher_draws_the_saved_studio_scene_with_the_preview_revision(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    appearance = {
+        "mode": "authored-scene",
+        "projectId": "org.test.launcher-scene",
+        "sceneId": "scene-1",
+    }
+    captured = _launch(tmp_path, monkeypatch, appearance)
+    theme = captured["bridge"].journey_current()["theme"]
+    preview = resolve_journey_authored_scene(
+        "org.test.launcher-scene", "scene-1", root=captured["scenes"]
+    )
+    assert theme["sceneResolutionState"] == "resolved"
+    assert theme["requestedSceneId"] == "authored:org.test.launcher-scene/scene-1"
+    assert theme["sceneRevision"] == preview["revision"]
+    assert theme["compiledScene"] == preview["scene"]
+    assert theme["sceneFidelity"]["losses"] == []
+    elements = theme["compiledScene"]["views"][0]["elements"]
+    assert [element["text"] for element in elements] == ["Meridiano"]
+
+
+def test_launcher_reports_a_missing_studio_scene_without_drawing_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    appearance = {"mode": "authored-scene", "projectId": "org.test.absent", "sceneId": "scene-1"}
+    captured = _launch(tmp_path, monkeypatch, appearance)
+    theme = captured["bridge"].journey_current()["theme"]
+    assert theme["sceneResolutionState"] == "failed"
+    assert "compiledScene" not in theme
+    assert theme["sceneDiagnostic"]

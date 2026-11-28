@@ -1706,6 +1706,57 @@ Rectangle {
                                 color: panel.textColor
                                 Layout.fillWidth: true
                             }
+                            Label {
+                                visible: !!panel.currentMenu && !!panel.currentMenu.appearance
+                                    && panel.currentMenu.appearance.mode === "authored-scene"
+                                text: visible ? qsTr("Cena do Studio deste menu: %1 · %2")
+                                    .arg(panel.currentMenu.appearance.projectId)
+                                    .arg(panel.currentMenu.appearance.sceneId) : ""
+                                textFormat: Text.PlainText
+                                wrapMode: Text.WordWrap
+                                color: panel.textColor
+                                Layout.fillWidth: true
+                            }
+                            Label {
+                                visible: (panel.catalog.authoredScenes || []).length === 0
+                                text: qsTr("Salve uma cena no editor de Cena para usá-la como composição deste menu.")
+                                wrapMode: Text.WordWrap
+                                color: panel.mutedColor
+                                Layout.fillWidth: true
+                            }
+                            RowLayout {
+                                visible: authoredScenePicker.count > 0
+                                Layout.fillWidth: true
+                                ComboBox {
+                                    id: authoredScenePicker
+                                    objectName: "journeyAuthoredScenePicker"
+                                    Layout.fillWidth: true
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    model: (panel.catalog.authoredScenes || []).map(function(row) {
+                                        return {label: row.projectName + " · " + row.name, key: row.key,
+                                                projectId: row.projectId, sceneId: row.sceneId}
+                                    })
+                                    textRole: "label"
+                                    valueRole: "key"
+                                    Accessible.name: qsTr("Cena do Studio para este menu")
+                                }
+                                Button {
+                                    objectName: "journeyApplyAuthoredScene"
+                                    text: qsTr("Usar cena do Studio")
+                                    Accessible.name: text
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    enabled: !panel.busy && panel.currentMenu !== null
+                                        && authoredScenePicker.currentIndex >= 0
+                                    onClicked: {
+                                        const row = authoredScenePicker.model[authoredScenePicker.currentIndex]
+                                        panel.transact("set-menu-appearance", {
+                                            menuId: panel.currentMenu.id,
+                                            appearance: {mode: "authored-scene", projectId: row.projectId,
+                                                         sceneId: row.sceneId}
+                                        })
+                                    }
+                                }
+                            }
                             RowLayout {
                                 visible: scenePicker.count > 0
                                 Layout.fillWidth: true

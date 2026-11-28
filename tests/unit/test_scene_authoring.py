@@ -320,13 +320,31 @@ def test_compile_scene_matches_renderer_ir_and_reports_losses() -> None:
     assert text["text"] == "Oficina" and text["layout"]["fontSize"] == 0.1
     assert text["appearance"]["color"] == "#13bdf2"
     assert [item["appearance"]["layer"] for item in view["elements"]] == [0, 1, 2]
-    losses = {(item["layerId"], item["feature"]) for item in compiled["fidelity"]["losses"]}
-    assert (photo, "recipe") in losses and (photo, "fit-cover") in losses
-    assert (title, "text-align") in losses
-    assert not any(layer_id == plain for layer_id, _ in losses)
-    assert compiled["fidelity"]["state"] == "partial"
+    assert image["appearance"]["fit"] == "cover"
+    assert image["appearance"]["effects"] == sa.recipe_effects(session.layer(photo)["recipe"])
+    assert {effect["type"] for effect in image["appearance"]["effects"]} == {"saturation"}
+    assert by_layer[plain]["appearance"]["fit"] == "contain"
+    assert by_layer[plain]["appearance"]["effects"] == []
+    assert text["appearance"]["align"] == "center" and text["appearance"]["wrap"] is True
+    assert (text["appearance"]["weight"], text["appearance"]["family"]) == ("bold", "sans")
+    # Color, framing, focal point and typography are executed, not lost.
+    assert compiled["fidelity"]["losses"] == []
+    assert compiled["fidelity"]["state"] == "complete"
     clean = sa.SceneAuthoringSession()
     clean.add_text("x", 0.1, 0.1)
     assert sa.compile_scene(clean.document, "scene-1", str)["fidelity"]["state"] == "complete"
     with pytest.raises(sa.SceneAuthoringError):
         sa.compile_scene(clean.document, "scene-9", str)
+
+
+def test_recipe_effects_mapping_matches_editor_presets() -> None:
+    base = sa.default_recipe()
+    assert sa.recipe_effects(base) == []
+    mono = sa.recipe_effects({**base, "preset": "mono", "brightness": -0.2})
+    assert mono == [
+        {"type": "saturation", "parameters": {"amount": -1.0}},
+        {"type": "brightness", "parameters": {"amount": -0.2}},
+    ]
+    warm = sa.recipe_effects({**base, "preset": "warm", "saturation": 1.5})
+    assert warm[0] == {"type": "saturation", "parameters": {"amount": 0.5}}
+    assert warm[-1]["parameters"]["color"] == "#ff9a3c"
