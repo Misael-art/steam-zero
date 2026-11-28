@@ -44,7 +44,13 @@ def _document(appearance: dict[str, str]) -> JourneyDocument:
     )
 
 
-def _launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, appearance: dict[str, str]) -> Any:
+def _launch(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    appearance: dict[str, str],
+    *,
+    with_wheel: bool = False,
+) -> Any:
     isolated_root = tmp_path / "isolated-root"
     isolated_root.mkdir(mode=0o700)
     data_root = isolated_root / "data"
@@ -53,6 +59,19 @@ def _launch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, appearance: dict[st
     scenes = SceneStudioService(app_data / "scenes")
     sid = scenes.create("org.test.launcher-scene", "Oficina")["sessionId"]
     scenes.transact(sid, "add-text", {"text": "Meridiano", "x": 0.1, "y": 0.1})
+    if with_wheel:
+        media = []
+        for index in range(3):
+            logo = tmp_path / f"logo-{index}.png"
+            logo.write_bytes(
+                b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR"
+                + (64).to_bytes(4, "big")
+                + (32).to_bytes(4, "big")
+                + b"\x08\x06\x00\x00\x00"
+                + bytes([index]) * 16
+            )
+            media.append(scenes.import_media(sid, logo, origin="library")["mediaId"])
+        scenes.transact(sid, "add-wheel", {"mediaIds": media})
     scenes.save(sid)
     store = JourneyStore(app_data / "journeys")
     document = _document(appearance)
@@ -116,3 +135,30 @@ def test_launcher_reports_a_missing_studio_scene_without_drawing_it(
     assert theme["sceneResolutionState"] == "failed"
     assert "compiledScene" not in theme
     assert theme["sceneDiagnostic"]
+
+
+def test_launcher_runs_the_saved_wheel_with_the_preview_states(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    appearance = {
+        "mode": "authored-scene",
+        "projectId": "org.test.launcher-scene",
+        "sceneId": "scene-1",
+    }
+    captured = _launch(tmp_path, monkeypatch, appearance, with_wheel=True)
+    theme = captured["bridge"].journey_current()["theme"]
+    preview = resolve_journey_authored_scene(
+        "org.test.launcher-scene", "scene-1", root=captured["scenes"]
+    )
+    assert theme["sceneRevision"] == preview["revision"]
+    assert theme["compiledScene"] == preview["scene"]
+    wheel = next(
+        element
+        for element in theme["compiledScene"]["views"][0]["elements"]
+        if element["kind"] == "wheel"
+    )
+    assert wheel["wheel"]["count"] == 3 and len(wheel["wheel"]["states"]) == 3
+    assert {entry["recipeName"] for entry in wheel["wheel"]["states"][0]["entries"]} == {
+        "side",
+        "center",
+    }

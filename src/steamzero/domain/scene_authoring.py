@@ -257,6 +257,76 @@ def new_document(name: str = "Experiência") -> dict[str, Any]:
     }
 
 
+WHEEL_MIN_ITEMS = 2
+WHEEL_MAX_ITEMS = 12
+WHEEL_SIDE_MODES = frozenset({"grayscale", "silhouette"})
+WHEEL_EASINGS = ("linear", "quadOut", "cubicOut", "cubicInOut", "backOut")
+WHEEL_INTERRUPTIONS = frozenset({"retarget", "snap"})
+
+
+def default_wheel() -> dict[str, Any]:
+    """Section 22.5: one coloured master per item, sides and centre by recipe."""
+    return {
+        "items": [],
+        "selected": 0,
+        "itemWidth": 0.2,
+        "itemHeight": 0.7,
+        "gap": 0.02,
+        "side": {"mode": "grayscale", "color": "#ffffff", "opacity": 0.55, "scale": 0.75},
+        "center": {"saturation": 1.0, "outlineWidth": 4.0, "outlineColor": "#ffffff", "scale": 1.2},
+        "motion": {"durationMs": 220, "easing": "cubicOut", "interruption": "retarget"},
+    }
+
+
+def validate_wheel(raw: Mapping[str, Any], master_ids: Iterable[str]) -> dict[str, Any]:
+    base = default_wheel()
+    if not isinstance(raw, Mapping) or set(raw) - set(base):
+        raise SceneAuthoringError("wheel contém campos não publicados")
+    merged: dict[str, Any] = {**base, **deepcopy(dict(raw))}
+    for group in ("side", "center", "motion"):
+        part = merged[group]
+        if not isinstance(part, Mapping) or set(part) - set(base[group]):
+            raise SceneAuthoringError(f"wheel.{group} contém campos não publicados")
+        merged[group] = {**base[group], **dict(part)}
+    items = merged["items"]
+    known = set(master_ids)
+    if not isinstance(items, list) or not WHEEL_MIN_ITEMS <= len(items) <= WHEEL_MAX_ITEMS:
+        raise SceneAuthoringError(
+            f"a wheel precisa de {WHEEL_MIN_ITEMS} a {WHEEL_MAX_ITEMS} logos da biblioteca"
+        )
+    if any(str(item) not in known for item in items):
+        raise SceneAuthoringError("logo da wheel não está na biblioteca do projeto")
+    merged["items"] = [str(item) for item in items]
+    selected = merged["selected"]
+    if isinstance(selected, bool) or not isinstance(selected, int):
+        raise SceneAuthoringError("item em foco precisa ser um índice")
+    merged["selected"] = max(0, min(len(items) - 1, selected))
+    merged["itemWidth"] = _clamp(_number(merged["itemWidth"], "largura do item"), 0.05, 1.0)
+    merged["itemHeight"] = _clamp(_number(merged["itemHeight"], "altura do item"), 0.05, 1.0)
+    merged["gap"] = _clamp(_number(merged["gap"], "espaço"), 0.0, 0.2)
+    side, center, motion = merged["side"], merged["center"], merged["motion"]
+    if side["mode"] not in WHEEL_SIDE_MODES:
+        raise SceneAuthoringError("aparência lateral precisa ser grayscale ou silhouette")
+    for group, field in ((side, "color"), (center, "outlineColor")):
+        color = str(group[field]).lower()
+        if not _COLOR.match(color):
+            raise SceneAuthoringError("cor da wheel precisa ser #rrggbb")
+        group[field] = color
+    side["opacity"] = _clamp(_number(side["opacity"], "opacidade lateral"), 0.0, 1.0)
+    side["scale"] = _clamp(_number(side["scale"], "escala lateral"), 0.25, 1.0)
+    center["saturation"] = _clamp(_number(center["saturation"], "saturação central"), 0.0, 2.0)
+    center["outlineWidth"] = _clamp(_number(center["outlineWidth"], "contorno"), 0.0, 24.0)
+    center["scale"] = _clamp(_number(center["scale"], "escala central"), 1.0, 2.0)
+    duration = motion["durationMs"]
+    if isinstance(duration, bool) or not isinstance(duration, int) or not 0 <= duration <= 1500:
+        raise SceneAuthoringError("duração da transição fora de 0..1500 ms")
+    if motion["easing"] not in WHEEL_EASINGS:
+        raise SceneAuthoringError("curva da transição não disponível")
+    if motion["interruption"] not in WHEEL_INTERRUPTIONS:
+        raise SceneAuthoringError("interrupção precisa ser retarget ou snap")
+    return merged
+
+
 def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
     """Validate structure, budgets and references of a scene-authoring document."""
     version = raw.get("schemaVersion")
@@ -308,8 +378,14 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
             layer_ids.add(layer["id"])
             if layer.get("kind") == "image" and layer.get("mediaId") not in master_ids:
                 raise SceneAuthoringError(f"camada {layer['id']} referencia mestre ausente")
-            if layer.get("kind") not in {"image", "text"}:
+            if layer.get("kind") not in {"image", "text", "wheel"}:
                 raise SceneAuthoringError("natureza de camada desconhecida")
+            if layer["kind"] == "wheel":
+                if version == SCHEMA_VERSION:
+                    raise SceneAuthoringError("wheel exige um documento de cena v2")
+                layer["wheel"] = validate_wheel(layer.get("wheel", {}), master_ids)
+            elif "wheel" in layer:
+                raise SceneAuthoringError("configuração de wheel só se aplica a camadas wheel")
             for key in ("x", "y", "w", "h"):
                 _number(layer.get(key), key)
             if layer["w"] < MIN_SIZE or layer["h"] < MIN_SIZE:
@@ -459,7 +535,9 @@ class SceneAuthoringSession:
         candidate = deepcopy(self._data)
         mutate(candidate)
         if candidate["schemaVersion"] == SCHEMA_VERSION and any(
-            layer.get("timelines") or layer.get("recipe", {}).get("effects")
+            layer.get("timelines")
+            or layer.get("recipe", {}).get("effects")
+            or layer.get("kind") == "wheel"
             for scene in candidate["scenes"]
             for layer in scene["layers"]
         ):
@@ -801,6 +879,51 @@ class SceneAuthoringSession:
         self._commit(mutate)
         return self.layer(layer_id)
 
+    def add_wheel(self, media_ids: Sequence[str], x: float = 0.1, y: float = 0.35) -> str:
+        """Create a wheel from library logos; each item keeps its one master."""
+        layer_id = self._new_id("wheel", (layer["id"] for layer in self._scene()["layers"]))
+        wheel = {**default_wheel(), "items": [str(item) for item in media_ids]}
+
+        def mutate(data: dict[str, Any]) -> None:
+            self._scene_layers(data).append(
+                {
+                    "id": layer_id,
+                    "kind": "wheel",
+                    "name": "Wheel",
+                    "x": float(x),
+                    "y": float(y),
+                    "w": 0.8,
+                    "h": 0.3,
+                    "visible": True,
+                    "locked": False,
+                    "recipe": default_recipe(),
+                    "wheel": wheel,
+                }
+            )
+
+        self._commit(mutate)
+        self.selection = [layer_id]
+        return layer_id
+
+    def set_wheel(self, layer_id: str, **changes: Any) -> dict[str, Any]:
+        """Edit items, focus, sizes and the side/centre/motion groups (merged)."""
+        if self.layer(layer_id)["kind"] != "wheel":
+            raise SceneAuthoringError("camada não é uma wheel")
+
+        def mutate(data: dict[str, Any]) -> None:
+            layer = self._editable(data, layer_id)
+            wheel = deepcopy(layer["wheel"])
+            for key, value in changes.items():
+                if key in ("side", "center", "motion") and isinstance(value, Mapping):
+                    wheel[key] = {**wheel[key], **dict(value)}
+                else:
+                    wheel[key] = value
+            layer["wheel"] = wheel
+
+        self._commit(mutate)
+        wheel: dict[str, Any] = self.layer(layer_id)["wheel"]
+        return wheel
+
     def set_text(self, layer_id: str, *, text: str | None = None, **style: Any) -> dict[str, Any]:
         """Edit the content and typography of a text layer."""
         if self.layer(layer_id)["kind"] != "text":
@@ -1045,6 +1168,123 @@ def _compile_timeline(
     return blocks
 
 
+REFERENCE_STAGE = (1280.0, 720.0)
+
+
+def wheel_asset_recipes(wheel: Mapping[str, Any]) -> dict[str, Any]:
+    """Side and centre derived from the same master by recipe (no edited copies)."""
+    side = wheel["side"]
+    center = wheel["center"]
+    side_node = (
+        {"type": "grayscale", "parameters": {"amount": 1.0}}
+        if side["mode"] == "grayscale"
+        else {"type": "silhouette", "parameters": {"color": side["color"], "opacity": 1.0}}
+    )
+    center_nodes: list[dict[str, Any]] = []
+    if center["saturation"] != 1.0:
+        center_nodes.append({"type": "saturation", "parameters": {"amount": center["saturation"]}})
+    if center["outlineWidth"] > 0:
+        center_nodes.append(
+            {
+                "type": "outline",
+                "parameters": {
+                    "width": max(1.0, float(center["outlineWidth"])),
+                    "color": center["outlineColor"],
+                    "opacity": 1.0,
+                    "position": "outer",
+                    "mask": "alpha",
+                },
+            }
+        )
+    return {
+        "side": {"source": "logo", "nodes": [side_node], "fallback": "source"},
+        "center": {"source": "logo", "nodes": center_nodes, "fallback": "source"},
+    }
+
+
+def compile_wheel(layer: Mapping[str, Any], master_source: Callable[[str], str]) -> dict[str, Any]:
+    """Resolve the wheel once per focus position through the shared layout engine.
+
+    ``states[i]`` is the ``SceneRepeater`` layout with item ``i`` in the centre;
+    entries keep their identity key across states, so the renderer retargets
+    the same delegates and the motion transitions stay interruptible.
+    """
+    from steamzero.domain.scene_layout import (
+        LayoutBounds,
+        LayoutRecipeBook,
+        resolve_scene_layouts,
+    )
+
+    wheel = layer["wheel"]
+    bounds_w = REFERENCE_STAGE[0] * float(layer["w"])
+    bounds_h = REFERENCE_STAGE[1] * float(layer["h"])
+    rows = [
+        {"id": f"item-{index}", "logoUrl": master_source(media_id), "mediaId": media_id}
+        for index, media_id in enumerate(wheel["items"])
+    ]
+    side, center, motion = wheel["side"], wheel["center"], wheel["motion"]
+    duration = int(motion["durationMs"])
+    transition = {"duration": duration, "easing": motion["easing"]}
+    states = []
+    for selected in range(len(rows)):
+        book = LayoutRecipeBook.from_dict(
+            {
+                "schemaVersion": 1,
+                "layouts": {
+                    "wheel": {
+                        "source": "wheel.items",
+                        "kind": "wheel",
+                        "direction": "horizontal",
+                        "selected": selected,
+                        "maxItems": len(rows),
+                        "gap": float(wheel["gap"]) * bounds_w,
+                        "item": {
+                            "width": max(8.0, float(wheel["itemWidth"]) * bounds_w),
+                            "height": max(8.0, float(wheel["itemHeight"]) * bounds_h),
+                        },
+                        "template": {
+                            "id": "logo",
+                            "kind": "image",
+                            # Papel de mídia publicado "logo": a URI passa pela validação
+                            # pública do resolvedor, como em qualquer tema.
+                            "properties": {"source": {"binding": "item.logoUrl", "fallback": ""}},
+                        },
+                        "imageRecipes": {"normal": "side", "focused": "center"},
+                        "offset": {
+                            "minScale": float(side["scale"]),
+                            "minOpacity": float(side["opacity"]),
+                            "scaleStep": max(0.0, min(0.5, 1.0 - float(side["scale"]))),
+                            "opacityStep": max(0.0, min(0.5, 1.0 - float(side["opacity"]))),
+                        },
+                        "highlight": {"scale": float(center["scale"]), "opacity": 1.0},
+                        "motion": {
+                            "enter": "wheel-move",
+                            "exit": "wheel-move",
+                            "move": "wheel-move",
+                            "interruption": motion["interruption"],
+                        },
+                    }
+                },
+            }
+        )
+        resolved = resolve_scene_layouts(
+            book,
+            {"wheel": {"items": rows}},
+            bounds=LayoutBounds(bounds_w, bounds_h),
+            asset_recipes=wheel_asset_recipes(wheel),
+            motion={"transitions": {"wheel-move": transition}, "states": {}},
+        ).to_qml_object()
+        states.append(resolved["layouts"]["wheel"])
+    return {
+        "states": states,
+        "selected": int(wheel["selected"]),
+        "count": len(rows),
+        "bounds": {"width": bounds_w, "height": bounds_h},
+        "items": [row["mediaId"] for row in rows],
+        "focusIndicator": {"outlineColor": center["outlineColor"]},
+    }
+
+
 def compile_scene(
     document: Mapping[str, Any],
     scene_id: str,
@@ -1089,6 +1329,8 @@ def compile_scene(
                 focalY=float(recipe["focalY"]),
                 effects=recipe_effects(recipe),
             )
+        elif layer["kind"] == "wheel":
+            element["wheel"] = compile_wheel(layer, master_source)
         else:
             style = layer["style"]
             element["text"] = str(layer.get("text", ""))

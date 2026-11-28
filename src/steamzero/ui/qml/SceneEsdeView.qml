@@ -377,6 +377,7 @@ Item {
         // posição e outra cor — dois conjuntos de atalhos disputando o rodapé.
         if (element.layout && element.layout.scope === "menu") return false
         if (element.kind === "image") return !!view.sourceFor(element, view.selectedItem, "cover")
+        if (element.kind === "wheel") return !!element.wheel && element.wheel.count > 0
         if (element.kind === "text" || element.kind === "boundText")
             return !!(element.text || element.binding || view.selectedItem)
         if (element.kind === "video")
@@ -786,6 +787,7 @@ Item {
                 if (!view.isDrawable(modelData))
                     return null
                 if (modelData.kind === "image") return imageComponent
+                if (modelData.kind === "wheel") return wheelComponent
                 if (modelData.kind === "text" || modelData.kind === "boundText") return textComponent
                 if (modelData.kind === "video") return videoComponent
                 if (modelData.kind === "carousel") return carouselComponent
@@ -1042,6 +1044,19 @@ Item {
                             }
                         }
                     }
+                }
+            }
+
+            Component {
+                id: wheelComponent
+                // Wheel da Cena do Studio: os estados já vêm resolvidos pela
+                // Theme Engine; a seleção do runtime escolhe o estado.
+                SceneWheelView {
+                    wheel: modelData.wheel
+                    selected: view.interactive ? view.activeItemIndex
+                        : (modelData.wheel && modelData.wheel.selected !== undefined ? modelData.wheel.selected : 0)
+                    reducedMotion: view.reducedMotion
+                    highContrast: view.highContrast
                 }
             }
 

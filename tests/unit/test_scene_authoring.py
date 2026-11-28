@@ -412,3 +412,113 @@ def test_scene_effects_and_motion_keep_the_master_and_round_trip(
         with pytest.raises(sa.SceneAuthoringError, match="excede o limite"):
             session.set_timeline(pasted, "exit", [start, end])
     assert session.document == before
+
+
+def _logos(session: sa.SceneAuthoringSession, count: int) -> list[str]:
+    return [
+        session.import_master(
+            b"\x89PNG\r\n\x1a\n" + bytes([index]) * 96,
+            name=f"Logo {index}",
+            media_type="image/png",
+            width=400,
+            height=200,
+            origin="library",
+            source_ref=f"library://logo-{index}",
+        )
+        for index in range(count)
+    ]
+
+
+def test_wheel_from_library_logos_is_validated_editable_and_undoable() -> None:
+    session = sa.SceneAuthoringSession()
+    logos = _logos(session, 5)
+    with pytest.raises(sa.SceneAuthoringError):
+        session.add_wheel(logos[:1])
+    with pytest.raises(sa.SceneAuthoringError):
+        session.add_wheel([logos[0], "f" * 64])
+    wheel_id = session.add_wheel(logos)
+    document = session.document
+    assert document["schemaVersion"] == sa.EFFECTS_SCHEMA_VERSION
+    assert session.layer(wheel_id)["wheel"]["items"] == logos
+    edited = session.set_wheel(
+        wheel_id,
+        side={"mode": "silhouette", "color": "#FFFFFF", "opacity": 0.4},
+        center={"outlineWidth": 6, "outlineColor": "#13BDF2"},
+        motion={"durationMs": 300, "interruption": "snap"},
+        selected=9,
+    )
+    assert edited["side"] == {
+        "mode": "silhouette",
+        "color": "#ffffff",
+        "opacity": 0.4,
+        "scale": 0.75,
+    }
+    assert edited["center"]["outlineColor"] == "#13bdf2" and edited["center"]["scale"] == 1.2
+    assert edited["selected"] == 4
+    for bad in (
+        {"side": {"mode": "sepia"}},
+        {"motion": {"easing": "bounce"}},
+        {"items": logos * 3},
+    ):
+        with pytest.raises(sa.SceneAuthoringError):
+            session.set_wheel(wheel_id, **bad)
+    session.undo()
+    assert session.layer(wheel_id)["wheel"]["side"]["mode"] == "grayscale"
+    assert len(session.document["masters"]) == 5
+    with pytest.raises(sa.SceneAuthoringError):
+        session.set_wheel(session.add_text("x", 0.1, 0.1), selected=1)
+
+
+def test_compiled_wheel_uses_one_master_per_item_and_recipes_per_state() -> None:
+    session = sa.SceneAuthoringSession()
+    logos = _logos(session, 4)
+    wheel_id = session.add_wheel(logos)
+    session.set_wheel(wheel_id, center={"saturation": 1.3}, motion={"durationMs": 180})
+    element = sa.compile_scene(session.document, "scene-1", lambda sha: f"file:///m/{sha}")[
+        "scene"
+    ]["views"][0]["elements"][0]
+    wheel = element["wheel"]
+    assert element["kind"] == "wheel" and wheel["count"] == 4 and len(wheel["states"]) == 4
+    for focus, state in enumerate(wheel["states"]):
+        entries = state["entries"]
+        assert [entry["key"] for entry in entries] == [f"item-{i}" for i in range(4)]
+        assert [entry["source"] for entry in entries] == [f"file:///m/{sha}" for sha in logos]
+        assert [entry["state"] for entry in entries].count("focused") == 1
+        assert entries[focus]["state"] == "focused" and entries[focus]["recipeName"] == "center"
+        centre = entries[focus]["recipe"]["nodes"]
+        assert {node["type"] for node in centre} == {"saturation", "outline"}
+        outline = next(node for node in centre if node["type"] == "outline")
+        assert outline["parameters"]["mask"] == "alpha"
+        sides = [entry for index, entry in enumerate(entries) if index != focus]
+        assert {entry["recipeName"] for entry in sides} == {"side"}
+        assert all(entry["recipe"]["nodes"][0]["type"] == "grayscale" for entry in sides)
+        assert all(entry["scale"] < entries[focus]["scale"] for entry in sides)
+        assert entries[focus]["motionTransitions"]["move"] == {
+            "duration": 180,
+            "easing": "cubicOut",
+        }
+        assert entries[focus]["interruption"] == "retarget"
+    recipes = sa.wheel_asset_recipes(
+        {
+            **session.layer(wheel_id)["wheel"],
+            "center": {
+                "saturation": 1.0,
+                "outlineWidth": 0.0,
+                "outlineColor": "#ffffff",
+                "scale": 1.2,
+            },
+        }
+    )
+    assert recipes["center"]["nodes"] == []
+
+
+def test_wheel_round_trip_keeps_it_editable(tmp_path: Path) -> None:
+    session = sa.SceneAuthoringSession()
+    logos = _logos(session, 3)
+    wheel_id = session.add_wheel(logos)
+    session.set_wheel(wheel_id, side={"mode": "silhouette"})
+    target = tmp_path / "wheel.scene.json"
+    sa.save(target, session.document)
+    reopened = sa.SceneAuthoringSession(sa.load(target))
+    assert reopened.document == session.document
+    assert reopened.set_wheel(wheel_id, selected=2)["selected"] == 2

@@ -26,7 +26,11 @@
     "docs/09-operations/evidence/2026-11-06-studio-autoria-visual",
     "tests/integration/test_launcher_authored_scene.py",
     "tests/qml/check_studio_scene_renderer_parity.qml",
-    "docs/09-operations/evidence/2026-11-28-studio-scene-renderer-parity"
+    "docs/09-operations/evidence/2026-11-28-studio-scene-renderer-parity",
+    "src/steamzero/ui/qml/SceneWheelView.qml",
+    "tests/qml/check_scene_wheel_view.qml",
+    "tests/integration/test_scene_wheel_view.py",
+    "docs/09-operations/evidence/2026-11-28-studio-wheel-22-5"
   ],
   "sharedPaths": [
     "src/steamzero/domain/experience_journey.py",
@@ -43,6 +47,6 @@
     "src/steamzero/ui/qml/SceneEsdeView.qml",
     "src/steamzero/launcher/app.py"
   ],
-  "nextAction": "Assunção serial por Codex, autorizada pelo proprietário em 2026-11-28, sobre be9b34c28b903d37a699566bea5bc49bff299cf0, sem executor concorrente. Autorizar efeitos e keyframes pela Cena, testar em fonte e manter instalação e boot para o aceite final. SceneEsdeView.qml permanece compartilhado e cedido pelas frentes WS-2026-10-JOURNEY-LAUNCHER-SESSION e WS-2026-10-STUDIO-DRAFT-HISTORY para integração serial; a cessão do lote 2 foi registrada retrospectivamente e a devolução fica após o merge. Código verificado em fonte: 7c964531 e integração compartilhada 12019ce6. O checkpoint remoto depende do gate visual canônico disponível localmente. A integral deste host repetiu duas divergências preexistentes nos goldens de importação. Após o checkpoint, retomar wheel de master único e contorno na Cena.",
+  "nextAction": "Wheel 22.5 entregue em fonte; próximo lote recortes e máscaras na Cena. SceneEsdeView.qml segue sob a cessão retrospectiva registrada (tipo wheel acrescentado).",
   "updatedAt": "2026-11-28"
 }

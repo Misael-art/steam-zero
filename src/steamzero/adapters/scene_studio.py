@@ -157,7 +157,19 @@ class SceneStudioService:
                     "pending": token in self._draft_pending,
                 },
                 "masterRoot": str(self._masters_dir()),
+                "compiledWheels": self._compiled_wheels(session),
             }
+
+    def _compiled_wheels(self, session: sa.SceneAuthoringSession) -> dict[str, Any]:
+        """Wheels of the open scene resolved by the same compiler the Launcher reads."""
+        masters = self._masters_dir()
+        return {
+            str(layer["id"]): sa.compile_wheel(
+                layer, lambda media_id: (masters / media_id).resolve().as_uri()
+            )
+            for layer in session.layers()
+            if layer["kind"] == "wheel"
+        }
 
     def _locate(self, master: Mapping[str, Any]) -> bytes | None:
         stored = self._masters_dir() / str(master["id"])
@@ -301,6 +313,14 @@ class SceneStudioService:
                 session.set_text(
                     str(payload["layerId"]), text=None if text is None else str(text), **style
                 )
+            elif operation == "add-wheel":
+                session.add_wheel(
+                    [str(item) for item in payload["mediaIds"]],
+                    float(payload.get("x", 0.1)),
+                    float(payload.get("y", 0.35)),
+                )
+            elif operation == "set-wheel":
+                session.set_wheel(str(payload["layerId"]), **dict(payload["changes"]))
             elif operation == "rename-layer":
                 session.rename_layer(str(payload["layerId"]), str(payload["name"]))
             elif operation == "copy":

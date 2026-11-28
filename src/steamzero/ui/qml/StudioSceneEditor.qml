@@ -45,6 +45,28 @@ Item {
     property real zoom: 0
     property bool keepAspect: true
     property bool busy: false
+    // Foco de prévia por wheel (não persistido): navegar não altera o documento.
+    property var wheelPreview: ({})
+    readonly property var compiledWheels: snapshot && snapshot.compiledWheels ? snapshot.compiledWheels : ({})
+
+    function wheelPreviewIndex(layerId) {
+        const value = wheelPreview[layerId]
+        if (value !== undefined)
+            return value
+        const compiled = compiledWheels[layerId]
+        return compiled ? compiled.selected : 0
+    }
+
+    function stepWheel(layerId, delta) {
+        const next = Object.assign({}, wheelPreview)
+        next[layerId] = wheelPreviewIndex(layerId) + delta
+        wheelPreview = next
+    }
+
+    function setWheel(changes, message) {
+        if (selectedLayer && selectedLayer.kind === "wheel")
+            edit("set-wheel", {layerId: selectedLayer.id, changes: changes}, message)
+    }
     signal closeRequested()
     // Emitido quando uma edição é recusada: os campos voltam ao documento.
     signal resync()
@@ -157,14 +179,27 @@ Item {
         return snapshot.saved ? qsTr("Salvo") : qsTr("Projeto novo")
     }
 
+    // Pedidos são assíncronos e podem responder fora de ordem. O serviço aplica
+    // as edições na ordem de chegada; a resposta de um pedido anterior ao último
+    // já aplicado é descartada para não restaurar um snapshot antigo.
+    property int requestSequence: 0
+    property int appliedSequence: 0
+
     function call(action, payload, onSuccess) {
         editor.busy = true
+        const sequence = ++editor.requestSequence
         const dispatched = requestAction(action, payload, function(result) {
-            editor.busy = false
+            if (sequence < editor.appliedSequence)
+                return
+            editor.appliedSequence = sequence
+            editor.busy = sequence !== editor.requestSequence
             editor.noticeIsError = false
             if (onSuccess)
                 onSuccess(result || ({}))
         }, function(error) {
+            if (sequence < editor.appliedSequence)
+                return
+            editor.appliedSequence = sequence
             editor.busy = false
             editor.notice = typeof error === "string" ? error
                 : (error && error.detail ? String(error.detail) : qsTr("A edição foi recusada"))
@@ -638,6 +673,18 @@ Item {
                             }
                         }
                     }
+                    Button {
+                        objectName: "sceneCreateWheel"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: qsTr("Criar wheel com estes logos")
+                        enabled: !!editor.snapshot && editor.filteredMasters.length >= 2
+                            && editor.filteredMasters.length <= 12
+                        ToolTip.visible: hovered
+                        ToolTip.text: qsTr("Uma wheel usa cada logo uma vez; laterais e centro são receitas sobre o mesmo original (2 a 12 logos).")
+                        onClicked: editor.edit("add-wheel", {mediaIds: editor.filteredMasters.map(function(m) { return m.id })},
+                                               qsTr("Wheel criada com %1 logos.").arg(editor.filteredMasters.length))
+                    }
                     Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
@@ -903,6 +950,15 @@ Item {
                                                     color: editor.textColor
                                                     text: qsTr("Foto indisponível — reconecte ou remova")
                                                 }
+                                            }
+                                            SceneWheelView {
+                                                objectName: "sceneLayerWheel"
+                                                anchors.fill: parent
+                                                visible: layerItem.modelData.kind === "wheel"
+                                                wheel: layerItem.modelData.kind === "wheel"
+                                                    ? (editor.compiledWheels[layerItem.modelData.id] || ({})) : ({})
+                                                selected: editor.wheelPreviewIndex(layerItem.modelData.id)
+                                                reducedMotion: editor.reducedMotion
                                             }
                                             Text {
                                                 objectName: "sceneLayerText"
@@ -1423,6 +1479,224 @@ Item {
                             enabled: visible && !editor.selectedLayer.locked && !editor.busy
                             text: qsTr("Editar timeline…")
                             onClicked: timeline.open()
+                        }
+
+                        // Wheel (seção 22.5): master único por item, aparências por receita.
+                        ColumnLayout {
+                            id: wheelInspector
+                            objectName: "sceneWheelInspector"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            // Rótulos com quebra reportam a linha inteira como largura
+                            // implícita; a seção fica presa à largura útil do inspetor.
+                            Layout.preferredWidth: inspectorScroll.availableWidth
+                            Layout.maximumWidth: inspectorScroll.availableWidth
+                            visible: editor.selectedLayer !== null && editor.selectedLayer.kind === "wheel"
+                            spacing: 4
+                            readonly property var wheel: visible ? editor.selectedLayer.wheel : null
+                            Label { text: qsTr("Wheel"); color: editor.textColor; font.bold: true }
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                color: editor.mutedColor; font.pixelSize: 12
+                                text: qsTr("Cada logo é um original da biblioteca, usado uma vez. Laterais e centro são receitas: nenhum arquivo é editado ou copiado.")
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Button {
+                                    objectName: "sceneWheelPrevious"; text: qsTr("◀")
+                                    Accessible.name: qsTr("Foco anterior na prévia")
+                                    onClicked: editor.stepWheel(editor.selectedLayer.id, -1)
+                                }
+                                Label {
+                                    objectName: "sceneWheelFocusLabel"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    elide: Text.ElideRight
+                                    horizontalAlignment: Text.AlignHCenter
+                                    color: editor.textColor
+                                    readonly property var compiled: wheelInspector.visible ? editor.compiledWheels[editor.selectedLayer.id] : null
+                                    readonly property int index: compiled && compiled.count
+                                        ? ((editor.wheelPreviewIndex(editor.selectedLayer.id) % compiled.count) + compiled.count) % compiled.count : 0
+                                    text: compiled ? qsTr("Foco: %1 de %2 · %3").arg(index + 1).arg(compiled.count)
+                                        .arg(editor.masterName(compiled.items[index])) : ""
+                                }
+                                Button {
+                                    objectName: "sceneWheelNext"; text: qsTr("▶")
+                                    Accessible.name: qsTr("Próximo foco na prévia")
+                                    onClicked: editor.stepWheel(editor.selectedLayer.id, 1)
+                                }
+                            }
+                            Button {
+                                objectName: "sceneWheelSetStart"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: qsTr("Foco inicial")
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Usar o foco da prévia como foco inicial da wheel")
+                                onClicked: editor.setWheel({selected: Number(editor.wheelPreviewIndex(editor.selectedLayer.id)) % Math.max(1, wheelInspector.wheel.items.length)})
+                            }
+                            Repeater {
+                                model: wheelInspector.wheel ? wheelInspector.wheel.items : []
+                                delegate: RowLayout {
+                                    id: wheelItemRow
+                                    required property var modelData
+                                    required property int index
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Label { Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight; color: editor.textColor
+                                        text: (wheelItemRow.index + 1) + ". " + editor.masterName(wheelItemRow.modelData)
+                                            + (editor.mediaStatus[wheelItemRow.modelData] !== "available" ? qsTr(" · ausente") : "") }
+                                    Button { text: "↑"; implicitWidth: 32; enabled: wheelItemRow.index > 0
+                                        Accessible.name: qsTr("Mover logo para cima")
+                                        onClicked: { const items = wheelInspector.wheel.items.slice(); const t = items[wheelItemRow.index - 1]
+                                            items[wheelItemRow.index - 1] = items[wheelItemRow.index]; items[wheelItemRow.index] = t; editor.setWheel({items: items}) } }
+                                    Button { text: "✕"; implicitWidth: 32; enabled: wheelInspector.wheel.items.length > 2
+                                        Accessible.name: qsTr("Remover logo da wheel")
+                                        onClicked: { const items = wheelInspector.wheel.items.slice(); items.splice(wheelItemRow.index, 1); editor.setWheel({items: items}) } }
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                ComboBox {
+                                    id: wheelAddPicker
+                                    objectName: "sceneWheelAddPicker"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    model: editor.masters.map(function(m) { return m.name })
+                                    Accessible.name: qsTr("Logo para adicionar")
+                                }
+                                Button {
+                                    objectName: "sceneWheelAdd"; text: qsTr("＋")
+                                    enabled: wheelInspector.wheel !== null && wheelInspector.wheel.items.length < 12 && wheelAddPicker.currentIndex >= 0
+                                    Accessible.name: qsTr("Adicionar logo à wheel")
+                                    onClicked: editor.setWheel({items: wheelInspector.wheel.items.concat([editor.masters[wheelAddPicker.currentIndex].id])})
+                                }
+                            }
+                            Label { text: qsTr("Laterais"); color: editor.textColor; font.bold: true }
+                            Flow {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 4
+                                Repeater {
+                                    model: [["grayscale", qsTr("Monocromático")], ["silhouette", qsTr("Silhueta")]]
+                                    delegate: Button {
+                                        required property var modelData
+                                        objectName: "sceneWheelSide-" + modelData[0]
+                                        text: modelData[1]
+                                        checkable: true
+                                        checked: !!wheelInspector.wheel && wheelInspector.wheel.side.mode === modelData[0]
+                                        onClicked: editor.setWheel({side: {mode: modelData[0]}})
+                                    }
+                                }
+                            }
+                            SyncedField {
+                                objectName: "sceneWheelSideColor"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: 40
+                                visible: !!wheelInspector.wheel && wheelInspector.wheel.side.mode === "silhouette"
+                                modelText: wheelInspector.wheel ? wheelInspector.wheel.side.color : ""
+                                placeholderText: qsTr("Cor da silhueta")
+                                validator: RegularExpressionValidator { regularExpression: /#?[0-9a-fA-F]{6}/ }
+                                onEditingFinished: editor.setWheel({side: {color: text.charAt(0) === "#" ? text : "#" + text}})
+                            }
+                            Repeater {
+                                model: [["side", "opacity", qsTr("Opacidade lateral"), 0, 1, "%"], ["side", "scale", qsTr("Escala lateral"), 0.25, 1, "×"],
+                                        ["center", "scale", qsTr("Escala do centro"), 1, 2, "×"], ["center", "saturation", qsTr("Saturação do centro"), 0, 2, "%"],
+                                        ["center", "outlineWidth", qsTr("Contorno do centro (px)"), 0, 24, "px"]]
+                                delegate: ColumnLayout {
+                                    id: wheelSliderRow
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    spacing: 0
+                                    readonly property real current: wheelInspector.wheel ? Number(wheelInspector.wheel[modelData[0]][modelData[1]]) : 0
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Label { text: wheelSliderRow.modelData[2]; color: editor.mutedColor; font.pixelSize: 12; Layout.fillWidth: true; Layout.minimumWidth: 0; elide: Text.ElideRight }
+                                        Label {
+                                            color: editor.textColor; font.pixelSize: 12
+                                            text: wheelSliderRow.modelData[5] === "%" ? Math.round(wheelSlider.value * 100) + "%"
+                                                : wheelSliderRow.modelData[5] === "px" ? Math.round(wheelSlider.value) + " px"
+                                                : wheelSlider.value.toFixed(2) + "×"
+                                        }
+                                    }
+                                    Slider {
+                                        id: wheelSlider
+                                        objectName: "sceneWheel-" + wheelSliderRow.modelData[0] + "-" + wheelSliderRow.modelData[1]
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        from: wheelSliderRow.modelData[3]; to: wheelSliderRow.modelData[4]
+                                        stepSize: wheelSliderRow.modelData[5] === "px" ? 1 : 0.01
+                                        value: wheelSliderRow.current
+                                        Accessible.name: wheelSliderRow.modelData[2]
+                                        onPressedChanged: if (!pressed) {
+                                            const group = {}
+                                            group[wheelSliderRow.modelData[1]] = value
+                                            const changes = {}
+                                            changes[wheelSliderRow.modelData[0]] = group
+                                            editor.setWheel(changes)
+                                        }
+                                    }
+                                }
+                            }
+                            SyncedField {
+                                objectName: "sceneWheelOutlineColor"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                Layout.preferredWidth: 40
+                                modelText: wheelInspector.wheel ? wheelInspector.wheel.center.outlineColor : ""
+                                placeholderText: qsTr("Cor do contorno")
+                                validator: RegularExpressionValidator { regularExpression: /#?[0-9a-fA-F]{6}/ }
+                                Accessible.name: qsTr("Cor do contorno do centro")
+                                onEditingFinished: editor.setWheel({center: {outlineColor: text.charAt(0) === "#" ? text : "#" + text}})
+                            }
+                            Label { text: qsTr("Transição"); color: editor.textColor; font.bold: true }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                SyncedField {
+                                    objectName: "sceneWheelDuration"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: 40
+                                    modelText: wheelInspector.wheel ? String(wheelInspector.wheel.motion.durationMs) : ""
+                                    validator: IntValidator { bottom: 0; top: 1500 }
+                                    rightPadding: 28
+                                    Accessible.name: qsTr("Duração da transição em milissegundos")
+                                    onEditingFinished: editor.setWheel({motion: {durationMs: Number(text)}})
+                                    Label { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: "ms"; color: editor.mutedColor; font.pixelSize: 11 }
+                                }
+                                ComboBox {
+                                    objectName: "sceneWheelEasing"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    model: ["linear", "quadOut", "cubicOut", "cubicInOut", "backOut"]
+                                    currentIndex: wheelInspector.wheel ? Math.max(0, model.indexOf(wheelInspector.wheel.motion.easing)) : 0
+                                    Accessible.name: qsTr("Curva da transição")
+                                    onActivated: function(index) { editor.setWheel({motion: {easing: model[index]}}) }
+                                }
+                            }
+                            CheckBox {
+                                objectName: "sceneWheelSnap"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: qsTr("Encerrar ao trocar")
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Ao trocar de foco no meio da transição, encerra em vez de redirecionar")
+                                checked: !!wheelInspector.wheel && wheelInspector.wheel.motion.interruption === "snap"
+                                onToggled: editor.setWheel({motion: {interruption: checked ? "snap" : "retarget"}})
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                color: editor.warningColor; font.pixelSize: 12
+                                visible: !editor.recipeEffectsAvailable
+                                text: qsTr("Neste renderer as receitas de cor e contorno não são desenhadas; o foco aparece por escala, opacidade e moldura.")
+                            }
                         }
 
                         // Tipografia

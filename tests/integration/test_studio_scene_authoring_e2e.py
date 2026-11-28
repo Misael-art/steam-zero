@@ -215,6 +215,7 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     assert completed.returncode == 0, "\n".join(overflow) + "\n" + output[-7000:]
     assert "FAIL!" not in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_03" in output, output[-7000:]
+    assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_06" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_05" in output, output[-7000:]
 
 
@@ -276,6 +277,11 @@ def test_saved_revision_renders_the_same_in_studio_and_shared_renderer(tmp_path:
         {"layerId": t[0], "style": {"fontSize": 0.1, "color": "#f2b84b", "align": "center"}},
     )
     service.transact(sid, "set-geometry", {"layerId": t[0], "w": 0.6, "h": 0.2})
+    # Single-master wheel (22.5) reusing the two masters: same renderer path.
+    wheel = service.transact(sid, "add-wheel", {"mediaIds": [first, second]})["selection"][0]
+    service.transact(
+        sid, "set-geometry", {"layerId": wheel, "x": 0.3, "y": 0.52, "w": 0.4, "h": 0.16}
+    )
     service.transact(sid, "select", {"layerId": None})
     saved = service.save(sid)["snapshot"]
     published = resolve_journey_authored_scene("org.test.parity", "scene-1", root=root_scenes)

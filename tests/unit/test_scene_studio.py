@@ -271,3 +271,42 @@ def test_motion_preview_uses_draft_then_matches_saved_launcher_revision(tmp_path
     assert saved["revision"] == preview["revision"]
     assert saved["scene"]["views"][0] == preview["view"]
     assert service.transact(sid, "preview-motion", {})["draft"] is False
+
+
+def test_wheel_through_service_keeps_single_masters_and_publishes_states(tmp_path: Path) -> None:
+    from steamzero.adapters.scene_studio import resolve_journey_authored_scene
+
+    root = tmp_path / "scenes"
+    service = SceneStudioService(root)
+    sid = service.create("org.test.wheel", "Wheel")["sessionId"]
+    media = []
+    for index in range(4):
+        logo = tmp_path / f"logo-{index}.png"
+        logo.write_bytes(_png(40, 20) + bytes([index]) * 32)
+        media.append(service.import_media(sid, logo, origin="library")["mediaId"])
+    created = service.transact(sid, "add-wheel", {"mediaIds": media})
+    wheel_id = created["selection"][0]
+    assert created["compiledWheels"][wheel_id]["count"] == 4
+    changed = service.transact(
+        sid, "set-wheel", {"layerId": wheel_id, "changes": {"side": {"mode": "silhouette"}}}
+    )
+    states = changed["compiledWheels"][wheel_id]["states"]
+    assert states[0]["entries"][1]["recipe"]["nodes"][0]["type"] == "silhouette"
+    service.save(sid)
+    stored = sorted(path.name for path in (root / "masters").iterdir())
+    assert stored == sorted(media)  # one file per master, no persisted variants
+    published = resolve_journey_authored_scene("org.test.wheel", "scene-1", root=root)
+    element = published["scene"]["views"][0]["elements"][0]
+    assert element["kind"] == "wheel"
+    assert element["wheel"] == changed["compiledWheels"][wheel_id]
+    reopened = service.load("org.test.wheel")
+    assert reopened["compiledWheels"][wheel_id] == element["wheel"]
+    for name in media:
+        assert (root / "masters" / name).read_bytes() != b""
+        assert sa_master_id((root / "masters" / name).read_bytes()) == name
+
+
+def sa_master_id(payload: bytes) -> str:
+    from steamzero.domain.scene_authoring import master_id
+
+    return master_id(payload)

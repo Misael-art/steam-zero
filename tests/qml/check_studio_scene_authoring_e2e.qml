@@ -394,7 +394,8 @@ Item {
             compare(editor.layers.length, 2)
             verify(find("sceneDraftBanner").visible)
             mouseClick(find("sceneRestoreDraft"))
-            tryVerify(function() { return canonical(editor.layers) === composed }, 5000)
+            tryVerify(function() { return canonical(editor.layers) === composed }, 5000,
+                      "restored=" + canonical(editor.layers) + " expected=" + composed + " notice=" + editor.notice)
             verify(editor.dirty)
             verify(!editor.draftPending)
             mouseClick(find("sceneSave"))
@@ -472,6 +473,58 @@ Item {
             compare(reopened.recipe.effects[0].amount, contrast)
             compare(reopened.timelines.enter[0].opacity, 0)
             compare(reopened.timelines.enter[1].timeMs, 250)
+        }
+
+        function test_06_single_master_wheel_through_the_scene() {
+            let editor = loader.item
+            editor.libraryOrigin = ""
+            editor.libraryQuery = ""
+            const masters = editor.masters.length
+            tryVerify(function() { return find("sceneCreateWheel").enabled }, 5000)
+            mouseClick(find("sceneCreateWheel"))
+            tryVerify(function() { return editor.selectedLayer && editor.selectedLayer.kind === "wheel" }, 5000)
+            const wheelId = editor.selectedLayer.id
+            compare(editor.masters.length, masters)  // no new master for the wheel
+            tryVerify(function() { return editor.compiledWheels[wheelId] && editor.compiledWheels[wheelId].count === masters }, 5000)
+            for (const name of ["sceneWheelNext", "sceneWheelSnap", "sceneWheelSetStart", "sceneWheelOutlineColor"]) {
+                const item = find(name)
+                const right = item.mapToItem(editor, item.width, 0).x
+                let chain = ""
+                for (let node = item; node && node !== editor; node = node.parent)
+                    chain += " <- " + String(node).split("(")[0] + " w=" + Math.round(node.width) + " iw=" + Math.round(node.implicitWidth || 0)
+                // A section that just became visible is laid out on the next polish.
+                tryVerify(function() { return item.mapToItem(editor, item.width, 0).x <= editor.width }, 3000,
+                          name + " right edge " + right + " > " + editor.width + chain)
+            }
+            const before = JSON.stringify(editor.selectedLayer.wheel)
+            mouseClick(reveal(find("sceneWheelNext")))
+            tryVerify(function() { return find("sceneWheelFocusLabel").text.indexOf("Foco: 2 de") === 0 }, 5000,
+                      "label=" + find("sceneWheelFocusLabel").text + " preview=" + JSON.stringify(editor.wheelPreview)
+                      + " next=" + JSON.stringify(find("sceneWheelNext").mapToItem(null, 0, 0)) + " visible=" + find("sceneWheelNext").visible)
+            compare(JSON.stringify(editor.selectedLayer.wheel), before)  // preview only
+            mouseClick(reveal(find("sceneWheelPrevious")))
+            tryVerify(function() { return find("sceneWheelFocusLabel").text.indexOf("Foco: 1 de") === 0 }, 5000)
+            mouseClick(reveal(find("sceneWheelSide-silhouette")))
+            tryVerify(function() { return editor.selectedLayer.wheel.side.mode === "silhouette" }, 5000)
+            tryVerify(function() {
+                const entries = editor.compiledWheels[wheelId].states[0].entries
+                return entries[1].recipe.nodes[0].type === "silhouette"
+            }, 5000)
+            typeInto(find("sceneWheelOutlineColor"), "13bdf2")
+            tryVerify(function() { return editor.selectedLayer.wheel.center.outlineColor === "#13bdf2" }, 5000)
+            const outline = editor.compiledWheels[wheelId].states[0].entries[0].recipe.nodes
+                .filter(function(node) { return node.type === "outline" })[0]
+            compare(outline.parameters.mask, "alpha")
+            compare(outline.parameters.color, "#13bdf2")
+            mouseClick(find("sceneSave"))
+            tryVerify(function() { return !editor.dirty }, 5000)
+            editor.open(false)
+            tryVerify(function() { return editor.snapshot && editor.compiledWheels[wheelId] !== undefined }, 5000)
+            editor.edit("select", {layerId: wheelId})
+            tryVerify(function() { return editor.selectedLayer && editor.selectedLayer.kind === "wheel" }, 5000)
+            compare(editor.selectedLayer.wheel.side.mode, "silhouette")
+            mouseClick(reveal(find("sceneWheelSide-grayscale")))
+            tryVerify(function() { return editor.selectedLayer.wheel.side.mode === "grayscale" && editor.dirty }, 5000)
         }
     }
 }

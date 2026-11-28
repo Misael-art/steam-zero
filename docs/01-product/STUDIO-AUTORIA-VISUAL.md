@@ -98,6 +98,28 @@ A primeira edição que usa efeitos adicionais ou timeline migra o documento par
 preservam v1. O histórico permite desfazer a primeira edição e recuperar a
 revisão anterior. As capturas e verificação estão no [recibo de paridade](../09-operations/evidence/2026-11-28-studio-scene-renderer-parity/README.md#efeitos-e-timeline-da-camada).
 
+### Wheel de master único pela Cena (seção 22.5, 2026-11-28)
+
+"Criar wheel com estes logos" na biblioteca cria uma camada `wheel` (documento
+v2) com 2 a 12 masters da biblioteca, cada um usado uma vez. O inspetor edita
+a ordem e os logos, a aparência lateral (monocromático ou silhueta com cor,
+opacidade e escala), o centro (escala, saturação, contorno por alpha com
+largura e cor) e a transição (duração, curva, redirecionar ou encerrar ao
+trocar de foco); ◀ ▶ navegam a prévia sem alterar o documento e "Usar este
+foco como inicial" grava o foco inicial.
+
+`compile_wheel` resolve a wheel uma vez por posição de foco pelo
+`resolve_scene_layouts` da Theme Engine, com as receitas `side` (grayscale ou
+silhouette) e `center` (saturation e outline `mask: alpha`) sobre o mesmo
+master, e transições `move` do motor. Editor e Launcher (`SceneEsdeView`, tipo
+`wheel`) desenham o mesmo estado pelo `SceneWheelView` → `SceneRepeater` →
+`SceneRecipeImage`; as chaves estáveis mantêm os delegates e tornam a troca de
+foco interrompível. O armazenamento do projeto guarda só os masters; variantes
+não são persistidas. No renderer de software (ou alto contraste) as receitas
+não são desenhadas: o foco continua distinguível por escala, opacidade e uma
+moldura geométrica, e a observação do item é `partial`. Movimento reduzido
+remove as transições.
+
 Próximos critérios do Studio, em ordem: wheel de master único da seção 22.5
 montada pela Cena, incluindo contorno; recorte e máscara; breakpoints e
 variantes por proporção; ações e dados tipados dos serviços em camadas.
