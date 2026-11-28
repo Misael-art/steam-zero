@@ -81,6 +81,8 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
         targetKind="group",
         targetId=outer,
     )
+    edit("set-group-geometry", groupId=outer, aspect="21:9", geometry={"w": 0.64})
+    edit("rotate-group", groupId=inner, aspect="21:9", degrees=90)
     saved = post("/studio/scene/save", sessionId=scene_session)["snapshot"]["document"]
     edit("set-text", layerId=label, text="Rascunho local")
     photo.unlink()
@@ -149,6 +151,7 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     assert elements[label]["fallbackText"] == "Sem publicadora"
     assert elements[audio]["kind"] == "audio"
     assert elements[audio]["playback"] == playback
+    assert elements[caption]["variants"]["21:9"]["transform"][1] == pytest.approx(-1)
     assert (
         receiver.import_file(path, copy_name="Outra cópia")["document"]["id"]
         != copied["document"]["id"]

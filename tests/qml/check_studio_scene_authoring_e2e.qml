@@ -6,6 +6,7 @@ import QtQuick.Controls
 import QtTest
 import QtQuick.Window
 import "../../src/steamzero/ui/qml"
+import "../../src/steamzero/ui/qml/sceneTransform.js" as SceneTransform
 
 Item {
     id: harness
@@ -862,7 +863,7 @@ Item {
             tryVerify(() => !editor.busy && editor.layers.length === count, 5000, editor.notice)
         }
 
-        function test_18_missing_original_is_restored_without_rebinding_layers() {
+        function test_19_missing_original_is_restored_without_rebinding_layers() {
             loader.visible = false
             recoveryLoader.active = true
             const editor = recoveryLoader.item
@@ -1190,6 +1191,70 @@ Item {
                 reveal(find("sceneLayerList"))
                 grabImage(editor).save(bridgeConfig.evidenceDir + "/studio-nested-layer-tree.png")
             }
+        }
+
+        function test_18_resize_and_rotate_nested_groups_in_the_selected_aspect() {
+            const editor = loader.item
+            const stage = find("sceneStage")
+            const outer = editor.selectedGroup.id
+            const inner = editor.groups.find(group => group.parentId === outer).id
+            compare(editor.previewAspect, "21:9")
+            const group = find("sceneGroupBounds")
+            const start = editor.groupBounds
+            const original = JSON.stringify(editor.currentScene)
+            const handle = findChild(group, "sceneGroupHandle-se")
+            verify(!!handle && handle.visible)
+            const point = handle.mapToItem(stage, handle.width / 2, handle.height / 2)
+            mousePress(stage, point.x, point.y)
+            mouseMove(stage, point.x + 24, point.y + 16, 70, Qt.LeftButton)
+            tryVerify(() => !!editor.groupResizePreview && group.width / stage.width > start.w)
+            mouseRelease(stage, point.x + 24, point.y + 16)
+            tryVerify(() => !editor.busy && editor.groupBounds.w > start.w)
+            fuzzyCompare(editor.groupBounds.w / editor.groupBounds.h, start.w / start.h, 0.001)
+            mouseClick(find("sceneUndo"))
+            tryVerify(() => !editor.busy && JSON.stringify(editor.currentScene) === original)
+
+            typeInto(find("sceneGroupGeometry-w"), "800")
+            tryVerify(() => !editor.busy && Math.abs(editor.groupBounds.w - 800 / 1280) < 0.001)
+            const scaled = JSON.stringify(editor.currentScene)
+            editor.edit("select-group", {groupId: inner})
+            tryVerify(() => !editor.busy && editor.selectedGroup.id === inner)
+            const startInner = editor.groupBounds
+            mouseClick(reveal(find("sceneRotateGroup")))
+            tryVerify(() => !editor.busy && JSON.stringify(editor.currentScene) !== scaled)
+            fuzzyCompare(editor.groupBounds.w, startInner.h / editor.previewRatio, 0.001)
+            fuzzyCompare(editor.groupBounds.h, startInner.w * editor.previewRatio, 0.001)
+            const leaf = editor.hierarchy.members[inner][0]
+            const i = editor.layers.findIndex(layer => layer.id === leaf)
+            let preview = null
+            editor.call("studio.scene.transact", {sessionId: editor.snapshot.sessionId,
+                operation: "preview-motion", payload: {}}, result => { preview = result.view })
+            tryVerify(() => !!preview)
+            if (bridgeConfig.evidenceDir)
+                grabImage(editor).save(bridgeConfig.evidenceDir + "/studio-group-transform.png")
+            const runtime = createTemporaryObject(runtimeRenderer, harness, {
+                width: stage.width, height: stage.height, viewData: preview, motionPreviewTime: 0
+            })
+            tryVerify(() => !!runtime.elementAt(i))
+            const node = liveLayer(stage, leaf)
+            const painted = SceneTransform.mappedBounds(node, stage)
+            const rendered = runtime.geometryFor(runtime.elements[i])
+            fuzzyCompare(rendered.x, painted.x, 0.1)
+            fuzzyCompare(rendered.y, painted.y, 0.1)
+            fuzzyCompare(rendered.width, painted.width, 0.1)
+            fuzzyCompare(rendered.height, painted.height, 0.1)
+            runtime.destroy()
+
+            const sceneId = editor.currentScene.id
+            const document = JSON.stringify(editor.currentScene)
+            mouseClick(find("sceneSave"))
+            tryVerify(() => !editor.dirty && !editor.busy)
+            const session = editor.snapshot.sessionId
+            editor.open(false)
+            tryVerify(() => editor.snapshot?.sessionId !== session && !editor.busy)
+            editor.edit("open-scene", {sceneId: sceneId})
+            tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
+            compare(JSON.stringify(editor.currentScene), document)
         }
     }
 }

@@ -13,6 +13,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Window
+import "sceneTransform.js" as SceneTransform
 
 Item {
     id: view
@@ -418,7 +419,7 @@ Item {
     function layoutFor(element) {
         const base = element && element.layout ? element.layout : ({})
         const variant = element && element.variants ? element.variants[view.aspectName] : undefined
-        if (variant) return Object.assign({}, base, variant)
+        if (variant) return Object.assign({}, base, variant, {transform: variant.transform || null})
         const anchor = element?.origin?.kind === "steamzero-scene-authoring-v2" ? element.anchor : null
         if (!anchor || view.width <= 0 || view.height <= 0 || !(base.width > 0 && base.height > 0))
             return base
@@ -526,15 +527,20 @@ Item {
     }
 
     function geometryFor(element) {
-        if (element && element.on && element.on.enter) {
+        const lay = view.layoutFor(element)
+        const transformed = element?.origin?.kind === "steamzero-scene-authoring-v2" && lay.transform
+        if (transformed || (element && element.on && element.on.enter)) {
             const index = view.elements.findIndex(function(candidate) {
                 return candidate.id === element.id
             })
             const node = index >= 0 ? elementRepeater.itemAt(index) : null
-            if (node && node.entryBlocks && node.modelData.id === element.id)
-                return {x: node.x, y: node.y, width: node.width, height: node.height}
+            if (node && node.modelData.id === element.id) {
+                if (transformed)
+                    return SceneTransform.mappedBounds(node, view)
+                if (node.entryBlocks)
+                    return {x: node.x, y: node.y, width: node.width, height: node.height}
+            }
         }
-        const lay = view.layoutFor(element)
         const fx = view.numberOr(lay, "x", 0)
         const fy = view.numberOr(lay, "y", 0)
         const fw = view.numberOr(lay, "width", 0)
@@ -720,6 +726,9 @@ Item {
             // Resolve the origin at paint time so resizing does not restart them.
             readonly property real motionX: authoredMotion ? view.numberOr(modelData.layout, "x", 0) : fx
             readonly property real motionY: authoredMotion ? view.numberOr(modelData.layout, "y", 0) : fy
+            readonly property var basis: authoredMotion && lay.transform ? lay.transform : SceneTransform.identity
+            readonly property real motionDx: (renderedValue("x", motionX) - motionX) * view.width
+            readonly property real motionDy: (renderedValue("y", motionY) - motionY) * view.height
 
             // Largura zero em `size` significa "derive do conteúdo" no ES-DE,
             // não "invisível": cair para a tela inteira encobriria a cena, e
@@ -895,13 +904,14 @@ Item {
                 }
             }
 
-            x: (fx + (renderedValue("x", motionX) - motionX)) * view.width - ox * width
-            y: (fy + (renderedValue("y", motionY) - motionY)) * view.height - oy * height
+            x: fx * view.width + basis[0] * motionDx + basis[1] * motionDy - ox * width
+            y: fy * view.height + basis[2] * motionDx + basis[3] * motionDy - oy * height
             width: pw > 0 ? pw : implicitWidth
             height: ph > 0 ? ph : implicitHeight
             z: view.numberOr(app, "layer", 0)
             opacity: renderedValue("alpha", baseOpacity)
             scale: renderedValue("scale", 1)
+            transform: Matrix4x4 { matrix: SceneTransform.centered(node.basis, node.width, node.height) }
             visible: app.visible !== false
 
             sourceComponent: {
