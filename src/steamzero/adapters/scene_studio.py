@@ -96,7 +96,7 @@ class SceneStudioService:
                 fs.ensure_dir(self.root)
                 sa.save(self._draft_path(project_id), session.document)
             else:
-                self._draft_path(project_id).unlink(missing_ok=True)
+                fs.remove_file(self._draft_path(project_id))
         except (OSError, sa.SceneAuthoringError):
             return "failed"
         return "saved" if session.dirty else "none"
@@ -284,7 +284,7 @@ class SceneStudioService:
                 session.replace_document(draft)
                 self._draft_pending.discard(token)
             elif operation == "discard-draft":
-                self._draft_path(project_id).unlink(missing_ok=True)
+                fs.remove_file(self._draft_path(project_id))
                 self._draft_pending.discard(token)
                 return self.snapshot(token)
             elif operation == "undo":
@@ -306,7 +306,7 @@ class SceneStudioService:
             session.mark_saved()
             if token not in self._draft_pending:
                 # An older, unacknowledged draft is kept until restored or discarded.
-                self._draft_path(project_id).unlink(missing_ok=True)
+                fs.remove_file(self._draft_path(project_id))
             return {"status": "saved", "projectId": project_id, "snapshot": self.snapshot(token)}
 
     def compiled(self, project_id: str, scene_id: str) -> dict[str, Any]:
