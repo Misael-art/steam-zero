@@ -331,7 +331,11 @@ Item {
             tryVerify(function() { return Math.abs(editor.selectedLayer.style.fontSize - 90 / 720) < 1e-9 }, 5000)
             // Hex without '#': keyboard mapping of '#' differs across Qt builds.
             typeInto(find("sceneTextColor"), "f2b84b")
-            tryVerify(function() { return editor.selectedLayer.style.color === "#f2b84b" }, 5000)
+            const colorField = find("sceneTextColor")
+            tryVerify(function() { return editor.selectedLayer.style.color === "#f2b84b" }, 5000,
+                      "color=" + editor.selectedLayer.style.color + " field=" + colorField.text
+                      + " focus=" + colorField.activeFocus + " acceptable=" + colorField.acceptableInput
+                      + " visible=" + colorField.visible + " notice=" + editor.notice)
 
             // Keyboard: copy, paste, nudge and delete act on the canvas selection.
             const canvas = find("sceneCanvasFocus")

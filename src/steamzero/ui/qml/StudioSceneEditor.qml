@@ -83,7 +83,8 @@ Item {
         onActiveFocusChanged: if (activeFocus) editor.revealInspector(syncedField)
         Connections {
             target: editor
-            function onSnapshotChanged() { syncedField.text = syncedField.modelText }
+            // Um snapshot assíncrono não apaga o que o autor está digitando.
+            function onSnapshotChanged() { if (!syncedField.activeFocus) syncedField.text = syncedField.modelText }
             function onResync() { syncedField.text = syncedField.modelText }
         }
     }
