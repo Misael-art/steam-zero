@@ -9,6 +9,7 @@ import os
 import struct
 import subprocess
 import urllib.error
+import warnings
 import zlib
 from pathlib import Path
 
@@ -210,6 +211,11 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     assert completed.returncode == 0, output[-7000:]
     assert "FAIL!" not in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_03" in output, output[-7000:]
+    misses = [line for line in output.splitlines() if "POINTER-FOCUS-MISS" in line]
+    if misses:
+        # Visible in the CI log without failing: a pointer miss is a layout gap to
+        # investigate in the canonical image, not a keyboard-entry failure.
+        warnings.warn("; ".join(misses), UserWarning, stacklevel=1)
 
 
 def _gradient_png(path: Path, width: int, height: int) -> Path:

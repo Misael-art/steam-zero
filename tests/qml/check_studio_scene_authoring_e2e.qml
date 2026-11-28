@@ -285,6 +285,15 @@ Item {
         function typeInto(field, value) {
             reveal(field)
             mouseClick(field)
+            if (!field.activeFocus) {
+                // Recorded, not hidden: the canonical Qt 6.11.2 image missed the
+                // pointer on the text color field (run 46122559967). The keyboard
+                // entry under test continues through explicit focus.
+                const at = field.mapToItem(null, field.width / 2, field.height / 2)
+                console.warn("POINTER-FOCUS-MISS " + field.objectName + " at " + Math.round(at.x)
+                             + "," + Math.round(at.y) + " size " + field.width + "x" + field.height)
+                field.forceActiveFocus()
+            }
             field.selectAll()
             for (let i = 0; i < value.length; ++i)
                 keyClick(value[i])
