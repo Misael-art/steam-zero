@@ -14,6 +14,7 @@ Item {
     property var bridgeConfig: ({})
     property var contracts: ({byId: ({})})
     property bool bridgeReady: false
+    property string requestedRecoveryPath: ""
 
     function readConfig() {
         const request = new XMLHttpRequest()
@@ -26,6 +27,8 @@ Item {
         const action = contracts.byId ? contracts.byId[actionId] : null
         if (!action || !action.endpoint || !action.method)
             return false
+        if (actionId === "studio.scene.restore-media")
+            requestedRecoveryPath = payload.path
         const request = new XMLHttpRequest()
         request.onreadystatechange = function() {
             if (request.readyState !== XMLHttpRequest.DONE)
@@ -34,7 +37,7 @@ Item {
             if (request.status >= 200 && request.status < 300)
                 success(value)
             else if (failure)
-                failure(value)
+                failure(value.error || value)
         }
         request.open(action.method, bridgeConfig.apiUrl + action.endpoint, true)
         request.setRequestHeader("X-SteamZero-Token", bridgeConfig.apiToken)
@@ -50,6 +53,17 @@ Item {
         active: false
         sourceComponent: StudioSceneEditor {
             projectId: "org.test.scene-e2e"
+            requestAction: harness.requestAction
+        }
+    }
+
+    Loader {
+        id: recoveryLoader
+        width: 1024
+        height: 740
+        active: false
+        sourceComponent: StudioSceneEditor {
+            projectId: harness.bridgeConfig.recoveryProject
             requestAction: harness.requestAction
         }
     }
@@ -846,6 +860,69 @@ Item {
                       && editor.selectedLayer.mediaId === audio.id, 5000, editor.notice)
             keyClick(Qt.Key_Z, Qt.ControlModifier)
             tryVerify(() => !editor.busy && editor.layers.length === count, 5000, editor.notice)
+        }
+
+        function test_14_missing_original_is_restored_without_rebinding_layers() {
+            loader.visible = false
+            recoveryLoader.active = true
+            const editor = recoveryLoader.item
+            const master = harness.bridgeConfig.recoveryMaster
+            tryVerify(() => !!editor.snapshot && !editor.busy)
+            compare(editor.mediaStatus[master], "missing")
+            compare(editor.layers.length, 2)
+            const document = JSON.stringify(editor.documentData)
+            const filter = findChild(editor, "sceneLibraryUnavailable")
+            mouseClick(filter)
+            verify(filter.checked)
+            const grid = findChild(editor, "sceneLibraryList")
+            tryCompare(grid, "count", 1)
+            grid.forceActiveFocus()
+            tryCompare(grid, "currentIndex", 0)
+            const recovery = findChild(editor, "sceneMediaRecovery")
+            const picker = findChild(editor, "sceneMediaRecoveryFile")
+            const choose = findChild(editor, "sceneChooseMediaRecoveryFile")
+
+            function selectFile(path) {
+                tryVerify(() => recovery.opened)
+                compare(recovery.master.id, master)
+                if (bridgeConfig.evidenceDir && path === bridgeConfig.recoveryWrong)
+                    grabImage(editor).save(bridgeConfig.evidenceDir + "/studio-restore-original.png")
+                mouseClick(choose)
+                tryVerify(() => picker.visible)
+                // Supply the result of the system picker without driving its platform UI.
+                picker.selectedFile = "file://" + path
+                picker.accepted()
+                picker.close()
+                tryVerify(() => !picker.visible && !recovery.opened && !editor.busy)
+                compare(harness.requestedRecoveryPath, path)
+            }
+
+            keyClick(Qt.Key_Return)
+            selectFile(bridgeConfig.recoveryWrong)
+            tryVerify(() => editor.noticeIsError && editor.notice.includes("identidade"), 3000,
+                      "recusa esperada: " + editor.notice)
+            compare(editor.mediaStatus[master], "missing")
+            compare(JSON.stringify(editor.documentData), document)
+
+            const stage = findChild(editor, "sceneStage")
+            mouseClick(liveLayer(stage, editor.layers[0].id))
+            const restore = findChild(editor, "sceneRestoreSelectedMedia")
+            tryVerify(() => restore.visible && restore.enabled)
+            mouseClick(restore)
+            selectFile(bridgeConfig.recoverySource)
+            tryVerify(() => editor.mediaStatus[master] === "available")
+            verify(!editor.noticeIsError && !editor.dirty)
+            compare(JSON.stringify(editor.documentData), document)
+            compare(editor.layers.map(layer => layer.mediaId), [master, master])
+            tryVerify(() => editor.layers.every(layer =>
+                findChild(liveLayer(stage, layer.id), "sceneLayerImage")?.status === Image.Ready))
+            if (bridgeConfig.evidenceDir)
+                grabImage(editor).save(bridgeConfig.evidenceDir + "/studio-original-restored.png")
+            const session = editor.snapshot.sessionId
+            editor.open(false)
+            tryVerify(() => editor.snapshot?.sessionId !== session && !editor.busy)
+            compare(editor.mediaStatus[master], "available")
+            compare(JSON.stringify(editor.documentData), document)
         }
     }
 }

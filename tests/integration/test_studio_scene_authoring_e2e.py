@@ -185,6 +185,34 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     video = tmp_path / "recorte.mp4"
     if shutil.which("ffmpeg"):
         _fixture_clip(video, "blue", "330")
+    recovery_folder = tmp_path / "recover"
+    recovery_folder.mkdir()
+    recovery_source = _png(recovery_folder / "original.png", 96, 54, (24, 138, 102))
+    recovery_wrong = _png(recovery_folder / "outro.png", 96, 54, (102, 138, 24))
+    recovery_id = "org.test.scene-media-recovery"
+
+    def recovery_request(route: str, **payload: object) -> dict:
+        return _request(base, token, f"/studio/scene/{route}", method="POST", payload=payload)
+
+    recovery_session = recovery_request("create", projectId=recovery_id, name="Recuperação")[
+        "sessionId"
+    ]
+    original = recovery_request(
+        "import-media", sessionId=recovery_session, path=str(recovery_source), origin="library"
+    )["mediaId"]
+    for x in (0.25, 0.65):
+        recovery_request(
+            "transact",
+            sessionId=recovery_session,
+            operation="drop",
+            payload={"mediaId": original, "x": x, "y": 0.35},
+        )
+    saved = recovery_request("save", sessionId=recovery_session)["snapshot"]
+    master_root = Path(saved["masterRoot"])
+    saved_path = master_root.parent / f"{recovery_id}.scene.json"
+    saved_bytes = saved_path.read_bytes()
+    (master_root / original).unlink()
+
     config.write_text(
         json.dumps(
             {
@@ -194,6 +222,10 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
                 "photoB": str(_png(tmp_path / "capa-b.png", 80, 80, (220, 180, 40))),
                 "audio": str(_wav(tmp_path / "trilha.wav")),
                 "video": str(video) if video.is_file() else "",
+                "recoveryProject": recovery_id,
+                "recoverySource": str(recovery_source),
+                "recoveryWrong": str(recovery_wrong),
+                "recoveryMaster": original,
                 "evidenceDir": str(evidence_dir),
             }
         ),
@@ -242,7 +274,10 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     if video.is_file():
         assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_12" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_13" in output, output[-7000:]
+    assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_14" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_05" in output, output[-7000:]
+    assert saved_path.read_bytes() == saved_bytes
+    assert (master_root / original).read_bytes() == recovery_source.read_bytes()
 
 
 def _gradient_png(path: Path, width: int, height: int) -> Path:

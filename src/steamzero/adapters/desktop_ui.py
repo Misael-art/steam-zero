@@ -1555,6 +1555,8 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             return self._scene_studio_route("list", payload)
         if path == "/studio/scene/import-media":
             return self._scene_studio_route("import-media", payload)
+        if path == "/studio/scene/restore-media":
+            return self._scene_studio_route("restore-media", payload)
         if path == "/studio/scene/transact":
             return self._scene_studio_route("transact", payload)
         if path == "/studio/scene/save":
@@ -2553,18 +2555,19 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             if route == "list":
                 self._require_exact_keys(payload, set())
                 return {"projects": service.list()}
-            if route == "import-media":
-                self._require_exact_keys(payload, {"sessionId", "path", "origin"})
+            if route in {"import-media", "restore-media"}:
+                field = "mediaId" if route == "restore-media" else "origin"
+                self._require_exact_keys(payload, {"sessionId", "path", field})
                 source = Path(self._required_string(payload, "path")).expanduser()
                 if not source.is_absolute():
                     raise SteamZeroError(
-                        "E-API-SCHEMA", detail="caminho da foto precisa ser absoluto"
+                        "E-API-SCHEMA", detail="caminho da mídia precisa ser absoluto"
                     )
-                return service.import_media(
-                    self._required_string(payload, "sessionId"),
-                    source,
-                    origin=self._required_string(payload, "origin"),
-                )
+                token = self._required_string(payload, "sessionId")
+                value = self._required_string(payload, field)
+                if route == "restore-media":
+                    return service.restore_media(token, value, source)
+                return service.import_media(token, source, origin=value)
             if route == "transact":
                 self._require_exact_keys(payload, {"sessionId", "operation", "payload"})
                 return service.transact(

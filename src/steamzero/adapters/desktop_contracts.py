@@ -1868,6 +1868,22 @@ def handheld_ui_contracts() -> dict[str, Any]:
             ),
         ),
         _action(
+            "studio.scene.restore-media",
+            "Restaurar original da cena",
+            "/studio/scene/restore-media",
+            service="journey",
+            screen="system",
+            control="studio-scene-restore-media",
+            schema=_closed_schema(
+                ("sessionId", "mediaId", "path"),
+                {
+                    "sessionId": {"type": "string", "minLength": 1},
+                    "mediaId": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                    "path": {"type": "string", "minLength": 1},
+                },
+            ),
+        ),
+        _action(
             "studio.scene.transact",
             "Editar cena",
             "/studio/scene/transact",
