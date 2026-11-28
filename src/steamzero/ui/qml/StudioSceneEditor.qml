@@ -347,6 +347,7 @@ Item {
             Layout.fillWidth: true
             spacing: 8
             ColumnLayout {
+                Layout.minimumWidth: 0
                 spacing: 0
                 Layout.fillWidth: true
                 Label {
@@ -523,6 +524,7 @@ Item {
                     RowLayout {
                         Layout.fillWidth: true
                         ColumnLayout {
+                            Layout.minimumWidth: 0
                             spacing: 0
                             Layout.fillWidth: true
                             Label { text: qsTr("ORIGENS"); color: editor.mutedColor; font.pixelSize: Math.round(11 * editor.visualScale); font.bold: true; font.letterSpacing: 1.2 }
@@ -560,6 +562,7 @@ Item {
                         onTextChanged: editor.libraryQuery = text
                     }
                     Flow {
+                        Layout.minimumWidth: 0
                         Layout.fillWidth: true
                         spacing: 4
                         Repeater {
@@ -1142,6 +1145,7 @@ Item {
                                         }
                                     }
                                     ColumnLayout {
+                                        Layout.minimumWidth: 0
                                         spacing: 0
                                         Layout.fillWidth: true
                                         Label { text: String(index + 1).padStart(2, "0"); color: editor.mutedColor; font.pixelSize: 11 }
@@ -1179,6 +1183,7 @@ Item {
                         RowLayout {
                             Layout.fillWidth: true
                             ColumnLayout {
+                                Layout.minimumWidth: 0
                                 spacing: 0
                                 Layout.fillWidth: true
                                 Label { text: qsTr("SELEÇÃO"); color: editor.mutedColor; font.pixelSize: Math.round(11 * editor.visualScale); font.bold: true; font.letterSpacing: 1.2 }
@@ -1208,6 +1213,7 @@ Item {
 
                         // Geometria
                         ColumnLayout {
+                            Layout.minimumWidth: 0
                             Layout.fillWidth: true
                             visible: editor.selectedLayer !== null
                             spacing: 4
@@ -1225,6 +1231,7 @@ Item {
                                     editor.edit("rename-layer", {layerId: editor.selectedLayer.id, name: text})
                             }
                             GridLayout {
+                                Layout.minimumWidth: 0
                                 Layout.fillWidth: true
                                 columns: 2
                                 columnSpacing: 6
@@ -1265,6 +1272,7 @@ Item {
 
                         // Alinhar
                         ColumnLayout {
+                            Layout.minimumWidth: 0
                             Layout.fillWidth: true
                             visible: editor.selection.length > 0
                             spacing: 4
@@ -1274,6 +1282,7 @@ Item {
                                 color: editor.mutedColor; font.pixelSize: 12
                             }
                             GridLayout {
+                                Layout.minimumWidth: 0
                                 Layout.fillWidth: true
                                 columns: 3
                                 columnSpacing: 4
@@ -1293,6 +1302,7 @@ Item {
                                 }
                             }
                             Flow {
+                                Layout.minimumWidth: 0
                                 Layout.fillWidth: true
                                 spacing: 4
                                 Button { objectName: "sceneDuplicate"; text: qsTr("Duplicar"); onClicked: editor.edit("duplicate", {layerIds: editor.selection}, qsTr("Camadas duplicadas.")) }
@@ -1311,6 +1321,7 @@ Item {
 
                         // Tratamento da foto (receita declarativa, master intacto).
                         ColumnLayout {
+                            Layout.minimumWidth: 0
                             Layout.fillWidth: true
                             visible: editor.selectedLayer !== null && editor.selectedLayer.kind === "image"
                             spacing: 4
@@ -1331,6 +1342,7 @@ Item {
                                 text: editor.recipeBackendNotice
                             }
                             Flow {
+                                Layout.minimumWidth: 0
                                 Layout.fillWidth: true
                                 spacing: 4
                                 Repeater {
@@ -1401,6 +1413,7 @@ Item {
 
                         // Tipografia
                         ColumnLayout {
+                            Layout.minimumWidth: 0
                             id: typography
                             Layout.fillWidth: true
                             visible: editor.selectedLayer !== null && editor.selectedLayer.kind === "text"
@@ -1418,6 +1431,7 @@ Item {
                                     editor.edit("set-text", {layerId: editor.selectedLayer.id, text: text})
                             }
                             GridLayout {
+                                Layout.minimumWidth: 0
                                 Layout.fillWidth: true
                                 columns: 2
                                 columnSpacing: 6
@@ -1462,6 +1476,7 @@ Item {
                                 }
                             }
                             Flow {
+                                Layout.minimumWidth: 0
                                 Layout.fillWidth: true
                                 spacing: 4
                                 Repeater {
@@ -1481,6 +1496,7 @@ Item {
                                 }
                             }
                             Flow {
+                                Layout.minimumWidth: 0
                                 Layout.fillWidth: true
                                 spacing: 4
                                 Repeater {
