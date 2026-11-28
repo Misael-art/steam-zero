@@ -37,7 +37,8 @@
     "tests/integration/test_scene_aspect_variants.py",
     "tests/integration/test_studio_authoring_package.py",
     "src/steamzero/adapters/studio_package.py",
-    "src/steamzero/adapters/studio_dependencies.py"
+    "src/steamzero/adapters/studio_dependencies.py",
+    "src/steamzero/ui/qml/SceneTrack.qml"
   ],
   "sharedPaths": [
     "src/steamzero/domain/experience_journey.py",
@@ -58,8 +59,11 @@
     "tests/qml/check_experience_journey_bridge_e2e.qml",
     "tests/qml/check_theme_editor_import.qml",
     "tests/integration/test_native_context_media.py",
-    "src/steamzero/domain/theme_scene.py"
+    "src/steamzero/domain/theme_scene.py",
+    "src/steamzero/ui/qml/ThemeScenePreview.qml",
+    "src/steamzero/ui/qml/StudioSceneTimeline.qml",
+    "src/steamzero/ui/qml/SceneMediaPlayer.qml"
   ],
-  "nextAction": "Checkpoint local ba424e14 e 52257e1e sobre 15ea59ee. Edições compartilhadas integradas por assunção serial. Integral em fonte concluída com duas comparações compactas em vermelho no Qt local. Conferir no Qt canônico e prosseguir no Studio. Instalação e boot no aceite final.",
+  "nextAction": "Checkpoint local 07ae5bc5 e 9e62fec0 sobre 1733b6e6. Camadas audiovisuais testadas em fonte com reabertura, ZIP e renderer comum. A integral pelo Fôlego foi interrompida a 27% pela reserva de RAM. Retomar o gate quando houver margem. Instalação e boot no aceite final.",
   "updatedAt": "2026-11-28"
 }

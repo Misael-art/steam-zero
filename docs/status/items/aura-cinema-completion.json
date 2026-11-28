@@ -42,7 +42,7 @@
     "tests/unit/test_session_overlay.py",
     "tests/unit/test_session_overlay_adapter.py"
   ],
-  "scopeDigest": "89eb0b6dfdc8c06aa073e2839d677d726a065f26b58bc3a8ae745c62b7d28e03",
+  "scopeDigest": "7135a85c47515320ef0bb9dbd3c710c05c7c17c19ae37cb36674deb261699889",
   "dependsOn": [
     "SZ-AURA-SAVE-STATE-GALLERY",
     "SZ-AURA-SESSION-OSD",

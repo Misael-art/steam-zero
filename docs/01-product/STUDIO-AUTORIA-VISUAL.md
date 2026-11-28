@@ -217,4 +217,24 @@ A importação confere revisões e hashes antes de publicar. Se já houver outra
 revisão com o mesmo ID, o Studio recusa a cópia e preserva a revisão local.
 Dependências idênticas são reutilizadas e a Jornada importada continua editável.
 
+### Áudio e vídeo da Cena
+
+**Adicionar mídia** aceita imagens, áudio WAV PCM e vídeo MP4 ou WebM. Clique
+em um item da biblioteca ou arraste-o para inserir uma camada. A Cena guarda o
+original por SHA-256 e inclui o arquivo no ZIP da Jornada. A etapa que usa a
+Cena salva carrega a mesma configuração no Launcher.
+
+No inspetor, **Reprodução** ajusta volume, atraso desde a entrada e repetição.
+O vídeo pode acompanhar o clipe publicado pelo jogo selecionado. Nesse caso,
+o master do projeto volta a ser usado se a publicação estiver ausente ou
+falhar na decodificação. Uma Cena aceita até quatro camadas audiovisuais e
+mídias de até 8 MiB cada, dentro do orçamento existente do projeto.
+
+**Prévia audiovisual** reproduz a revisão em edição. O som começa desativado
+e pode ser habilitado pela opção **Ouvir na prévia**. Parar ou fechar libera
+os players. No Launcher, a reprodução pertence à Cena visível com seleção
+vigente. Movimento reduzido mantém a composição disponível sem reproduzir
+vídeo. QtMultimedia ausente, erro de decodificação ou falta de saída de áudio
+aparecem como indisponibilidade na prévia.
+
 Instalação do SteamZero, boot e prova física permanecem no aceite final.

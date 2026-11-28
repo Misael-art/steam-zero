@@ -16208,3 +16208,24 @@ o estado XDG real antes e depois.
 Os commits permanecem locais e o PR #269 segue no SHA `c78acaad`. A comparação
 no Qt canônico continua pendente. Instalação, boot e prova física ficam
 para o aceite final.
+
+## 2026-11-28 — Studio: camadas de áudio e vídeo da Cena
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Masters audiovisuais e controles persistidos | `07ae5bc5` | WAV PCM no ZIP, revisão salva no Launcher, valores inválidos recusados e master alterado sem URI de reprodução |
+| Prévia e reprodução pelo renderer comum | `9e62fec0` | Entrada com atraso, repetição, volume, vídeo contextual, fallback ao original, parada e reabertura pela interface Qt |
+
+Passaram 60 testes focados, incluindo a ponte HTTP, a abertura do ZIP em
+perfil vazio e a prova de vídeo e saída de áudio em ambiente isolado.
+A última repetição do E2E da Cena passou depois de adicionar o limite
+da espera de decodificação. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram.
+
+O Fôlego admitiu a integral com um job e orçamento de 970 MiB. A rodada
+avançou a 27%. Outra carga levou a RAM disponível para baixo da reserva
+de 4 GiB. Apenas a suíte foi pausada e depois encerrada para devolver
+memória. O runner conferiu o estado XDG real. As novas avaliações ainda
+recusaram a integral por RAM insuficiente. O checkpoint permanece local
+e o avanço em fonte fica disponível pelo atalho de desenvolvimento.
+Instalação e boot ficam para o aceite físico final.

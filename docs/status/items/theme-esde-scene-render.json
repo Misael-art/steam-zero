@@ -37,7 +37,7 @@
     "tests/qml/check_theme_scene_preview.qml",
     "tests/unit/test_theme_scene.py"
   ],
-  "scopeDigest": "57a9d33e7193904c0c406c6626648ffd87685fe4595aea19f9189bbfaa76e42f",
+  "scopeDigest": "4479419ab3c803fd1a625538eba0143e7073a5f0737347cf4eec542a7e1efe14",
   "dependsOn": [
     "SZ-THEME-IMPORT-ESDE-LAYOUT"
   ],
