@@ -47,6 +47,9 @@ Item {
     property real zoom: 0
     property bool keepAspect: true
     property bool busy: false
+    property var collapsedGroups: []
+    property var draggedLayerIds: []
+    property point dragOffset: Qt.point(0, 0)
     // Foco de prévia por wheel (não persistido): navegar não altera o documento.
     property var wheelPreview: ({})
     readonly property var compiledWheels: snapshot && snapshot.compiledWheels ? snapshot.compiledWheels : ({})
@@ -184,6 +187,40 @@ Item {
     }
     readonly property var layers: currentScene ? currentScene.layers : []
     readonly property var selection: snapshot ? snapshot.selection : []
+    readonly property var groups: currentScene?.groups || []
+    readonly property var groupByLayer: {
+        const membership = Object.create(null)
+        for (const group of groups)
+            for (const member of group.layerIds)
+                membership[member] = group
+        return membership
+    }
+    readonly property var selectedGroup: groups.find(group =>
+        group.layerIds.length === selection.length
+        && group.layerIds.every(member => selection.includes(member))) || null
+    readonly property bool canGroupSelection: selection.length >= 2
+        && selection.every(member => !groupByLayer[member])
+    readonly property var layerTreeRows: {
+        const rows = []
+        const shown = new Set()
+        const order = layers.slice().reverse()
+        for (const layer of order) {
+            const group = groupByLayer[layer.id]
+            if (!group) {
+                rows.push({layer: layer, indented: false})
+            } else if (!shown.has(group.id)) {
+                shown.add(group.id)
+                rows.push({group: group})
+                if (!collapsedGroups.includes(group.id)) {
+                    for (const child of order) {
+                        if (groupByLayer[child.id]?.id === group.id)
+                            rows.push({layer: child, indented: true})
+                    }
+                }
+            }
+        }
+        return rows
+    }
     readonly property var authoringControls: snapshot && snapshot.authoringControls
         ? snapshot.authoringControls : {effects: {}, motion: {events: [], easings: [], maxKeyframes: 0, maxTimeMs: 0}}
     readonly property var contentControls: authoringControls.content || {fields: [], imageFields: [], actions: [], example: {}}
@@ -264,6 +301,8 @@ Item {
             return
         if (editor.snapshot && Number(result.revision) < Number(editor.snapshot.revision))
             return
+        if (result.sceneId !== editor.snapshot?.sceneId)
+            editor.collapsedGroups = []
         editor.snapshot = result
         editor.guides = result.guides || []
         if (result.draftWrite === "failed")
@@ -407,22 +446,19 @@ Item {
     function nudge(dx, dy) {
         if (selection.length === 0)
             return
-        if (variantMode) {
-            moveVariant(selection, dx / referenceWidth, dy / referenceHeight)
-            return
-        }
-        edit("move", {layerIds: selection, dx: dx / referenceWidth, dy: dy / referenceHeight, snap: false})
+        moveLayers(selection, dx / referenceWidth, dy / referenceHeight, false)
     }
 
-    // Na variante, mover grava a geometria da proporção (sem encaixe).
-    function moveVariant(ids, dx, dy) {
-        for (let i = 0; i < ids.length; ++i) {
-            const layer = layers.filter(function(item) { return item.id === ids[i] })[0]
-            if (!layer || layer.locked)
-                continue
-            const g = geometryOf(layer)
-            edit("set-geometry", {layerId: layer.id, aspect: previewAspect, x: g.x + dx, y: g.y + dy, w: g.w, h: g.h})
-        }
+    function moveLayers(ids, dx, dy, snap) {
+        edit("move", {layerIds: ids, dx: dx, dy: dy, aspect: previewAspect, snap: snap && !variantMode})
+    }
+
+    function selectOnCanvas(layerId, extend) {
+        const group = groupByLayer[layerId]
+        if (group)
+            edit("select-group", {groupId: group.id, extend: extend})
+        else
+            edit("select", {layerId: layerId, extend: extend})
     }
 
     function previewMotion() {
@@ -1120,8 +1156,9 @@ Item {
                                             readonly property bool selected: editor.selection.indexOf(modelData.id) >= 0
                                             readonly property var style: modelData.style || ({})
                                             readonly property var geometry: editor.geometryOf(modelData)
-                                            x: geometry.x * stage.width
-                                            y: geometry.y * stage.height
+                                            readonly property bool dragging: editor.draggedLayerIds.includes(modelData.id)
+                                            x: geometry.x * stage.width + (dragging ? editor.dragOffset.x : 0)
+                                            y: geometry.y * stage.height + (dragging ? editor.dragOffset.y : 0)
                                             width: geometry.w * stage.width
                                             height: geometry.h * stage.height
                                             visible: modelData.visible
@@ -1307,33 +1344,40 @@ Item {
                                                 cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                                                 property point pressAt
                                                 property bool moved: false
+                                                property bool canMove: true
                                                 onPressed: function(mouse) {
                                                     canvasFocus.forceActiveFocus()
                                                     pressAt = mapToItem(stage, mouse.x, mouse.y)
                                                     moved = false
+                                                    const id = layerItem.modelData.id
+                                                    editor.draggedLayerIds = layerItem.selected ? editor.selection
+                                                        : editor.groupByLayer[id]?.layerIds || [id]
+                                                    canMove = !editor.layers.some(layer =>
+                                                        layer.locked && editor.draggedLayerIds.includes(layer.id))
                                                 }
                                                 onPositionChanged: function(mouse) {
+                                                    if (!pressed) return
                                                     const now = mapToItem(stage, mouse.x, mouse.y)
-                                                    layerItem.x = layerItem.geometry.x * stage.width + (now.x - pressAt.x)
-                                                    layerItem.y = layerItem.geometry.y * stage.height + (now.y - pressAt.y)
                                                     moved = true
+                                                    if (canMove)
+                                                        editor.dragOffset = Qt.point(now.x - pressAt.x, now.y - pressAt.y)
                                                 }
                                                 onReleased: function(mouse) {
-                                                    if (!moved) {
-                                                        editor.edit("select", {layerId: layerItem.modelData.id,
-                                                                               extend: (mouse.modifiers & Qt.ShiftModifier) !== 0})
-                                                        return
-                                                    }
+                                                    const ids = editor.draggedLayerIds
                                                     const now = mapToItem(stage, mouse.x, mouse.y)
-                                                    const ids = layerItem.selected ? editor.selection : [layerItem.modelData.id]
-                                                    if (editor.variantMode) {
-                                                        editor.moveVariant(ids, (now.x - pressAt.x) / stage.width, (now.y - pressAt.y) / stage.height)
+                                                    editor.draggedLayerIds = []
+                                                    editor.dragOffset = Qt.point(0, 0)
+                                                    if (!moved) {
+                                                        editor.selectOnCanvas(layerItem.modelData.id,
+                                                            (mouse.modifiers & Qt.ShiftModifier) !== 0)
                                                         return
                                                     }
-                                                    editor.edit("move", {layerIds: ids,
-                                                                         dx: (now.x - pressAt.x) / stage.width,
-                                                                         dy: (now.y - pressAt.y) / stage.height,
-                                                                         snap: editor.snapEnabled})
+                                                    editor.moveLayers(ids, (now.x - pressAt.x) / stage.width,
+                                                        (now.y - pressAt.y) / stage.height, editor.snapEnabled)
+                                                }
+                                                onCanceled: {
+                                                    editor.draggedLayerIds = []
+                                                    editor.dragOffset = Qt.point(0, 0)
                                                 }
                                             }
                                             Repeater {
@@ -1566,10 +1610,42 @@ Item {
                         }
                         Label {
                             Layout.fillWidth: true
-                            visible: editor.selection.length > 1
+                            visible: editor.selection.length > 1 && !editor.selectedGroup
                             wrapMode: Text.WordWrap
                             color: editor.mutedColor
                             text: qsTr("%1 camadas na seleção. Arraste uma delas para mover o grupo.").arg(editor.selection.length)
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: !!editor.selectedGroup
+                            spacing: 4
+                            SyncedField {
+                                objectName: "sceneGroupName"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                modelText: editor.selectedGroup?.name || ""
+                                Accessible.name: qsTr("Nome do grupo")
+                                onEditingFinished: {
+                                    const group = editor.selectedGroup
+                                    if (group && text.trim() && text.trim() !== group.name)
+                                        editor.edit("rename-group", {groupId: group.id, name: text.trim()})
+                                }
+                            }
+                            Button {
+                                objectName: "sceneUngroup"
+                                text: qsTr("Desagrupar")
+                                enabled: !editor.busy
+                                onClicked: editor.edit("ungroup", {groupId: editor.selectedGroup.id})
+                            }
+                        }
+                        Button {
+                            objectName: "sceneGroupSelection"
+                            Layout.fillWidth: true
+                            visible: editor.canGroupSelection
+                            enabled: !editor.busy
+                            text: qsTr("Agrupar camadas")
+                            onClicked: editor.edit("group-layers", {layerIds: editor.selection,
+                                name: qsTr("Grupo %1").arg(editor.groups.length + 1)})
                         }
                         Button {
                             objectName: "sceneRestoreSelectedMedia"
@@ -2340,6 +2416,7 @@ Item {
                                 columnSpacing: 6
                                 Label { text: qsTr("Tamanho"); color: editor.mutedColor; font.pixelSize: 12 }
                                 SyncedField {
+                                    id: fontSizeField
                                     objectName: "sceneTextSize"
                                     // Cresce até a coluna, nunca além: a largura implícita do TextField
                                     // empurrava o inspetor para fora da janela em 1024 px (gate canônico).
@@ -2348,7 +2425,10 @@ Item {
                                     Layout.fillWidth: true
                                     readonly property real fontReferenceHeight: editor.referenceHeight * editor.fontScaleOf(editor.selectedLayer)
                                     modelText: typography.style.fontSize !== undefined ? String(Math.round(typography.style.fontSize * fontReferenceHeight)) : ""
-                                    validator: IntValidator { bottom: Math.ceil(fontReferenceHeight * 0.01); top: Math.floor(fontReferenceHeight * 0.5) }
+                                    validator: IntValidator {
+                                        bottom: Math.ceil(fontSizeField.fontReferenceHeight * 0.01)
+                                        top: Math.floor(fontSizeField.fontReferenceHeight * 0.5)
+                                    }
                                     rightPadding: 28
                                     Accessible.name: qsTr("Tamanho da fonte em pixels de referência")
                                     onEditingFinished: editor.edit("set-text", {layerId: editor.selectedLayer.id,
@@ -2442,30 +2522,71 @@ Item {
                             interactive: contentHeight > height
                             clip: true
                             spacing: 4
-                            model: editor.layers.slice().reverse()
+                            model: editor.layerTreeRows
                             delegate: RowLayout {
+                                id: treeRow
                                 required property var modelData
-                                required property int index
+                                readonly property var group: modelData.group || null
+                                readonly property var entryLayer: modelData.layer || null
                                 width: ListView.view.width
                                 spacing: 2
+                                Item {
+                                    visible: !!treeRow.modelData.indented
+                                    Layout.preferredWidth: 12
+                                }
                                 Button {
+                                    objectName: "sceneGroupDisclosure-" + (treeRow.group?.id || "")
+                                    visible: !!treeRow.group
+                                    implicitWidth: 24
+                                    readonly property bool collapsed: editor.collapsedGroups.includes(treeRow.group?.id)
+                                    text: collapsed ? "▸" : "▾"
+                                    Accessible.name: collapsed ? qsTr("Expandir %1").arg(treeRow.group?.name || "")
+                                        : qsTr("Recolher %1").arg(treeRow.group?.name || "")
+                                    onClicked: {
+                                        const id = treeRow.group.id
+                                        editor.collapsedGroups = collapsed
+                                            ? editor.collapsedGroups.filter(value => value !== id)
+                                            : editor.collapsedGroups.concat([id])
+                                    }
+                                }
+                                Button {
+                                    objectName: treeRow.group ? "sceneGroupRow-" + treeRow.group.id
+                                        : "sceneLayerRow-" + treeRow.entryLayer.id
                                     Layout.fillWidth: true
-                                    text: (modelData.kind === "text" ? "T  " : "▣  ") + modelData.name
-                                    highlighted: editor.selection.indexOf(modelData.id) >= 0
-                                    Accessible.name: qsTr("Selecionar camada %1").arg(modelData.name)
-                                    onClicked: editor.edit("select", {layerId: modelData.id})
+                                    Layout.minimumWidth: 0
+                                    text: treeRow.group ? treeRow.group.name
+                                        : (treeRow.entryLayer.kind === "text" ? "T  " : "▣  ") + treeRow.entryLayer.name
+                                    highlighted: treeRow.group ? editor.selectedGroup?.id === treeRow.group.id
+                                        : editor.selection.includes(treeRow.entryLayer.id)
+                                    Accessible.name: treeRow.group ? qsTr("Selecionar grupo %1").arg(treeRow.group.name)
+                                        : qsTr("Selecionar camada %1").arg(treeRow.entryLayer.name)
+                                    onClicked: {
+                                        if (treeRow.group)
+                                            editor.edit("select-group", {groupId: treeRow.group.id})
+                                        else
+                                            editor.edit("select", {layerId: treeRow.entryLayer.id})
+                                    }
+                                }
+                                Label {
+                                    visible: !!treeRow.group
+                                    text: treeRow.group ? String(treeRow.group.layerIds.length) : ""
+                                    color: editor.mutedColor
                                 }
                                 Button {
-                                    text: modelData.visible ? "◉" : "○"
+                                    visible: !!treeRow.entryLayer
+                                    text: treeRow.entryLayer?.visible ? "◉" : "○"
                                     implicitWidth: 36
-                                    Accessible.name: modelData.visible ? qsTr("Ocultar %1").arg(modelData.name) : qsTr("Mostrar %1").arg(modelData.name)
-                                    onClicked: editor.edit("set-flag", {layerId: modelData.id, flag: "visible", value: !modelData.visible})
+                                    Accessible.name: treeRow.entryLayer?.visible ? qsTr("Ocultar %1").arg(treeRow.entryLayer.name)
+                                        : qsTr("Mostrar %1").arg(treeRow.entryLayer?.name || "")
+                                    onClicked: editor.edit("set-flag", {layerId: treeRow.entryLayer.id, flag: "visible", value: !treeRow.entryLayer.visible})
                                 }
                                 Button {
-                                    text: modelData.locked ? "🔒" : "🔓"
+                                    visible: !!treeRow.entryLayer
+                                    text: treeRow.entryLayer?.locked ? "🔒" : "🔓"
                                     implicitWidth: 36
-                                    Accessible.name: modelData.locked ? qsTr("Desbloquear %1").arg(modelData.name) : qsTr("Bloquear %1").arg(modelData.name)
-                                    onClicked: editor.edit("set-flag", {layerId: modelData.id, flag: "locked", value: !modelData.locked})
+                                    Accessible.name: treeRow.entryLayer?.locked ? qsTr("Desbloquear %1").arg(treeRow.entryLayer.name)
+                                        : qsTr("Bloquear %1").arg(treeRow.entryLayer?.name || "")
+                                    onClicked: editor.edit("set-flag", {layerId: treeRow.entryLayer.id, flag: "locked", value: !treeRow.entryLayer.locked})
                                 }
                             }
                         }

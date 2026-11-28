@@ -706,3 +706,93 @@ def test_distribution_refuses_locked_or_overlapping_selection_without_editing() 
     with pytest.raises(sa.SceneAuthoringError, match="abrir espaço"):
         session.distribute(layers, "x")
     assert session.document == overlapped
+
+
+def test_group_is_organizational_and_moves_as_one_edit_at_every_aspect() -> None:
+    session = sa.SceneAuthoringSession()
+    left = session.add_text("Esquerda", 0.1, 0.2)
+    intervening = session.add_text("Outra camada", 0.4, 0.3)
+    right = session.add_text("Direita", 0.7, 0.2)
+    session.set_anchor(right, "top-right")
+    session.set_geometry(left, x=0.15, aspect="21:9")
+    before = sa.compile_scene(session.document, "scene-1", str)
+    group = session.group_layers([right, left], "  Legendas ")
+    assert session.document["scenes"][0]["groups"] == [
+        {"id": group, "name": "Legendas", "layerIds": [left, right]}
+    ]
+    assert sa.compile_scene(session.document, "scene-1", str) == before
+    assert session.select_group(group) == [left, right]
+    assert session.select_group(group, extend=True) == []
+    with pytest.raises(sa.SceneAuthoringError, match="desagrupe"):
+        session.group_layers([left, intervening], "Outro grupo")
+    saved = session.document
+    reopened = sa.SceneAuthoringSession(sa.parse(sa.serialize(saved)))
+    assert reopened.select_group(group) == [left, right]
+    originals = [reopened.layer(layer_id) for layer_id in (left, right)]
+    reopened.move([left, right], 0.05, 0.1, aspect="21:9", snap=False)
+    for source in originals:
+        changed = reopened.layer(source["id"])
+        old = sa.effective_geometry(source, "21:9")
+        assert changed["x"] == source["x"]
+        assert changed["variants"]["21:9"] == pytest.approx(
+            {**old, "x": old["x"] + 0.05, "y": old["y"] + 0.1}
+        )
+    assert reopened.layer(intervening)["x"] == 0.4
+    reopened.undo()
+    assert reopened.document == saved
+    reopened.move([left, right], 0.08, 0.0, snap=False)
+    assert reopened.layer(left)["x"] == pytest.approx(0.18)
+    assert reopened.layer(right)["x"] == pytest.approx(0.78)
+    reopened.undo()
+    assert reopened.document == saved
+    reopened.rename_group(group, "HUD")
+    reopened.ungroup(group)
+    assert "groups" not in reopened.document["scenes"][0]
+    assert [layer["id"] for layer in reopened.layers()] == [left, intervening, right]
+    reopened.undo()
+    assert reopened.document["scenes"][0]["groups"][0]["name"] == "HUD"
+
+
+def test_group_copy_and_removal_keep_members_valid(tmp_path: Path) -> None:
+    session = sa.SceneAuthoringSession()
+    members = [session.add_text(str(i), i / 10, 0.3) for i in range(3)]
+    group = session.group_layers(members, "Painel")
+    assert session.document["schemaVersion"] == sa.EFFECTS_SCHEMA_VERSION
+    copied = session.duplicate(members)
+    first, second = session.document["scenes"][0]["groups"]
+    assert first["id"] == group
+    assert second["id"] != first["id"]
+    assert second["layerIds"] == copied
+    assert set(copied).isdisjoint(members)
+    assert session.copy([members[0]]) == 1
+    partial = session.paste()
+    assert len(session.document["scenes"][0]["groups"]) == 2
+    assert all(
+        partial[0] not in item["layerIds"] for item in session.document["scenes"][0]["groups"]
+    )
+    session.remove_layer(members[0])
+    assert session.document["scenes"][0]["groups"][0]["layerIds"] == members[1:]
+    session.remove_layers([members[1]])
+    assert [item["id"] for item in session.document["scenes"][0]["groups"]] == [second["id"]]
+    session.copy(copied)
+    other = session.add_scene("Cópia")
+    inserted = session.paste()
+    file = tmp_path / "scene.json"
+    sa.save(file, session.document)
+    scene = next(scene for scene in sa.load(file)["scenes"] if scene["id"] == other)
+    assert scene["groups"][0]["layerIds"] == inserted
+    assert scene["groups"][0]["name"] == "Painel"
+
+
+def test_group_validation_rejects_foreign_or_repeated_members() -> None:
+    session = sa.SceneAuthoringSession()
+    ids = [session.add_text(str(i), i / 10, 0.2) for i in range(4)]
+    session.group_layers(ids[:2], "Primeiro")
+    session.group_layers(ids[2:], "Segundo")
+    for invalid in ([ids[0], ids[3]], [ids[2], ids[2]], [ids[3], "foreign"], [ids[3]]):
+        document = session.document
+        document["scenes"][0]["groups"][1]["layerIds"] = invalid
+        with pytest.raises(sa.SceneAuthoringError, match="camadas distintas"):
+            sa.validate_document(document)
+    with pytest.raises(sa.SceneAuthoringError, match="pertencer"):
+        session.group_layers([ids[0], "foreign"], "Inexistente")

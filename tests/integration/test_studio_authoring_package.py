@@ -57,6 +57,7 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     edit("set-anchor", layerId=image, anchor="bottom-left")
     label = edit("add-text", text="Sem publicadora", x=0.1, y=0.1)["selection"][0]
     edit("set-content", layerId=label, content={"field": "publisher", "action": "back"})
+    grouped = edit("group-layers", layerIds=[image, label], name="Composição")
     audio = edit("drop", mediaId=audio_master, x=0.7, y=0.7)["selection"][0]
     playback = {
         "volume": 0.35,
@@ -118,6 +119,7 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     copied_id = appearance["projectId"]
     assert copied_id != project_id
     assert receiver.scene_studio.load(copied_id)["document"] == saved
+    assert saved["scenes"][0]["groups"] == grouped["document"]["scenes"][0]["groups"]
     assert receiver.scene_studio.master_path(master).read_bytes() == data
     assert receiver.scene_studio.master_path(audio_master).read_bytes() == audio_bytes
     assert len(list((profile / "scenes" / "masters").iterdir())) == 2
@@ -125,6 +127,7 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
         copied_id, appearance["sceneId"], root=profile / "scenes"
     )["scene"]
     elements = {element["origin"]["layerId"]: element for element in scene["views"][0]["elements"]}
+    assert list(elements) == [image, label, audio]
     assert elements[image]["contextualImage"]["field"] == "coverUrl"
     assert elements[image]["anchor"]["y"] == 1.0
     assert elements[label]["binding"]["field"] == "publisher"

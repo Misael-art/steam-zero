@@ -654,7 +654,42 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
                     )
                 if content := validate_content(layer.pop("content"), layer["kind"]):
                     layer["content"] = content
+        if "groups" in scene:
+            if version == SCHEMA_VERSION:
+                raise SceneAuthoringError("grupos exigem um documento de cena v2")
+            groups = _validate_groups(scene.pop("groups"), layer_ids)
+            if groups:
+                scene["groups"] = groups
     result: dict[str, Any] = document
+    return result
+
+
+def _validate_groups(groups: Any, layer_ids: set[str]) -> list[dict[str, Any]]:
+    if not isinstance(groups, list) or len(groups) > len(layer_ids) // 2:
+        raise SceneAuthoringError("grupos excedem o limite da cena")
+    used_ids: set[str] = set()
+    used_layers: set[str] = set()
+    result: list[dict[str, Any]] = []
+    for group in groups:
+        if not isinstance(group, Mapping) or set(group) != {"id", "name", "layerIds"}:
+            raise SceneAuthoringError("grupo contém campos inválidos")
+        identity, name, members = group["id"], group["name"], group["layerIds"]
+        if not isinstance(identity, str) or not _ID.fullmatch(identity) or identity in used_ids:
+            raise SceneAuthoringError("grupo com ID inválido ou duplicado")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 80:
+            raise SceneAuthoringError("nome de grupo inválido")
+        if (
+            not isinstance(members, list)
+            or len(members) < 2
+            or any(not isinstance(member, str) for member in members)
+            or len(set(members)) != len(members)
+            or not set(members) <= layer_ids
+            or used_layers.intersection(members)
+        ):
+            raise SceneAuthoringError("grupo precisa de camadas distintas e exclusivas da cena")
+        used_ids.add(identity)
+        used_layers.update(members)
+        result.append({"id": identity, "name": name.strip(), "layerIds": members})
     return result
 
 
@@ -717,7 +752,7 @@ class SceneAuthoringSession:
         self._undo: list[dict[str, Any]] = []
         self._redo: list[dict[str, Any]] = []
         self._baseline: dict[str, Any] = deepcopy(self._data)
-        self._clipboard: list[dict[str, Any]] = []
+        self._clipboard: tuple[list[dict[str, Any]], list[dict[str, Any]]] = ([], [])
         self.selection: list[str] = []
         self.scene_id: str = str(self._data["scenes"][0]["id"])
         self._counter = 0
@@ -741,7 +776,7 @@ class SceneAuthoringSession:
 
     @property
     def clipboard_size(self) -> int:
-        return len(self._clipboard)
+        return len(self._clipboard[0])
 
     def mark_saved(self) -> None:
         self._baseline = deepcopy(self._data)
@@ -761,7 +796,8 @@ class SceneAuthoringSession:
         source = self._data if data is None else data
         for scene in source["scenes"]:
             if scene["id"] == self.scene_id:
-                return dict(scene)
+                result: dict[str, Any] = scene
+                return result
         raise SceneAuthoringError(f"cena não existe: {self.scene_id}")
 
     def layers(self) -> list[dict[str, Any]]:
@@ -779,16 +815,19 @@ class SceneAuthoringSession:
         candidate = deepcopy(self._data)
         mutate(candidate)
         if candidate["schemaVersion"] == SCHEMA_VERSION and any(
-            layer.get("timelines")
-            or layer.get("recipe", {}).get("effects")
-            or layer.get("recipe", {}).get("crop")
-            or layer.get("recipe", {}).get("mask")
-            or layer.get("kind") == "wheel"
-            or layer.get("variants")
-            or layer.get("anchor")
-            or layer.get("content")
+            scene.get("groups")
+            or any(
+                layer.get("timelines")
+                or layer.get("recipe", {}).get("effects")
+                or layer.get("recipe", {}).get("crop")
+                or layer.get("recipe", {}).get("mask")
+                or layer.get("kind") == "wheel"
+                or layer.get("variants")
+                or layer.get("anchor")
+                or layer.get("content")
+                for layer in scene["layers"]
+            )
             for scene in candidate["scenes"]
-            for layer in scene["layers"]
         ):
             candidate.update(schemaVersion=EFFECTS_SCHEMA_VERSION, kind=EFFECTS_KIND)
         validated = validate_document(candidate)
@@ -959,20 +998,78 @@ class SceneAuthoringSession:
             self.selection = []
             return []
         self.layer(layer_id)
-        if extend:
-            if layer_id in self.selection:
-                self.selection.remove(layer_id)
-            else:
-                self.selection.append(layer_id)
+        return self._select_layers([layer_id], extend=extend)
+
+    def _select_layers(self, ids: list[str], *, extend: bool) -> list[str]:
+        if not extend:
+            self.selection = list(ids)
+        elif all(layer_id in self.selection for layer_id in ids):
+            self.selection = [layer_id for layer_id in self.selection if layer_id not in ids]
         else:
-            self.selection = [layer_id]
+            self.selection.extend(layer_id for layer_id in ids if layer_id not in self.selection)
         return list(self.selection)
 
+    def _group(self, scene: Mapping[str, Any], group_id: str) -> dict[str, Any]:
+        for group in scene.get("groups", []):
+            if group["id"] == group_id:
+                result: dict[str, Any] = group
+                return result
+        raise SceneAuthoringError("grupo não existe nesta cena")
+
+    def select_group(self, group_id: str, *, extend: bool = False) -> list[str]:
+        return self._select_layers(self._group(self._scene(), group_id)["layerIds"], extend=extend)
+
+    def group_layers(self, layer_ids: Sequence[str], name: str) -> str:
+        ids = set(layer_ids)
+        if len(ids) < 2:
+            raise SceneAuthoringError("selecione pelo menos duas camadas para agrupar")
+        scene = self._scene()
+        members = [layer["id"] for layer in scene["layers"] if layer["id"] in ids]
+        if len(members) != len(ids):
+            raise SceneAuthoringError("camadas precisam pertencer à cena aberta")
+        groups = scene.get("groups", [])
+        if any(ids.intersection(group["layerIds"]) for group in groups):
+            raise SceneAuthoringError("desagrupe a seleção antes de criar um novo grupo")
+        group_id = self._new_id("group", (group["id"] for group in groups))
+
+        def mutate(data: dict[str, Any]) -> None:
+            self._scene(data).setdefault("groups", []).append(
+                {"id": group_id, "name": name, "layerIds": members}
+            )
+
+        self._commit(mutate)
+        self.selection = members
+        return group_id
+
+    def rename_group(self, group_id: str, name: str) -> None:
+        def mutate(data: dict[str, Any]) -> None:
+            self._group(self._scene(data), group_id)["name"] = name
+
+        self._commit(mutate)
+
+    def ungroup(self, group_id: str) -> None:
+        members = list(self._group(self._scene(), group_id)["layerIds"])
+
+        def mutate(data: dict[str, Any]) -> None:
+            scene = self._scene(data)
+            scene["groups"] = [group for group in scene["groups"] if group["id"] != group_id]
+
+        self._commit(mutate)
+        self.selection = members
+
     def move(
-        self, layer_ids: Sequence[str], dx: float, dy: float, *, snap: bool = True
+        self,
+        layer_ids: Sequence[str],
+        dx: float,
+        dy: float,
+        *,
+        snap: bool = True,
+        aspect: str = BASE_ASPECT,
     ) -> SnapResult:
-        ids = list(layer_ids)
-        current = [self.layer(item) for item in ids]
+        ids = list(dict.fromkeys(layer_ids))
+        if not ids or aspect not in ASPECTS:
+            raise SceneAuthoringError("selecione camadas e uma proporção disponível")
+        current = [effective_geometry(self.layer(item), aspect) for item in ids]
         left = min(layer["x"] for layer in current) + dx
         top = min(layer["y"] for layer in current) + dy
         right = max(layer["x"] + layer["w"] for layer in current) + dx
@@ -980,7 +1077,7 @@ class SceneAuthoringSession:
         result = SnapResult(left, top, ())
         if snap:
             others = [
-                layer
+                effective_geometry(layer, aspect)
                 for layer in self._scene()["layers"]
                 if layer["id"] not in ids and layer["visible"]
             ]
@@ -989,10 +1086,13 @@ class SceneAuthoringSession:
         offset_y = dy + (result.y - top)
 
         def mutate(data: dict[str, Any]) -> None:
-            for layer_id in ids:
+            for layer_id, geometry in zip(ids, current, strict=True):
                 layer = self._editable(data, layer_id)
-                layer["x"] += offset_x
-                layer["y"] += offset_y
+                x, y = geometry["x"] + offset_x, geometry["y"] + offset_y
+                if aspect == BASE_ASPECT:
+                    layer.update(x=x, y=y)
+                elif offset_x or offset_y:
+                    layer.setdefault("variants", {})[aspect] = {**geometry, "x": x, "y": y}
 
         self._commit(mutate)
         return result
@@ -1313,32 +1413,40 @@ class SceneAuthoringSession:
 
         self._commit(mutate)
 
-    def copy(self, layer_ids: Sequence[str]) -> int:
-        """Copy layers to the session clipboard; the document is unchanged."""
+    def _copy_sources(
+        self, layer_ids: Sequence[str]
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         if not layer_ids:
             raise SceneAuthoringError("selecione ao menos uma camada para copiar")
         order = {layer["id"]: i for i, layer in enumerate(self._scene()["layers"])}
-        chosen = sorted({str(item) for item in layer_ids}, key=lambda item: order.get(item, -1))
-        self._clipboard = [self.layer(item) for item in chosen]
-        return len(self._clipboard)
+        ids = set(layer_ids)
+        chosen = sorted(ids, key=lambda item: order.get(item, -1))
+        groups = [
+            group for group in self._scene().get("groups", []) if set(group["layerIds"]) <= ids
+        ]
+        return [self.layer(item) for item in chosen], deepcopy(groups)
+
+    def copy(self, layer_ids: Sequence[str]) -> int:
+        """Copy layers and any complete groups in the selection."""
+        self._clipboard = self._copy_sources(layer_ids)
+        return self.clipboard_size
 
     def paste(self) -> list[str]:
         """Paste clipboard layers into the current scene with new IDs, offset and selected."""
-        if not self._clipboard:
+        if not self.clipboard_size:
             raise SceneAuthoringError("a área de transferência está vazia")
-        return self._insert_copies(self._clipboard)
+        return self._insert_copies(*self._clipboard)
 
     def duplicate(self, layer_ids: Sequence[str]) -> list[str]:
-        if not layer_ids:
-            raise SceneAuthoringError("selecione ao menos uma camada para duplicar")
-        order = {layer["id"]: i for i, layer in enumerate(self._scene()["layers"])}
-        chosen = sorted({str(item) for item in layer_ids}, key=lambda item: order.get(item, -1))
-        return self._insert_copies([self.layer(item) for item in chosen])
+        return self._insert_copies(*self._copy_sources(layer_ids))
 
-    def _insert_copies(self, sources: Sequence[Mapping[str, Any]]) -> list[str]:
+    def _insert_copies(
+        self, sources: Sequence[Mapping[str, Any]], groups: Sequence[Mapping[str, Any]]
+    ) -> list[str]:
         masters = {master["id"] for master in self._data["masters"]}
         taken = [layer["id"] for layer in self._scene()["layers"]]
         copies: list[dict[str, Any]] = []
+        remapped: dict[str, str] = {}
         for source in sources:
             if (
                 source.get("kind") in {"image", "audio", "video"}
@@ -1350,11 +1458,35 @@ class SceneAuthoringSession:
             taken.append(clone["id"])
             clone["x"] = float(clone["x"]) + PASTE_OFFSET
             clone["y"] = float(clone["y"]) + PASTE_OFFSET
+            for variant in clone.get("variants", {}).values():
+                variant["x"] += PASTE_OFFSET
+                variant["y"] += PASTE_OFFSET
             clone["locked"] = False
+            remapped[str(source["id"])] = clone["id"]
             copies.append(clone)
-        self._commit(lambda data: self._scene_layers(data).extend(deepcopy(copies)))
+
+        def mutate(data: dict[str, Any]) -> None:
+            scene = self._scene(data)
+            scene["layers"].extend(copies)
+            for group in groups:
+                target = scene.setdefault("groups", [])
+                target.append(
+                    {
+                        "id": self._new_id("group", (entry["id"] for entry in target)),
+                        "name": group["name"],
+                        "layerIds": [remapped[member] for member in group["layerIds"]],
+                    }
+                )
+
+        self._commit(mutate)
         self.selection = [item["id"] for item in copies]
         return list(self.selection)
+
+    def _prune_groups(self, scene: dict[str, Any], removed: set[str]) -> None:
+        for group in scene.get("groups", []):
+            group["layerIds"] = [item for item in group["layerIds"] if item not in removed]
+        if "groups" in scene:
+            scene["groups"] = [group for group in scene["groups"] if len(group["layerIds"]) >= 2]
 
     def remove_layers(self, layer_ids: Sequence[str]) -> None:
         ids = {str(item) for item in layer_ids}
@@ -1364,11 +1496,13 @@ class SceneAuthoringSession:
             self.layer(layer_id)
 
         def mutate(data: dict[str, Any]) -> None:
-            layers = self._scene_layers(data)
+            scene = self._scene(data)
+            layers = scene["layers"]
             for layer in layers:
                 if layer["id"] in ids and layer.get("locked"):
                     raise SceneAuthoringError(f"camada bloqueada: {layer['id']}")
             layers[:] = [layer for layer in layers if layer["id"] not in ids]
+            self._prune_groups(scene, ids)
 
         self._commit(mutate)
         self._repair_context()
@@ -1403,8 +1537,9 @@ class SceneAuthoringSession:
 
     def remove_layer(self, layer_id: str) -> None:
         def mutate(data: dict[str, Any]) -> None:
-            layers = self._scene_layers(data)
-            layers[:] = [layer for layer in layers if layer["id"] != layer_id]
+            scene = self._scene(data)
+            scene["layers"] = [layer for layer in scene["layers"] if layer["id"] != layer_id]
+            self._prune_groups(scene, {layer_id})
 
         self.layer(layer_id)
         self._commit(mutate)

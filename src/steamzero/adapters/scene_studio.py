@@ -380,6 +380,7 @@ class SceneStudioService:
                     float(payload["dx"]),
                     float(payload["dy"]),
                     snap=bool(payload.get("snap", True)),
+                    aspect=str(payload.get("aspect", sa.BASE_ASPECT)),
                 )
                 draft_status = self._write_draft(token)
                 snapshot = self.snapshot(token)
@@ -406,6 +407,16 @@ class SceneStudioService:
                 session.select(
                     None if layer is None else str(layer), extend=bool(payload.get("extend"))
                 )
+            elif operation == "group-layers":
+                if set(payload) != {"layerIds", "name"}:
+                    raise sa.SceneAuthoringError("campos inválidos para agrupar camadas")
+                session.group_layers(ids, payload["name"])
+            elif operation == "select-group":
+                session.select_group(str(payload["groupId"]), extend=bool(payload.get("extend")))
+            elif operation == "rename-group":
+                session.rename_group(str(payload["groupId"]), payload["name"])
+            elif operation == "ungroup":
+                session.ungroup(str(payload["groupId"]))
             elif operation == "reorder":
                 session.reorder(str(payload["layerId"]), int(payload["index"]))
             elif operation == "set-flag":

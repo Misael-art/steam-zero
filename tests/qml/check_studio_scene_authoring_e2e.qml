@@ -862,7 +862,7 @@ Item {
             tryVerify(() => !editor.busy && editor.layers.length === count, 5000, editor.notice)
         }
 
-        function test_16_missing_original_is_restored_without_rebinding_layers() {
+        function test_17_missing_original_is_restored_without_rebinding_layers() {
             loader.visible = false
             recoveryLoader.active = true
             const editor = recoveryLoader.item
@@ -1030,6 +1030,89 @@ Item {
             compare(middle.x, 0.25)
             mouseClick(find("sceneUndo"))
             tryVerify(() => !editor.busy && JSON.stringify(editor.documentData) === document)
+        }
+
+        function test_16_groups_survive_reopening_and_move_members_together() {
+            const editor = loader.item
+            const photos = editor.imageMasters
+            verify(photos.length >= 2)
+            editor.edit("add-scene", {name: "Composição em grupos"})
+            tryVerify(() => !editor.busy && editor.currentScene.name === "Composição em grupos")
+            editor.edit("drop", {mediaId: photos[0].id, x: 0.25, y: 0.23, width: 0.22})
+            tryVerify(() => !editor.busy && editor.layers.length === 1)
+            const left = editor.selectedLayer.id
+            editor.edit("add-text", {text: "Camada independente", x: 0.39, y: 0.65})
+            tryVerify(() => !editor.busy && editor.layers.length === 2)
+            const label = editor.selectedLayer.id
+            editor.edit("drop", {mediaId: photos[1].id, x: 0.65, y: 0.23, width: 0.22})
+            tryVerify(() => !editor.busy && editor.layers.length === 3)
+            const right = editor.selectedLayer.id
+            const stage = find("sceneStage")
+            const leftLayer = liveLayer(stage, left)
+            mouseClick(leftLayer, leftLayer.width / 2, leftLayer.height / 2, Qt.LeftButton, Qt.ShiftModifier)
+            tryVerify(() => !editor.busy && editor.selection.length === 2)
+            const originalOrder = editor.layers.map(layer => layer.id)
+            mouseClick(reveal(find("sceneGroupSelection")))
+            tryVerify(() => !editor.busy && editor.groups.length === 1 && editor.selectedGroup !== null)
+            const groupId = editor.selectedGroup.id
+            compare(editor.layers.map(layer => layer.id), originalOrder)
+            compare(editor.selectedGroup.layerIds, [left, right])
+            typeInto(find("sceneGroupName"), "Capas")
+            tryVerify(() => !editor.busy && editor.selectedGroup.name === "Capas")
+
+            const list = find("sceneLayerList")
+            const disclosure = "sceneGroupDisclosure-" + groupId
+            const layerRow = "sceneLayerRow-" + left
+            const groupRow = "sceneGroupRow-" + groupId
+            tryVerify(() => !!findChild(list, disclosure))
+            mouseClick(reveal(findChild(list, disclosure)))
+            tryVerify(() => editor.layerTreeRows.length === 2)
+            mouseClick(reveal(findChild(list, disclosure)))
+            tryVerify(() => editor.layerTreeRows.length === 4 && !!findChild(list, layerRow))
+            mouseClick(reveal(findChild(list, layerRow)))
+            tryVerify(() => !editor.busy && editor.selectedLayer?.id === left)
+            mouseClick(reveal(findChild(list, groupRow)))
+            tryVerify(() => !editor.busy && editor.selectedGroup?.id === groupId)
+            if (bridgeConfig.evidenceDir)
+                grabImage(editor).save(bridgeConfig.evidenceDir + "/studio-layer-group.png")
+
+            const before = JSON.stringify(editor.currentScene)
+            const leftItem = liveLayer(stage, left)
+            const rightItem = liveLayer(stage, right)
+            const startingLeft = leftItem.x / stage.width
+            const startingRight = rightItem.x / stage.width
+            const independent = editor.geometryOf(editor.layers.find(layer => layer.id === label))
+            const p = rightItem.mapToItem(stage, rightItem.width / 2, rightItem.height / 2)
+            mousePress(stage, p.x, p.y)
+            mouseMove(stage, p.x + 24, p.y + 8, 70, Qt.LeftButton)
+            verify(leftItem.x / stage.width > startingLeft + 0.01)
+            mouseRelease(stage, p.x + 24, p.y + 8)
+            tryVerify(() => !editor.busy && !!editor.layers.find(layer => layer.id === left).variants?.["21:9"])
+            const movedLeft = editor.geometryOf(editor.layers.find(layer => layer.id === left))
+            const movedRight = editor.geometryOf(editor.layers.find(layer => layer.id === right))
+            fuzzyCompare(movedLeft.x - startingLeft, 24 / stage.width, 0.003)
+            fuzzyCompare(movedRight.x - startingRight, movedLeft.x - startingLeft, 0.001)
+            compare(editor.geometryOf(editor.layers.find(layer => layer.id === label)), independent)
+            mouseClick(find("sceneUndo"))
+            tryVerify(() => !editor.busy && JSON.stringify(editor.currentScene) === before)
+            mouseClick(find("sceneRedo"))
+            tryVerify(() => !editor.busy && JSON.stringify(editor.currentScene) !== before)
+            mouseClick(find("sceneSave"))
+            tryVerify(() => !editor.busy && !editor.dirty)
+            const session = editor.snapshot.sessionId
+            const sceneId = editor.currentScene.id
+            editor.open(false)
+            tryVerify(() => editor.snapshot?.sessionId !== session && !editor.busy)
+            editor.edit("open-scene", {sceneId: sceneId})
+            tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
+            compare(editor.groups[0].name, "Capas")
+            compare(editor.groups[0].id, groupId)
+            compare(editor.layers.map(layer => layer.id), originalOrder)
+            editor.edit("select-group", {groupId: groupId})
+            tryVerify(() => !editor.busy && editor.selectedGroup?.id === groupId)
+            mouseClick(reveal(find("sceneUngroup")))
+            tryVerify(() => !editor.busy && editor.groups.length === 0)
+            compare(editor.layers.map(layer => layer.id), originalOrder)
         }
     }
 }
