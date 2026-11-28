@@ -250,6 +250,8 @@ Item {
         z: 50
         visible: cinema.externalSceneAvailable || (cinema.selectionReady && hasPlayableTracks)
         mediaPlaybackEnabled: cinema.selectionReady
+        confirmedSelectionKey: cinema.selectionReady && (cinema.selectedGame.journeyRecordId || cinema.selectedGame.id)
+            ? cinema.currentFocus : ""
         viewData: cinema.externalViewData || ({"id": "", "elements": []})
         runtimeModel: ({
             "items": cinema.scene && Array.isArray(cinema.scene.items) ? cinema.scene.items : [],
@@ -444,9 +446,6 @@ Item {
     // Navegação ou retorno à tela devolvem a cena ao estado de entrada.
     onActivated: if (externalScene.visible) externalScene.playExit()
     onMoveRequested: externalScene.cancelExit()
-    // Nova seleção na coleção: o tema reage com onHighlightEnter, se declarar.
-    readonly property int selectedIndexValue: Number(cinema.scene && cinema.scene.selected || 0)
-    onSelectedIndexValueChanged: if (externalScene.visible) externalScene.playHighlight()
     onVisibleChanged: if (visible) externalScene.cancelExit()
     Keys.onLeftPressed: cinema.moveRequested("left")
     Keys.onRightPressed: cinema.moveRequested("right")

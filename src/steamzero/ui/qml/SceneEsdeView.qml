@@ -49,6 +49,9 @@ Item {
     property bool startSettled: false
     property bool mediaPlaybackEnabled: true
     property bool mediaMuted: false
+    property string confirmedSelectionKey: String(selectedItem?.journeyRecordId || selectedItem?.id || "")
+    property string d_lastConfirmedSelection: ""
+    signal selectionAdvanced()
     // Somente a prévia da Cena percorre um evento em um tempo escolhido.
     property int motionPreviewTime: -1
     property string motionPreviewEvent: "enter"
@@ -304,6 +307,19 @@ Item {
             return
         }
         view.activeItemIndex = Math.max(0, Math.min(requested, view.runtimeItems.length - 1))
+    }
+
+    function syncConfirmedSelection() {
+        // The Launcher briefly waits for the presentation of the new selection.
+        // Preserve the previous confirmed identity across that interval.
+        if (!view.visible || !view.mediaPlaybackEnabled || view.exiting || view.startSettled
+                || view.confirmedSelectionKey === "") return
+        const previous = view.d_lastConfirmedSelection
+        view.d_lastConfirmedSelection = view.confirmedSelectionKey
+        if (previous !== "" && previous !== view.d_lastConfirmedSelection) {
+            view.playHighlight()
+            view.selectionAdvanced()
+        }
     }
 
     function focusedRuntimeKind() {
@@ -629,8 +645,16 @@ Item {
                                      && (view.currentFocusIndex < 0 || view.currentFocusIndex >= view.focusableElements.length))
         Qt.callLater(view.resetFocus)
     onRuntimeModelChanged: Qt.callLater(view.syncRuntimeSelection)
+    onConfirmedSelectionKeyChanged: Qt.callLater(view.syncConfirmedSelection)
+    onMediaPlaybackEnabledChanged: Qt.callLater(view.syncConfirmedSelection)
+    onVisibleChanged: Qt.callLater(view.syncConfirmedSelection)
+    onViewIdChanged: {
+        view.d_lastConfirmedSelection = ""
+        Qt.callLater(view.syncConfirmedSelection)
+    }
     Component.onCompleted: {
         view.syncRuntimeSelection()
+        Qt.callLater(view.syncConfirmedSelection)
         if (view.interactive) Qt.callLater(view.resetFocus)
     }
 
@@ -1061,6 +1085,10 @@ Item {
                     options: modelData.playback
                     playbackEnabled: view.mediaPlaybackEnabled && visible && !view.exiting
                         && !view.startSettled && (audioOnly || !view.reducedMotion)
+                    Connections {
+                        target: view
+                        function onSelectionAdvanced() { authoredTrack.triggerSelection() }
+                    }
 
                     Rectangle {
                         anchors.fill: parent

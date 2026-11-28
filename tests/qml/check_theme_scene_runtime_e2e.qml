@@ -367,10 +367,15 @@ Item {
             cinema.moveRequested("right")
             compare(node.opacity, 0.85)
 
-            // Nova seleção na coleção dispara onHighlightEnter (alpha→1).
+            // Destaque só começa quando a ponte confirma o novo registro da coleção.
             const moved = JSON.parse(JSON.stringify(cfg.launcher))
-            moved.selected = Number(cfg.launcher.selected || 0) + 1
+            moved.selected = moved.items.length
+            moved.items.push(Object.assign({}, moved.items[0], {id: "probe-next", journeyRecordId: "probe-next"}))
+            moved.focusId = "journey:probe:probe-next"
             cinema.scene = moved
+            wait(200)
+            compare(node.opacity, 0.85)
+            cinema.currentFocus = moved.focusId
             tryCompare(node, "opacity", 1, 1000, "a nova seleção não tocou o destaque")
 
             // Troca de coleção: a nova fica ativa e navegável na hora; a cópia da

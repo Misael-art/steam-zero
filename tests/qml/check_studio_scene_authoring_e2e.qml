@@ -702,6 +702,14 @@ Item {
             tryVerify(() => editor.selectedLayer.playback.delayMs === 100 && !editor.busy, 5000, editor.notice)
             mouseClick(reveal(find("sceneMediaLoop")))
             tryVerify(() => editor.selectedLayer.playback.loop && !editor.busy, 5000, editor.notice)
+            const eventPicker = find("sceneMediaEvent")
+            compare(eventPicker.currentIndex, 0)
+            mouseClick(reveal(eventPicker))
+            tryVerify(() => eventPicker.popup.opened)
+            keyClick(Qt.Key_End)
+            keyClick(Qt.Key_Return)
+            tryVerify(() => editor.selectedLayer.playback.event === "highlightEnter" && !editor.busy,
+                      5000, editor.notice)
             mouseClick(reveal(find("sceneMediaPreview")))
             const dialog = find("sceneMediaPreviewDialog")
             tryVerify(() => dialog.opened)
@@ -709,6 +717,12 @@ Item {
             const track = renderer.elementAt(count)
             verify(track !== null && track.audioOnly && track.muted)
             compare(track.delayMs, 100)
+            wait(200)
+            compare(track.playbackState, "waiting")
+            const simulate = find("sceneMediaChangeSelection")
+            verify(simulate.visible && simulate.enabled)
+            mouseClick(simulate)
+            tryCompare(track, "selectionTriggered", true)
             tryVerify(() => track.position > 0 || track.playbackState === "unavailable", 5000,
                       "a trilha precisa avançar ou relatar a indisponibilidade da saída")
             if (track.playbackState === "unavailable" && track.hasAudio)
@@ -716,6 +730,12 @@ Item {
             mouseClick(find("sceneMediaTogglePlayback"))
             tryCompare(track, "playbackState", "idle")
             compare(track.position, 0)
+            verify(!simulate.enabled)
+            mouseClick(find("sceneMediaTogglePlayback"))
+            wait(200)
+            compare(track.playbackState, "waiting")
+            mouseClick(simulate)
+            tryCompare(track, "selectionTriggered", true)
             dialog.close()
             tryVerify(() => !dialog.opened)
             mouseClick(find("sceneSave"))
@@ -726,6 +746,7 @@ Item {
             const reopened = editor.layers.find(layer => layer.id === layerId)
             compare(reopened.playback.delayMs, 100)
             compare(reopened.playback.loop, true)
+            compare(reopened.playback.event, "highlightEnter")
         }
 
         function test_12_video_preview_decodes_frames_and_releases_the_track() {
@@ -742,15 +763,28 @@ Item {
             keyClick(Qt.Key_Return)
             tryVerify(() => editor.selectedLayer.content?.field === "videoUrl" && !editor.busy,
                       5000, editor.notice)
+            const duration = find("sceneMediaDuration")
+            reveal(duration)
+            duration.forceActiveFocus()
+            keyClick(Qt.Key_Up)
+            tryVerify(() => editor.selectedLayer.playback.durationMs === 1000 && !editor.busy,
+                      5000, editor.notice)
             mouseClick(reveal(find("sceneMediaPreview")))
             const dialog = find("sceneMediaPreviewDialog")
             tryVerify(() => dialog.opened)
             const renderer = find("sceneMediaPreviewRenderer")
             const track = renderer.elementAt(count)
             verify(track !== null && !track.audioOnly && track.muted)
+            compare(track.durationMs, 1000)
             const master = String(track.masterSource)
             tryVerify(() => track.ready || track.playbackState === "unavailable", 6000,
                       "estado do vídeo: " + track.playbackState)
+            if (track.ready) {
+                tryCompare(track, "durationElapsed", true, 5000)
+                compare(track.playbackState, "finished")
+                compare(track.armed, false)
+                compare(track.position, 0)
+            }
             renderer.runtimeModel = {items: [{videoUrl: "https://example.invalid/media.mp4"}]}
             compare(track.clip, master)
             renderer.runtimeModel = {items: [{videoUrl: "file://" + harness.bridgeConfig.video + ".missing"}]}

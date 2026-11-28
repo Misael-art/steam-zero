@@ -233,6 +233,52 @@ Item {
         name: "LauncherJourneyKeyboardAndTheme"
         when: windowShown
 
+        function test_selection_audio_waits_for_the_confirmed_record() {
+            const savedCinema = harness.cinemaScene
+            const savedFocus = cinema.currentFocus
+            const items = [{id: "first"}, {id: "second"}, {id: "third"}]
+            const theme = Object.assign({}, savedCinema.theme, {compiledScene: {views: [{
+                id: "gamelist", elements: [{id: "cue", kind: "audio",
+                    source: "file:///fixture/launcher-track.wav",
+                    layout: {x: 0.1, y: 0.1, width: 0.4, height: 0.1},
+                    playback: {volume: 0, delayMs: 10000, event: "highlightEnter"}}]
+            }]}})
+            function present(focus, index) {
+                harness.cinemaScene = Object.assign({}, savedCinema, {
+                    focusId: focus, selected: index, items: items, theme: theme
+                })
+            }
+            try {
+                cinema.currentFocus = "first"
+                present("first", 0)
+                cinema.visible = true
+                const shared = findChild(cinema, "launcherCinemaXmlScene")
+                tryVerify(() => shared.elementAt(0) !== null)
+                const track = shared.elementAt(0)
+                tryCompare(shared, "d_lastConfirmedSelection", "first")
+                compare(track.playbackState, "waiting")
+                verify(!track.selectionTriggered)
+
+                cinema.currentFocus = "third"
+                present("second", 1)
+                tryCompare(track, "playbackState", "idle")
+                verify(!track.selectionTriggered)
+                present("third", 2)
+                tryCompare(track, "selectionTriggered", true)
+
+                cinema.visible = false
+                tryCompare(track, "playbackState", "idle")
+                cinema.visible = true
+                present("third", 2)
+                tryCompare(track, "playbackState", "waiting")
+                verify(!track.selectionTriggered)
+            } finally {
+                cinema.visible = false
+                cinema.currentFocus = savedFocus
+                harness.cinemaScene = savedCinema
+            }
+        }
+
         function test_authored_action_uses_the_journey_request_and_rejects_reentry() {
             const savedCinema = harness.cinemaScene
             const item = {id: "game:celeste", gameId: "celeste", title: "Celeste"}

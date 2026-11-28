@@ -78,7 +78,13 @@ def _launch(
             "set-playback",
             {
                 "layerId": dropped["selection"][0],
-                "playback": {"volume": 0.4, "delayMs": 250, "loop": True},
+                "playback": {
+                    "volume": 0.4,
+                    "delayMs": 250,
+                    "loop": True,
+                    "event": "highlightEnter",
+                    "durationMs": 3000,
+                },
             },
         )
         audio.unlink()
@@ -207,7 +213,13 @@ def test_launcher_cinema_delivers_the_authored_binding_and_current_public_record
     assert element["sceneAction"] == "select"
     assert element["binding"]["valueType"] == "string"
     assert audio["kind"] == "audio"
-    assert audio["playback"] == {"volume": 0.4, "delayMs": 250, "loop": True}
+    assert audio["playback"] == {
+        "volume": 0.4,
+        "delayMs": 250,
+        "loop": True,
+        "event": "highlightEnter",
+        "durationMs": 3000,
+    }
     assert audio["source"] == preview["scene"]["views"][0]["elements"][1]["source"]
     selected = cinema["items"][cinema["selected"]]
     assert selected["journeyRecordId"] == row["id"]
