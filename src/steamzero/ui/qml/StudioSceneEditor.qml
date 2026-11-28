@@ -2024,6 +2024,18 @@ Item {
                             readonly property var settings: editor.selectedLayer?.playback || ({})
                             Label { text: qsTr("Reprodução"); color: editor.textColor; font.bold: true }
                             ComboBox {
+                                objectName: "sceneMediaEvent"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                enabled: !editor.busy && !editor.selectedLayer?.locked
+                                readonly property var events: Array.from(editor.authoringControls.playback?.events || [])
+                                model: events.map(event => event === "enter"
+                                                  ? qsTr("Ao entrar na cena") : qsTr("Ao mudar a seleção"))
+                                currentIndex: events.indexOf(playbackInspector.settings.event || "enter")
+                                Accessible.name: qsTr("Iniciar reprodução")
+                                onActivated: index => editor.setPlayback({event: events[index]})
+                            }
+                            ComboBox {
                                 objectName: "sceneVideoBinding"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
@@ -2057,8 +2069,28 @@ Item {
                                     stepSize: 100
                                     editable: true
                                     value: playbackInspector.settings.delayMs || 0
-                                    Accessible.name: qsTr("Atraso desde a entrada, em milissegundos")
+                                    Accessible.name: qsTr("Atraso após o evento, em milissegundos")
                                     onValueModified: editor.setPlayback({delayMs: value})
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label {
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    wrapMode: Text.WordWrap
+                                    text: qsTr("Parar após (ms, 0 = sem limite)")
+                                    color: editor.mutedColor
+                                }
+                                SpinBox {
+                                    objectName: "sceneMediaDuration"
+                                    enabled: !editor.busy && !editor.selectedLayer?.locked
+                                    from: 0; to: editor.authoringControls.playback?.maxDurationMs || 0
+                                    stepSize: 1000
+                                    editable: true
+                                    value: playbackInspector.settings.durationMs || 0
+                                    Accessible.name: qsTr("Limite de reprodução em milissegundos, zero para sem limite")
+                                    onValueModified: editor.setPlayback({durationMs: value})
                                 }
                             }
                             CheckBox {
@@ -2324,9 +2356,11 @@ Item {
         height: Math.min(editor.height - 32, 540)
         standardButtons: Dialog.Close
         property bool playing: true
-        onOpened: {
+        property int previewSelection: 0
+        onAboutToShow: {
             playing = true
             previewSound.checked = false
+            previewSelection = 0
         }
         onClosed: editor.playbackPreview = null
         contentItem: ColumnLayout {
@@ -2343,6 +2377,10 @@ Item {
                     width: Math.min(playbackStage.width, playbackStage.height * 16 / 9)
                     height: width * 9 / 16
                     viewData: editor.playbackPreview
+                    runtimeModel: ({
+                        items: [{id: "studio-preview-1"}, {id: "studio-preview-2"}],
+                        selectedIndex: playbackPreviewDialog.previewSelection
+                    })
                     mediaPlaybackEnabled: playbackPreviewDialog.visible && playbackPreviewDialog.playing
                     mediaMuted: !previewSound.checked
                     reducedMotion: editor.reducedMotion
@@ -2362,6 +2400,13 @@ Item {
                     text: playbackPreviewDialog.playing ? qsTr("Parar") : qsTr("Reproduzir")
                     objectName: "sceneMediaTogglePlayback"
                     onClicked: playbackPreviewDialog.playing = !playbackPreviewDialog.playing
+                }
+                Button {
+                    objectName: "sceneMediaChangeSelection"
+                    text: qsTr("Simular mudança de seleção")
+                    visible: playbackRenderer.elements.some(layer => layer.playback?.event === "highlightEnter")
+                    enabled: playbackPreviewDialog.playing
+                    onClicked: playbackPreviewDialog.previewSelection = 1 - playbackPreviewDialog.previewSelection
                 }
                 CheckBox {
                     id: previewSound

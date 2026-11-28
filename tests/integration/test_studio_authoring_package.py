@@ -57,7 +57,13 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     label = edit("add-text", text="Sem publicadora", x=0.1, y=0.1)["selection"][0]
     edit("set-content", layerId=label, content={"field": "publisher", "action": "back"})
     audio = edit("drop", mediaId=audio_master, x=0.7, y=0.7)["selection"][0]
-    playback = {"volume": 0.35, "delayMs": 250, "loop": True}
+    playback = {
+        "volume": 0.35,
+        "delayMs": 250,
+        "loop": True,
+        "event": "highlightEnter",
+        "durationMs": 3000,
+    }
     edit("set-playback", layerId=audio, playback=playback)
     saved = post("/studio/scene/save", sessionId=scene_session)["snapshot"]["document"]
     edit("set-text", layerId=label, text="Rascunho local")

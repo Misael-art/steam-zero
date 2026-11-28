@@ -34,6 +34,18 @@ def test_changed_audio_is_reported_without_publishing_a_playback_uri(tmp_path: P
         service.transact(
             session, "set-playback", {"layerId": layer["selection"][0], "playback": {"volume": 2}}
         )
+    with pytest.raises(SceneAuthoringError, match="evento de reprodução indisponível"):
+        service.transact(
+            session,
+            "set-playback",
+            {"layerId": layer["selection"][0], "playback": {"event": "exit"}},
+        )
+    with pytest.raises(SceneAuthoringError, match="duração de reprodução fora do limite"):
+        service.transact(
+            session,
+            "set-playback",
+            {"layerId": layer["selection"][0], "playback": {"durationMs": 60001}},
+        )
     assert service.snapshot(session)["document"] == layer["document"]
     service.save(session)
     assert service.compiled(project, "scene-1")["scene"]["views"][0]["elements"][0]["source"]

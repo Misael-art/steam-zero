@@ -56,6 +56,7 @@ MEDIA_KINDS = {
 PLAYBACK_KINDS = frozenset({"audio", "video"})
 MAX_PLAYBACK_LAYERS = 4
 MAX_PLAYBACK_DELAY_MS = 15_000
+MAX_PLAYBACK_DURATION_MS = 60_000
 FITS = frozenset({"cover", "contain"})
 PRESETS = frozenset({"none", "mono", "warm", "cool"})
 ALIGN_MODES = frozenset({"left", "hcenter", "right", "top", "vcenter", "bottom"})
@@ -69,6 +70,7 @@ MAX_TEXT_CHARS = 500
 PASTE_OFFSET = 0.02
 SCENE_EFFECTS = (EffectType.CONTRAST, EffectType.BLUR, EffectType.COLORIZE, EffectType.OPACITY)
 MOTION_EVENTS = ("enter", "exit", "highlightEnter")
+PLAYBACK_EVENTS = ("enter", "highlightEnter")
 MOTION_EASINGS = ("linear", "easeIn", "easeOut", "easeInOut")
 MAX_KEYFRAMES = 16
 MAX_TIMELINE_MS = 1500
@@ -204,7 +206,11 @@ def authoring_controls() -> dict[str, Any]:
                 "players": 2,
             },
         },
-        "playback": {"maxDelayMs": MAX_PLAYBACK_DELAY_MS},
+        "playback": {
+            "maxDelayMs": MAX_PLAYBACK_DELAY_MS,
+            "maxDurationMs": MAX_PLAYBACK_DURATION_MS,
+            "events": list(PLAYBACK_EVENTS),
+        },
         "motion": {
             "events": list(MOTION_EVENTS),
             "easings": list(MOTION_EASINGS),
@@ -234,8 +240,14 @@ def validate_content(raw: Any, kind: str) -> dict[str, str]:
     return result
 
 
-def validate_playback(raw: Any, kind: str) -> dict[str, bool | int | float]:
-    if not isinstance(raw, Mapping) or set(raw) - {"volume", "loop", "delayMs"}:
+def validate_playback(raw: Any, kind: str) -> dict[str, bool | int | float | str]:
+    if not isinstance(raw, Mapping) or set(raw) - {
+        "volume",
+        "loop",
+        "delayMs",
+        "event",
+        "durationMs",
+    }:
         raise SceneAuthoringError("controles de reprodução inválidos")
     volume = _number(raw.get("volume", 0.7 if kind == "audio" else 0), "volume")
     loop = raw.get("loop", kind == "video")
@@ -247,7 +259,18 @@ def validate_playback(raw: Any, kind: str) -> dict[str, bool | int | float]:
         or not 0 <= delay <= MAX_PLAYBACK_DELAY_MS
     ):
         raise SceneAuthoringError("volume, repetição ou atraso fora do limite publicado")
-    return {"volume": volume, "loop": loop, "delayMs": delay}
+    event = raw.get("event", "enter")
+    if not isinstance(event, str) or event not in PLAYBACK_EVENTS:
+        raise SceneAuthoringError("evento de reprodução indisponível")
+    duration = raw.get("durationMs", 0)
+    if type(duration) is not int or not 0 <= duration <= MAX_PLAYBACK_DURATION_MS:
+        raise SceneAuthoringError("duração de reprodução fora do limite publicado")
+    result: dict[str, bool | int | float | str] = {"volume": volume, "loop": loop, "delayMs": delay}
+    if event != "enter":
+        result["event"] = event
+    if duration > 0:
+        result["durationMs"] = duration
+    return result
 
 
 def validate_timeline(frames: Any) -> list[dict[str, Any]]:
