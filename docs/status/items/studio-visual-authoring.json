@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "da5fb8f056e17097db30faa82c6cb059080694158aaac7f473cea43f0842dc9f",
+  "scopeDigest": "ca7cac24c6ce0eb1d98fd708b2adfc09e07ddb8ca889be902800334dc7b80e81",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
