@@ -321,6 +321,10 @@ class SceneStudioService:
                 session.set_text(
                     str(payload["layerId"]), text=None if text is None else str(text), **style
                 )
+            elif operation == "set-content":
+                if set(payload) != {"layerId", "content"}:
+                    raise sa.SceneAuthoringError("campos inválidos para conteúdo contextual")
+                session.set_content(str(payload["layerId"]), payload["content"])
             elif operation == "add-wheel":
                 session.add_wheel(
                     [str(item) for item in payload["mediaIds"]],

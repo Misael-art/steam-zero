@@ -166,6 +166,7 @@ Item {
     readonly property var selection: snapshot ? snapshot.selection : []
     readonly property var authoringControls: snapshot && snapshot.authoringControls
         ? snapshot.authoringControls : {effects: {}, motion: {events: [], easings: [], maxKeyframes: 0, maxTimeMs: 0}}
+    readonly property var contentControls: authoringControls.content || {fields: [], actions: [], example: {}}
     readonly property var selectedLayer: {
         if (selection.length !== 1)
             return null
@@ -376,6 +377,32 @@ Item {
              operation: "preview-motion", payload: {}}, function(result) {
             if (timeline.visible) timeline.preview = result
         })
+    }
+
+    function contentLabel(key) {
+        switch (key) {
+        case "title": return qsTr("Título selecionado")
+        case "platformName": return qsTr("Plataforma selecionada")
+        case "year": return qsTr("Ano do jogo")
+        case "genre": return qsTr("Gênero do jogo")
+        case "select": return qsTr("Selecionar na Jornada")
+        case "play": return qsTr("Jogar pela Jornada")
+        default: return key
+        }
+    }
+
+    function setLayerContent(key, value) {
+        if (!selectedLayer || busy) return
+        const content = Object.assign({}, selectedLayer.content || {})
+        if (value) content[key] = value
+        else delete content[key]
+        edit("set-content", {layerId: selectedLayer.id, content: content})
+    }
+
+    function exampleText(layer) {
+        const content = layer.content || {}
+        const value = contentControls.example[content.field]
+        return value === undefined ? (layer.text || contentLabel(content.action || "")) : String(value)
     }
 
     function masterUrl(mediaId) {
@@ -1047,7 +1074,8 @@ Item {
                                                 objectName: "sceneLayerText"
                                                 anchors.fill: parent
                                                 visible: layerItem.modelData.kind === "text"
-                                                text: layerItem.modelData.text || ""
+                                                textFormat: Text.PlainText
+                                                text: editor.exampleText(layerItem.modelData)
                                                 color: layerItem.style.color || editor.textColor
                                                 font.pixelSize: Math.max(4, (layerItem.style.fontSize || 0.06) * stage.height)
                                                 font.bold: layerItem.style.weight !== "regular"
@@ -1059,6 +1087,16 @@ Item {
                                                 wrapMode: Text.WordWrap
                                                 elide: Text.ElideRight
                                                 clip: true
+                                                leftPadding: layerItem.modelData.content?.action ? 8 : 0
+                                                rightPadding: leftPadding
+                                                Rectangle {
+                                                    anchors.fill: parent
+                                                    z: -1
+                                                    visible: !!layerItem.modelData.content?.action
+                                                    color: editor.raisedColor
+                                                    border.color: editor.accentColor
+                                                    radius: 4
+                                                }
                                             }
                                             Rectangle {
                                                 anchors.fill: parent
@@ -1909,6 +1947,37 @@ Item {
                                 Accessible.name: qsTr("Conteúdo do texto")
                                 onEditingFinished: if (editor.selectedLayer && editor.selectedLayer.kind === "text" && text !== editor.selectedLayer.text)
                                     editor.edit("set-text", {layerId: editor.selectedLayer.id, text: text})
+                            }
+                            Label { text: qsTr("Fonte do texto"); color: editor.mutedColor }
+                            ComboBox {
+                                objectName: "sceneTextBinding"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                readonly property var values: [""].concat(Array.from(editor.contentControls.fields))
+                                model: values.map(key => key ? editor.contentLabel(key) : qsTr("Texto da camada"))
+                                currentIndex: Math.max(0, values.indexOf(editor.selectedLayer?.content?.field || ""))
+                                enabled: !editor.busy && !editor.selectedLayer?.locked
+                                Accessible.name: qsTr("Fonte do texto")
+                                onActivated: index => editor.setLayerContent("field", values[index])
+                            }
+                            Label { text: qsTr("Ação ao ativar"); color: editor.mutedColor }
+                            ComboBox {
+                                objectName: "sceneTextAction"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                readonly property var values: [""].concat(Array.from(editor.contentControls.actions))
+                                model: values.map(key => key ? editor.contentLabel(key) : qsTr("Nenhuma ação"))
+                                currentIndex: Math.max(0, values.indexOf(editor.selectedLayer?.content?.action || ""))
+                                enabled: !editor.busy && !editor.selectedLayer?.locked
+                                Accessible.name: qsTr("Ação ao ativar a camada")
+                                onActivated: index => editor.setLayerContent("action", values[index])
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                color: editor.mutedColor
+                                visible: !!editor.selectedLayer?.content
+                                text: qsTr("O canvas usa dados de exemplo. A Jornada executa as ações disponíveis no Launcher.")
                             }
                             GridLayout {
                                 Layout.minimumWidth: 0

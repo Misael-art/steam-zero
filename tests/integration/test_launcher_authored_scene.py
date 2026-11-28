@@ -50,6 +50,7 @@ def _launch(
     appearance: dict[str, str],
     *,
     with_wheel: bool = False,
+    with_content: bool = False,
 ) -> Any:
     isolated_root = tmp_path / "isolated-root"
     isolated_root.mkdir(mode=0o700)
@@ -58,7 +59,16 @@ def _launch(
     app_data = data_root / "steamzero"
     scenes = SceneStudioService(app_data / "scenes")
     sid = scenes.create("org.test.launcher-scene", "Oficina")["sessionId"]
-    scenes.transact(sid, "add-text", {"text": "Meridiano", "x": 0.1, "y": 0.1})
+    authored = scenes.transact(sid, "add-text", {"text": "Meridiano", "x": 0.1, "y": 0.1})
+    if with_content:
+        scenes.transact(
+            sid,
+            "set-content",
+            {
+                "layerId": authored["selection"][0],
+                "content": {"field": "title", "action": "select"},
+            },
+        )
     if with_wheel:
         media = []
         for index in range(3):
@@ -162,3 +172,27 @@ def test_launcher_runs_the_saved_wheel_with_the_preview_states(
         "side",
         "center",
     }
+
+
+def test_launcher_cinema_delivers_the_authored_binding_and_current_public_record(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    appearance = {
+        "mode": "authored-scene",
+        "projectId": "org.test.launcher-scene",
+        "sceneId": "scene-1",
+    }
+    captured = _launch(tmp_path, monkeypatch, appearance, with_content=True)
+    bridge = captured["bridge"]
+    row = bridge.journey_current()["items"][0]
+    cinema = bridge.cinema(f"journey:platforms:{row['id']}", width=1024, height=740)
+    element = cinema["theme"]["compiledScene"]["views"][0]["elements"][0]
+    preview = resolve_journey_authored_scene(
+        "org.test.launcher-scene", "scene-1", root=captured["scenes"]
+    )
+    assert cinema["theme"]["sceneRevision"] == preview["revision"]
+    assert element["sceneAction"] == "select"
+    assert element["binding"]["valueType"] == "string"
+    selected = cinema["items"][cinema["selected"]]
+    assert selected["journeyRecordId"] == row["id"]
+    assert selected[element["binding"]["field"]]

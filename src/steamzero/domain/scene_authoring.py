@@ -62,6 +62,13 @@ MOTION_EASINGS = ("linear", "easeIn", "easeOut", "easeInOut")
 MAX_KEYFRAMES = 16
 MAX_TIMELINE_MS = 1500
 _FRAME_FIELDS = {"timeMs", "offsetX", "offsetY", "opacity", "scale", "easing"}
+SCENE_TEXT_FIELDS = {
+    "title": "string",
+    "platformName": "string",
+    "year": "integer",
+    "genre": "string",
+}
+SCENE_ACTIONS = ("select", "play")
 _COLOR = re.compile(r"^#[0-9a-f]{6}$")
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
@@ -167,6 +174,16 @@ def authoring_controls() -> dict[str, Any]:
     schema = effect_editor_schema()
     return {
         "effects": {effect.value: schema[effect.value]["parameters"] for effect in SCENE_EFFECTS},
+        "content": {
+            "fields": list(SCENE_TEXT_FIELDS),
+            "actions": list(SCENE_ACTIONS),
+            "example": {
+                "title": "Meridiano Boreal",
+                "platformName": "Amiga",
+                "year": 1991,
+                "genre": "Aventura",
+            },
+        },
         "motion": {
             "events": list(MOTION_EVENTS),
             "easings": list(MOTION_EASINGS),
@@ -174,6 +191,20 @@ def authoring_controls() -> dict[str, Any]:
             "maxTimeMs": MAX_TIMELINE_MS,
         },
     }
+
+
+def validate_content(raw: Any) -> dict[str, str]:
+    if not isinstance(raw, Mapping) or set(raw) - {"field", "action"}:
+        raise SceneAuthoringError("conteúdo da camada inválido")
+    result: dict[str, str] = {}
+    for key, allowed in (("field", tuple(SCENE_TEXT_FIELDS)), ("action", SCENE_ACTIONS)):
+        if key not in raw:
+            continue
+        value = raw[key]
+        if not isinstance(value, str) or value not in allowed:
+            raise SceneAuthoringError(f"{key} não publicado para esta camada")
+        result[key] = value
+    return result
 
 
 def validate_timeline(frames: Any) -> list[dict[str, Any]]:
@@ -493,6 +524,11 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
                 layer["style"] = validate_text_style(layer.get("style", {}))
             elif "style" in layer:
                 raise SceneAuthoringError("tipografia só se aplica a camadas de texto")
+            if "content" in layer:
+                if version == SCHEMA_VERSION or layer["kind"] != "text":
+                    raise SceneAuthoringError("conteúdo contextual exige uma camada de texto v2")
+                if content := validate_content(layer.pop("content")):
+                    layer["content"] = content
     result: dict[str, Any] = document
     return result
 
@@ -622,6 +658,7 @@ class SceneAuthoringSession:
             or layer.get("recipe", {}).get("mask")
             or layer.get("kind") == "wheel"
             or layer.get("variants")
+            or layer.get("content")
             for scene in candidate["scenes"]
             for layer in scene["layers"]
         ):
@@ -1047,6 +1084,20 @@ class SceneAuthoringSession:
         self._commit(mutate)
         return self.layer(layer_id)
 
+    def set_content(self, layer_id: str, content: Any) -> None:
+        fields = validate_content(content)
+
+        def mutate(data: dict[str, Any]) -> None:
+            layer = self._editable(data, layer_id)
+            if layer["kind"] != "text":
+                raise SceneAuthoringError("conteúdo contextual só se aplica a texto")
+            if fields:
+                layer["content"] = fields
+            else:
+                layer.pop("content", None)
+
+        self._commit(mutate)
+
     def rename_layer(self, layer_id: str, name: str) -> None:
         label = str(name).strip()[:80]
         if not label:
@@ -1462,6 +1513,17 @@ def compile_scene(
         else:
             style = layer["style"]
             element["text"] = str(layer.get("text", ""))
+            content = layer.get("content", {})
+            if field := content.get("field"):
+                element["kind"] = "boundText"
+                element["binding"] = {
+                    "source": "item",
+                    "field": field,
+                    "valueType": SCENE_TEXT_FIELDS[field],
+                }
+                element["fallbackText"] = element.pop("text")
+            if action := content.get("action"):
+                element["sceneAction"] = action
             element["layout"]["fontSize"] = float(style["fontSize"])
             element["appearance"].update(
                 color=str(style["color"]),

@@ -587,10 +587,63 @@ Item {
             editor.edit("select", {layerId: layerId})
             tryVerify(function() { return editor.selectedLayer && editor.selectedLayer.id === layerId }, 5000)
             mouseClick(reveal(find("sceneClearVariant")))
-            tryVerify(function() { return !editor.selectedLayer.variants }, 5000)
+            tryVerify(function() { return !editor.selectedLayer.variants && !editor.busy }, 5000)
             aspect.currentIndex = 0
             aspect.activated(0)
             tryCompare(editor, "previewAspect", "16:9")
+        }
+
+        function chooseContent(combo, key) {
+            tryVerify(() => combo.enabled && !loader.item.busy, 5000, combo.objectName + " precisa estar pronto")
+            const index = combo.values.indexOf(key)
+            verify(index >= 0)
+            mouseClick(reveal(combo))
+            tryVerify(() => combo.popup.opened, 5000)
+            keyClick(Qt.Key_Home)
+            for (let i = 0; i < index; ++i)
+                keyClick(Qt.Key_Down)
+            compare(combo.highlightedIndex, index)
+            keyClick(Qt.Key_Return)
+            tryVerify(() => !combo.popup.opened && !loader.item.busy, 5000)
+        }
+
+        function test_09_contextual_text_and_action_round_trip() {
+            const editor = loader.item
+            const layerIndex = editor.layers.findIndex(layer => layer.kind === "text")
+            const layerId = editor.layers[layerIndex].id
+            editor.edit("select", {layerId: layerId})
+            tryVerify(() => editor.selectedLayer?.id === layerId && !editor.busy, 5000)
+            const fallback = editor.selectedLayer.text
+            chooseContent(find("sceneTextBinding"), "year")
+            tryVerify(() => editor.selectedLayer.content?.field === "year", 5000, editor.notice)
+            chooseContent(find("sceneTextAction"), "play")
+            tryVerify(() => editor.selectedLayer.content?.action === "play", 5000, editor.notice)
+            compare(findChild(find("sceneLayer-" + layerId), "sceneLayerText").text, "1991")
+
+            let preview = null
+            editor.call("studio.scene.transact", {sessionId: editor.snapshot.sessionId,
+                operation: "preview-motion", payload: {}}, result => { preview = result })
+            tryVerify(() => preview !== null)
+            const runtime = createTemporaryObject(runtimeRenderer, harness, {
+                viewData: preview.view, runtimeModel: {items: [{year: "2024"}]}
+            })
+            verify(runtime !== null)
+            const text = runtime.elementAt(layerIndex)
+            compare(text.text, fallback)
+            compare(text.available, false)
+            runtime.runtimeModel = {items: [{year: 2024}]}
+            tryCompare(text, "text", "2024")
+            verify(!runtime.runSceneAction("play"))
+
+            mouseClick(find("sceneSave"))
+            tryVerify(() => !editor.dirty && !editor.busy)
+            const session = editor.snapshot.sessionId
+            editor.open(false)
+            tryVerify(() => editor.snapshot.sessionId !== session && !editor.busy)
+            const reopened = editor.layers.find(layer => layer.id === layerId)
+            compare(reopened.content.field, "year")
+            compare(reopened.content.action, "play")
+            compare(reopened.text, fallback)
         }
     }
 }

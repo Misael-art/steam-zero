@@ -14,6 +14,30 @@ PHOTO = b"\x89PNG\r\n\x1a\n" + b"fixture-photo-a" * 64
 OTHER = b"\x89PNG\r\n\x1a\n" + b"fixture-photo-b" * 64
 
 
+def test_contextual_text_preserves_fallback_and_rejects_private_fields_and_actions() -> None:
+    scene = sa.SceneAuthoringSession()
+    layer = scene.add_text("Sem jogo", 0.1, 0.2)
+    v1 = scene.document
+    scene.set_content(layer, {"field": "year", "action": "play"})
+    saved = scene.document
+    assert saved["schemaVersion"] == sa.EFFECTS_SCHEMA_VERSION
+    for binding in ({"field": "path"}, {"action": "exec"}, {"action": {"url": "file:///tmp"}}):
+        with pytest.raises(sa.SceneAuthoringError, match="não publicado"):
+            scene.set_content(layer, binding)
+    assert scene.document == saved
+    scene.undo()
+    assert scene.document == v1
+    scene.redo()
+    compiled = sa.compile_scene(sa.parse(sa.serialize(scene.document)), "scene-1", str)
+    element = compiled["scene"]["views"][0]["elements"][0]
+    assert element["kind"] == "boundText"
+    assert element["binding"] == {"source": "item", "field": "year", "valueType": "integer"}
+    assert element["fallbackText"] == "Sem jogo"
+    assert element["sceneAction"] == "play"
+    scene.set_content(layer, {})
+    assert "content" not in scene.layer(layer)
+
+
 def _session() -> tuple[sa.SceneAuthoringSession, str, str]:
     session = sa.SceneAuthoringSession()
     a = session.import_master(

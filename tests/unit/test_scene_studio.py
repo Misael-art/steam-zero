@@ -8,8 +8,14 @@ from pathlib import Path
 
 import pytest
 
+from steamzero.adapters.journey_public import journey_public_field_types
 from steamzero.adapters.scene_studio import SceneStudioService, sniff_image
-from steamzero.domain.scene_authoring import SceneAuthoringError
+from steamzero.domain.scene_authoring import SCENE_TEXT_FIELDS, SceneAuthoringError
+
+
+def test_scene_content_fields_match_the_public_journey_types() -> None:
+    public_fields = journey_public_field_types()
+    assert {key: public_fields[key] for key in SCENE_TEXT_FIELDS} == SCENE_TEXT_FIELDS
 
 
 def _png(width: int, height: int) -> bytes:
