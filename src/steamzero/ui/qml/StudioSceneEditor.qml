@@ -137,7 +137,7 @@ Item {
 
     readonly property int referenceWidth: 1280
     // Proporção da prévia: 16:9 é a geometria base; 16:10 (Deck) e 21:9
-    // (ultrawide) editam variantes da camada, herdando a base até serem criadas.
+    // (ultrawide) editam variantes. Sem variante manual, vale a âncora ou a base.
     property string previewAspect: "16:9"
     readonly property var aspectRatios: ({"16:9": 16 / 9, "16:10": 16 / 10, "21:9": 21 / 9})
     readonly property real previewRatio: aspectRatios[previewAspect]
@@ -148,12 +148,30 @@ Item {
         if (!layer)
             return ({x: 0, y: 0, w: 0, h: 0})
         const variant = variantMode && layer.variants ? layer.variants[previewAspect] : undefined
-        const source = variant ? variant : layer
+        const anchored = snapshot?.anchoredGeometry?.[layer.id]?.[previewAspect]
+        const source = variant || anchored || layer
         return {x: source.x, y: source.y, w: source.w, h: source.h}
     }
 
     function hasVariant(layer) {
         return !!layer && variantMode && !!layer.variants && !!layer.variants[previewAspect]
+    }
+    function fontScaleOf(layer) {
+        return layer?.anchor && !hasVariant(layer) ? geometryOf(layer).h / layer.h : 1
+    }
+    function anchorLabel(key) {
+        switch (key) {
+        case "top-left": return qsTr("Canto superior esquerdo")
+        case "top": return qsTr("Borda superior")
+        case "top-right": return qsTr("Canto superior direito")
+        case "left": return qsTr("Borda esquerda")
+        case "center": return qsTr("Centro")
+        case "right": return qsTr("Borda direita")
+        case "bottom-left": return qsTr("Canto inferior esquerdo")
+        case "bottom": return qsTr("Borda inferior")
+        case "bottom-right": return qsTr("Canto inferior direito")
+        default: return qsTr("Proporcional ao palco")
+        }
     }
     readonly property var documentData: snapshot ? snapshot.document : null
     readonly property var currentScene: {
@@ -1235,7 +1253,8 @@ Item {
                                                 textFormat: Text.PlainText
                                                 text: editor.exampleText(layerItem.modelData)
                                                 color: layerItem.style.color || editor.textColor
-                                                font.pixelSize: Math.max(4, (layerItem.style.fontSize || 0.06) * stage.height)
+                                                font.pixelSize: Math.max(4, (layerItem.style.fontSize || 0.06)
+                                                    * stage.height * editor.fontScaleOf(layerItem.modelData))
                                                 font.bold: layerItem.style.weight !== "regular"
                                                 font.family: layerItem.style.family === "serif" ? "serif"
                                                     : (layerItem.style.family === "mono" ? "monospace" : "sans-serif")
@@ -1627,14 +1646,16 @@ Item {
                                     font.pixelSize: 12
                                     text: editor.hasVariant(editor.selectedLayer)
                                         ? qsTr("Variante %1 própria desta camada").arg(editor.previewAspect)
-                                        : qsTr("Herdando 16:9; editar cria a variante %1").arg(editor.previewAspect)
+                                        : editor.selectedLayer?.anchor
+                                            ? qsTr("Posição pela âncora. Editar cria uma variante.")
+                                            : qsTr("Herdando 16:9; editar cria a variante %1").arg(editor.previewAspect)
                                 }
                                 Button {
                                     objectName: "sceneClearVariant"
-                                    text: qsTr("Herdar de 16:9")
+                                    text: qsTr("Remover variante")
                                     visible: editor.hasVariant(editor.selectedLayer)
                                     onClicked: editor.edit("clear-variant", {layerId: editor.selectedLayer.id, aspect: editor.previewAspect},
-                                                           qsTr("A camada voltou a usar a geometria 16:9."))
+                                                           qsTr("A camada voltou à composição de referência."))
                                 }
                             }
                             CheckBox {
@@ -1642,6 +1663,29 @@ Item {
                                 text: qsTr("Manter proporção")
                                 checked: editor.keepAspect
                                 onToggled: editor.keepAspect = checked
+                            }
+                            Label {
+                                visible: anchorChoice.visible
+                                text: qsTr("Âncora da camada")
+                                color: editor.mutedColor
+                            }
+                            ComboBox {
+                                id: anchorChoice
+                                objectName: "sceneLayerAnchor"
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: 1
+                                Layout.minimumWidth: 0
+                                Layout.minimumHeight: editor.minimumInteractiveTarget
+                                readonly property var values: Array.from(editor.authoringControls?.anchors || [])
+                                visible: values.length > 0 && !!editor.selectedLayer && editor.selectedLayer.kind !== "audio"
+                                enabled: !editor.busy && !editor.selectedLayer?.locked
+                                model: values.map(key => editor.anchorLabel(key))
+                                currentIndex: values.indexOf(editor.selectedLayer?.anchor || "proportional")
+                                Accessible.name: qsTr("Âncora da camada")
+                                onActiveFocusChanged: if (activeFocus) editor.revealInspector(anchorChoice)
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Mantém a forma da camada ao mudar a proporção. Uma variante manual prevalece.")
+                                onActivated: index => editor.edit("set-anchor", {layerId: editor.selectedLayer.id, anchor: values[index]})
                             }
                         }
 
@@ -1677,6 +1721,32 @@ Item {
                                         enabled: editor.selection.length > 0 && !editor.variantMode
                                         Accessible.name: qsTr("Alinhar: %1").arg(modelData[1])
                                         onClicked: editor.edit("align", {layerIds: editor.selection, mode: modelData[0]}, qsTr("Alinhamento aplicado."))
+                                    }
+                                }
+                            }
+                            Label {
+                                visible: editor.selection.length >= 3
+                                text: qsTr("Espaçamento uniforme")
+                                color: editor.textColor
+                                font.bold: true
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                visible: editor.selection.length >= 3
+                                Repeater {
+                                    model: [["x", qsTr("Horizontal")], ["y", qsTr("Vertical")]]
+                                    delegate: Button {
+                                        required property var modelData
+                                        objectName: "sceneDistribute-" + modelData[0]
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.minimumHeight: editor.minimumInteractiveTarget
+                                        text: modelData[1]
+                                        Accessible.name: qsTr("Espaçamento uniforme: %1").arg(modelData[1])
+                                        enabled: !editor.busy && !editor.layers.some(layer =>
+                                            layer.locked && editor.selection.includes(layer.id))
+                                        onClicked: editor.edit("distribute", {layerIds: editor.selection,
+                                            axis: modelData[0], aspect: editor.previewAspect})
                                     }
                                 }
                             }
@@ -2276,12 +2346,13 @@ Item {
                                     Layout.preferredWidth: 40
                                     Layout.minimumWidth: 0
                                     Layout.fillWidth: true
-                                    modelText: typography.style.fontSize !== undefined ? String(Math.round(typography.style.fontSize * editor.referenceHeight)) : ""
-                                    validator: IntValidator { bottom: 8; top: 360 }
+                                    readonly property real fontReferenceHeight: editor.referenceHeight * editor.fontScaleOf(editor.selectedLayer)
+                                    modelText: typography.style.fontSize !== undefined ? String(Math.round(typography.style.fontSize * fontReferenceHeight)) : ""
+                                    validator: IntValidator { bottom: Math.ceil(fontReferenceHeight * 0.01); top: Math.floor(fontReferenceHeight * 0.5) }
                                     rightPadding: 28
                                     Accessible.name: qsTr("Tamanho da fonte em pixels de referência")
                                     onEditingFinished: editor.edit("set-text", {layerId: editor.selectedLayer.id,
-                                                                               style: {fontSize: Number(text) / editor.referenceHeight}})
+                                                                               style: {fontSize: Number(text) / fontReferenceHeight}})
                                     Label { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: "px"; color: editor.mutedColor; font.pixelSize: 11 }
                                 }
                                 Label { text: qsTr("Cor"); color: editor.mutedColor; font.pixelSize: 12 }
@@ -2477,8 +2548,8 @@ Item {
                     id: playbackRenderer
                     objectName: "sceneMediaPreviewRenderer"
                     anchors.centerIn: parent
-                    width: Math.min(playbackStage.width, playbackStage.height * 16 / 9)
-                    height: width * 9 / 16
+                    width: Math.min(playbackStage.width, playbackStage.height * editor.previewRatio)
+                    height: width / editor.previewRatio
                     viewData: editor.playbackPreview
                     runtimeModel: ({
                         items: [{id: "studio-preview-1"}, {id: "studio-preview-2"}],

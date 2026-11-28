@@ -211,6 +211,7 @@ def authoring_controls() -> dict[str, Any]:
             "maxDurationMs": MAX_PLAYBACK_DURATION_MS,
             "events": list(PLAYBACK_EVENTS),
         },
+        "anchors": ["proportional", *LAYER_ANCHORS],
         "motion": {
             "events": list(MOTION_EVENTS),
             "easings": list(MOTION_EASINGS),
@@ -397,13 +398,39 @@ def new_document(name: str = "Experiência") -> dict[str, Any]:
 
 BASE_ASPECT = "16:9"
 ASPECTS = {"16:9": 16 / 9, "16:10": 16 / 10, "21:9": 21 / 9}
+LAYER_ANCHORS = {
+    "top-left": (0.0, 0.0),
+    "top": (0.5, 0.0),
+    "top-right": (1.0, 0.0),
+    "left": (0.0, 0.5),
+    "center": (0.5, 0.5),
+    "right": (1.0, 0.5),
+    "bottom-left": (0.0, 1.0),
+    "bottom": (0.5, 1.0),
+    "bottom-right": (1.0, 1.0),
+}
 
 
 def effective_geometry(layer: Mapping[str, Any], aspect: str) -> dict[str, float]:
-    """Geometry used for ``aspect``: its variant when authored, else the base."""
+    """Resolve authored geometry before applying a responsive anchor."""
     variant = layer.get("variants", {}).get(aspect) if aspect != BASE_ASPECT else None
     source = variant if variant else layer
-    return {key: float(source[key]) for key in ("x", "y", "w", "h")}
+    geometry = {key: float(source[key]) for key in ("x", "y", "w", "h")}
+    pin = LAYER_ANCHORS.get(layer.get("anchor", ""))
+    if variant or pin is None or aspect == BASE_ASPECT:
+        return geometry
+    ratio = ASPECTS.get(aspect, STAGE_ASPECT)
+    sx, sy = min(1.0, STAGE_ASPECT / ratio), min(1.0, ratio / STAGE_ASPECT)
+    # Keep the smallest layers editable at the same time as preserving their shape.
+    minimum = max(1.0, MIN_SIZE / (geometry["w"] * sx), MIN_SIZE / (geometry["h"] * sy))
+    sx, sy = sx * minimum, sy * minimum
+    px, py = pin
+    return {
+        "x": px + (geometry["x"] - px) * sx,
+        "y": py + (geometry["y"] - py) * sy,
+        "w": max(MIN_SIZE, geometry["w"] * sx),
+        "h": max(MIN_SIZE, geometry["h"] * sy),
+    }
 
 
 def nearest_aspect(width: float, height: float) -> str:
@@ -575,6 +602,17 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
                 variants = validate_variants(layer.pop("variants"))
                 if variants:
                     layer["variants"] = variants
+            if "anchor" in layer:
+                anchor = layer["anchor"]
+                if (
+                    version == SCHEMA_VERSION
+                    or kind == "audio"
+                    or not isinstance(anchor, str)
+                    or anchor not in LAYER_ANCHORS
+                ):
+                    raise SceneAuthoringError(
+                        "âncora exige uma camada visual v2 e uma posição publicada"
+                    )
             if layer["kind"] == "wheel":
                 if version == SCHEMA_VERSION:
                     raise SceneAuthoringError("wheel exige um documento de cena v2")
@@ -747,6 +785,7 @@ class SceneAuthoringSession:
             or layer.get("recipe", {}).get("mask")
             or layer.get("kind") == "wheel"
             or layer.get("variants")
+            or layer.get("anchor")
             or layer.get("content")
             for scene in candidate["scenes"]
             for layer in scene["layers"]
@@ -1027,6 +1066,39 @@ class SceneAuthoringSession:
 
         self._commit(mutate)
 
+    def distribute(self, layer_ids: Sequence[str], axis: str, aspect: str = BASE_ASPECT) -> None:
+        """Equalize the gaps between selected layers within their combined span."""
+        if axis not in ("x", "y") or aspect not in ASPECTS:
+            raise SceneAuthoringError("eixo ou proporção de distribuição inválidos")
+        ids = set(layer_ids)
+        if len(ids) < 3:
+            raise SceneAuthoringError("selecione pelo menos três camadas")
+        layers = [layer for layer in self.layers() if layer["id"] in ids]
+        if len(layers) != len(ids) or any(layer.get("locked") for layer in layers):
+            raise SceneAuthoringError("a seleção contém camadas ausentes ou bloqueadas")
+        size = "w" if axis == "x" else "h"
+        rectangles = [(layer["id"], effective_geometry(layer, aspect)) for layer in layers]
+        rectangles.sort(key=lambda item: item[1][axis])
+        start = rectangles[0][1][axis]
+        end = max(rectangle[axis] + rectangle[size] for _, rectangle in rectangles)
+        space = end - start - sum(rectangle[size] for _, rectangle in rectangles)
+        if space < -1e-10:
+            raise SceneAuthoringError("afaste as camadas para abrir espaço no eixo escolhido")
+        gap = max(0.0, space) / (len(rectangles) - 1)
+
+        def mutate(data: dict[str, Any]) -> None:
+            position = start
+            for layer_id, rectangle in rectangles:
+                if abs(rectangle[axis] - position) > 1e-10:
+                    layer = self._editable(data, layer_id)
+                    if aspect == BASE_ASPECT:
+                        layer[axis] = position
+                    else:
+                        layer.setdefault("variants", {})[aspect] = {**rectangle, axis: position}
+                position += rectangle[size] + gap
+
+        self._commit(mutate)
+
     def reorder(self, layer_id: str, index: int) -> None:
         def mutate(data: dict[str, Any]) -> None:
             layers = self._scene_layers(data)
@@ -1113,7 +1185,7 @@ class SceneAuthoringSession:
         return self.layer(layer_id)
 
     def clear_variant(self, layer_id: str, aspect: str) -> None:
-        """Back to inheriting the 16:9 geometry for ``aspect``."""
+        """Return to the inherited or anchored geometry for ``aspect``."""
         if aspect not in ASPECTS or aspect == BASE_ASPECT:
             raise SceneAuthoringError("só variantes 16:10 e 21:9 podem ser removidas")
 
@@ -1123,6 +1195,23 @@ class SceneAuthoringSession:
             variants.pop(aspect, None)
             if not variants:
                 layer.pop("variants", None)
+
+        self._commit(mutate)
+
+    def set_anchor(self, layer_id: str, anchor: str) -> None:
+        if not isinstance(anchor, str) or (
+            anchor != "proportional" and anchor not in LAYER_ANCHORS
+        ):
+            raise SceneAuthoringError("posição de âncora não disponível")
+
+        def mutate(data: dict[str, Any]) -> None:
+            layer = self._editable(data, layer_id)
+            if layer["kind"] == "audio":
+                raise SceneAuthoringError("âncora só se aplica a camadas visuais")
+            if anchor == "proportional":
+                layer.pop("anchor", None)
+            else:
+                layer["anchor"] = anchor
 
         self._commit(mutate)
 
@@ -1604,6 +1693,14 @@ def compile_scene(
                     "height": geometry["h"],
                 }
                 for aspect, geometry in layer["variants"].items()
+            }
+        if anchor := layer.get("anchor"):
+            x, y = LAYER_ANCHORS[anchor]
+            element["anchor"] = {
+                "x": x,
+                "y": y,
+                "referenceAspect": STAGE_ASPECT,
+                "minimumSize": MIN_SIZE,
             }
         if layer["kind"] == "image":
             element["source"] = master_source(str(layer["mediaId"]))

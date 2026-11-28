@@ -624,3 +624,85 @@ def test_aspect_variants_keep_the_base_and_compile_per_aspect() -> None:
     )
     with pytest.raises(sa.SceneAuthoringError):
         sa.validate_document(legacy)
+
+
+def test_layer_anchor_preserves_shape_and_yields_to_an_explicit_variant() -> None:
+    session = sa.SceneAuthoringSession()
+    layer_id = session.add_text("Rodapé", 0.6, 0.7)
+    base = session.set_geometry(layer_id, w=0.3, h=0.2)
+    assert session.document["schemaVersion"] == sa.SCHEMA_VERSION
+    with pytest.raises(sa.SceneAuthoringError, match="posição de âncora"):
+        session.set_anchor(layer_id, "free")
+    assert session.layer(layer_id) == base
+
+    session.set_anchor(layer_id, "bottom-right")
+    anchored = session.layer(layer_id)
+    assert session.document["schemaVersion"] == sa.EFFECTS_SCHEMA_VERSION
+    assert sa.effective_geometry(anchored, "16:9") == {k: base[k] for k in ("x", "y", "w", "h")}
+    assert sa.effective_geometry(anchored, "16:10") == pytest.approx(
+        {"x": 0.6, "y": 0.73, "w": 0.3, "h": 0.18}
+    )
+    assert sa.effective_geometry(anchored, "21:9") == pytest.approx(
+        {"x": 1 - 0.4 * 16 / 21, "y": 0.7, "w": 0.3 * 16 / 21, "h": 0.2}
+    )
+    variant = session.set_geometry(layer_id, x=0.125, aspect="21:9")
+    assert variant["variants"]["21:9"] == pytest.approx(
+        {"x": 0.125, "y": 0.7, "w": 0.3 * 16 / 21, "h": 0.2}
+    )
+    session.clear_variant(layer_id, "21:9")
+    assert session.layer(layer_id) == anchored
+    detached = session.document
+    detached["scenes"][0]["layers"][0]["anchor"] = ["bottom-right"]
+    with pytest.raises(sa.SceneAuthoringError, match="posição publicada"):
+        sa.validate_document(detached)
+    session.set_anchor(layer_id, "proportional")
+    assert session.layer(layer_id) == base
+    session.undo()
+    assert session.layer(layer_id) == anchored
+
+
+def test_small_anchored_layer_can_be_edited_in_another_aspect() -> None:
+    session = sa.SceneAuthoringSession()
+    layer_id = session.add_text("Marca", 0.75, 0.8)
+    session.set_geometry(layer_id, w=sa.MIN_SIZE, h=sa.MIN_SIZE)
+    session.set_anchor(layer_id, "center")
+    variant = session.set_geometry(layer_id, x=0.5, aspect="21:9")["variants"]["21:9"]
+    assert variant["w"] >= sa.MIN_SIZE
+    assert variant["h"] == pytest.approx(sa.MIN_SIZE * 21 / 16)
+
+
+@pytest.mark.parametrize(("axis", "aspect"), [("x", "16:9"), ("y", "16:10")])
+def test_distribution_preserves_span_and_is_one_undo(axis: str, aspect: str) -> None:
+    session = sa.SceneAuthoringSession()
+    layers = []
+    for position, size in ((0.1, 0.1), (0.25, 0.2), (0.8, 0.1)):
+        layer_id = session.add_text("Título", position, position)
+        session.set_geometry(layer_id, w=size, h=size)
+        layers.append(layer_id)
+    before = session.document
+    session.distribute(list(reversed(layers)), axis, aspect)
+    geometry = [sa.effective_geometry(session.layer(layer_id), aspect) for layer_id in layers]
+    assert [rectangle[axis] for rectangle in geometry] == pytest.approx([0.1, 0.4, 0.8])
+    assert [rectangle["w"] for rectangle in geometry] == [0.1, 0.2, 0.1]
+    assert [rectangle["h"] for rectangle in geometry] == [0.1, 0.2, 0.1]
+    if aspect != "16:9":
+        assert "variants" not in session.layer(layers[0])
+        assert session.layer(layers[1])["y"] == 0.25
+        assert "variants" not in session.layer(layers[2])
+    session.undo()
+    assert session.document == before
+
+
+def test_distribution_refuses_locked_or_overlapping_selection_without_editing() -> None:
+    session = sa.SceneAuthoringSession()
+    layers = [session.add_text("Título", 0.3, 0.3) for _ in range(3)]
+    session.set_flag(layers[-1], "locked", True)
+    locked = session.document
+    with pytest.raises(sa.SceneAuthoringError, match="bloqueadas"):
+        session.distribute(layers, "x")
+    assert session.document == locked
+    session.set_flag(layers[-1], "locked", False)
+    overlapped = session.document
+    with pytest.raises(sa.SceneAuthoringError, match="abrir espaço"):
+        session.distribute(layers, "x")
+    assert session.document == overlapped

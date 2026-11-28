@@ -209,6 +209,7 @@ class SceneStudioService:
             project_id, session = self._get(token)
             draft = self._read_draft(project_id)
             media = session.media_report(self._locate)
+            layers = session.layers()
             self._revisions[token] = self._revisions.get(token, 0) + 1
             return {
                 "sessionId": token,
@@ -220,8 +221,17 @@ class SceneStudioService:
                 "authoringControls": sa.authoring_controls(),
                 "layerEffects": {
                     layer["id"]: sa.recipe_effects(layer["recipe"])
-                    for layer in session.layers()
+                    for layer in layers
                     if layer["kind"] == "image"
+                },
+                "anchoredGeometry": {
+                    layer["id"]: {
+                        aspect: sa.effective_geometry(layer, aspect)
+                        for aspect in sa.ASPECTS
+                        if aspect != sa.BASE_ASPECT
+                    }
+                    for layer in layers
+                    if layer.get("anchor")
                 },
                 "media": media,
                 "history": {"canUndo": session.can_undo, "canRedo": session.can_redo},
@@ -387,6 +397,10 @@ class SceneStudioService:
                 )
             elif operation == "align":
                 session.align(ids, str(payload["mode"]))
+            elif operation == "distribute":
+                if set(payload) != {"layerIds", "axis", "aspect"}:
+                    raise sa.SceneAuthoringError("campos inválidos para distribuição")
+                session.distribute(ids, str(payload["axis"]), str(payload["aspect"]))
             elif operation == "select":
                 layer = payload.get("layerId")
                 session.select(
@@ -446,6 +460,10 @@ class SceneStudioService:
                 session.open_scene(str(payload["sceneId"]))
             elif operation == "clear-variant":
                 session.clear_variant(str(payload["layerId"]), str(payload["aspect"]))
+            elif operation == "set-anchor":
+                if set(payload) != {"layerId", "anchor"}:
+                    raise sa.SceneAuthoringError("campos inválidos para ancoragem")
+                session.set_anchor(str(payload["layerId"]), payload["anchor"])
             elif operation == "set-geometry":
                 session.set_geometry(
                     str(payload["layerId"]),
