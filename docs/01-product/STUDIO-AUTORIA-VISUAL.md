@@ -185,6 +185,20 @@ Na proporção alternativa, o movimento grava as variantes dos membros
 sem alterar a composição 16:9. **Desagrupar** mantém todas as camadas.
 Uma cópia da seleção inclui cada grupo completo com IDs novos.
 
+Selecione um grupo ou subgrupo para ver o contorno que abrange todas as
+suas camadas no palco. Arraste as alças para redimensionar ou use os campos
+**X**, **Y**, **Largura** e **Altura** do inspetor. **Manter proporção do
+grupo** está ativo por padrão. Durante o arraste, **Shift** inverte essa
+opção. Informe um ângulo e clique em **Girar (°)** para girar em torno do
+centro do contorno. Se houver uma camada bloqueada, desbloqueie-a primeiro.
+
+Redimensionar ou girar um grupo transforma cada camada descendente uma vez.
+O gesto inteiro pode ser desfeito de uma vez. Na proporção alternativa, a
+operação grava as variantes daquele formato. Variantes manuais já existentes
+conservam sua geometria quando a base 16:9 muda. A revisão salva e o ZIP da
+Jornada guardam as transformações para o renderer compartilhado, preservando
+os masters, os vínculos e a ordem de desenho.
+
 Os grupos e os vínculos entre pai e filho são salvos na Cena e acompanham
 o ZIP da Jornada. Agrupar e desagrupar preservam os IDs, o empilhamento e
 a configuração das camadas. Desagrupar promove os filhos ao nível do

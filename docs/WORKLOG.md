@@ -16314,3 +16314,17 @@ formatação, mypy, independência, fronteiras e catálogo passaram. A captura
 ficou em `build/visual-evidence/studio-scene/studio-nested-layer-tree.png`.
 A integral ficou pendente porque o Fôlego mediu outra carga ativa.
 Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Studio: transformação de grupos aninhados
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Posicionar, redimensionar e girar o conjunto | `1f655981` | Alças e inspetor, escala proporcional e por eixo, encaixe pelo contorno, desfazer de uma vez, variantes manuais e recusa de camada bloqueada |
+| Renderizar a transformação na prévia e preservar o projeto no ZIP | `195bcb0a` | Qt em 1024×740 pela ponte real, giro de subgrupo em 21:9, comparação de limites com o renderer e reabertura da revisão salva |
+
+Passaram 115 testes focados. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A captura Qt ficou em
+`build/visual-evidence/studio-scene/studio-group-transform.png`. O
+Fôlego identificou outra sessão pesada em execução e adiou a integral.
+O PR #269 permanece no SHA `c78acaad` até o checkpoint de envio. Instalação
+e boot ficam para o aceite físico final.

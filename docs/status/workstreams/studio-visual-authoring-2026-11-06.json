@@ -38,7 +38,8 @@
     "tests/integration/test_studio_authoring_package.py",
     "src/steamzero/adapters/studio_package.py",
     "src/steamzero/adapters/studio_dependencies.py",
-    "src/steamzero/ui/qml/SceneTrack.qml"
+    "src/steamzero/ui/qml/SceneTrack.qml",
+    "src/steamzero/ui/qml/sceneTransform.js"
   ],
   "sharedPaths": [
     "src/steamzero/domain/experience_journey.py",
@@ -65,6 +66,6 @@
     "src/steamzero/ui/qml/StudioSceneTimeline.qml",
     "src/steamzero/ui/qml/SceneMediaPlayer.qml"
   ],
-  "nextAction": "Checkpoint local 7a1497c5 sobre 79045e5d. Grupos aninhados e reordenação com 111 testes em fonte e repetição final do E2E Qt. Retomar a integral após a carga concorrente medida pelo Fôlego. Instalação e boot no aceite final.",
+  "nextAction": "Continuidade serial sobre 2c750cd1. Transformações de grupos em 1f655981 e 195bcb0a verificadas com 115 testes em fonte. Retomar a integral pelo launcher do Fôlego com 970 MiB de RAM e 1536 MiB de disco quando a carga concorrente terminar, com .venv/bin/python tools/run_tests_isolated.py tests -q. PR #269 pendente do checkpoint integral; instalação e boot no aceite final.",
   "updatedAt": "2026-11-28"
 }
