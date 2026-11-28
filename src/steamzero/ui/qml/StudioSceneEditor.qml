@@ -1419,9 +1419,11 @@ Item {
                                         objectName: "sceneTextColor"
                                         Layout.fillWidth: true
                                         modelText: typography.style.color || ""
-                                        validator: RegularExpressionValidator { regularExpression: /#[0-9a-fA-F]{6}/ }
+                                        // Aceita com ou sem '#'; o documento guarda sempre #rrggbb.
+                                        validator: RegularExpressionValidator { regularExpression: /#?[0-9a-fA-F]{6}/ }
                                         Accessible.name: qsTr("Cor do texto em hexadecimal")
-                                        onEditingFinished: editor.edit("set-text", {layerId: editor.selectedLayer.id, style: {color: text}})
+                                        onEditingFinished: editor.edit("set-text", {layerId: editor.selectedLayer.id,
+                                            style: {color: text.charAt(0) === "#" ? text : "#" + text}})
                                     }
                                 }
                             }

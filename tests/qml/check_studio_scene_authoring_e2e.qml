@@ -329,7 +329,8 @@ Item {
             tryVerify(function() { return editor.selectedLayer.style.align === "center" }, 5000)
             typeInto(find("sceneTextSize"), "90")
             tryVerify(function() { return Math.abs(editor.selectedLayer.style.fontSize - 90 / 720) < 1e-9 }, 5000)
-            typeInto(find("sceneTextColor"), "#f2b84b")
+            // Hex without '#': keyboard mapping of '#' differs across Qt builds.
+            typeInto(find("sceneTextColor"), "f2b84b")
             tryVerify(function() { return editor.selectedLayer.style.color === "#f2b84b" }, 5000)
 
             // Keyboard: copy, paste, nudge and delete act on the canvas selection.
