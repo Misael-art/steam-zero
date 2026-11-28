@@ -231,6 +231,8 @@ Item {
     // próprias de catálogo. O IR continua sendo a fonte da geometria; esta
     // camada só percorre os elementos que o IR marcou como dados de interação.
     property bool interactive: false
+    property var sceneActions: ({})
+    property bool authoredActionNavigation: false
     property color focusColor: "#13bdf2"
     property int currentFocusIndex: -1
     signal elementFocused(string elementId)
@@ -239,6 +241,7 @@ Item {
     // apenas informa ao shell qual registro sanitizado recebeu foco/ativação.
     signal itemFocused(string itemId)
     signal itemActivated(string itemId)
+    signal sceneActionRequested(string eventId)
 
     property int activeItemIndex: 0
 
@@ -334,6 +337,8 @@ Item {
             : item || view.selectedItem
         if (!row || !field) return ""
         const value = row[field]
+        if (binding.valueType === "string" && typeof value !== "string") return ""
+        if (binding.valueType === "integer" && !Number.isInteger(value)) return ""
         return value === undefined || value === null ? "" : value
     }
 
@@ -346,7 +351,8 @@ Item {
         if (!element) return fallback || ""
         if (element.text) return String(element.text)
         const value = view.valueFor(element, item)
-        return value === "" || value === undefined ? (fallback || "") : String(value)
+        return value === "" || value === undefined
+            ? String(element.fallbackText || fallback || "") : String(value)
     }
 
     function mediaFor(item, role) {
@@ -455,6 +461,7 @@ Item {
     function isFocusable(element) {
         if (!view.isDrawable(element)) return false
         if (element.selectable === false) return false
+        if (element.sceneAction) return view.canRunSceneAction(element.sceneAction)
         // São os nós que representam conteúdo navegável do runtime. Imagens e
         // textos decorativos continuam fora da tabulação da cena.
         if (element.interactive === true) return true
@@ -565,6 +572,9 @@ Item {
 
     function activateCurrentFocus() {
         if (!view.interactive || view.currentFocusIndex < 0) return false
+        const element = view.focusableElements[view.currentFocusIndex]
+        if (!element) return false
+        if (element.sceneAction) return view.runSceneAction(element.sceneAction)
         view.elementActivated(view.currentFocusId)
         const item = view.selectedItem
         if (item && item.id !== undefined)
@@ -572,7 +582,20 @@ Item {
         return true
     }
 
+    function canRunSceneAction(eventId) {
+        return (eventId === "select" || eventId === "play") && view.sceneActions[eventId] === true
+    }
+
+    function runSceneAction(eventId) {
+        if (!view.visible || view.exiting || !view.canRunSceneAction(eventId)) return false
+        view.sceneActionRequested(eventId)
+        return true
+    }
+
     onInteractiveChanged: Qt.callLater(view.resetFocus)
+    onFocusableElementsChanged: if (view.authoredActionNavigation
+                                     && (view.currentFocusIndex < 0 || view.currentFocusIndex >= view.focusableElements.length))
+        Qt.callLater(view.resetFocus)
     onRuntimeModelChanged: Qt.callLater(view.syncRuntimeSelection)
     Component.onCompleted: {
         view.syncRuntimeSelection()
@@ -587,13 +610,13 @@ Item {
         if (!view.interactive) return
         let handled = true
         switch (event.key) {
-        case Qt.Key_Left: handled = view.moveFocus("left"); break
-        case Qt.Key_Right: handled = view.moveFocus("right"); break
+        case Qt.Key_Left: handled = !view.authoredActionNavigation && view.moveFocus("left"); break
+        case Qt.Key_Right: handled = !view.authoredActionNavigation && view.moveFocus("right"); break
         case Qt.Key_Up: handled = view.moveFocus("up"); break
         case Qt.Key_Down: handled = view.moveFocus("down"); break
         case Qt.Key_Return:
         case Qt.Key_Enter:
-        case Qt.Key_Space: handled = view.activateCurrentFocus(); break
+        case Qt.Key_Space: handled = view.activateCurrentFocus() || view.authoredActionNavigation; break
         default: handled = false
         }
         event.accepted = handled
@@ -1108,9 +1131,14 @@ Item {
             Component {
                 id: textComponent
                 Text {
+                    id: textElement
+                    readonly property bool action: !!modelData.sceneAction
+                    readonly property bool available: action && view.canRunSceneAction(modelData.sceneAction)
+                    readonly property string actionLabel: modelData.sceneAction === "play"
+                        ? qsTr("Jogar seleção atual") : qsTr("Abrir seleção atual")
                     textFormat: Text.PlainText
                     text: view.textFor(modelData, view.selectedItem,
-                                       modelData.binding ? qsTr("Sem dados") : "")
+                                       action ? actionLabel : (modelData.binding ? qsTr("Sem dados") : ""))
                     color: view.highContrast ? "#ffffff" : view.esdeColor(app.color, "#e8eef6")
                     font.pixelSize: Math.max(10, view.numberOr(lay, "fontSize", 0.035)
                                                  * view.height)
@@ -1124,6 +1152,24 @@ Item {
                     wrapMode: app.wrap === true ? Text.WordWrap : Text.NoWrap
                     elide: Text.ElideRight
                     verticalAlignment: Text.AlignVCenter
+                    leftPadding: action ? 8 : 0
+                    rightPadding: action ? 8 : 0
+                    Accessible.role: action ? Accessible.Button : Accessible.StaticText
+                    Accessible.name: text
+                    Accessible.description: !action ? "" : available ? actionLabel : qsTr("Ação indisponível neste contexto")
+                    Accessible.onPressAction: view.runSceneAction(modelData.sceneAction)
+                    Rectangle {
+                        anchors.fill: parent
+                        z: -1
+                        visible: textElement.action
+                        color: view.highContrast ? "#000000" : "#233749"
+                        border.color: textElement.available ? view.focusColor : "#8392a1"
+                        radius: 4
+                    }
+                    TapHandler {
+                        enabled: textElement.available
+                        onTapped: view.runSceneAction(modelData.sceneAction)
+                    }
                 }
             }
 

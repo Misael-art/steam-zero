@@ -154,6 +154,12 @@ FocusScope {
         return false
     }
 
+    function sceneActionAvailable(eventId) {
+        return !busy && cinemaMode && cinemaScene && cinemaScene.focusId === cinemaFocusId
+            && activeItem && supportsEvent(eventId)
+            && (eventId === "select" || (eventId === "play" && !!activeItem.gameId))
+    }
+
     function applyView(next) {
         if (!next || next.active !== true)
             return false
@@ -665,6 +671,11 @@ FocusScope {
             visible: journey.cinemaMode && journey.cinemaScene !== null
             scene: journey.cinemaScene
             currentFocus: journey.cinemaFocusId
+            sceneActions: ({select: !!journey.sceneActionAvailable("select"), play: !!journey.sceneActionAvailable("play")})
+            onSceneActionRequested: function(eventId) {
+                if (journey.sceneActionAvailable(eventId))
+                    journey.sendEvent(eventId, journey.activeItem)
+            }
             accessibility: ({
                 highContrast: theme.highContrast === true,
                 reducedMotion: theme.reducedMotion === true,

@@ -112,6 +112,8 @@ Item {
         return parts;
     }
     signal activated
+    property var sceneActions: ({})
+    signal sceneActionRequested(string eventId)
     // A cena só apresenta o carousel. O mapa de foco continua sendo
     // autoridade da LauncherHome; estes sinais transportam a intenção de
     // controle sem duplicar a resolução de vizinhos no tema.
@@ -251,6 +253,10 @@ Item {
             "items": cinema.scene && Array.isArray(cinema.scene.items) ? cinema.scene.items : [],
             "selectedIndex": Number(cinema.scene && cinema.scene.selected || 0)
         })
+        sceneActions: cinema.sceneActions
+        authoredActionNavigation: visible && elements.some(element => !!element.sceneAction)
+        interactive: authoredActionNavigation
+        onSceneActionRequested: function(eventId) { cinema.sceneActionRequested(eventId) }
         highContrast: cinema.highContrast
         reducedMotion: cinema.reducedMotion
         Accessible.name: qsTr("Cena XML do tema")
