@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "f1ebc9d9ee3cfcf27ed028bd0fb45efcc6536a49f676997d1ccab27bdb34f0a2",
+  "scopeDigest": "9a59491b2edeabfda8dbea6b8219556c44b97c04bd8dff15bd549f3dab61dc30",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -42,14 +42,19 @@
   "knownGaps": [
     "GAP-STUDIO-AUTHORING-GPU-RECIPE-RENDER",
     "GAP-STUDIO-AUTHORING-FILE-MANAGER-DROP",
-    "GAP-STUDIO-AUTHORING-INSTALLED-PROOF"
+    "GAP-STUDIO-AUTHORING-INSTALLED-PROOF",
+    "GAP-STUDIO-AUTHORING-SCENE-LAUNCHER-LINK",
+    "GAP-STUDIO-AUTHORING-RENDERER-LOSSES"
   ],
   "acceptanceCriteria": [
     "Cena: importar, soltar, mover, redimensionar com proporção, alinhar, tratar, resize de janela, desfazer/refazer, salvar e reabrir com master íntegro.",
     "Lançamento direto com contexto ausente, falha, tempo esgotado, nova tentativa, duplicata e resposta atrasada; sessão só após resultado observado.",
     "A→B→C→D plataforma, jogo, transição e sessão com bezel.",
     "Ramificação, lista compartilhada com filtros por origem e retorno com seleção, filtros, foco e rolagem.",
-    "Edição de Jornada: natureza, remapeamento, exclusão com impacto e desfazer, ciclos manual/automático, regressão v2."
+    "Edição de Jornada: natureza, remapeamento, exclusão com impacto e desfazer, ciclos manual/automático, regressão v2.",
+    "Inspetor da Cena: geometria em px de referência 1280×720 com proporção, tipografia de texto, renomear, copiar/colar/duplicar, remoção múltipla, atalhos, grade/encaixe/zoom e arquivos soltos do gerenciador; editado em 1440×900 e 1024×740.",
+    "Alterações pendentes e rascunho: rascunho anterior nunca sobrescrito sem escolha, recuperação após queda da sessão, falha de escrita preserva o salvo e a edição, fechamento com alterações pede confirmação.",
+    "Cena compilada para o IR do renderer comum a partir da revisão salva, com perdas por camada explícitas."
   ],
   "evidence": [
     {
@@ -83,10 +88,10 @@
       "result": "passed"
     }
   ],
-  "nextAction": "Resultado observado do lançamento já roteado no Launcher (fonte). Próximo: candidata governada e prova instalada dos critérios 2–4 quando a autenticação for liberada.",
+  "nextAction": "Lote 1 da Cena em fonte com 44 testes focados (inclui E2E Qt pela ponte real); integral local aguardando margem do Fôlego. Próximo: aparência authored-scene na Jornada v3, compiledScene na prévia e no Launcher pela revisão salva e fechamento das perdas no SceneEsdeView.",
   "activeWorkstreams": [
     "WS-2026-11-STUDIO-VISUAL-AUTHORING"
   ],
-  "updatedAt": "2026-11-06",
-  "notes": "Contrato e decisões em docs/01-product/STUDIO-AUTORIA-VISUAL.md. Evidência M/Q apenas; nenhuma promoção de Launcher, instalação ou hardware. Lacunas: GAP-STUDIO-AUTHORING-GPU-RECIPE-RENDER: prévia renderiza a receita via MultiEffect (Qt offscreen); falta medição em GPU/hardware. | GAP-STUDIO-AUTHORING-FILE-MANAGER-DROP: Arraste vindo do gerenciador de arquivos e pasta de rede sem prova no ambiente de uso. | GAP-STUDIO-AUTHORING-INSTALLED-PROOF: Instalação governada e prova física pendentes: direção vigente proíbe iniciar autenticação/senha (bigsudo)."
+  "updatedAt": "2026-11-28",
+  "notes": "Contrato e decisões em docs/01-product/STUDIO-AUTORIA-VISUAL.md. Evidência M/Q apenas; nenhuma promoção de Launcher, instalação ou hardware. Lacunas: GAP-STUDIO-AUTHORING-GPU-RECIPE-RENDER: prévia renderiza a receita via MultiEffect (Qt offscreen); falta medição em GPU/hardware. | GAP-STUDIO-AUTHORING-FILE-MANAGER-DROP: Arraste vindo do gerenciador de arquivos e pasta de rede sem prova no ambiente de uso. | GAP-STUDIO-AUTHORING-INSTALLED-PROOF: Instalação governada e prova física pendentes: direção vigente proíbe iniciar autenticação/senha (bigsudo). | GAP-STUDIO-AUTHORING-SCENE-LAUNCHER-LINK: a cena de autoria ainda não é escolhida pela Jornada nem desenhada pelo Launcher; compile_scene e SceneStudioService.compiled já existem. | GAP-STUDIO-AUTHORING-RENDERER-LOSSES: o renderer de cena compilada não aplica receita de cor, cover, ponto focal nem alinhamento/família/peso de texto; saem como perdas. | Backend 2026-11-28: GraphicsInfo Software mostra a foto original com aviso (MultiEffect indisponível); RHI OpenGL offscreen desenhou a receita (driver não identificado); Vulkan offscreen falhou neste host. Não é medição de GPU."
 }

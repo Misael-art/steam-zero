@@ -26,6 +26,9 @@ do produto usam PNGs sintéticos gerados em tempo de execução.
 | Cena: documento `steamzero-scene-authoring-v1` com mestres por SHA-256, camadas em coordenadas normalizadas do palco 16:9 e receita declarativa (brilho, saturação, preset, enquadramento, ponto focal). | "Renderize, não edite": o master nunca é reescrito; a mesma foto serve a várias camadas com tratamentos diferentes; a composição sobrevive ao redimensionamento da janela. | `src/steamzero/domain/scene_authoring.py` |
 | Mídia: o serviço copia o arquivo escolhido uma vez para o armazenamento de mestres do projeto (`$XDG_DATA_HOME/steamzero/scenes/masters/<sha256>`), identifica o tipo pelo cabeçalho (PNG/JPEG/WebP) e reporta `available`, `missing` ou `changed` sem substituir a fonte. | Fonte movida ou removida não quebra o projeto; fonte alterada é detectada pelo hash. | `SceneStudioService`, `resolve_master` |
 | Busca e filtro da biblioteca só localizam mestres; o tratamento visual é propriedade da camada. | Separação pedida no design. | `SceneAuthoringSession.library` |
+| Inspetor em pixels de referência de um palco 1280 × 720; o documento continua normalizado. Geometria exata (`set-geometry`), tipografia de texto (`style`: tamanho relativo à altura, cor `#rrggbb`, peso, alinhamento, família), renomear, copiar/colar/duplicar (área de transferência da sessão, IDs novos, deslocamento de 2 %), remoção múltipla, renomear/remover cena. Texto legado recebe a tipografia padrão na validação; `style` em imagem é recusado. | Valores legíveis com unidade junto do controle; recusa mantém documento e histórico, e os campos voltam ao valor do documento. | `set_geometry`, `set_text`, `validate_text_style`, `copy`/`paste`/`duplicate`, `remove_layers`, `rename_scene`/`remove_scene` |
+| Alterações pendentes e rascunho: `dirty` compara com a última revisão salva ou aberta. Cada edição aceita grava `<projeto>.scene.draft.json`; salvar promove e retira o rascunho. Um rascunho anterior diferente fica **pendente**: não é sobrescrito por edições novas nem por salvar até o autor recuperar (edição desfazível) ou descartar. Falha ao gravar o rascunho não reprova a edição e aparece como aviso. `create` recusa projeto já salvo; o editor abre o salvo. Fechar com alterações pede Salvar e fechar / Fechar e manter rascunho / Continuar. | Fechamento, queda do processo ou falha de escrita não perdem o que o autor viu; nunca há sobrescrita silenciosa. | `SceneStudioService._write_draft`, `_draft_pending`, operações `restore-draft`/`discard-draft`, `sceneCloseGuard` |
+| Compilação para o renderer comum: `compile_scene` traduz a cena para o IR de cena compilada que o `SceneEsdeView` do Launcher já desenha (layout normalizado, `source` por master, `fontSize`/cor de texto). `SceneStudioService.compiled` lê somente a revisão **salva** e informa o hash dela. Recursos que esse renderer ainda não executa (receita de cor, `cover`, ponto focal, alinhamento/família/peso de texto) e mestres ausentes/alterados saem como perdas por camada, com estado `partial`. | Preview e Launcher devem consumir a mesma revisão persistida pelo mesmo componente (seção 22.10); perdas explícitas em vez de paridade presumida (22.8). | `compile_scene`, `SceneStudioService.compiled` |
 | Bridge: rotas allowlisted `/studio/scene/{create,load,list,import-media,transact,save}` e `/journey/studio/{removal-impact,natures}`; novas operações de Jornada entram em `_JOURNEY_OPERATION_FIELDS`. | Mesmo regime das rotas existentes: chaves exatas, recusa estruturada "nenhuma mudança foi feita". | `desktop_ui.py`, `desktop_contracts.py` |
 
 ## Critérios de aceite
@@ -58,5 +61,31 @@ rtk proxy .venv/bin/python tools/run_tests_isolated.py -q \
 ```
 
 O teste Qt exige `qmltestrunner` do Qt 6 (`--ui` no bootstrap do Arch/Manjaro).
-Próxima ação: candidata governada e prova instalada dos critérios 2–4 quando o
-proprietário liberar a autenticação.
+No Manjaro o binário Qt 6 é `/usr/lib/qt6/bin/qmltestrunner`; o `qmltestrunner`
+do `PATH` pode ser de outra versão.
+
+### Próximo lote: a cena de autoria no Launcher
+
+A cena criada pelo Studio ainda não é escolhida por uma etapa da Jornada nem
+desenhada pelo Launcher. O compilador e a leitura da revisão salva já existem
+(`compile_scene`, `SceneStudioService.compiled`). Faltam, nesta ordem:
+
+1. `experience-journey-v3`: aparência de menu `{"mode": "authored-scene",
+   "projectId", "sceneId"}` ao lado de `imported-scene`, com diagnóstico de
+   referência ausente em `experience_journey` (mesmo padrão de
+   `imported-scene-unavailable`).
+2. Resolver do Launcher (`launcher/app.py`, `resolve_journey_theme`) e da
+   prévia (`desktop_ui.py`, engine-preview) publicam `compiledScene` a partir de
+   `SceneStudioService.compiled`, com `sceneFidelity` e a revisão (hash).
+   O `LauncherCinema`/`SceneEsdeView` já desenham esse IR.
+3. Seletor "Composição visual" no inspetor da Jornada lista projetos/cenas de
+   autoria; "Editar aparência na Cena" abre o editor no projeto escolhido.
+4. Fechar as perdas no renderer comum (receita de cor pelo
+   `MediaMultiEffectRenderer`, `cover` e ponto focal, alinhamento/família/peso
+   de texto) e provar pela mesma captura no Studio e no Launcher.
+
+`launcher/app.py`, `SceneEsdeView.qml` e `LauncherCinema.qml` pertencem a outras
+frentes: registre a cessão serial antes de editar.
+
+Próxima ação de instalação: candidata governada e prova instalada dos critérios
+2–4 quando o proprietário liberar a autenticação.

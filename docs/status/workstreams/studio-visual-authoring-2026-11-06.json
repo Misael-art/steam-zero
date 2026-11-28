@@ -36,6 +36,6 @@
     "src/steamzero/ui/qml/launcher/LauncherJourney.qml",
     "tests/unit/test_launcher_journey_runtime.py"
   ],
-  "nextAction": "Assunção serial 2026-11-27 pelo executor central único (claude-central-executor) no host novo /home/deck/Projects/SteamZero, HEAD d69d6549, PR #269, sem escritor concorrente; pedido do proprietário para entregar o Theme Studio completo pela interface. Primeiro lote: reparar status-check do CI (evidência de design sem dono), preparar ambiente gerenciado e retomar o roteiro focado de STUDIO-AUTORIA-VISUAL.md. Instalação/release/hardware seguem bloqueados pela direção de não iniciar autenticação.",
-  "updatedAt": "2026-11-27"
+  "nextAction": "Executor central único (claude-central-executor), branch codex/product-recovery-2026-10-16. Lote 1 da Cena com focados verdes; integral local pendente de margem do Fôlego (RAM). Digests de SZ-THEME-ENGINE, SZ-THEME-IMPORT-RETROFE, SZ-THEME-IMPORT-SURFACE, SZ-THEME-STUDIO e SZ-UI-DESKTOP-AUDIT renovados por escopo amplo de diretório (StudioSceneEditor.qml, ThemeEditorPanel.qml, scene_authoring.py); sem promoção de eixos. Retomar pela seção 'Próximo lote' de docs/01-product/STUDIO-AUTORIA-VISUAL.md.",
+  "updatedAt": "2026-11-28"
 }
