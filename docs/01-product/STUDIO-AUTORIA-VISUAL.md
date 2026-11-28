@@ -133,18 +133,38 @@ máscara não é desenhada e o elemento fica `partial`, com aviso no inspetor.
 
 O seletor de proporção do canvas mostra o palco em 16:9 (Full HD, geometria
 base), 16:10 (Deck) ou 21:9 (ultrawide). Fora de 16:9, mover, redimensionar,
-setas e campos numéricos gravam a variante da camada para aquela proporção
-(`set-geometry` com `aspect`); sem variante a camada herda a base, e "Herdar de
-16:9" remove a variante. O alinhamento opera na base e fica indisponível, com
-explicação, fora de 16:9. A compilação publica `variants`; o `SceneEsdeView`
-escolhe a geometria da proporção mais próxima do seu tamanho.
+setas e campos numéricos gravam a variante da camada com `set-geometry` e
+`aspect`. Sem variante, a camada herda a composição de referência. O
+alinhamento opera na base e fica indisponível, com explicação, fora de
+16:9. A compilação publica `variants`. O `SceneEsdeView` escolhe a variante
+da proporção mais próxima do seu tamanho.
 
-Ordem das respostas: o serviço numera cada snapshot da sessão na ordem de
-processamento (`revision`); o editor descarta snapshot mais antigo que o exibido
-e respostas atrasadas de uma sessão anterior. Abrir adota a nova sessão. A
-guarda anterior, por sequência do cliente, podia descartar a resposta correta
-(o servidor atende conexões em paralelo) e escondia que "Reabrir" não trocava
-de sessão nos testes.
+O serviço numera cada snapshot da sessão na ordem de processamento
+(`revision`). O editor descarta snapshots anteriores ao exibido e respostas
+atrasadas de outra sessão. Reabrir adota uma nova sessão.
+
+### Âncoras de composição
+
+Use **Âncora da camada** para fixar uma camada visual a um canto, uma
+borda ou ao centro. O Studio conserva o formato da camada e a distância
+em relação a esse ponto, na escala em que o palco 16:9 cabe no destino.
+**Proporcional ao palco** é o comportamento inicial e continua sendo usado
+pelas cenas antigas. Uma variante manual para a proporção exibida prevalece
+sobre a âncora. **Remover variante** volta ao posicionamento calculado.
+
+Canvas, prévias e Launcher usam a revisão da Cena com a mesma âncora.
+O renderer calcula a posição pela proporção real da tela quando a camada
+herda a âncora. A timeline mantém o deslocamento relativo à posição da
+camada, inclusive ao redimensionar a janela.
+
+### Espaçamento entre camadas
+
+Selecione três ou mais camadas e use **Espaçamento uniforme**, horizontal
+ou vertical. O Studio iguala os espaços entre as bordas de cada camada.
+A faixa ocupada no eixo, as dimensões e a ordem visual são preservadas.
+Em 16:10 ou 21:9, a operação grava somente as variantes das camadas que
+mudaram de posição. **Desfazer** reverte a operação inteira. A seleção
+precisa estar desbloqueada e ter espaço suficiente no eixo escolhido.
 
 ### Camadas com dados e ações da Jornada
 

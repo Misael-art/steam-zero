@@ -16274,3 +16274,16 @@ foram exercitadas. A captura `studio-original-restored.png` ficou em
 fronteiras e catálogo passaram. A última admissão da integral aguardava
 outra carga ativa no Fôlego. O PR #269 mantém os oito checks verdes no
 SHA remoto `c78acaad`. Instalação e boot ficam no aceite físico final.
+
+## 2026-11-28 — Studio: âncoras e espaçamento da composição
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Âncoras no inspetor e espaços uniformes entre camadas | `c0b02104` | Teclado e ponte Qt em 1024×740, variante explícita, desfazer em uma operação e recusa de seleção bloqueada ou sem espaço |
+| Renderer responsivo e timeline | `812995dc` | Posição ao vivo em 2:1, reprodução da timeline a partir da âncora e revisão salva partilhada com o Launcher e com o ZIP da Jornada |
+
+A suíte focada passou com 80 testes. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A captura Qt ficou em
+`build/visual-evidence/studio-scene/studio-anchored-composition.png`.
+A integral foi adiada pela carga concorrente detectada pelo Fôlego.
+Instalação e boot ficam para o aceite físico final.
