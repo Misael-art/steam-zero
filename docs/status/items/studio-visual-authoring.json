@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "0f717e44a0c6586f228bba9a2e2707df9846f91eac7664a2602bb8bef9cd7581",
+  "scopeDigest": "f1ebc9d9ee3cfcf27ed028bd0fb45efcc6536a49f676997d1ccab27bdb34f0a2",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -32,7 +32,8 @@
     "src/steamzero/adapters/launcher_ui.py",
     "src/steamzero/ui/qml/launcher/LauncherMain.qml",
     "src/steamzero/ui/qml/launcher/LauncherJourney.qml",
-    "tests/unit/test_launcher_journey_runtime.py"
+    "tests/unit/test_launcher_journey_runtime.py",
+    "docs/09-operations/evidence/2026-11-06-studio-autoria-visual"
   ],
   "dependsOn": [
     "SZ-THEME-STUDIO",

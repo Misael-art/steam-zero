@@ -20,7 +20,8 @@
     "tests/qml/check_studio_scene_authoring_e2e.qml",
     "docs/01-product/STUDIO-AUTORIA-VISUAL.md",
     "docs/status/items/studio-visual-authoring.json",
-    "docs/status/workstreams/studio-visual-authoring-2026-11-06.json"
+    "docs/status/workstreams/studio-visual-authoring-2026-11-06.json",
+    "docs/09-operations/evidence/2026-11-06-studio-autoria-visual"
   ],
   "sharedPaths": [
     "src/steamzero/domain/experience_journey.py",
@@ -35,6 +36,6 @@
     "src/steamzero/ui/qml/launcher/LauncherJourney.qml",
     "tests/unit/test_launcher_journey_runtime.py"
   ],
-  "nextAction": "Resultado observado do lançamento já roteado no Launcher (fonte). Próximo: candidata governada e prova instalada dos critérios 2–4 quando a autenticação for liberada.",
-  "updatedAt": "2026-11-06"
+  "nextAction": "Assunção serial 2026-11-27 pelo executor central único (claude-central-executor) no host novo /home/deck/Projects/SteamZero, HEAD d69d6549, PR #269, sem escritor concorrente; pedido do proprietário para entregar o Theme Studio completo pela interface. Primeiro lote: reparar status-check do CI (evidência de design sem dono), preparar ambiente gerenciado e retomar o roteiro focado de STUDIO-AUTORIA-VISUAL.md. Instalação/release/hardware seguem bloqueados pela direção de não iniciar autenticação.",
+  "updatedAt": "2026-11-27"
 }
