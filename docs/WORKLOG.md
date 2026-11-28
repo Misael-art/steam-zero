@@ -16144,3 +16144,27 @@ Capturas, limites e retomada pelo ambiente Qt 6.11.2 estão no
 [recibo do Studio](09-operations/evidence/2026-11-28-studio-scene-renderer-parity/README.md#checkpoint-local-do-lote-3).
 Publicação condicionada ao gate visual canônico. Próximo lote da Cena:
 wheel de master único da seção 22.5 com contorno.
+
+## 2026-11-28 — Studio: retomada e camadas contextuais
+
+Assunção serial em `00b2b3a4`. Wheel `b70964d3`/`fc2de36c`, recorte e
+máscara `2ad9447f`/`bef4ac1c`, e variantes `8718a9c4`/`00b2b3a4` foram
+preservados. O CI da wheel, run 46157000524, terminou verde no SHA `fc2de36c`.
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Camada de texto com campos tipados e configuração de ação | `c1d313bf` | Inspector Qt, alternativa para dado ausente ou incompatível, reabertura real e revisão enviada pelo Launcher |
+| Acionamento pelo contrato da Jornada | `91d5e808` | Seleção corrente, Enter, bloqueio de reentrada e resposta recebida pelo fluxo de lançamento |
+
+Regressão ampla com 116 aprovados. O teste adicional encerrou o percurso pelo
+ponto de entrada real do Launcher isolado. Ruff, formatação, mypy,
+independência, fronteiras e catálogo aprovados. A integral em Qt 6.12.0
+registrou 7.406 aprovados, três falhas e 48 skips em 45m02s. O comando externo
+saiu 143 depois do resumo. Duas falhas eram as divergências visualmente
+idênticas dos diálogos ES-DE/RetroFE. A terceira foi eliminada no harness da
+Cena ao esperar o inspector e usar o seletor por teclado. Três repetições
+do par Studio/Launcher passaram depois desse ajuste. O estado do perfil
+permaneceu idêntico nas rodadas.
+
+Próximo lote em fonte: ampliar as fontes e ações componíveis e fechar o
+round-trip de pacote. Instalação e boot ficam no aceite físico final.

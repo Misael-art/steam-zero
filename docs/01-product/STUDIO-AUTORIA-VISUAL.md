@@ -146,8 +146,23 @@ guarda anterior, por sequência do cliente, podia descartar a resposta correta
 (o servidor atende conexões em paralelo) e escondia que "Reabrir" não trocava
 de sessão nos testes.
 
-Próximos critérios do Studio, em ordem: wheel de master único da seção 22.5
-montada pela Cena, incluindo contorno; recorte e máscara; breakpoints e
-variantes por proporção; ações e dados tipados dos serviços em camadas.
-Instalação e boot integram o aceite físico final. A autoria e os testes em
-fonte prosseguem pelo ambiente gerenciado e pelo perfil isolado.
+### Camadas com dados e ações da Jornada
+
+O inspetor de texto permite escolher título, plataforma, ano ou gênero da
+seleção atual. A camada guarda a ligação ao campo público e o texto informado
+pelo autor como alternativa quando o campo estiver ausente ou com tipo
+incompatível. A Cena usa dados de exemplo. O Launcher lê a seleção corrente
+pelo renderer compartilhado, usando a mesma revisão salva.
+
+A mesma camada pode pedir `select` ou `play`. A Jornada determina a
+disponibilidade pelo evento publicado no menu atual e só encaminha pedidos
+com seleção vigente. O serviço existente continua responsável por resultado
+e correlação do pedido. A prévia mantém a ação desabilitada. No Launcher,
+setas horizontais continuam a percorrer os itens e as verticais percorrem
+as ações disponíveis da cena. A ponte preserva configuração, desfazer e
+reabrir. Este lote cobre dados de texto e essas duas ações da Jornada.
+
+O próximo lote amplia as fontes e ações componíveis e fecha o round-trip
+do pacote com as lacunas RetroFE/ES-DE registradas. Instalação e boot integram
+o aceite físico final. A validação em fonte usa o ambiente gerenciado e o
+perfil isolado.

@@ -36,5 +36,5 @@
   "activeWorkstreams": [],
   "updatedAt": "2026-10-16",
   "notes": "Item AGREGADOR: existe para que nenhum arquivo de codigo fique sem custodia declarada, nao para alegar capacidade verificada. Onde um item de capacidade especifico cobre o mesmo caminho, ELE prevalece — o agregador responde apenas pelo resto do diretorio. Promover um recorte deste escopo a item proprio, com aceitacao e evidencia, e o caminho normal; o agregador encolhe quando isso acontece.\n02/11/2026: lote serial de consumidores/recuperação validado por182 focados e integral7260passed/48skipped/22warnings/3310,94s; cobertura85,75618340013686%>=85,74876854203798%.3747 arquivos congelados e estado pessoal inalterados;172 casos críticos passam sem skips. Recibo studio-native-context.json explicita uma aresta incidental perdida em301módulos inalterados, sem regressão agregada. Eixos/aceites específicos anteriores preservados; pacote não editable deste delta ainda pendente.",
-  "scopeDigest": "7fa528dccdeedf9ee0041a47f38e3b85a03c34a55310f3bc75dda5180f5caf21"
+  "scopeDigest": "8e41cd2074359addd38ee9d1f0c58f05b5fea3910c6ede6acf811cfe43552d76"
 }

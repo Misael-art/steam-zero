@@ -49,8 +49,10 @@
     "src/steamzero/ui/qml/launcher/LauncherJourney.qml",
     "tests/unit/test_launcher_journey_runtime.py",
     "src/steamzero/ui/qml/SceneEsdeView.qml",
+    "src/steamzero/ui/qml/launcher/LauncherCinema.qml",
+    "tests/qml/launcher/check_launcher_journey.qml",
     "src/steamzero/launcher/app.py"
   ],
-  "nextAction": "Variantes por proporção entregues em fonte; próximo lote dados e ações tipados em camadas da Cena.",
+  "nextAction": "Retomada serial sobre 00b2b3a4, com wheel, recorte/máscara e variantes preservados. O monitor anterior acompanha apenas CI. Lote atual: fontes públicas e ações select/play em camadas da Cena. Assunção prospectiva das edições compartilhadas em SceneEsdeView, LauncherCinema e LauncherJourney, com devolução após integração. Testes em fonte primeiro; instalação e boot no aceite físico final. Conteúdo contextual em c1d313bf e 91d5e808, com gates e prova focada em fonte. Prosseguir com fontes e ações adicionais e o round-trip de pacote.",
   "updatedAt": "2026-11-28"
 }

@@ -16,7 +16,7 @@
     "tests/qml/launcher/check_launcher_focus_bootstrap.qml",
     "docs/09-operations/evidence/2026-09-20-aura-session-osd-installed"
   ],
-  "scopeDigest": "81117e39f259d9bc4da3d15428413498147ac7acf22fbcf27b9cba444bfc6040",
+  "scopeDigest": "853190372c03a1e5f17bf1e2130e1b330d6f5c0155afd208981c902b95a90eb8",
   "dependsOn": [
     "SZ-AURA-VISUAL-COMPLETION",
     "SZ-AURA-SAVE-STATE-GALLERY",
