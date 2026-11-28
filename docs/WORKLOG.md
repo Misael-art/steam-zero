@@ -16123,3 +16123,24 @@ Nenhuma instalação, release, rollback ou prova física. Cessão retrospectiva 
 receitas/efeitos e timeline no inspetor da Cena, wheel 22.5 pela Cena,
 recorte/máscara, breakpoints; prova instalada dos critérios 2–4 quando o
 proprietário liberar a autenticação.
+
+## 2026-11-28 — Studio: efeitos e timeline da Cena
+
+Assunção serial por Codex sobre `be9b34c2`, na branch de continuidade do
+PR #269. O lote ficou em fonte, com perfil isolado. Instalação, autenticação
+e prova de boot ficaram para o aceite físico final por direção do proprietário.
+
+| Item | Commit local | Prova |
+| --- | --- | --- |
+| Efeitos, timeline, migração v2 e asserção de foco no inspetor | `7c964531` | 68 focados, mais rodada Qt final e round-trip pela ponte real em 1024×740 |
+| Reprodução e inspeção dos quadros pelo renderer compartilhado | `12019ce6` | prévia em 125 ms, entrada de 0 a 100%, movimento reduzido e paridade em RHI OpenGL offscreen |
+
+Ruff, formatação, mypy, qmllint dos componentes novos, independência,
+fronteiras e catálogo aprovados. A integral local em Qt 6.12.0 registrou
+7.394 aprovados, 2 falhas visuais preexistentes e 48 skips em 44m41s, sem
+mudança no estado real. O comando externo terminou com código 143 após o
+resumo. As duas divergências de pixels são idênticas à integral anterior.
+Capturas, limites e retomada pelo ambiente Qt 6.11.2 estão no
+[recibo do Studio](09-operations/evidence/2026-11-28-studio-scene-renderer-parity/README.md#checkpoint-local-do-lote-3).
+Publicação condicionada ao gate visual canônico. Próximo lote da Cena:
+wheel de master único da seção 22.5 com contorno.

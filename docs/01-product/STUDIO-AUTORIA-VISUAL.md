@@ -79,10 +79,27 @@ exato pelo ponto focal (mesmo cálculo no editor), efeitos da receita pelo
 No renderer de software o elemento é observado como `partial`. Provas e
 capturas: [paridade Studio × renderer](../09-operations/evidence/2026-11-28-studio-scene-renderer-parity/README.md).
 
-Próximos critérios do Studio, em ordem: receitas/efeitos e timeline com
-keyframes expostos no inspetor da Cena; a wheel da seção 22.5 montada pela
-Cena; recorte e máscara; breakpoints e variantes por proporção; ações e dados
-tipados dos serviços em camadas (slots).
+### Efeitos e timeline da camada (lote 3, 2026-11-28)
 
-Próxima ação de instalação: candidata governada e prova instalada dos critérios
-2–4 quando o proprietário liberar a autenticação.
+O inspetor abre a edição de contraste, desfoque, colorização e opacidade sobre o
+master existente. Os campos usam o catálogo de efeitos permitidos pelo motor.
+O canvas e a revisão publicada usam a mesma projeção da receita. O renderer
+de software mantém a foto disponível e sinaliza o tratamento indisponível.
+
+A timeline edita entrada, saída e mudança de destaque por camada. Cada evento
+aceita até 16 quadros de 0 a 1.500 ms, com deslocamento em pixels de referência,
+opacidade, escala e curva. A régua da prévia permite reproduzir e inspecionar
+quadros no `SceneEsdeView`. Com movimento reduzido, a prévia mostra o estado
+final. A prévia identifica o rascunho. Ao salvar, o Launcher resolve a mesma
+revisão persistida e os mesmos blocos de movimento.
+
+A primeira edição que usa efeitos adicionais ou timeline migra o documento para
+`steamzero-scene-authoring-v2`. Abertura, edição legada e regravação de v1
+preservam v1. O histórico permite desfazer a primeira edição e recuperar a
+revisão anterior. As capturas e verificação estão no [recibo de paridade](../09-operations/evidence/2026-11-28-studio-scene-renderer-parity/README.md#efeitos-e-timeline-da-camada).
+
+Próximos critérios do Studio, em ordem: wheel de master único da seção 22.5
+montada pela Cena, incluindo contorno; recorte e máscara; breakpoints e
+variantes por proporção; ações e dados tipados dos serviços em camadas.
+Instalação e boot integram o aceite físico final. A autoria e os testes em
+fonte prosseguem pelo ambiente gerenciado e pelo perfil isolado.

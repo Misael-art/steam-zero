@@ -5,13 +5,15 @@
   "item": "SZ-STUDIO-VISUAL-AUTHORING",
   "branch": "codex/product-recovery-2026-10-16",
   "baseRef": "aff0f65c52ec4d311c7d5961ee125d5ed5a19bb3",
-  "owner": "claude-central-executor",
+  "owner": "codex-central-executor",
   "state": "active",
   "exclusivePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
     "src/steamzero/adapters/scene_studio.py",
     "src/steamzero/ui/qml/StudioSceneEditor.qml",
+    "src/steamzero/ui/qml/StudioSceneEffects.qml",
+    "src/steamzero/ui/qml/StudioSceneTimeline.qml",
     "src/steamzero/ui/qml/JourneyGraphMap.qml",
     "tests/unit/test_scene_authoring.py",
     "tests/unit/test_scene_studio.py",
@@ -41,6 +43,6 @@
     "src/steamzero/ui/qml/SceneEsdeView.qml",
     "src/steamzero/launcher/app.py"
   ],
-  "nextAction": "Executor central único, branch codex/product-recovery-2026-10-16. Cessão serial RETROSPECTIVA de 2026-11-28, registrada depois das edições e não antes: src/steamzero/ui/qml/SceneEsdeView.qml (fit/ponto focal/receita/tipografia nativos do IR, sem mudar o IR importado) e src/steamzero/launcher/app.py (ramo authored-scene em resolve_journey_theme), das frentes WS-2026-10-JOURNEY-LAUNCHER-SESSION/WS-2026-10-STUDIO-DRAFT-HISTORY, sem executor concorrente; devolução após o merge. Lote 2 com focados e 120 regressões verdes; integral local aguardando margem do Fôlego.",
+  "nextAction": "Assunção serial por Codex, autorizada pelo proprietário em 2026-11-28, sobre be9b34c28b903d37a699566bea5bc49bff299cf0, sem executor concorrente. Autorizar efeitos e keyframes pela Cena, testar em fonte e manter instalação e boot para o aceite final. SceneEsdeView.qml permanece compartilhado e cedido pelas frentes WS-2026-10-JOURNEY-LAUNCHER-SESSION e WS-2026-10-STUDIO-DRAFT-HISTORY para integração serial; a cessão do lote 2 foi registrada retrospectivamente e a devolução fica após o merge. Código verificado em fonte: 7c964531 e integração compartilhada 12019ce6. O checkpoint remoto depende do gate visual canônico disponível localmente. A integral deste host repetiu duas divergências preexistentes nos goldens de importação. Após o checkpoint, retomar wheel de master único e contorno na Cena.",
   "updatedAt": "2026-11-28"
 }
