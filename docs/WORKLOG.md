@@ -16104,3 +16104,22 @@ As referências locais e a sintaxe do JavaScript foram conferidas. A release
 consultada era `2.0.0rc1-c58195919b07`. A cópia externa do snapshot privado
 continua sem comprovação. No novo host, seguir o guia e retomar a prova dos
 critérios 2–4 no Launcher instalado quando houver autorização.
+
+## 2026-11-27/28 — Studio: Cena completa e cena do Studio no Launcher
+
+Executor central único no host novo (`/home/deck/Projects/SteamZero`, branch
+`codex/product-recovery-2026-10-16`, PR #269). Ambiente gerenciado criado por
+`bootstrap-dev.sh --apply` sem pacotes de sistema, sob o Fôlego; cargas pesadas
+uma por vez, adiadas enquanto o host não tinha margem.
+
+| Item | Commits | Testes | Evidência |
+| --- | --- | --- | --- |
+| status-check do CI (evidência de design sem dono) | `94fc7c4a` | status-check; CI 46098540635 verde | — |
+| Lote 1 Cena: inspetor com unidades, tipografia, clipboard, atalhos, grade/encaixe/zoom, arquivos externos, rascunho pendente/recuperação, falha de escrita, guarda de fechamento, fallback por backend | `7c69e5d6`, `4c2e9c73`, `adf78a03`, `0e0b62a8` | 44 focados (E2E Qt pela ponte real, 1440×900 e 1024×740); CI 46104449188 Python 3.11/3.12/3.14 verdes, gate visual cancelado por push seguinte | STUDIO-AUTORIA-VISUAL.md |
+| Lote 2: `authored-scene` na Jornada v3, prévia e Launcher pela mesma revisão salva, perdas de cor/cover/ponto focal/tipografia fechadas no `SceneEsdeView` | `4b8b3760` (funcional e documental), `bccbaa3e` | 48 focados, 2 do Launcher pelo `main`, 120 regressões; integral local 7384/10/48 (10 falhas só do Qt 6.12 local, verdes no gate canônico); paridade 105/24453 (software) e 166/24453 (RHI) | evidence/2026-11-28-studio-scene-renderer-parity |
+
+Nenhuma instalação, release, rollback ou prova física. Cessão retrospectiva de
+`SceneEsdeView.qml` e `launcher/app.py` registrada no workstream. Próximo:
+receitas/efeitos e timeline no inspetor da Cena, wheel 22.5 pela Cena,
+recorte/máscara, breakpoints; prova instalada dos critérios 2–4 quando o
+proprietário liberar a autenticação.
