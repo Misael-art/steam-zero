@@ -31,11 +31,11 @@ import os
 import re
 import stat
 import xml.etree.ElementTree as ET
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from pathlib import Path
 from typing import Any
 
-from steamzero.core import fs, paths
+from steamzero.core import fs, ids, paths
 from steamzero.core.errors import SteamZeroError
 from steamzero.domain import scene_esde, theme_assets, theme_import_esde_layout
 
@@ -278,10 +278,10 @@ def render_scene(
     assets = store if store is not None else theme_assets.ThemeAssetStore(paths.theme_assets_dir())
     manifest = load_manifest(root, theme_id)
 
-    scratch = workspace if workspace is not None else paths.staging_dir() / f"scene-{theme_id}"
-    # Sobra de uma execução interrompida; recriar é o caminho seguro.
-    with contextlib.suppress(OSError):
-        fs.remove_tree(scratch)
+    scratch = workspace if workspace is not None else paths.staging_for(f"scene-{ids.new_ulid()}")
+    if workspace is not None:
+        with contextlib.suppress(OSError):
+            fs.remove_tree(scratch)
     try:
         materialize_layout(manifest, assets, scratch)
         entry = scratch / "theme.xml"
@@ -671,4 +671,83 @@ def resolve_journey_imported_scene(scene_id: str) -> dict[str, Any]:
         "assets": rendered["assets"],
         "fidelity": rendered["fidelity"],
         "diagnostic": "A cena RetroFE tem imagens ou sons ausentes." if missing_assets else "",
+    }
+
+
+def resolve_journey_esde_scene(
+    theme_id: str,
+    *,
+    themes_root: Path | None = None,
+    asset_store: theme_assets.ThemeAssetStore | None = None,
+) -> dict[str, Any]:
+    """Resolve an imported portable XML scene for the Studio and Launcher.
+
+    The XML compiler and blob store remain the authority for includes and
+    assets. A missing XML entry is a normal omission; a declared but invalid
+    scene returns a visible diagnostic while leaving the native Cinema path
+    available as fallback.
+    """
+    if not re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)+", theme_id):
+        return {
+            "state": "failed",
+            "scene": None,
+            "diagnostic": "O identificador da cena XML não é válido.",
+        }
+    root = Path(themes_root) if themes_root is not None else paths.themes_dir()
+    package = root / theme_id
+    manifest_path = package / "theme.json"
+    if package.is_symlink() or manifest_path.is_symlink():
+        return {
+            "state": "failed",
+            "scene": None,
+            "diagnostic": "O pacote da cena XML não pode ser um link simbólico.",
+        }
+    if not manifest_path.is_file():
+        return {"state": "omitted", "scene": None, "diagnostic": ""}
+    try:
+        manifest = load_manifest(root, theme_id)
+    except Exception as exc:
+        return {
+            "state": "failed",
+            "scene": None,
+            "diagnostic": str(getattr(exc, "detail", "O manifesto XML não pôde ser lido."))[:240],
+        }
+    declared_assets = manifest.get("assets")
+    if not isinstance(declared_assets, Mapping) or "theme.xml" not in declared_assets:
+        return {"state": "omitted", "scene": None, "diagnostic": ""}
+    store = asset_store or theme_assets.ThemeAssetStore(paths.theme_assets_dir())
+    try:
+        rendered = render_scene(theme_id, themes_root=root, store=store)
+    except Exception as exc:
+        return {
+            "state": "failed",
+            "scene": None,
+            "diagnostic": str(getattr(exc, "detail", "A cena XML não pôde ser compilada."))[:240],
+        }
+    scene = rendered.get("scene")
+    if not isinstance(scene, Mapping) or not isinstance(scene.get("views"), list):
+        return {
+            "state": "failed",
+            "scene": None,
+            "diagnostic": "O compilador não publicou uma cena XML utilizável.",
+        }
+    assets = rendered.get("assets")
+    includes = rendered.get("includes")
+    unresolved = bool(
+        (isinstance(assets, Mapping) and assets.get("missing"))
+        or (
+            isinstance(includes, Mapping)
+            and (includes.get("missing") or includes.get("unresolved") or includes.get("refused"))
+        )
+    )
+    return {
+        "state": "degraded" if unresolved else "resolved",
+        "scene": dict(scene),
+        "version": str(rendered.get("version") or "unknown"),
+        "diagnostic": (
+            "A cena XML foi compilada com referências ausentes; "
+            "o renderizador preservará o fallback."
+            if unresolved
+            else ""
+        ),
     }

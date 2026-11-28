@@ -17,7 +17,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import shutil
 import stat
 from collections.abc import Callable, Mapping, Sequence
@@ -46,6 +45,7 @@ from steamzero.adapters.theme_catalog import resolve_bezel_resource
 from steamzero.core import fs, ids, paths
 from steamzero.core.errors import SteamZeroError
 from steamzero.core.title_variants import TITLE_VARIANT_MODES
+from steamzero.domain.theme_scene import resolve_journey_esde_scene as _render_journey_xml_scene
 from steamzero.launcher.journey_runtime import JourneyRuntime
 from steamzero.launcher.launch import LaunchPlan, Spawn, consume_context, launch_detached
 from steamzero.launcher.navigation import HomeSection
@@ -108,86 +108,6 @@ def build_sections(games: Sequence[Mapping[str, Any]]) -> tuple[HomeSection, ...
 def canonical_library_path() -> Path:
     """Onde a varredura publica a biblioteca canônica."""
     return paths.data_home() / "emulation-library-cache-v1.json"
-
-
-def _render_journey_xml_scene(
-    theme_id: str,
-    *,
-    themes_root: Path | None = None,
-    asset_store: Any = None,
-) -> dict[str, Any]:
-    """Resolve an imported portable XML scene for the Launcher renderer.
-
-    The XML compiler and blob store remain the authority for includes and
-    assets. A missing XML entry is a normal omission; a declared but invalid
-    scene returns a visible diagnostic while leaving the native Cinema path
-    available as fallback.
-    """
-    if not re.fullmatch(r"[a-z0-9]+(?:[.-][a-z0-9]+)+", theme_id):
-        return {
-            "state": "failed",
-            "scene": None,
-            "diagnostic": "O identificador da cena XML não é válido.",
-        }
-    from steamzero.domain import theme_assets, theme_scene
-
-    root = Path(themes_root) if themes_root is not None else paths.themes_dir()
-    package = root / theme_id
-    manifest_path = package / "theme.json"
-    if package.is_symlink() or manifest_path.is_symlink():
-        return {
-            "state": "failed",
-            "scene": None,
-            "diagnostic": "O pacote da cena XML não pode ser um link simbólico.",
-        }
-    if not manifest_path.is_file():
-        return {"state": "omitted", "scene": None, "diagnostic": ""}
-    try:
-        manifest = theme_scene.load_manifest(root, theme_id)
-    except Exception as exc:
-        return {
-            "state": "failed",
-            "scene": None,
-            "diagnostic": str(getattr(exc, "detail", "O manifesto XML não pôde ser lido."))[:240],
-        }
-    declared_assets = manifest.get("assets")
-    if not isinstance(declared_assets, Mapping) or "theme.xml" not in declared_assets:
-        return {"state": "omitted", "scene": None, "diagnostic": ""}
-    store = asset_store or theme_assets.ThemeAssetStore(paths.theme_assets_dir())
-    try:
-        rendered = theme_scene.render_scene(theme_id, themes_root=root, store=store)
-    except Exception as exc:
-        return {
-            "state": "failed",
-            "scene": None,
-            "diagnostic": str(getattr(exc, "detail", "A cena XML não pôde ser compilada."))[:240],
-        }
-    scene = rendered.get("scene")
-    if not isinstance(scene, Mapping) or not isinstance(scene.get("views"), list):
-        return {
-            "state": "failed",
-            "scene": None,
-            "diagnostic": "O compilador não publicou uma cena XML utilizável.",
-        }
-    assets = rendered.get("assets")
-    includes = rendered.get("includes")
-    unresolved = bool(
-        (isinstance(assets, Mapping) and assets.get("missing"))
-        or (
-            isinstance(includes, Mapping)
-            and (includes.get("missing") or includes.get("unresolved") or includes.get("refused"))
-        )
-    )
-    return {
-        "state": "degraded" if unresolved else "resolved",
-        "scene": dict(scene),
-        "diagnostic": (
-            "A cena XML foi compilada com referências ausentes; "
-            "o renderizador preservará o fallback."
-            if unresolved
-            else ""
-        ),
-    }
 
 
 def _read_library_payload(

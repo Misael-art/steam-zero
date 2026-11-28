@@ -3,9 +3,11 @@
 
 from __future__ import annotations
 
+import json
 from io import BytesIO
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError
 from zipfile import ZipFile
 
 import pytest
@@ -17,6 +19,8 @@ from tests.integration.test_studio_scene_authoring_e2e import _png
 
 from steamzero.adapters.journey_studio import JourneyStudioService
 from steamzero.adapters.scene_studio import resolve_journey_authored_scene
+from steamzero.core import paths
+from steamzero.domain import theme_assets, theme_import_retrofe, theme_scene
 from steamzero.domain.experience_journey import JourneyDocument, JourneyStore
 
 
@@ -127,3 +131,161 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
         legacy_document = JourneyDocument.parse(archive.read("experience.json"))
     legacy = receiver.import_copy(JourneyStore.export_copy(legacy_document), copy_name="Legado")
     assert legacy["authoredSceneDependencies"] == [project_id]
+
+
+def test_foreign_dependencies_round_trip_with_one_shared_resource(
+    journey_bridge,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    base, token, _dashboard = journey_bridge
+    fixtures = Path(__file__).resolve().parents[1] / "fixtures" / "themes"
+    retrofe_root = fixtures / "retrofe-mini"
+    esde_id = "org.test.portable-esde"
+    retrofe_id = "org.test.portable-retrofe"
+    external_id = "org.test.external-retrofe"
+    for identity, license_id in ((retrofe_id, "CC0-1.0"), (external_id, "CC-BY-NC-SA-4.0")):
+        theme_import_retrofe.apply(
+            str(retrofe_root),
+            "layout",
+            scene_id=identity,
+            name=identity,
+            author="Fixture",
+            license_id=license_id,
+        )
+    store = theme_assets.ThemeAssetStore(paths.theme_assets_dir())
+    image = (retrofe_root / "assets" / "logo.png").read_bytes()
+    esde_files = {
+        "theme.xml": b"<theme><include>./nested/view.xml</include></theme>",
+        "nested/view.xml": (
+            b'<theme><view name="gamelist"><image name="background"><pos>0 0</pos>'
+            b"<size>1 1</size><path>./background.png</path></image></view></theme>"
+        ),
+        "background.png": image,
+    }
+    assets = {name: {"digest": store.put(name, data).digest} for name, data in esde_files.items()}
+    manifest = paths.themes_dir() / esde_id / "theme.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "kind": "steamzero-theme-v1",
+                "id": esde_id,
+                "name": "ES-DE portátil",
+                "version": "1",
+                "license": "CC0-1.0",
+                "author": "Fixture",
+                "credits": ["Arte original CC0"],
+                "assets": assets,
+            }
+        )
+    )
+
+    def post(endpoint: str, **payload: Any) -> dict[str, Any]:
+        return _request(base, token, endpoint, method="POST", payload=payload)
+
+    journey = post("/journey/studio/create", name="Duas origens")
+    session = journey["sessionId"]
+
+    def edit(operation: str, **payload: Any) -> None:
+        nonlocal journey
+        journey = post(
+            "/journey/studio/transact",
+            operation=operation,
+            payload=dict(sessionId=session, expectedGeneration=journey["generation"], **payload),
+        )
+
+    edit(
+        "set-menu-appearance",
+        menuId="home",
+        appearance={"mode": "imported-scene", "sceneId": retrofe_id},
+    )
+    for menu_id, appearance in (
+        ("esde", {"mode": "custom", "themeId": esde_id}),
+        ("external", {"mode": "imported-scene", "sceneId": external_id}),
+    ):
+        edit(
+            "add-menu",
+            menu={
+                "id": menu_id,
+                "name": menu_id,
+                "source": {"readModelId": "library.games"},
+                "filters": [],
+                "sort": [],
+                "appearance": appearance,
+            },
+        )
+    path = tmp_path / "dependencies.zip"
+    try:
+        plan = post("/journey/studio/export/prepare", sessionId=session, destination=str(path))
+    except HTTPError as error:
+        pytest.fail(error.read().decode("utf-8"))
+    report = {item["id"]: item for item in plan["packageDependencies"]}
+    assert report[esde_id]["state"] == report[retrofe_id]["state"] == "included"
+    assert report[external_id]["reason"] == "license"
+    post("/journey/studio/export/apply", planId=plan["planId"], confirmToken=plan["confirmToken"])
+    bundled = path.read_bytes()
+    with ZipFile(BytesIO(bundled)) as archive:
+        assert archive.namelist() == plan["packageContents"]
+        assert len([name for name in archive.namelist() if name.startswith("theme-assets/")]) == 3
+
+    imported = post("/journey/studio/import", source=str(path), copyName="Cópia de dependências")
+    assert imported["sceneDependencies"] == [external_id]
+    preview = post(
+        "/journey/studio/engine-preview",
+        sessionId=imported["sessionId"],
+        menuId="esde",
+        expectedGeneration=imported["generation"],
+    )
+    assert preview["declaredThemeId"] == esde_id
+    assert preview["importedScenePreview"]["scene"]["id"] == esde_id
+
+    clean_root = tmp_path / "clean"
+    receiver = JourneyStudioService(clean_root / "journeys")
+    assert receiver.import_copy(bundled, copy_name="Cópia limpa")["packageDependencies"] == list(
+        report.values()
+    )
+    clean_store = theme_assets.ThemeAssetStore(clean_root / "theme-assets")
+    assert len(list(clean_store.iter_blobs())) == 3
+    esde_scene = theme_scene.resolve_journey_esde_scene(
+        esde_id, themes_root=clean_root / "themes", asset_store=clean_store
+    )
+    assert esde_scene["state"] == "resolved"
+    assert (
+        esde_scene["scene"]["views"][0]["elements"][0]["source"]
+        == clean_store.blob_path(assets["background.png"]["digest"]).as_uri()
+    )
+    assert (
+        theme_scene.render_imported_scene(
+            retrofe_id,
+            scenes_root=clean_root / "scenes",
+            store=clean_store,
+        )["assets"]["resolved"]
+        == 1
+    )
+    assert not (clean_root / "scenes" / f"{external_id}.json").exists()
+    receiver.import_copy(bundled, copy_name="Reutilizar dependências")
+    assert len(list(clean_store.iter_blobs())) == 3
+
+    foreign_theme = clean_root / "themes" / esde_id / "theme.json"
+    revision = json.loads(foreign_theme.read_bytes())
+    revision["name"] = "Minha versão"
+    changed = json.dumps(revision).encode("utf-8")
+    foreign_theme.write_bytes(changed)
+    with pytest.raises(ValueError, match="já existe outra revisão"):
+        receiver.import_copy(bundled, copy_name="Conflito")
+    assert foreign_theme.read_bytes() == changed
+
+    altered = BytesIO()
+    with ZipFile(BytesIO(bundled)) as original, ZipFile(altered, "w") as bad:
+        for name in original.namelist():
+            bad.writestr(
+                name,
+                b"arquivo alterado" if name.startswith("theme-assets/") else original.read(name),
+            )
+    refused_root = tmp_path / "refused"
+    with pytest.raises(ValueError, match="não confere com o SHA-256"):
+        JourneyStudioService(refused_root / "journeys").import_copy(
+            altered.getvalue(), copy_name="Recurso alterado"
+        )
+    assert not refused_root.exists()

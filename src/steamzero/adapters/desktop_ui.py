@@ -63,6 +63,7 @@ from steamzero.domain.desktop import (
     profile_for,
 )
 from steamzero.domain.scene_authoring import SceneAuthoringError
+from steamzero.domain.theme_scene import resolve_journey_esde_scene
 from steamzero.ports import CaptureConsent
 
 _MAX_BODY = 64 * 1024
@@ -1691,6 +1692,12 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 and isinstance(appearance.get("themeId"), str)
                 else ""
             )
+            xml_preview = (
+                resolve_journey_esde_scene(declared_theme_id) if declared_theme_id else None
+            )
+            has_xml_scene = xml_preview is not None and xml_preview["scene"] is not None
+            if has_xml_scene:
+                imported_preview = xml_preview
             # O resolver só produz sourceThemeId "org.steamzero.aura" quando a
             # etapa usada declara o modo "inherit-aura"; é exatamente essa a
             # condição para abrir o AURA empacotado abaixo.
@@ -1763,12 +1770,19 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                         and declared_theme_id != aura_id
                         and declared_theme_id not in loaded_by_theme
                     ):
-                        try:
-                            loaded_custom = dashboard.editor_load(declared_theme_id)
-                        except SteamZeroError as exc:
-                            if exc.code != "E-THEME-NOT-FOUND":
-                                raise
+                        loaded_custom = None
+                        if has_xml_scene and xml_preview is not None:
+                            # XML assets are digest records. The fallback native
+                            # canvas uses AURA while the XML scene uses the renderer.
+                            loaded_by_theme[declared_theme_id] = loaded_aura
+                            manifests[declared_theme_id] = {"version": xml_preview["version"]}
                         else:
+                            try:
+                                loaded_custom = dashboard.editor_load(declared_theme_id)
+                            except SteamZeroError as exc:
+                                if exc.code != "E-THEME-NOT-FOUND":
+                                    raise
+                        if loaded_custom is not None:
                             if not isinstance(loaded_custom, Mapping):
                                 raise SteamZeroError(
                                     "E-COMPONENT-DEGRADED",
@@ -1989,7 +2003,7 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                     "E-CONTENT-UNSAFE-PATH", detail="destino não é arquivo regular"
                 )
             try:
-                bundle, contents = self._control_server.journey_studio.export_package(
+                bundle, contents, dependencies = self._control_server.journey_studio.export_package(
                     self._required_string(payload, "sessionId")
                 )
             except FileNotFoundError as exc:
@@ -2005,7 +2019,8 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 "filename": destination.name,
                 "size": len(bundle),
                 "packageContents": contents,
-                "dependenciesIncluded": False,
+                "packageDependencies": dependencies,
+                "dependenciesIncluded": any(item["state"] == "included" for item in dependencies),
             }
         if path == "/journey/studio/export/apply":
             self._require_exact_keys(payload, {"planId", "confirmToken"})

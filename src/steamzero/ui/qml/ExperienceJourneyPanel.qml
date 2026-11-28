@@ -964,6 +964,19 @@ Rectangle {
         return themeId + " (dependência: " + state + ")"
     }
 
+    function packageDependencyDescription(item) {
+        const format = item.kind === "retrofe" ? qsTr("RetroFE") : qsTr("ES-DE")
+        const identity = format + " · " + String(item.id)
+        if (item.state === "included")
+            return qsTr("%1 incluído no ZIP").arg(identity)
+        switch (item.reason) {
+        case "license": return qsTr("%1 requer o pacote de origem pela licença declarada").arg(identity)
+        case "budget": return qsTr("%1 requer um pacote separado pelo tamanho").arg(identity)
+        case "incomplete": return qsTr("%1 tem arquivos ausentes ou inválidos").arg(identity)
+        default: return qsTr("%1 precisa ser obtido no destino").arg(identity)
+        }
+    }
+
     function packageDescription(contents) {
         const entries = contents || []
         const scenes = entries.filter(name => name.startsWith("scenes/")).length
@@ -983,17 +996,23 @@ Rectangle {
             copyName: importNameField.text || qsTr("Cópia da jornada")
         }, function(result) {
             panel.applySnapshot(result)
+            const packaged = result.packageDependencies || []
             panel.importDependencies = result.dependencies || []
-            const unresolved = panel.importDependencies.map(panel.dependencyDescription)
-                .concat((result.sceneDependencies || []).map(function(sceneId) {
+            const details = packaged.map(panel.packageDependencyDescription)
+                .concat(panel.importDependencies.filter(item =>
+                    !packaged.some(dep => dep.kind === "es-de" && dep.id === item.themeId))
+                    .map(panel.dependencyDescription))
+                .concat((result.sceneDependencies || []).filter(sceneId =>
+                    !packaged.some(dep => dep.kind === "retrofe" && dep.id === sceneId)).map(function(sceneId) {
                     return qsTr("Cena RetroFE %1 (arquivo separado)").arg(sceneId)
                 })).concat((result.authoredSceneDependencies || []).map(function(projectId) {
                     return qsTr("Projeto de cena %1 (arquivo separado)").arg(projectId)
                 }))
             panel.notice = qsTr("Cópia importada. Conteúdo: %1.").arg(panel.packageDescription(result.packageContents))
-            if (unresolved.length)
-                panel.notice += qsTr(" Dependências: %1.").arg(unresolved.join(", "))
-            panel.refreshListAfterSave((result.packageContents || []).some(name => name.startsWith("scenes/")))
+            if (details.length)
+                panel.notice += qsTr(" Dependências: %1.").arg(details.join(", "))
+            panel.refreshListAfterSave((result.packageContents || []).some(name => name.startsWith("scenes/"))
+                || packaged.some(item => item.state === "included"))
             importDialog.close()
         })
     }
@@ -2217,7 +2236,7 @@ Rectangle {
                                 text: panel.currentMenu
                                     ? qsTr("Prévia de %1 · %2").arg(panel.currentMenu.name)
                                         .arg(panel.themePreviewMode === "imported"
-                                            ? panel.currentMenu.appearance.sceneId
+                                            ? panel.importedScenePreview.scene.id
                                             : panel.themePreviewThemeId || panel.currentThemeId)
                                     : qsTr("Prévia da jornada")
                                 textFormat: Text.PlainText
@@ -2645,17 +2664,28 @@ Rectangle {
         objectName: "journeyExportConfirmDialog"
         title: qsTr("Confirmar exportação")
         modal: true
+        width: Math.min(580, panel.width - 24)
         standardButtons: Dialog.Cancel | Dialog.Save
         onAccepted: panel.confirmExport()
-        contentItem: Label {
-            text: panel.exportPlan
-                ? qsTr("Exportar %1 (%2 bytes)? Conteúdo: %3. Temas nativos e cenas RetroFE referenciados usam seus próprios pacotes.")
-                    .arg(panel.exportPlan.filename || qsTr("jornada.zip"))
-                    .arg(panel.exportPlan.size || 0)
-                    .arg(panel.packageDescription(panel.exportPlan.packageContents))
-                : ""
-            color: panel.textColor
-            wrapMode: Text.WordWrap
+        contentItem: ScrollView {
+            id: exportDetails
+            implicitHeight: Math.min(exportSummary.implicitHeight, 260)
+            contentWidth: availableWidth
+            Label {
+                id: exportSummary
+                width: exportDetails.availableWidth
+                text: panel.exportPlan
+                    ? qsTr("Exportar %1 (%2 bytes)? Conteúdo: %3. Temas nativos usam seus próprios pacotes.%4")
+                        .arg(panel.exportPlan.filename || qsTr("jornada.zip"))
+                        .arg(panel.exportPlan.size || 0)
+                        .arg(panel.packageDescription(panel.exportPlan.packageContents))
+                        .arg((panel.exportPlan.packageDependencies || []).length
+                            ? "\n" + panel.exportPlan.packageDependencies.map(panel.packageDependencyDescription).join("\n") : "")
+                    : ""
+                textFormat: Text.PlainText
+                color: panel.textColor
+                wrapMode: Text.Wrap
+            }
         }
     }
 }
