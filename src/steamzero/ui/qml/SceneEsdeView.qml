@@ -47,6 +47,9 @@ Item {
     property int exitBudgetMs: 1500
     // Cópia de saída: elementos nascem no estado final de entrada, sem animá-la.
     property bool startSettled: false
+    // Somente a prévia da Cena percorre um evento em um tempo escolhido.
+    property int motionPreviewTime: -1
+    property string motionPreviewEvent: "enter"
     readonly property bool exiting: d_exiting
     property bool d_exiting: false
     property int d_exitPending: 0
@@ -69,7 +72,9 @@ Item {
             const properties = new Set()
             for (let clipIndex = 0; clipIndex < clips.length; ++clipIndex) {
                 const clip = clips[clipIndex]
-                if (!clip || !["alpha", "x", "y", "nop"].includes(clip.property)
+                if (!clip || (!["alpha", "x", "y", "nop"].includes(clip.property)
+                        && !(clip.property === "scale" && element.origin
+                                  && element.origin.kind === "steamzero-scene-authoring-v2"))
                         || properties.has(clip.property)
                         || !view.validEndpoint(clip.property, clip.to)
                         || (clip.from !== undefined && !view.validEndpoint(clip.property, clip.from))
@@ -83,8 +88,10 @@ Item {
     }
 
     function validEndpoint(propertyName, value) {
-        return Number.isFinite(value) && (propertyName === "alpha"
-            ? value >= 0 && value <= 1 : Math.abs(value) <= 8192)
+        if (!Number.isFinite(value)) return false
+        if (propertyName === "alpha") return value >= 0 && value <= 1
+        if (propertyName === "scale") return value >= 0.5 && value <= 2
+        return Math.abs(value) <= 8192
     }
 
     function easedProgress(easing, progress) {
@@ -95,6 +102,35 @@ Item {
             ? 2 * progress * progress : 1 - 2 * (1 - progress) * (1 - progress)
         default: return progress
         }
+    }
+
+    function motionValue(from, to, easing, progress) {
+        if (progress >= 1) return to
+        return from + (to - from) * view.easedProgress(easing, progress)
+    }
+
+    function sampleTimeline(element, eventName, timeMs, base) {
+        const first = eventName === "enter" ? null : view.timeline(element, "enter")
+        const blocks = view.timeline(element, eventName)
+        const values = Object.assign({}, base)
+        // Exit and highlight previews start from the completed entrance.
+        for (const block of first || [])
+            for (const clip of block.animations)
+                if (clip.property !== "nop") values[clip.property] = clip.to
+        let remaining = timeMs
+        for (const block of blocks || []) {
+            const duration = Math.round(block.duration * 1000)
+            const progress = view.reducedMotion || duration === 0 ? 1 : Math.min(1, remaining / duration)
+            for (const clip of block.animations) {
+                const name = clip.property
+                if (name !== "nop")
+                    values[name] = view.motionValue(clip.from === undefined ? values[name] : clip.from,
+                                                    clip.to, clip.easing, progress)
+            }
+            if (progress < 1) break
+            if (!view.reducedMotion) remaining -= duration
+        }
+        return values
     }
 
     // Inicia a saída. Cada elemento com timeline de saída parte do estado atual;
@@ -585,9 +621,12 @@ Item {
             readonly property bool exitPhase: phaseEvent === "exit"
             readonly property var phaseBlocks: phaseEvent === "exit" ? exitBlocks
                 : phaseEvent === "highlightEnter" ? highlightBlocks : entryBlocks
-            readonly property bool entryVisible: visible && entryBlocks !== null
+            readonly property bool entryVisible: visible && entryBlocks !== null && view.motionPreviewTime < 0
             readonly property bool entryReducedMotion: (entryVisible || phaseEvent !== "enter") && view.reducedMotion
             readonly property real baseOpacity: view.numberOr(app, "opacity", 1)
+            readonly property var sampledMotion: view.motionPreviewTime >= 0
+                ? view.sampleTimeline(modelData, view.motionPreviewEvent, view.motionPreviewTime,
+                                      {alpha: baseOpacity, x: fx, y: fy, scale: 1}) : null
             property bool entryReady: false
             property int entryIndex: 0
             property real entryProgress: 1
@@ -598,11 +637,14 @@ Item {
 
             function entryValue(channel, fallback) {
                 if (entryTo[channel] !== undefined) {
-                    const progress = view.easedProgress(entryEasing[channel], entryProgress)
-                    return progress === 1 ? entryTo[channel]
-                        : entryFrom[channel] + (entryTo[channel] - entryFrom[channel]) * progress
+                    return view.motionValue(entryFrom[channel], entryTo[channel],
+                                            entryEasing[channel], entryProgress)
                 }
                 return entryValues[channel] === undefined ? fallback : entryValues[channel]
+            }
+
+            function renderedValue(channel, fallback) {
+                return sampledMotion === null ? entryValue(channel, fallback) : sampledMotion[channel]
             }
 
             // Começa um evento a partir do valor exibido agora (inclusive no
@@ -613,7 +655,7 @@ Item {
                 entryClock.stop()
                 entryValues = {
                     alpha: entryValue("alpha", baseOpacity), x: entryValue("x", fx),
-                    y: entryValue("y", fy)}
+                    y: entryValue("y", fy), scale: entryValue("scale", 1)}
                 entryTo = ({})
                 entryProgress = 1
                 phaseEvent = eventName
@@ -651,7 +693,7 @@ Item {
                 entryClock.stop()
                 phaseEvent = "enter"
                 entryIndex = 0
-                entryValues = {alpha: baseOpacity, x: fx, y: fy}
+                entryValues = {alpha: baseOpacity, x: fx, y: fy, scale: 1}
                 entryTo = ({})
                 if (entryVisible)
                     advanceEntry()
@@ -731,12 +773,13 @@ Item {
                 }
             }
 
-            x: entryValue("x", fx) * view.width - ox * width
-            y: entryValue("y", fy) * view.height - oy * height
+            x: renderedValue("x", fx) * view.width - ox * width
+            y: renderedValue("y", fy) * view.height - oy * height
             width: pw > 0 ? pw : implicitWidth
             height: ph > 0 ? ph : implicitHeight
             z: view.numberOr(app, "layer", 0)
-            opacity: entryValue("alpha", baseOpacity)
+            opacity: renderedValue("alpha", baseOpacity)
+            scale: renderedValue("scale", 1)
             visible: app.visible !== false
 
             sourceComponent: {
