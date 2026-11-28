@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "4998bed829f1b11d58a32835163298c998ca2593404d841321755c0c739c73d0",
+  "scopeDigest": "8d147b5b47c6d37c90de7470f42ec61d405b0890f2ccd4318b8c2009143dfde9",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -109,5 +109,5 @@
     "WS-2026-11-STUDIO-VISUAL-AUTHORING"
   ],
   "updatedAt": "2026-11-28",
-  "notes": "Contrato e decisões em docs/01-product/STUDIO-AUTORIA-VISUAL.md. Evidência M/Q apenas; nenhuma promoção de Launcher, instalação ou hardware. Lacunas: GAP-STUDIO-AUTHORING-GPU-RECIPE-RENDER: prévia renderiza a receita via MultiEffect (Qt offscreen); falta medição em GPU/hardware. | GAP-STUDIO-AUTHORING-FILE-MANAGER-DROP: Arraste vindo do gerenciador de arquivos e pasta de rede sem prova no ambiente de uso. | GAP-STUDIO-AUTHORING-INSTALLED-PROOF: Instalação governada e prova física pendentes: direção vigente proíbe iniciar autenticação/senha (bigsudo). | Lote 2 (2026-11-28): GAP-STUDIO-AUTHORING-SCENE-LAUNCHER-LINK e GAP-STUDIO-AUTHORING-RENDERER-LOSSES fechados em fonte/Qt offscreen; evidência em docs/09-operations/evidence/2026-11-28-studio-scene-renderer-parity. Backend: software mostra original com aviso/partial; RHI OpenGL offscreen aplica a receita; Vulkan offscreen falhou neste host. Não é medição de GPU nem prova instalada."
+  "notes": "Contrato e decisões em docs/01-product/STUDIO-AUTORIA-VISUAL.md. Evidência M/Q apenas; nenhuma promoção de Launcher, instalação ou hardware. Lacunas: GAP-STUDIO-AUTHORING-GPU-RECIPE-RENDER: prévia renderiza a receita via MultiEffect (Qt offscreen); falta medição em GPU/hardware. | GAP-STUDIO-AUTHORING-FILE-MANAGER-DROP: Arraste vindo do gerenciador de arquivos e pasta de rede sem prova no ambiente de uso. | GAP-STUDIO-AUTHORING-INSTALLED-PROOF: Instalação governada e prova física pendentes: direção vigente proíbe iniciar autenticação/senha (bigsudo). | Lote 2 (2026-11-28): GAP-STUDIO-AUTHORING-SCENE-LAUNCHER-LINK e GAP-STUDIO-AUTHORING-RENDERER-LOSSES fechados em fonte/Qt offscreen; evidência em docs/09-operations/evidence/2026-11-28-studio-scene-renderer-parity. Backend: software mostra original com aviso/partial; RHI OpenGL offscreen aplica a receita; Vulkan offscreen falhou neste host. Não é medição de GPU nem prova instalada. | Integral local 2026-11-28 em 4b8b3760 (Qt 6.12.0, pico 908 MiB, 47 min): 7384 passed, 10 failed, 48 skipped; as 10 falhas (test_launcher_owner_loss_qml x8, capturas compactas dos diálogos de importação ES-DE/RetroFE) passam no gate visual canônico (Qt 6.11.2, run 46106210709) e ficam registradas como diferença do Qt local. O gate canônico reprovou só test_04 da Cena (tecla '#'), corrigido aceitando hex com ou sem '#'."
 }
