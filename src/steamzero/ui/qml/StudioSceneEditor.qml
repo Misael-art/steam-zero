@@ -6,10 +6,14 @@
 // num pedido transacional studio.scene.* — o serviço valida e devolve o
 // documento. Geometria normalizada no palco 16:9 preserva a composição quando
 // a janela muda de tamanho. Nenhum QML de pacote é executado aqui.
+//
+// Unidades do inspetor: pixels de referência de um palco 1280 × 720. O
+// documento continua normalizado; a referência só torna os valores legíveis.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
+import QtQuick.Window
 
 Item {
     id: editor
@@ -23,16 +27,86 @@ Item {
     property color mutedColor: "#9eabba"
     property color accentColor: "#13bdf2"
     property color errorColor: "#ff6b73"
+    property color warningColor: "#f2b84b"
     property real minimumInteractiveTarget: 40
+    property real visualScale: 1.0
+    property bool reducedMotion: false
     property string projectId: "org.steamzero.scene-draft"
     property var snapshot: null
     property var guides: []
     property string notice: ""
     property bool noticeIsError: false
+    property string draftWarning: ""
     property string libraryQuery: ""
     property string libraryOrigin: ""
+    property bool gridVisible: false
+    property bool snapEnabled: true
+    // 0 = ajustar à janela; outros valores = escala sobre a referência 1280 × 720.
+    property real zoom: 0
+    property bool keepAspect: true
+    property bool busy: false
     signal closeRequested()
+    // Emitido quando uma edição é recusada: os campos voltam ao documento.
+    signal resync()
 
+    // Os controles herdam a paleta do tema da Central, não a do estilo do host.
+    palette.window: editor.surfaceColor
+    palette.windowText: editor.textColor
+    palette.text: editor.textColor
+    palette.base: editor.raisedColor
+    palette.alternateBase: editor.surfaceColor
+    palette.button: editor.raisedColor
+    palette.buttonText: editor.textColor
+    palette.highlight: editor.accentColor
+    palette.highlightedText: "#04141c"
+    palette.placeholderText: editor.mutedColor
+    palette.mid: editor.borderColor
+    palette.dark: editor.borderColor
+    palette.light: editor.raisedColor
+    palette.disabled.buttonText: editor.mutedColor
+    palette.disabled.text: editor.mutedColor
+
+    Rectangle {
+        anchors.fill: parent
+        color: Qt.darker(editor.surfaceColor, 1.25)
+        z: -1
+    }
+
+    // Campo que volta a refletir o documento a cada snapshot: digitar quebra o
+    // vínculo `text:`, e uma edição recusada ou uma nova seleção não podem
+    // deixar um valor que não está no documento.
+    component SyncedField: TextField {
+        id: syncedField
+        property string modelText: ""
+        text: modelText
+        onModelTextChanged: text = modelText
+        onActiveFocusChanged: if (activeFocus) editor.revealInspector(syncedField)
+        Connections {
+            target: editor
+            function onSnapshotChanged() { syncedField.text = syncedField.modelText }
+            function onResync() { syncedField.text = syncedField.modelText }
+        }
+    }
+    component SyncedArea: TextArea {
+        id: syncedArea
+        property string modelText: ""
+        text: modelText
+        onModelTextChanged: text = modelText
+        Connections {
+            target: editor
+            function onSnapshotChanged() { if (!syncedArea.activeFocus) syncedArea.text = syncedArea.modelText }
+            function onResync() { syncedArea.text = syncedArea.modelText }
+        }
+    }
+
+    // O renderer de software do Qt Quick não executa MultiEffect: nele a
+    // receita não é desenhada. Mostra-se a foto original com aviso, como o
+    // SceneRecipeImage do motor, em vez de esconder a camada ou simular o efeito.
+    readonly property bool recipeEffectsAvailable: GraphicsInfo.api !== GraphicsInfo.Software
+    readonly property string recipeBackendNotice: qsTr("Tratamento salvo, mas não desenhado neste renderer (software). A foto aparece sem o tratamento.")
+
+    readonly property int referenceWidth: 1280
+    readonly property int referenceHeight: 720
     readonly property var documentData: snapshot ? snapshot.document : null
     readonly property var currentScene: {
         if (!documentData)
@@ -52,6 +126,8 @@ Item {
                 return layers[i]
         return null
     }
+    readonly property bool dirty: !!snapshot && snapshot.dirty === true
+    readonly property bool draftPending: !!snapshot && !!snapshot.draft && snapshot.draft.pending === true
     readonly property var masters: documentData ? documentData.masters : []
     readonly property var mediaStatus: {
         const out = {}
@@ -65,18 +141,30 @@ Item {
             && (editor.libraryQuery === ""
                 || String(item.name).toLowerCase().indexOf(editor.libraryQuery.toLowerCase()) >= 0)
     })
+    readonly property string statusText: {
+        if (!snapshot)
+            return qsTr("Abrindo…")
+        if (dirty)
+            return qsTr("Alterações não salvas")
+        return snapshot.saved ? qsTr("Salvo") : qsTr("Projeto novo")
+    }
 
     function call(action, payload, onSuccess) {
+        editor.busy = true
         const dispatched = requestAction(action, payload, function(result) {
+            editor.busy = false
             editor.noticeIsError = false
             if (onSuccess)
                 onSuccess(result || ({}))
         }, function(error) {
+            editor.busy = false
             editor.notice = typeof error === "string" ? error
                 : (error && error.detail ? String(error.detail) : qsTr("A edição foi recusada"))
             editor.noticeIsError = true
+            editor.resync()
         })
         if (dispatched === false) {
+            editor.busy = false
             editor.notice = qsTr("As ações de cena não estão disponíveis nesta sessão.")
             editor.noticeIsError = true
         }
@@ -87,6 +175,18 @@ Item {
             result = result.snapshot
         editor.snapshot = result
         editor.guides = result.guides || []
+        if (result.draftWrite === "failed")
+            editor.draftWarning = qsTr("O rascunho automático não pôde ser gravado. Salve o projeto para preservar as alterações.")
+        else if (result.draftWrite === "saved" || result.draftWrite === "none")
+            editor.draftWarning = ""
+    }
+
+    // Abre o projeto salvo quando existe; senão cria um novo. Nunca sobrescreve.
+    function start() {
+        call("studio.scene.list", {}, function(result) {
+            const projects = result.projects || []
+            editor.open(projects.indexOf(editor.projectId) < 0)
+        })
     }
 
     function open(newProject) {
@@ -95,14 +195,18 @@ Item {
              apply)
     }
 
-    function edit(operation, payload) {
+    function edit(operation, payload, message) {
         if (!snapshot)
             return
         call("studio.scene.transact", {sessionId: snapshot.sessionId, operation: operation,
-                                       payload: payload || ({})}, apply)
+                                       payload: payload || ({})}, function(result) {
+            editor.apply(result)
+            if (message)
+                editor.notice = message
+        })
     }
 
-    function importFile(url, origin) {
+    function importFile(url, origin, dropAt) {
         if (!snapshot)
             return
         const path = decodeURIComponent(String(url).replace(/^file:\/\//, ""))
@@ -110,16 +214,76 @@ Item {
              function(result) {
                  editor.apply(result)
                  editor.notice = qsTr("Foto disponível na biblioteca do projeto.")
+                 if (dropAt && result.mediaId)
+                     editor.edit("drop", {mediaId: result.mediaId, x: dropAt.x, y: dropAt.y})
              })
     }
 
-    function save() {
+    function save(afterSave) {
         if (!snapshot)
             return
         call("studio.scene.save", {sessionId: snapshot.sessionId}, function(result) {
             editor.apply(result)
             editor.notice = qsTr("Projeto salvo.")
+            if (afterSave)
+                afterSave()
         })
+    }
+
+    function requestClose() {
+        if (dirty)
+            closeGuard.open()
+        else
+            closeRequested()
+    }
+
+    // Mantém visível no inspetor o controle com foco (Tab) ou pedido.
+    function revealInspector(item) {
+        const flick = inspectorScroll.contentItem
+        if (!item || !flick || !flick.contentItem)
+            return
+        let ancestor = item.parent
+        while (ancestor && ancestor !== flick.contentItem)
+            ancestor = ancestor.parent
+        if (!ancestor)
+            return
+        const p = item.mapToItem(flick.contentItem, 0, 0)
+        if (p.y < flick.contentY)
+            flick.contentY = Math.max(0, p.y - 8)
+        else if (p.y + item.height > flick.contentY + flick.height)
+            flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, p.y + item.height - flick.height + 8))
+    }
+
+    function px(value, vertical) {
+        return Math.round(Number(value) * (vertical ? referenceHeight : referenceWidth))
+    }
+
+    function setGeometryField(field, text) {
+        const layer = selectedLayer
+        const value = Number(text)
+        if (!layer || !isFinite(value))
+            return
+        const payload = {layerId: layer.id}
+        if (field === "x")
+            payload.x = value / referenceWidth
+        else if (field === "y")
+            payload.y = value / referenceHeight
+        else if (field === "w") {
+            payload.w = value / referenceWidth
+            if (keepAspect)
+                payload.h = payload.w * layer.h / layer.w
+        } else {
+            payload.h = value / referenceHeight
+            if (keepAspect)
+                payload.w = payload.h * layer.w / layer.h
+        }
+        edit("set-geometry", payload)
+    }
+
+    function nudge(dx, dy) {
+        if (selection.length === 0)
+            return
+        edit("move", {layerIds: selection, dx: dx / referenceWidth, dy: dy / referenceHeight, snap: false})
     }
 
     // Receita → efeitos do renderer compartilhado. O master nunca é alterado.
@@ -142,44 +306,181 @@ Item {
         return snapshot && snapshot.masterRoot ? "file://" + snapshot.masterRoot + "/" + mediaId : ""
     }
 
-    Component.onCompleted: open(true)
+    function masterName(mediaId) {
+        for (let i = 0; i < masters.length; ++i)
+            if (masters[i].id === mediaId)
+                return masters[i].name
+        return ""
+    }
+
+    function sceneThumbnail(scene) {
+        for (let i = 0; i < scene.layers.length; ++i)
+            if (scene.layers[i].kind === "image")
+                return masterUrl(scene.layers[i].mediaId)
+        return ""
+    }
+
+    Component.onCompleted: start()
+
+    // Atalhos: os campos de texto aceitam primeiro as teclas de edição deles.
+    Shortcut { sequences: [StandardKey.Undo]; enabled: editor.visible && !!editor.snapshot && editor.snapshot.history.canUndo; onActivated: editor.edit("undo") }
+    Shortcut { sequences: [StandardKey.Redo, "Ctrl+Y"]; enabled: editor.visible && !!editor.snapshot && editor.snapshot.history.canRedo; onActivated: editor.edit("redo") }
+    Shortcut { sequences: [StandardKey.Save]; enabled: editor.visible && !!editor.snapshot; onActivated: editor.save() }
+    Shortcut { sequences: [StandardKey.Copy]; enabled: editor.visible && editor.selection.length > 0; onActivated: editor.edit("copy", {layerIds: editor.selection}, qsTr("%n camada(s) copiada(s).", "", editor.selection.length)) }
+    Shortcut { sequences: [StandardKey.Paste]; enabled: editor.visible && !!editor.snapshot && editor.snapshot.clipboard > 0; onActivated: editor.edit("paste", {}, qsTr("Camadas coladas.")) }
+    Shortcut { sequence: "Ctrl+D"; enabled: editor.visible && editor.selection.length > 0; onActivated: editor.edit("duplicate", {layerIds: editor.selection}, qsTr("Camadas duplicadas.")) }
+    Shortcut { sequences: [StandardKey.Delete, "Backspace"]; enabled: editor.visible && editor.selection.length > 0 && canvasFocus.activeFocus; onActivated: editor.edit("remove-layers", {layerIds: editor.selection}, qsTr("Camadas removidas. Desfazer está disponível.")) }
 
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 12
         spacing: 8
 
+        // Cabeçalho: cena em edição, estado do documento e ações de projeto.
         RowLayout {
             Layout.fillWidth: true
             spacing: 8
-            Label { text: qsTr("Cena"); color: editor.textColor; font.bold: true }
-            ComboBox {
-                objectName: "sceneScenePicker"
-                model: editor.documentData ? editor.documentData.scenes.map(function(s) { return s.name }) : []
-                onActivated: function(index) { editor.edit("open-scene", {sceneId: editor.documentData.scenes[index].id}) }
+            ColumnLayout {
+                spacing: 0
+                Layout.fillWidth: true
+                Label {
+                    text: qsTr("CENA EM EDIÇÃO")
+                    color: editor.mutedColor
+                    font.pixelSize: Math.round(11 * editor.visualScale)
+                    font.letterSpacing: 1.2
+                    font.bold: true
+                }
+                SyncedField {
+                    id: sceneTitle
+                    objectName: "sceneTitleField"
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 420
+                    modelText: editor.currentScene ? editor.currentScene.name : ""
+                    font.pixelSize: Math.round(24 * editor.visualScale)
+                    font.bold: true
+                    color: editor.textColor
+                    background: Rectangle {
+                        color: sceneTitle.activeFocus ? editor.raisedColor : "transparent"
+                        border.color: sceneTitle.activeFocus ? editor.accentColor : "transparent"
+                        radius: 6
+                    }
+                    Accessible.name: qsTr("Nome da cena")
+                    onEditingFinished: if (editor.currentScene && text.trim() !== "" && text !== editor.currentScene.name)
+                        editor.edit("rename-scene", {sceneId: editor.currentScene.id, name: text})
+                }
             }
-            Button { text: qsTr("＋ Cena"); onClicked: editor.edit("add-scene", {name: qsTr("Nova cena")}) }
-            Button { objectName: "sceneAddText"; text: qsTr("＋ Texto"); onClicked: editor.edit("add-text", {text: qsTr("Título"), x: 0.1, y: 0.1}) }
+            Rectangle {
+                objectName: "sceneDocumentStatus"
+                radius: height / 2
+                implicitHeight: 28
+                implicitWidth: statusLabel.implicitWidth + 24
+                color: editor.dirty ? Qt.rgba(0.95, 0.72, 0.29, 0.18) : Qt.rgba(0.07, 0.74, 0.95, 0.14)
+                border.color: editor.dirty ? editor.warningColor : editor.borderColor
+                Label {
+                    id: statusLabel
+                    anchors.centerIn: parent
+                    text: editor.statusText
+                    color: editor.dirty ? editor.warningColor : editor.textColor
+                    font.pixelSize: Math.round(12 * editor.visualScale)
+                }
+                Accessible.role: Accessible.StaticText
+                Accessible.name: statusLabel.text
+            }
             Button {
-                objectName: "sceneUndo"; text: qsTr("Desfazer")
+                objectName: "sceneUndo"; text: qsTr("↶ Desfazer")
                 enabled: !!editor.snapshot && editor.snapshot.history.canUndo
+                implicitHeight: editor.minimumInteractiveTarget
+                ToolTip.visible: hovered; ToolTip.text: qsTr("Desfazer (Ctrl+Z)")
                 onClicked: editor.edit("undo")
             }
             Button {
-                objectName: "sceneRedo"; text: qsTr("Refazer")
+                objectName: "sceneRedo"; text: qsTr("↷ Refazer")
                 enabled: !!editor.snapshot && editor.snapshot.history.canRedo
+                implicitHeight: editor.minimumInteractiveTarget
+                ToolTip.visible: hovered; ToolTip.text: qsTr("Refazer (Ctrl+Shift+Z)")
                 onClicked: editor.edit("redo")
             }
-            Item { Layout.fillWidth: true }
-            Button { objectName: "sceneSave"; text: qsTr("Salvar"); onClicked: editor.save() }
-            Button { text: qsTr("Reabrir"); onClicked: editor.open(false) }
-            Button { text: qsTr("Fechar"); onClicked: editor.closeRequested() }
+            Button {
+                objectName: "sceneAddText"; text: qsTr("＋ Texto")
+                implicitHeight: editor.minimumInteractiveTarget
+                enabled: !!editor.snapshot
+                onClicked: editor.edit("add-text", {text: qsTr("Título"), x: 0.1, y: 0.1})
+            }
+            Button {
+                objectName: "sceneSave"; text: qsTr("Salvar")
+                implicitHeight: editor.minimumInteractiveTarget
+                enabled: !!editor.snapshot
+                highlighted: editor.dirty
+                ToolTip.visible: hovered; ToolTip.text: qsTr("Salvar (Ctrl+S)")
+                onClicked: editor.save()
+            }
+            Button {
+                objectName: "sceneReopen"; text: qsTr("Reabrir")
+                implicitHeight: editor.minimumInteractiveTarget
+                enabled: !!editor.snapshot && editor.snapshot.saved
+                ToolTip.visible: hovered
+                ToolTip.text: editor.dirty ? qsTr("Reabre a última versão salva; as alterações atuais ficam no rascunho.")
+                                           : qsTr("Reabre a última versão salva")
+                onClicked: editor.open(false)
+            }
+            Button {
+                objectName: "sceneClose"; text: qsTr("Fechar")
+                implicitHeight: editor.minimumInteractiveTarget
+                onClicked: editor.requestClose()
+            }
+        }
+
+        // Recuperação: um rascunho mais novo que o salvo nunca é sobrescrito sem escolha.
+        Rectangle {
+            objectName: "sceneDraftBanner"
+            visible: editor.draftPending
+            Layout.fillWidth: true
+            implicitHeight: draftRow.implicitHeight + 16
+            radius: 8
+            color: Qt.rgba(0.95, 0.72, 0.29, 0.14)
+            border.color: editor.warningColor
+            RowLayout {
+                id: draftRow
+                anchors.fill: parent
+                anchors.margins: 8
+                spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    color: editor.textColor
+                    text: qsTr("Há um rascunho deste projeto com alterações que não foram salvas. Recupere-o ou descarte-o; até lá, ele fica preservado.")
+                }
+                Button {
+                    objectName: "sceneRestoreDraft"
+                    text: qsTr("Recuperar rascunho")
+                    highlighted: true
+                    implicitHeight: editor.minimumInteractiveTarget
+                    onClicked: editor.edit("restore-draft", {}, qsTr("Rascunho recuperado. Desfazer volta à versão salva."))
+                }
+                Button {
+                    objectName: "sceneDiscardDraft"
+                    text: qsTr("Descartar")
+                    implicitHeight: editor.minimumInteractiveTarget
+                    onClicked: editor.edit("discard-draft", {}, qsTr("Rascunho descartado."))
+                }
+            }
         }
 
         Label {
+            objectName: "sceneNotice"
             text: editor.notice
             visible: editor.notice !== ""
             color: editor.noticeIsError ? editor.errorColor : editor.accentColor
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
+        Label {
+            objectName: "sceneDraftWarning"
+            text: editor.draftWarning
+            visible: editor.draftWarning !== ""
+            color: editor.warningColor
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
         }
@@ -190,337 +491,1065 @@ Item {
             spacing: 10
 
             // Biblioteca: busca e origem localizam fotos; não tratam a imagem.
-            ColumnLayout {
-                Layout.preferredWidth: 220
-                Layout.maximumWidth: 220
+            Rectangle {
+                Layout.preferredWidth: Math.max(190, Math.min(230, editor.width * 0.17))
                 Layout.fillHeight: true
-                Label { text: qsTr("Biblioteca"); color: editor.textColor; font.bold: true }
-                TextField {
-                    objectName: "sceneLibrarySearch"
-                    placeholderText: qsTr("Buscar foto")
-                    Layout.fillWidth: true
-                    onTextChanged: editor.libraryQuery = text
+                radius: 10
+                color: editor.surfaceColor
+                border.color: editor.borderColor
+                DropArea {
+                    anchors.fill: parent
+                    onEntered: function(drag) { drag.accepted = drag.hasUrls }
+                    onDropped: function(drop) {
+                        if (!drop.hasUrls)
+                            return
+                        drop.urls.forEach(function(url) { editor.importFile(url, "folder") })
+                        drop.accept()
+                    }
                 }
-                ComboBox {
-                    Layout.fillWidth: true
-                    model: [qsTr("Todas"), qsTr("Biblioteca"), qsTr("Minhas fotos")]
-                    onActivated: function(index) { editor.libraryOrigin = ["", "library", "folder"][index] }
-                }
-                RowLayout {
-                    Button { text: qsTr("Fotos…"); onClicked: photoDialog.open() }
-                    Button { text: qsTr("Biblioteca…"); onClicked: libraryDialog.open() }
-                }
-                ListView {
-                    objectName: "sceneLibraryList"
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    model: editor.filteredMasters
-                    spacing: 4
-                    delegate: Rectangle {
-                        id: tile
-                        required property var modelData
-                        width: ListView.view.width
-                        height: 48
-                        radius: 6
-                        color: editor.raisedColor
-                        border.color: editor.mediaStatus[modelData.id] === "available" ? editor.borderColor : editor.errorColor
-                        Drag.active: tileDrag.drag.active
-                        Drag.keys: ["steamzero-master"]
-                        Drag.mimeData: ({"text/plain": modelData.id})
-                        Drag.hotSpot.x: 24
-                        Drag.hotSpot.y: 24
-                        property string mediaId: modelData.id
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            anchors.left: parent.left
-                            anchors.leftMargin: 8
-                            width: parent.width - 16
-                            elide: Text.ElideRight
-                            color: editor.textColor
-                            text: tile.modelData.name + (editor.mediaStatus[tile.modelData.id] !== "available"
-                                ? qsTr(" · indisponível") : "")
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 6
+                    RowLayout {
+                        Layout.fillWidth: true
+                        ColumnLayout {
+                            spacing: 0
+                            Layout.fillWidth: true
+                            Label { text: qsTr("ORIGENS"); color: editor.mutedColor; font.pixelSize: Math.round(11 * editor.visualScale); font.bold: true; font.letterSpacing: 1.2 }
+                            Label { text: qsTr("Biblioteca"); color: editor.textColor; font.bold: true; font.pixelSize: Math.round(17 * editor.visualScale) }
                         }
-                        MouseArea {
-                            id: tileDrag
-                            anchors.fill: parent
-                            drag.target: tile
-                            onReleased: {
-                                tile.Drag.drop()
-                                tile.x = 0
-                                tile.y = 0
+                        Label {
+                            objectName: "sceneLibraryCount"
+                            text: qsTr("%1 de %2").arg(editor.filteredMasters.length).arg(editor.masters.length)
+                            color: editor.mutedColor
+                        }
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Button {
+                            Layout.fillWidth: true
+                            implicitHeight: editor.minimumInteractiveTarget
+                            text: qsTr("＋ Fotos")
+                            enabled: !!editor.snapshot
+                            ToolTip.visible: hovered; ToolTip.text: qsTr("Trazer fotos de uma pasta")
+                            onClicked: photoDialog.open()
+                        }
+                        Button {
+                            Layout.fillWidth: true
+                            implicitHeight: editor.minimumInteractiveTarget
+                            text: qsTr("Biblioteca")
+                            enabled: !!editor.snapshot
+                            ToolTip.visible: hovered; ToolTip.text: qsTr("Escolher da biblioteca canônica")
+                            onClicked: libraryDialog.open()
+                        }
+                    }
+                    TextField {
+                        objectName: "sceneLibrarySearch"
+                        placeholderText: qsTr("Buscar uma foto")
+                        Layout.fillWidth: true
+                        onTextChanged: editor.libraryQuery = text
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: 4
+                        Repeater {
+                            model: [["", qsTr("Todas")], ["library", qsTr("Biblioteca")], ["folder", qsTr("Minhas fotos")]]
+                            delegate: Button {
+                                required property var modelData
+                                objectName: "sceneLibraryOrigin-" + (modelData[0] || "all")
+                                text: modelData[1]
+                                checkable: true
+                                checked: editor.libraryOrigin === modelData[0]
+                                onClicked: editor.libraryOrigin = modelData[0]
                             }
                         }
+                    }
+                    GridView {
+                        id: libraryGrid
+                        objectName: "sceneLibraryList"
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        clip: true
+                        cellWidth: width / 2
+                        cellHeight: cellWidth + 26
+                        model: editor.filteredMasters
+                        ScrollBar.vertical: ScrollBar {}
+                        delegate: Item {
+                            id: cell
+                            required property var modelData
+                            width: libraryGrid.cellWidth
+                            height: libraryGrid.cellHeight
+                            Rectangle {
+                                id: tile
+                                property string mediaId: cell.modelData.id
+                                width: cell.width - 6
+                                height: cell.height - 6
+                                radius: 8
+                                color: editor.raisedColor
+                                border.color: editor.mediaStatus[cell.modelData.id] === "available" ? editor.borderColor : editor.errorColor
+                                Drag.active: tileDrag.drag.active
+                                Drag.keys: ["steamzero-master"]
+                                Drag.mimeData: ({"text/plain": cell.modelData.id})
+                                Drag.hotSpot.x: width / 2
+                                Drag.hotSpot.y: width / 2
+                                Accessible.role: Accessible.Button
+                                Accessible.name: qsTr("Foto %1. Clique para inserir no centro").arg(cell.modelData.name)
+                                Image {
+                                    x: 6; y: 6
+                                    width: parent.width - 12
+                                    height: width * 0.7
+                                    source: editor.masterUrl(cell.modelData.id)
+                                    fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    sourceSize.width: 192
+                                    clip: true
+                                }
+                                Text {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
+                                    anchors.margins: 6
+                                    elide: Text.ElideRight
+                                    color: editor.textColor
+                                    font.pixelSize: Math.round(12 * editor.visualScale)
+                                    text: cell.modelData.name + (editor.mediaStatus[cell.modelData.id] !== "available"
+                                        ? qsTr(" · indisponível") : "")
+                                }
+                                MouseArea {
+                                    id: tileDrag
+                                    anchors.fill: parent
+                                    drag.target: tile
+                                    cursorShape: Qt.OpenHandCursor
+                                    onClicked: editor.edit("drop", {mediaId: cell.modelData.id, x: 0.5, y: 0.5})
+                                    onReleased: {
+                                        tile.Drag.drop()
+                                        tile.x = 0
+                                        tile.y = 0
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        wrapMode: Text.WordWrap
+                        color: editor.mutedColor
+                        font.pixelSize: Math.round(12 * editor.visualScale)
+                        text: editor.masters.length === 0
+                            ? qsTr("Traga fotos com “＋ Fotos”, pela biblioteca ou arrastando arquivos para cá.")
+                            : qsTr("Arraste uma foto para a cena ou clique para inseri-la no centro.")
                     }
                 }
             }
 
             // Área de criação: palco 16:9 encaixado; posições são normalizadas.
-            Rectangle {
-                id: area
-                objectName: "sceneEditArea"
+            ColumnLayout {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.minimumWidth: 320
-                Layout.minimumHeight: 180
-                color: "#05090d"
-                clip: true
-
-                readonly property real stageWidth: Math.min(width, height * 16 / 9)
-                readonly property real stageHeight: stageWidth * 9 / 16
+                spacing: 8
 
                 Rectangle {
-                    id: stage
-                    objectName: "sceneStage"
-                    width: area.stageWidth
-                    height: area.stageHeight
-                    anchors.centerIn: parent
-                    color: "#0b1620"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    Layout.minimumWidth: 320
+                    Layout.minimumHeight: 220
+                    radius: 10
+                    color: "#16232d"
                     border.color: editor.borderColor
 
-                    function toStage(px, py) { return Qt.point(px / width, py / height) }
-
-                    MouseArea {
+                    ColumnLayout {
                         anchors.fill: parent
-                        onClicked: editor.edit("select", {layerId: null})
-                    }
-
-                    DropArea {
-                        anchors.fill: parent
-                        keys: ["steamzero-master"]
-                        onDropped: function(drop) {
-                            const p = stage.toStage(drop.x, drop.y)
-                            editor.edit("drop", {mediaId: drop.source.mediaId, x: p.x, y: p.y})
+                        anchors.margins: 1
+                        spacing: 0
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.margins: 8
+                            spacing: 6
+                            Label { text: qsTr("%1 × %2").arg(editor.referenceWidth).arg(editor.referenceHeight); color: editor.mutedColor }
+                            Item { Layout.fillWidth: true }
+                            Button {
+                                objectName: "sceneGridToggle"
+                                text: qsTr("Grade")
+                                checkable: true
+                                checked: editor.gridVisible
+                                onToggled: editor.gridVisible = checked
+                            }
+                            Button {
+                                objectName: "sceneSnapToggle"
+                                text: qsTr("Encaixe")
+                                checkable: true
+                                checked: editor.snapEnabled
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("Encaixar nas bordas, no centro e nas outras camadas")
+                                onToggled: editor.snapEnabled = checked
+                            }
+                            ComboBox {
+                                objectName: "sceneZoom"
+                                model: [qsTr("Ajustar à janela"), "50%", "100%", "150%", "200%"]
+                                readonly property var values: [0, 0.5, 1, 1.5, 2]
+                                currentIndex: Math.max(0, values.indexOf(editor.zoom))
+                                onActivated: function(index) { editor.zoom = values[index] }
+                                Accessible.name: qsTr("Zoom do palco")
+                            }
                         }
-                    }
 
-                    Repeater {
-                        model: editor.layers
-                        delegate: Item {
-                            id: layerItem
-                            required property var modelData
-                            required property int index
-                            objectName: "sceneLayer-" + modelData.id
-                            readonly property bool selected: editor.selection.indexOf(modelData.id) >= 0
-                            x: modelData.x * stage.width
-                            y: modelData.y * stage.height
-                            width: modelData.w * stage.width
-                            height: modelData.h * stage.height
-                            visible: modelData.visible
-                            z: index
+                        Flickable {
+                            id: area
+                            objectName: "sceneEditArea"
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            clip: true
+                            interactive: false
+                            readonly property real fitWidth: Math.max(1, Math.min(width - 32, (height - 32) * 16 / 9))
+                            readonly property real stageWidth: editor.zoom > 0 ? editor.referenceWidth * editor.zoom : fitWidth
+                            readonly property real stageHeight: stageWidth * 9 / 16
+                            contentWidth: Math.max(width, stageWidth + 32)
+                            contentHeight: Math.max(height, stageHeight + 32)
+                            ScrollBar.horizontal: ScrollBar { policy: area.contentWidth > area.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+                            ScrollBar.vertical: ScrollBar { policy: area.contentHeight > area.height ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+                            WheelHandler {
+                                acceptedModifiers: Qt.NoModifier
+                                onWheel: function(event) {
+                                    area.contentY = Math.max(0, Math.min(area.contentHeight - area.height, area.contentY - event.angleDelta.y))
+                                    area.contentX = Math.max(0, Math.min(area.contentWidth - area.width, area.contentX - event.angleDelta.x))
+                                }
+                            }
 
-                            Image {
-                                id: layerImage
-                                objectName: "sceneLayerImage"
-                                anchors.fill: parent
-                                visible: layerItem.modelData.kind === "image"
-                                    && (layerEffect.status !== Loader.Ready || layerEffect.item === null)
-                                source: layerItem.modelData.kind === "image" ? editor.masterUrl(layerItem.modelData.mediaId) : ""
-                                fillMode: layerItem.modelData.recipe.fit === "contain" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
-                                horizontalAlignment: layerItem.modelData.recipe.focalX < 0.34 ? Image.AlignLeft
-                                    : (layerItem.modelData.recipe.focalX > 0.66 ? Image.AlignRight : Image.AlignHCenter)
-                                verticalAlignment: layerItem.modelData.recipe.focalY < 0.34 ? Image.AlignTop
-                                    : (layerItem.modelData.recipe.focalY > 0.66 ? Image.AlignBottom : Image.AlignVCenter)
-                                opacity: layerEffect.status === Loader.Ready
-                                    ? 1 : Math.max(0.15, 1 + Math.min(0, layerItem.modelData.recipe.brightness))
-                                layer.enabled: layerEffect.status === Loader.Ready
-                            }
-                            Loader {
-                                id: layerEffect
-                                objectName: "sceneLayerEffect"
-                                anchors.fill: parent
-                                readonly property var effects: editor.recipeEffects(layerItem.modelData.recipe)
-                                active: layerItem.modelData.kind === "image" && effects.length > 0
-                                source: active ? "MediaMultiEffectRenderer.qml" : ""
-                                onLoaded: {
-                                    item.sourceItem = layerImage
-                                    item.effects = Qt.binding(function() { return layerEffect.effects })
+                            FocusScope {
+                                id: canvasFocus
+                                objectName: "sceneCanvasFocus"
+                                width: area.contentWidth
+                                height: area.contentHeight
+                                activeFocusOnTab: true
+                                Accessible.name: qsTr("Palco da cena. Setas movem a seleção; Shift+setas movem 10 px.")
+                                Keys.onPressed: function(event) {
+                                    const step = (event.modifiers & Qt.ShiftModifier) ? 10 : 1
+                                    if (event.key === Qt.Key_Left) editor.nudge(-step, 0)
+                                    else if (event.key === Qt.Key_Right) editor.nudge(step, 0)
+                                    else if (event.key === Qt.Key_Up) editor.nudge(0, -step)
+                                    else if (event.key === Qt.Key_Down) editor.nudge(0, step)
+                                    else if (event.key === Qt.Key_Escape) editor.edit("select", {layerId: null})
+                                    else return
+                                    event.accepted = true
                                 }
-                            }
-                            Rectangle {
-                                anchors.fill: parent
-                                visible: layerItem.modelData.kind === "image"
-                                    && editor.mediaStatus[layerItem.modelData.mediaId] !== "available"
-                                color: "#33ff6b73"
-                                border.color: editor.errorColor
-                                Text { anchors.centerIn: parent; color: editor.textColor; text: qsTr("Foto indisponível") }
-                            }
-                            Text {
-                                anchors.fill: parent
-                                visible: layerItem.modelData.kind === "text"
-                                text: layerItem.modelData.text || ""
-                                color: editor.textColor
-                                fontSizeMode: Text.Fit
-                                font.pixelSize: 64
-                                verticalAlignment: Text.AlignVCenter
-                            }
-                            Rectangle {
-                                anchors.fill: parent
-                                color: "transparent"
-                                border.width: layerItem.selected ? 2 : 0
-                                border.color: editor.accentColor
-                            }
-                            MouseArea {
-                                id: body
-                                anchors.fill: parent
-                                enabled: !layerItem.modelData.locked
-                                property point pressAt
-                                property bool moved: false
-                                onPressed: function(mouse) {
-                                    pressAt = mapToItem(stage, mouse.x, mouse.y)
-                                    moved = false
+
+                                Rectangle {
+                                    anchors.fill: stage
+                                    anchors.margins: -2
+                                    color: "transparent"
+                                    border.width: canvasFocus.activeFocus ? 2 : 0
+                                    border.color: editor.accentColor
+                                    radius: 3
                                 }
-                                onPositionChanged: function(mouse) {
-                                    const now = mapToItem(stage, mouse.x, mouse.y)
-                                    layerItem.x = layerItem.modelData.x * stage.width + (now.x - pressAt.x)
-                                    layerItem.y = layerItem.modelData.y * stage.height + (now.y - pressAt.y)
-                                    moved = true
-                                }
-                                onReleased: function(mouse) {
-                                    if (!moved) {
-                                        editor.edit("select", {layerId: layerItem.modelData.id,
-                                                               extend: (mouse.modifiers & Qt.ShiftModifier) !== 0})
-                                        return
-                                    }
-                                    const now = mapToItem(stage, mouse.x, mouse.y)
-                                    const ids = layerItem.selected ? editor.selection : [layerItem.modelData.id]
-                                    editor.edit("move", {layerIds: ids,
-                                                         dx: (now.x - pressAt.x) / stage.width,
-                                                         dy: (now.y - pressAt.y) / stage.height})
-                                }
-                            }
-                            Repeater {
-                                model: layerItem.selected && editor.selection.length === 1 && !layerItem.modelData.locked
-                                    ? ["nw", "n", "ne", "e", "se", "s", "sw", "w"] : []
-                                delegate: Rectangle {
-                                    id: handle
-                                    required property string modelData
-                                    objectName: "sceneHandle-" + modelData
-                                    width: 12; height: 12; radius: 2
-                                    color: editor.accentColor
-                                    x: (modelData.indexOf("w") >= 0 ? 0 : (modelData.indexOf("e") >= 0 ? layerItem.width : layerItem.width / 2)) - 6
-                                    y: (modelData.indexOf("n") >= 0 ? 0 : (modelData.indexOf("s") >= 0 ? layerItem.height : layerItem.height / 2)) - 6
+
+                                Rectangle {
+                                    id: stage
+                                    objectName: "sceneStage"
+                                    width: area.stageWidth
+                                    height: area.stageHeight
+                                    x: (canvasFocus.width - width) / 2
+                                    y: (canvasFocus.height - height) / 2
+                                    color: "#0b1620"
+                                    border.color: editor.borderColor
+
+                                    function toStage(px, py) { return Qt.point(px / width, py / height) }
+
                                     MouseArea {
                                         anchors.fill: parent
-                                        anchors.margins: -6
-                                        cursorShape: Qt.SizeAllCursor
-                                        onReleased: function(mouse) {
-                                            const p = mapToItem(stage, mouse.x, mouse.y)
-                                            editor.edit("resize", {
-                                                layerId: layerItem.modelData.id, handle: handle.modelData,
-                                                x: p.x / stage.width, y: p.y / stage.height,
-                                                keepAspect: handle.modelData.length === 2
-                                                    ? (mouse.modifiers & Qt.ShiftModifier) === 0 : false
-                                            })
+                                        onClicked: {
+                                            canvasFocus.forceActiveFocus()
+                                            editor.edit("select", {layerId: null})
                                         }
+                                    }
+
+                                    // Fotos da biblioteca e arquivos do gerenciador de arquivos.
+                                    DropArea {
+                                        anchors.fill: parent
+                                        onEntered: function(drag) {
+                                            drag.accepted = drag.keys.indexOf("steamzero-master") >= 0 || drag.hasUrls
+                                        }
+                                        onDropped: function(drop) {
+                                            const p = stage.toStage(drop.x, drop.y)
+                                            if (drop.source && drop.source.mediaId) {
+                                                editor.edit("drop", {mediaId: drop.source.mediaId, x: p.x, y: p.y})
+                                            } else if (drop.hasUrls) {
+                                                drop.urls.forEach(function(url, i) {
+                                                    editor.importFile(url, "folder", Qt.point(p.x + i * 0.02, p.y + i * 0.02))
+                                                })
+                                            }
+                                            drop.accept()
+                                        }
+                                    }
+
+                                    Repeater {
+                                        model: editor.gridVisible ? 15 : 0
+                                        delegate: Rectangle {
+                                            required property int index
+                                            x: (index + 1) * stage.width / 16
+                                            width: 1; height: stage.height
+                                            color: editor.mutedColor; opacity: 0.18
+                                        }
+                                    }
+                                    Repeater {
+                                        model: editor.gridVisible ? 8 : 0
+                                        delegate: Rectangle {
+                                            required property int index
+                                            y: (index + 1) * stage.height / 9
+                                            height: 1; width: stage.width
+                                            color: editor.mutedColor; opacity: 0.18
+                                        }
+                                    }
+
+                                    Repeater {
+                                        model: editor.layers
+                                        delegate: Item {
+                                            id: layerItem
+                                            required property var modelData
+                                            required property int index
+                                            objectName: "sceneLayer-" + modelData.id
+                                            readonly property bool selected: editor.selection.indexOf(modelData.id) >= 0
+                                            readonly property var style: modelData.style || ({})
+                                            x: modelData.x * stage.width
+                                            y: modelData.y * stage.height
+                                            width: modelData.w * stage.width
+                                            height: modelData.h * stage.height
+                                            visible: modelData.visible
+                                            z: index
+
+                                            Image {
+                                                id: layerImage
+                                                objectName: "sceneLayerImage"
+                                                anchors.fill: parent
+                                                visible: layerItem.modelData.kind === "image"
+                                                    && (layerEffect.status !== Loader.Ready || layerEffect.item === null)
+                                                source: layerItem.modelData.kind === "image" ? editor.masterUrl(layerItem.modelData.mediaId) : ""
+                                                fillMode: layerItem.modelData.recipe.fit === "contain" ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+                                                horizontalAlignment: layerItem.modelData.recipe.focalX < 0.34 ? Image.AlignLeft
+                                                    : (layerItem.modelData.recipe.focalX > 0.66 ? Image.AlignRight : Image.AlignHCenter)
+                                                verticalAlignment: layerItem.modelData.recipe.focalY < 0.34 ? Image.AlignTop
+                                                    : (layerItem.modelData.recipe.focalY > 0.66 ? Image.AlignBottom : Image.AlignVCenter)
+                                                layer.enabled: layerEffect.status === Loader.Ready
+                                                clip: true
+                                            }
+                                            Loader {
+                                                id: layerEffect
+                                                objectName: "sceneLayerEffect"
+                                                anchors.fill: parent
+                                                readonly property var effects: editor.recipeEffects(layerItem.modelData.recipe)
+                                                active: editor.recipeEffectsAvailable
+                                                    && layerItem.modelData.kind === "image" && effects.length > 0
+                                                source: active ? "MediaMultiEffectRenderer.qml" : ""
+                                                onLoaded: {
+                                                    item.sourceItem = layerImage
+                                                    item.effects = Qt.binding(function() { return layerEffect.effects })
+                                                }
+                                            }
+                                            Rectangle {
+                                                objectName: "sceneLayerRecipeFallback"
+                                                visible: layerItem.modelData.kind === "image" && !editor.recipeEffectsAvailable
+                                                    && layerEffect.effects.length > 0
+                                                anchors.left: parent.left
+                                                anchors.top: parent.top
+                                                anchors.margins: 4
+                                                radius: 4
+                                                color: "#cc0b1620"
+                                                border.color: editor.warningColor
+                                                implicitWidth: fallbackLabel.implicitWidth + 10
+                                                implicitHeight: fallbackLabel.implicitHeight + 4
+                                                Label {
+                                                    id: fallbackLabel
+                                                    anchors.centerIn: parent
+                                                    text: qsTr("Tratamento não desenhado")
+                                                    color: editor.warningColor
+                                                    font.pixelSize: 11
+                                                }
+                                            }
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                visible: layerItem.modelData.kind === "image"
+                                                    && editor.mediaStatus[layerItem.modelData.mediaId] !== "available"
+                                                color: "#33ff6b73"
+                                                border.color: editor.errorColor
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    width: parent.width - 8
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    wrapMode: Text.WordWrap
+                                                    color: editor.textColor
+                                                    text: qsTr("Foto indisponível — reconecte ou remova")
+                                                }
+                                            }
+                                            Text {
+                                                objectName: "sceneLayerText"
+                                                anchors.fill: parent
+                                                visible: layerItem.modelData.kind === "text"
+                                                text: layerItem.modelData.text || ""
+                                                color: layerItem.style.color || editor.textColor
+                                                font.pixelSize: Math.max(4, (layerItem.style.fontSize || 0.06) * stage.height)
+                                                font.bold: layerItem.style.weight !== "regular"
+                                                font.family: layerItem.style.family === "serif" ? "serif"
+                                                    : (layerItem.style.family === "mono" ? "monospace" : "sans-serif")
+                                                horizontalAlignment: layerItem.style.align === "center" ? Text.AlignHCenter
+                                                    : (layerItem.style.align === "right" ? Text.AlignRight : Text.AlignLeft)
+                                                verticalAlignment: Text.AlignVCenter
+                                                wrapMode: Text.WordWrap
+                                                elide: Text.ElideRight
+                                                clip: true
+                                            }
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                color: "transparent"
+                                                border.width: layerItem.selected ? 2 : 0
+                                                border.color: editor.accentColor
+                                            }
+                                            Rectangle {
+                                                visible: layerItem.selected && editor.selection.length === 1
+                                                anchors.top: parent.bottom
+                                                anchors.topMargin: 8
+                                                anchors.horizontalCenter: parent.horizontalCenter
+                                                radius: 4
+                                                color: "#cc0b1620"
+                                                implicitWidth: sizeLabel.implicitWidth + 10
+                                                implicitHeight: sizeLabel.implicitHeight + 4
+                                                Label {
+                                                    id: sizeLabel
+                                                    anchors.centerIn: parent
+                                                    color: editor.textColor
+                                                    font.pixelSize: 11
+                                                    text: qsTr("%1 × %2")
+                                                        .arg(Math.round(layerItem.width / stage.width * editor.referenceWidth))
+                                                        .arg(Math.round(layerItem.height / stage.height * editor.referenceHeight))
+                                                }
+                                            }
+                                            MouseArea {
+                                                id: body
+                                                anchors.fill: parent
+                                                enabled: !layerItem.modelData.locked
+                                                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                                property point pressAt
+                                                property bool moved: false
+                                                onPressed: function(mouse) {
+                                                    canvasFocus.forceActiveFocus()
+                                                    pressAt = mapToItem(stage, mouse.x, mouse.y)
+                                                    moved = false
+                                                }
+                                                onPositionChanged: function(mouse) {
+                                                    const now = mapToItem(stage, mouse.x, mouse.y)
+                                                    layerItem.x = layerItem.modelData.x * stage.width + (now.x - pressAt.x)
+                                                    layerItem.y = layerItem.modelData.y * stage.height + (now.y - pressAt.y)
+                                                    moved = true
+                                                }
+                                                onReleased: function(mouse) {
+                                                    if (!moved) {
+                                                        editor.edit("select", {layerId: layerItem.modelData.id,
+                                                                               extend: (mouse.modifiers & Qt.ShiftModifier) !== 0})
+                                                        return
+                                                    }
+                                                    const now = mapToItem(stage, mouse.x, mouse.y)
+                                                    const ids = layerItem.selected ? editor.selection : [layerItem.modelData.id]
+                                                    editor.edit("move", {layerIds: ids,
+                                                                         dx: (now.x - pressAt.x) / stage.width,
+                                                                         dy: (now.y - pressAt.y) / stage.height,
+                                                                         snap: editor.snapEnabled})
+                                                }
+                                            }
+                                            Repeater {
+                                                model: layerItem.selected && editor.selection.length === 1 && !layerItem.modelData.locked
+                                                    ? ["nw", "n", "ne", "e", "se", "s", "sw", "w"] : []
+                                                delegate: Rectangle {
+                                                    id: handle
+                                                    required property string modelData
+                                                    objectName: "sceneHandle-" + modelData
+                                                    width: 12; height: 12; radius: 2
+                                                    color: editor.accentColor
+                                                    border.color: "#04141c"
+                                                    x: (modelData.indexOf("w") >= 0 ? 0 : (modelData.indexOf("e") >= 0 ? layerItem.width : layerItem.width / 2)) - 6
+                                                    y: (modelData.indexOf("n") >= 0 ? 0 : (modelData.indexOf("s") >= 0 ? layerItem.height : layerItem.height / 2)) - 6
+                                                    Accessible.name: qsTr("Alça %1").arg(modelData)
+                                                    MouseArea {
+                                                        anchors.fill: parent
+                                                        anchors.margins: -6
+                                                        cursorShape: handle.modelData === "n" || handle.modelData === "s" ? Qt.SizeVerCursor
+                                                            : (handle.modelData === "e" || handle.modelData === "w" ? Qt.SizeHorCursor
+                                                            : (handle.modelData === "nw" || handle.modelData === "se" ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor))
+                                                        // Retorno durante o gesto: a camada acompanha a alça.
+                                                        onPositionChanged: function(mouse) {
+                                                            const p = mapToItem(stage, mouse.x, mouse.y)
+                                                            const m = layerItem.modelData
+                                                            let left = m.x * stage.width, top = m.y * stage.height
+                                                            let right = left + m.w * stage.width, bottom = top + m.h * stage.height
+                                                            if (handle.modelData.indexOf("w") >= 0) left = Math.min(p.x, right - 4)
+                                                            if (handle.modelData.indexOf("e") >= 0) right = Math.max(p.x, left + 4)
+                                                            if (handle.modelData.indexOf("n") >= 0) top = Math.min(p.y, bottom - 4)
+                                                            if (handle.modelData.indexOf("s") >= 0) bottom = Math.max(p.y, top + 4)
+                                                            if (handle.modelData.length === 2 && (mouse.modifiers & Qt.ShiftModifier) === 0) {
+                                                                const ratio = m.w * stage.width / (m.h * stage.height)
+                                                                const h = (right - left) / ratio
+                                                                if (handle.modelData.indexOf("n") >= 0) top = bottom - h
+                                                                else bottom = top + h
+                                                            }
+                                                            layerItem.x = left; layerItem.y = top
+                                                            layerItem.width = right - left; layerItem.height = bottom - top
+                                                        }
+                                                        onReleased: function(mouse) {
+                                                            const p = mapToItem(stage, mouse.x, mouse.y)
+                                                            editor.edit("resize", {
+                                                                layerId: layerItem.modelData.id, handle: handle.modelData,
+                                                                x: p.x / stage.width, y: p.y / stage.height,
+                                                                keepAspect: handle.modelData.length === 2
+                                                                    ? (mouse.modifiers & Qt.ShiftModifier) === 0 : false
+                                                            })
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Repeater {
+                                        model: editor.guides
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            color: editor.accentColor
+                                            opacity: 0.8
+                                            x: modelData.axis === "vertical" ? modelData.at * stage.width : 0
+                                            y: modelData.axis === "horizontal" ? modelData.at * stage.height : 0
+                                            width: modelData.axis === "vertical" ? 1 : stage.width
+                                            height: modelData.axis === "horizontal" ? 1 : stage.height
+                                            z: 1000
+                                        }
+                                    }
+
+                                    Label {
+                                        anchors.centerIn: parent
+                                        visible: editor.layers.length === 0 && !!editor.snapshot
+                                        width: parent.width * 0.7
+                                        horizontalAlignment: Text.AlignHCenter
+                                        wrapMode: Text.WordWrap
+                                        color: editor.mutedColor
+                                        text: qsTr("Cena vazia. Arraste uma foto da biblioteca ou um arquivo do gerenciador para começar, ou use “＋ Texto”.")
                                     }
                                 }
                             }
                         }
-                    }
 
-                    Repeater {
-                        model: editor.guides
-                        delegate: Rectangle {
-                            required property var modelData
-                            color: editor.accentColor
-                            opacity: 0.8
-                            x: modelData.axis === "vertical" ? modelData.at * stage.width : 0
-                            y: modelData.axis === "horizontal" ? modelData.at * stage.height : 0
-                            width: modelData.axis === "vertical" ? 1 : stage.width
-                            height: modelData.axis === "horizontal" ? 1 : stage.height
-                            z: 1000
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.margins: 8
+                            Label {
+                                Layout.fillWidth: true
+                                elide: Text.ElideRight
+                                color: editor.mutedColor
+                                font.pixelSize: Math.round(12 * editor.visualScale)
+                                text: qsTr("Arraste para mover · alças redimensionam (Shift livra a proporção) · setas ajustam 1 px")
+                            }
+                            Label {
+                                objectName: "sceneScaleLabel"
+                                color: editor.mutedColor
+                                font.pixelSize: Math.round(12 * editor.visualScale)
+                                text: qsTr("%1% · %2").arg(Math.round(area.stageWidth / editor.referenceWidth * 100))
+                                    .arg(editor.zoom > 0 ? qsTr("zoom") : qsTr("escala da janela"))
+                            }
+                        }
+                    }
+                }
+
+                // Cenas do projeto.
+                Rectangle {
+                    Layout.fillWidth: true
+                    implicitHeight: scenesColumn.implicitHeight + 20
+                    radius: 10
+                    color: editor.surfaceColor
+                    border.color: editor.borderColor
+                    ColumnLayout {
+                        id: scenesColumn
+                        anchors.fill: parent
+                        anchors.margins: 10
+                        spacing: 6
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label { text: qsTr("Cenas"); color: editor.textColor; font.bold: true; Layout.fillWidth: true }
+                            Button {
+                                objectName: "sceneRemoveScene"
+                                text: qsTr("Remover cena")
+                                enabled: !!editor.documentData && editor.documentData.scenes.length > 1
+                                onClicked: editor.edit("remove-scene", {sceneId: editor.currentScene.id},
+                                                       qsTr("Cena removida. Desfazer está disponível."))
+                            }
+                            Button {
+                                objectName: "sceneAddScene"
+                                text: qsTr("＋ Nova cena")
+                                enabled: !!editor.snapshot
+                                onClicked: editor.edit("add-scene", {name: qsTr("Nova cena")})
+                            }
+                        }
+                        ListView {
+                            objectName: "sceneScenePicker"
+                            Layout.fillWidth: true
+                            implicitHeight: 56
+                            orientation: ListView.Horizontal
+                            spacing: 6
+                            clip: true
+                            model: editor.documentData ? editor.documentData.scenes : []
+                            delegate: Button {
+                                required property var modelData
+                                required property int index
+                                objectName: "sceneTab-" + modelData.id
+                                height: 52
+                                width: 150
+                                highlighted: !!editor.snapshot && modelData.id === editor.snapshot.sceneId
+                                Accessible.name: qsTr("Cena %1: %2").arg(index + 1).arg(modelData.name)
+                                onClicked: editor.edit("open-scene", {sceneId: modelData.id})
+                                contentItem: RowLayout {
+                                    spacing: 6
+                                    Rectangle {
+                                        Layout.preferredWidth: 48
+                                        Layout.preferredHeight: 27
+                                        color: "#0b1620"
+                                        radius: 3
+                                        Image {
+                                            anchors.fill: parent
+                                            source: editor.sceneThumbnail(modelData)
+                                            fillMode: Image.PreserveAspectCrop
+                                            sourceSize.width: 96
+                                            asynchronous: true
+                                        }
+                                    }
+                                    ColumnLayout {
+                                        spacing: 0
+                                        Layout.fillWidth: true
+                                        Label { text: String(index + 1).padStart(2, "0"); color: editor.mutedColor; font.pixelSize: 11 }
+                                        Label { text: modelData.name; color: editor.textColor; elide: Text.ElideRight; Layout.fillWidth: true }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Camadas e inspetor: alinhamento, ordem, visibilidade, bloqueio e receita.
-            ColumnLayout {
-                Layout.preferredWidth: 260
-                Layout.maximumWidth: 260
+            // Propriedades: geometria com unidades, alinhamento, tratamento, tipografia e camadas.
+            Rectangle {
+                Layout.preferredWidth: Math.max(220, Math.min(290, editor.width * 0.22))
                 Layout.fillHeight: true
-                Label { text: qsTr("Camadas"); color: editor.textColor; font.bold: true }
-                ListView {
-                    objectName: "sceneLayerList"
-                    Layout.fillWidth: true
-                    Layout.preferredHeight: 180
-                    clip: true
-                    model: editor.layers.slice().reverse()
-                    delegate: RowLayout {
-                        required property var modelData
-                        width: ListView.view.width
-                        CheckBox {
-                            checked: modelData.visible
-                            Accessible.name: qsTr("Visível")
-                            onToggled: editor.edit("set-flag", {layerId: modelData.id, flag: "visible", value: checked})
-                        }
-                        Button {
+                radius: 10
+                color: editor.surfaceColor
+                border.color: editor.borderColor
+
+                ScrollView {
+                    id: inspectorScroll
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    contentWidth: availableWidth
+                    ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                    ColumnLayout {
+                        width: inspectorScroll.availableWidth
+                        spacing: 8
+
+                        RowLayout {
                             Layout.fillWidth: true
-                            text: modelData.name
-                            highlighted: editor.selection.indexOf(modelData.id) >= 0
-                            onClicked: editor.edit("select", {layerId: modelData.id})
+                            ColumnLayout {
+                                spacing: 0
+                                Layout.fillWidth: true
+                                Label { text: qsTr("SELEÇÃO"); color: editor.mutedColor; font.pixelSize: Math.round(11 * editor.visualScale); font.bold: true; font.letterSpacing: 1.2 }
+                                Label { text: qsTr("Propriedades"); color: editor.textColor; font.bold: true; font.pixelSize: Math.round(17 * editor.visualScale) }
+                            }
+                            Label {
+                                objectName: "sceneSelectionCount"
+                                text: editor.selection.length === 1 ? qsTr("1 item") : qsTr("%1 itens").arg(editor.selection.length)
+                                color: editor.mutedColor
+                            }
                         }
-                        CheckBox {
-                            checked: modelData.locked
-                            text: qsTr("🔒")
-                            Accessible.name: qsTr("Bloqueada")
-                            onToggled: editor.edit("set-flag", {layerId: modelData.id, flag: "locked", value: checked})
+
+                        Label {
+                            Layout.fillWidth: true
+                            visible: editor.selection.length === 0
+                            wrapMode: Text.WordWrap
+                            color: editor.mutedColor
+                            text: qsTr("Nada selecionado. Clique numa camada; Shift+clique adiciona à seleção.")
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            visible: editor.selection.length > 1
+                            wrapMode: Text.WordWrap
+                            color: editor.mutedColor
+                            text: qsTr("%1 camadas na seleção. Arraste uma delas para mover o grupo.").arg(editor.selection.length)
+                        }
+
+                        // Geometria
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: editor.selectedLayer !== null
+                            spacing: 4
+                            SyncedField {
+                                objectName: "sceneLayerName"
+                                Layout.fillWidth: true
+                                modelText: editor.selectedLayer ? editor.selectedLayer.name : ""
+                                font.bold: true
+                                Accessible.name: qsTr("Nome da camada")
+                                onEditingFinished: if (editor.selectedLayer && text.trim() !== "" && text !== editor.selectedLayer.name)
+                                    editor.edit("rename-layer", {layerId: editor.selectedLayer.id, name: text})
+                            }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: 2
+                                columnSpacing: 6
+                                rowSpacing: 2
+                                Repeater {
+                                    model: [["x", qsTr("X"), false], ["y", qsTr("Y"), true], ["w", qsTr("Largura"), false], ["h", qsTr("Altura"), true]]
+                                    delegate: ColumnLayout {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        spacing: 0
+                                        Label { text: modelData[1]; color: editor.mutedColor; font.pixelSize: 12 }
+                                        SyncedField {
+                                            objectName: "sceneGeometry-" + modelData[0]
+                                            Layout.fillWidth: true
+                                            enabled: editor.selectedLayer !== null && !editor.selectedLayer.locked
+                                            modelText: editor.selectedLayer ? String(editor.px(editor.selectedLayer[modelData[0]], modelData[2])) : ""
+                                            validator: IntValidator { bottom: -4000; top: 8000 }
+                                            inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                            rightPadding: 28
+                                            Accessible.name: qsTr("%1 em pixels de referência").arg(modelData[1])
+                                            onEditingFinished: editor.setGeometryField(modelData[0], text)
+                                            Label { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: "px"; color: editor.mutedColor; font.pixelSize: 11 }
+                                        }
+                                    }
+                                }
+                            }
+                            CheckBox {
+                                objectName: "sceneKeepAspect"
+                                text: qsTr("Manter proporção")
+                                checked: editor.keepAspect
+                                onToggled: editor.keepAspect = checked
+                            }
+                        }
+
+                        // Alinhar
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: editor.selection.length > 0
+                            spacing: 4
+                            Label { text: qsTr("Alinhar"); color: editor.textColor; font.bold: true }
+                            Label {
+                                text: editor.selection.length > 1 ? qsTr("Pelos limites da seleção") : qsTr("Pelos limites da cena")
+                                color: editor.mutedColor; font.pixelSize: 12
+                            }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: 3
+                                columnSpacing: 4
+                                rowSpacing: 4
+                                Repeater {
+                                    model: [["left", qsTr("Esquerda")], ["hcenter", qsTr("Centro H")], ["right", qsTr("Direita")],
+                                            ["top", qsTr("Topo")], ["vcenter", qsTr("Centro V")], ["bottom", qsTr("Base")]]
+                                    delegate: Button {
+                                        required property var modelData
+                                        objectName: "sceneAlign-" + modelData[0]
+                                        Layout.fillWidth: true
+                                        text: modelData[1]
+                                        enabled: editor.selection.length > 0
+                                        Accessible.name: qsTr("Alinhar: %1").arg(modelData[1])
+                                        onClicked: editor.edit("align", {layerIds: editor.selection, mode: modelData[0]}, qsTr("Alinhamento aplicado."))
+                                    }
+                                }
+                            }
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Button { objectName: "sceneDuplicate"; text: qsTr("Duplicar"); onClicked: editor.edit("duplicate", {layerIds: editor.selection}, qsTr("Camadas duplicadas.")) }
+                                Button { objectName: "sceneCopy"; text: qsTr("Copiar"); onClicked: editor.edit("copy", {layerIds: editor.selection}, qsTr("%n camada(s) copiada(s).", "", editor.selection.length)) }
+                                Button {
+                                    objectName: "scenePaste"; text: qsTr("Colar")
+                                    enabled: !!editor.snapshot && editor.snapshot.clipboard > 0
+                                    onClicked: editor.edit("paste", {}, qsTr("Camadas coladas."))
+                                }
+                                Button {
+                                    objectName: "sceneRemoveSelection"; text: qsTr("Remover")
+                                    onClicked: editor.edit("remove-layers", {layerIds: editor.selection}, qsTr("Camadas removidas. Desfazer está disponível."))
+                                }
+                            }
+                        }
+
+                        // Tratamento da foto (receita declarativa, master intacto).
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            visible: editor.selectedLayer !== null && editor.selectedLayer.kind === "image"
+                            spacing: 4
+                            Label { text: qsTr("Tratamento da foto"); color: editor.textColor; font.bold: true }
+                            Label {
+                                Layout.fillWidth: true
+                                wrapMode: Text.WordWrap
+                                color: editor.mutedColor; font.pixelSize: 12
+                                text: editor.selectedLayer && editor.selectedLayer.kind === "image"
+                                    ? qsTr("Fonte: %1 — o original não é alterado.").arg(editor.masterName(editor.selectedLayer.mediaId)) : ""
+                            }
+                            Label {
+                                objectName: "sceneRecipeBackendNotice"
+                                Layout.fillWidth: true
+                                visible: !editor.recipeEffectsAvailable
+                                wrapMode: Text.WordWrap
+                                color: editor.warningColor; font.pixelSize: 12
+                                text: editor.recipeBackendNotice
+                            }
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Repeater {
+                                    model: [["none", qsTr("Original")], ["mono", qsTr("Mono")], ["warm", qsTr("Quente")], ["cool", qsTr("Frio")]]
+                                    delegate: Button {
+                                        required property var modelData
+                                        objectName: "scenePreset-" + modelData[0]
+                                        text: modelData[1]
+                                        checkable: true
+                                        checked: !!editor.selectedLayer && editor.selectedLayer.recipe.preset === modelData[0]
+                                        onClicked: editor.edit("set-recipe", {layerId: editor.selectedLayer.id, recipe: {preset: modelData[0]}})
+                                    }
+                                }
+                            }
+                            ComboBox {
+                                // Compatibilidade com provas anteriores; o seletor visível acima é o principal.
+                                objectName: "sceneRecipePreset"
+                                visible: false
+                                model: ["none", "mono", "warm", "cool"]
+                                currentIndex: editor.selectedLayer ? Math.max(0, model.indexOf(editor.selectedLayer.recipe.preset)) : 0
+                                onActivated: function(index) { editor.edit("set-recipe", {layerId: editor.selectedLayer.id, recipe: {preset: model[index]}}) }
+                            }
+                            Repeater {
+                                model: [["brightness", qsTr("Brilho"), -1, 1, 0], ["saturation", qsTr("Saturação"), 0, 2, 1],
+                                        ["focalX", qsTr("Ponto focal horizontal"), 0, 1, 0.5], ["focalY", qsTr("Ponto focal vertical"), 0, 1, 0.5]]
+                                delegate: ColumnLayout {
+                                    id: recipeRow
+                                    required property var modelData
+                                    Layout.fillWidth: true
+                                    spacing: 0
+                                    readonly property real current: editor.selectedLayer && editor.selectedLayer.recipe
+                                        ? Number(editor.selectedLayer.recipe[modelData[0]]) : modelData[4]
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Label { text: modelData[1]; color: editor.mutedColor; font.pixelSize: 12; Layout.fillWidth: true }
+                                        Label {
+                                            color: editor.textColor; font.pixelSize: 12
+                                            text: modelData[0] === "brightness" ? qsTr("%1%").arg(Math.round(100 + recipeSlider.value * 100))
+                                                : qsTr("%1%").arg(Math.round(recipeSlider.value * 100))
+                                        }
+                                    }
+                                    Slider {
+                                        id: recipeSlider
+                                        objectName: "sceneRecipe-" + modelData[0]
+                                        Layout.fillWidth: true
+                                        from: modelData[2]; to: modelData[3]
+                                        value: recipeRow.current
+                                        stepSize: 0.01
+                                        Accessible.name: modelData[1]
+                                        onPressedChanged: if (!pressed && editor.selectedLayer) {
+                                            const recipe = {}
+                                            recipe[modelData[0]] = value
+                                            editor.edit("set-recipe", {layerId: editor.selectedLayer.id, recipe: recipe})
+                                        }
+                                    }
+                                }
+                            }
+                            Label { text: qsTr("Enquadramento"); color: editor.mutedColor; font.pixelSize: 12 }
+                            ComboBox {
+                                objectName: "sceneRecipeFit"
+                                Layout.fillWidth: true
+                                model: [qsTr("Preencher (recorta)"), qsTr("Conter (mostra tudo)")]
+                                readonly property var values: ["cover", "contain"]
+                                currentIndex: editor.selectedLayer && editor.selectedLayer.recipe ? Math.max(0, values.indexOf(editor.selectedLayer.recipe.fit)) : 0
+                                onActivated: function(index) { editor.edit("set-recipe", {layerId: editor.selectedLayer.id, recipe: {fit: values[index]}}) }
+                            }
+                        }
+
+                        // Tipografia
+                        ColumnLayout {
+                            id: typography
+                            Layout.fillWidth: true
+                            visible: editor.selectedLayer !== null && editor.selectedLayer.kind === "text"
+                            spacing: 4
+                            readonly property var style: editor.selectedLayer && editor.selectedLayer.style ? editor.selectedLayer.style : ({})
+                            Label { text: qsTr("Texto"); color: editor.textColor; font.bold: true }
+                            SyncedArea {
+                                objectName: "sceneTextContent"
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 64
+                                wrapMode: TextEdit.Wrap
+                                modelText: editor.selectedLayer && editor.selectedLayer.kind === "text" ? editor.selectedLayer.text : ""
+                                Accessible.name: qsTr("Conteúdo do texto")
+                                onEditingFinished: if (editor.selectedLayer && editor.selectedLayer.kind === "text" && text !== editor.selectedLayer.text)
+                                    editor.edit("set-text", {layerId: editor.selectedLayer.id, text: text})
+                            }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: 2
+                                columnSpacing: 6
+                                Label { text: qsTr("Tamanho"); color: editor.mutedColor; font.pixelSize: 12 }
+                                SyncedField {
+                                    objectName: "sceneTextSize"
+                                    Layout.fillWidth: true
+                                    modelText: typography.style.fontSize !== undefined ? String(Math.round(typography.style.fontSize * editor.referenceHeight)) : ""
+                                    validator: IntValidator { bottom: 8; top: 360 }
+                                    rightPadding: 28
+                                    Accessible.name: qsTr("Tamanho da fonte em pixels de referência")
+                                    onEditingFinished: editor.edit("set-text", {layerId: editor.selectedLayer.id,
+                                                                               style: {fontSize: Number(text) / editor.referenceHeight}})
+                                    Label { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: "px"; color: editor.mutedColor; font.pixelSize: 11 }
+                                }
+                                Label { text: qsTr("Cor"); color: editor.mutedColor; font.pixelSize: 12 }
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Rectangle {
+                                        Layout.preferredWidth: 24; Layout.preferredHeight: 24; radius: 4
+                                        color: typography.style.color || editor.textColor
+                                        border.color: editor.borderColor
+                                    }
+                                    SyncedField {
+                                        objectName: "sceneTextColor"
+                                        Layout.fillWidth: true
+                                        modelText: typography.style.color || ""
+                                        validator: RegularExpressionValidator { regularExpression: /#[0-9a-fA-F]{6}/ }
+                                        Accessible.name: qsTr("Cor do texto em hexadecimal")
+                                        onEditingFinished: editor.edit("set-text", {layerId: editor.selectedLayer.id, style: {color: text}})
+                                    }
+                                }
+                            }
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Repeater {
+                                    model: ["#f2f6fb", "#0b1620", "#13bdf2", "#f2b84b", "#ff6b73"]
+                                    delegate: Rectangle {
+                                        required property string modelData
+                                        width: 28; height: 28; radius: 14
+                                        color: modelData
+                                        border.color: editor.borderColor
+                                        Accessible.role: Accessible.Button
+                                        Accessible.name: qsTr("Usar cor %1").arg(modelData)
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            onClicked: editor.edit("set-text", {layerId: editor.selectedLayer.id, style: {color: modelData}})
+                                        }
+                                    }
+                                }
+                            }
+                            Flow {
+                                Layout.fillWidth: true
+                                spacing: 4
+                                Repeater {
+                                    model: [["weight", "regular", qsTr("Regular")], ["weight", "bold", qsTr("Negrito")],
+                                            ["align", "left", qsTr("Esquerda")], ["align", "center", qsTr("Centro")], ["align", "right", qsTr("Direita")],
+                                            ["family", "sans", qsTr("Sans")], ["family", "serif", qsTr("Serif")], ["family", "mono", qsTr("Mono")]]
+                                    delegate: Button {
+                                        required property var modelData
+                                        objectName: "sceneText-" + modelData[0] + "-" + modelData[1]
+                                        text: modelData[2]
+                                        checkable: true
+                                        checked: !!editor.selectedLayer && !!editor.selectedLayer.style
+                                            && editor.selectedLayer.style[modelData[0]] === modelData[1]
+                                        onClicked: {
+                                            const style = {}
+                                            style[modelData[0]] = modelData[1]
+                                            editor.edit("set-text", {layerId: editor.selectedLayer.id, style: style})
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Camadas
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label { text: qsTr("Camadas"); color: editor.textColor; font.bold: true; Layout.fillWidth: true }
+                            Label { text: String(editor.layers.length); color: editor.mutedColor }
+                        }
+                        Label {
+                            visible: editor.layers.length === 0
+                            text: qsTr("Nenhuma camada nesta cena.")
+                            color: editor.mutedColor
+                        }
+                        ListView {
+                            objectName: "sceneLayerList"
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: Math.min(contentHeight, 260)
+                            interactive: contentHeight > height
+                            clip: true
+                            spacing: 4
+                            model: editor.layers.slice().reverse()
+                            delegate: RowLayout {
+                                required property var modelData
+                                required property int index
+                                width: ListView.view.width
+                                spacing: 2
+                                Button {
+                                    Layout.fillWidth: true
+                                    text: (modelData.kind === "text" ? "T  " : "▣  ") + modelData.name
+                                    highlighted: editor.selection.indexOf(modelData.id) >= 0
+                                    Accessible.name: qsTr("Selecionar camada %1").arg(modelData.name)
+                                    onClicked: editor.edit("select", {layerId: modelData.id})
+                                }
+                                Button {
+                                    text: modelData.visible ? "◉" : "○"
+                                    implicitWidth: 36
+                                    Accessible.name: modelData.visible ? qsTr("Ocultar %1").arg(modelData.name) : qsTr("Mostrar %1").arg(modelData.name)
+                                    onClicked: editor.edit("set-flag", {layerId: modelData.id, flag: "visible", value: !modelData.visible})
+                                }
+                                Button {
+                                    text: modelData.locked ? "🔒" : "🔓"
+                                    implicitWidth: 36
+                                    Accessible.name: modelData.locked ? qsTr("Desbloquear %1").arg(modelData.name) : qsTr("Bloquear %1").arg(modelData.name)
+                                    onClicked: editor.edit("set-flag", {layerId: modelData.id, flag: "locked", value: !modelData.locked})
+                                }
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            enabled: editor.selectedLayer !== null
+                            Button { Layout.fillWidth: true; text: qsTr("↑ Subir"); onClicked: editor.edit("reorder", {layerId: editor.selectedLayer.id, index: editor.layers.length}) }
+                            Button { Layout.fillWidth: true; text: qsTr("↓ Descer"); onClicked: editor.edit("reorder", {layerId: editor.selectedLayer.id, index: 0}) }
                         }
                     }
                 }
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: 4
-                    Repeater {
-                        model: [["left", "⇤"], ["hcenter", "↔"], ["right", "⇥"], ["top", "⤒"], ["vcenter", "↕"], ["bottom", "⤓"]]
-                        delegate: Button {
-                            required property var modelData
-                            objectName: "sceneAlign-" + modelData[0]
-                            text: modelData[1]
-                            enabled: editor.selection.length > 0
-                            Accessible.name: qsTr("Alinhar %1").arg(modelData[0])
-                            onClicked: editor.edit("align", {layerIds: editor.selection, mode: modelData[0]})
-                        }
-                    }
+            }
+        }
+    }
+
+    // Fechar com alterações pendentes: salvar, manter no rascunho ou continuar.
+    Dialog {
+        id: closeGuard
+        objectName: "sceneCloseGuard"
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(editor.width - 48, 480)
+        title: qsTr("Há alterações não salvas")
+        closePolicy: Popup.CloseOnEscape
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Salve agora ou feche mantendo as alterações no rascunho; ele será oferecido na próxima abertura.")
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                    objectName: "sceneCloseKeepEditing"
+                    text: qsTr("Continuar editando")
+                    onClicked: closeGuard.close()
                 }
-                RowLayout {
-                    enabled: editor.selectedLayer !== null
-                    Button { text: qsTr("Frente"); onClicked: editor.edit("reorder", {layerId: editor.selectedLayer.id, index: editor.layers.length}) }
-                    Button { text: qsTr("Trás"); onClicked: editor.edit("reorder", {layerId: editor.selectedLayer.id, index: 0}) }
-                    Button { text: qsTr("Remover"); onClicked: editor.edit("remove-layer", {layerId: editor.selectedLayer.id}) }
+                Button {
+                    objectName: "sceneCloseKeepDraft"
+                    text: qsTr("Fechar e manter rascunho")
+                    onClicked: { closeGuard.close(); editor.closeRequested() }
                 }
-                Label { text: qsTr("Tratamento"); color: editor.textColor; font.bold: true; visible: editor.selectedLayer !== null }
-                GridLayout {
-                    visible: editor.selectedLayer !== null
-                    columns: 2
-                    Label { text: qsTr("Preset"); color: editor.mutedColor }
-                    ComboBox {
-                        objectName: "sceneRecipePreset"
-                        model: ["none", "mono", "warm", "cool"]
-                        currentIndex: editor.selectedLayer ? model.indexOf(editor.selectedLayer.recipe.preset) : 0
-                        onActivated: function(index) { editor.edit("set-recipe", {layerId: editor.selectedLayer.id, recipe: {preset: model[index]}}) }
-                    }
-                    Label { text: qsTr("Brilho"); color: editor.mutedColor }
-                    Slider {
-                        from: -1; to: 1
-                        value: editor.selectedLayer ? editor.selectedLayer.recipe.brightness : 0
-                        onPressedChanged: if (!pressed) editor.edit("set-recipe", {layerId: editor.selectedLayer.id, recipe: {brightness: value}})
-                    }
-                    Label { text: qsTr("Saturação"); color: editor.mutedColor }
-                    Slider {
-                        from: 0; to: 2
-                        value: editor.selectedLayer ? editor.selectedLayer.recipe.saturation : 1
-                        onPressedChanged: if (!pressed) editor.edit("set-recipe", {layerId: editor.selectedLayer.id, recipe: {saturation: value}})
-                    }
-                    Label { text: qsTr("Enquadrar"); color: editor.mutedColor }
-                    ComboBox {
-                        model: ["cover", "contain"]
-                        currentIndex: editor.selectedLayer ? model.indexOf(editor.selectedLayer.recipe.fit) : 0
-                        onActivated: function(index) { editor.edit("set-recipe", {layerId: editor.selectedLayer.id, recipe: {fit: model[index]}}) }
-                    }
+                Button {
+                    objectName: "sceneCloseSave"
+                    text: qsTr("Salvar e fechar")
+                    highlighted: true
+                    onClicked: { closeGuard.close(); editor.save(function() { editor.closeRequested() }) }
                 }
-                Item { Layout.fillHeight: true }
             }
         }
     }

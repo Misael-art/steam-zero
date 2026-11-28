@@ -1917,6 +1917,9 @@ Rectangle {
                 mutedColor: panel.mutedColor
                 accentColor: panel.cyanColor
                 errorColor: panel.redColor
+                warningColor: panel.amberColor
+                visualScale: panel.visualScale
+                reducedMotion: panel.reducedMotion
                 minimumInteractiveTarget: panel.minimumInteractiveTarget
                 onCloseRequested: panel.sceneMode = false
             }

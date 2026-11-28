@@ -181,3 +181,152 @@ def test_budgets_and_refusals_leave_history_intact() -> None:
         session.drop_master(a, 0.5, 0.5, width=0.05)
     with pytest.raises(sa.SceneAuthoringError, match="limite"):
         session.drop_master(a, 0.5, 0.5)
+
+
+def test_inspector_geometry_text_typography_and_rename_are_undoable() -> None:
+    session, a, _b = _session()
+    layer = session.drop_master(a, 0.5, 0.5)
+    exact = session.set_geometry(layer, x=0.1, y=0.2, w=0.4, h=0.3)
+    assert (exact["x"], exact["y"], exact["w"], exact["h"]) == (0.1, 0.2, 0.4, 0.3)
+    partial = session.set_geometry(layer, w=0.5)
+    assert (partial["x"], partial["w"], partial["h"]) == (0.1, 0.5, 0.3)
+    with pytest.raises(sa.SceneAuthoringError):
+        session.set_geometry(layer, w=0.0)
+    assert session.layer(layer)["w"] == 0.5
+    with pytest.raises(sa.SceneAuthoringError):
+        session.set_text(layer, text="foto não é texto")
+
+    text = session.add_text("Título", 0.1, 0.1)
+    assert session.layer(text)["style"] == sa.default_text_style()
+    styled = session.set_text(
+        text, text="Meridiano Boreal", fontSize=0.12, color="#FFAA00", weight="regular"
+    )
+    assert styled["text"] == "Meridiano Boreal"
+    assert styled["style"]["color"] == "#ffaa00"
+    assert styled["style"]["fontSize"] == 0.12
+    for bad in ({"color": "red"}, {"weight": "black"}, {"align": "justify"}, {"kerning": 1}):
+        with pytest.raises(sa.SceneAuthoringError):
+            session.set_text(text, **bad)
+    assert session.layer(text)["style"]["weight"] == "regular"
+    session.rename_layer(text, "Título da cena")
+    assert session.layer(text)["name"] == "Título da cena"
+    with pytest.raises(sa.SceneAuthoringError):
+        session.rename_layer(text, "   ")
+    session.undo()
+    session.undo()
+    assert session.layer(text)["style"] == sa.default_text_style()
+
+
+def test_copy_paste_duplicate_keep_masters_and_select_the_copies() -> None:
+    session, a, b = _session()
+    first = session.drop_master(a, 0.3, 0.3)
+    second = session.drop_master(b, 0.7, 0.7)
+    session.set_recipe(first, preset="mono")
+    assert session.copy([second, first]) == 2
+    before = session.document
+    pasted = session.paste()
+    assert len(pasted) == 2 and set(pasted).isdisjoint({first, second})
+    assert session.selection == pasted
+    layers = session.layers()
+    copy_first = next(layer for layer in layers if layer["id"] == pasted[0])
+    assert copy_first["mediaId"] == a and copy_first["recipe"]["preset"] == "mono"
+    assert copy_first["x"] == pytest.approx(session.layer(first)["x"] + sa.PASTE_OFFSET)
+    assert session.document["masters"] == before["masters"]
+    session.paste()
+    assert len(session.layers()) == 6
+    dup = session.duplicate([first])
+    assert len(dup) == 1 and session.layer(dup[0])["mediaId"] == a
+    session.set_flag(first, "locked", True)
+    with pytest.raises(sa.SceneAuthoringError):
+        session.remove_layers([first, dup[0]])
+    assert len(session.layers()) == 7
+    session.remove_layers([dup[0], second])
+    assert len(session.layers()) == 5
+    session.undo()
+    assert len(session.layers()) == 7
+    with pytest.raises(sa.SceneAuthoringError):
+        sa.SceneAuthoringSession().paste()
+    with pytest.raises(sa.SceneAuthoringError):
+        session.copy([])
+
+
+def test_scene_rename_remove_and_dirty_tracking() -> None:
+    session = sa.SceneAuthoringSession()
+    assert not session.dirty
+    scene = session.add_scene("Detalhes")
+    assert session.dirty and session.scene_id == scene
+    session.rename_scene(scene, "Detalhes do jogo")
+    session.mark_saved()
+    assert not session.dirty
+    session.remove_scene(scene)
+    assert session.dirty and session.scene_id == "scene-1"
+    with pytest.raises(sa.SceneAuthoringError):
+        session.remove_scene("scene-1")
+    session.undo()
+    assert not session.dirty
+    assert [item["name"] for item in session.document["scenes"]][-1] == "Detalhes do jogo"
+
+
+def test_legacy_text_layer_gains_default_style_and_style_on_image_is_refused() -> None:
+    legacy = sa.new_document()
+    legacy["scenes"][0]["layers"].append(
+        {
+            "id": "text-1",
+            "kind": "text",
+            "name": "Antigo",
+            "text": "Antigo",
+            "x": 0.1,
+            "y": 0.1,
+            "w": 0.3,
+            "h": 0.08,
+            "visible": True,
+            "locked": False,
+            "recipe": sa.default_recipe(),
+        }
+    )
+    migrated = sa.validate_document(legacy)
+    assert migrated["scenes"][0]["layers"][0]["style"] == sa.default_text_style()
+    broken = sa.validate_document(legacy)
+    broken["scenes"][0]["layers"][0]["kind"] = "image"
+    broken["scenes"][0]["layers"][0]["mediaId"] = "0" * 64
+    with pytest.raises(sa.SceneAuthoringError):
+        sa.validate_document(broken)
+
+
+def test_compile_scene_matches_renderer_ir_and_reports_losses() -> None:
+    session, a, b = _session()
+    photo = session.drop_master(a, 0.4, 0.4)
+    plain = session.drop_master(b, 0.8, 0.8, width=0.1)
+    session.set_recipe(plain, fit="contain")
+    session.set_recipe(photo, preset="mono")
+    title = session.add_text("Oficina", 0.1, 0.1)
+    session.set_text(title, align="center", fontSize=0.1, color="#13bdf2")
+    session.set_flag(plain, "visible", False)
+    compiled = sa.compile_scene(session.document, "scene-1", lambda sha: f"file:///m/{sha}")
+    view = compiled["scene"]["views"][0]
+    assert view["id"] == sa.COMPILED_VIEW_ID
+    by_layer = {item["origin"]["layerId"]: item for item in view["elements"]}
+    image = by_layer[photo]
+    assert image["kind"] == "image" and image["source"] == f"file:///m/{a}"
+    layer = session.layer(photo)
+    assert image["layout"] == {
+        "x": layer["x"],
+        "y": layer["y"],
+        "width": layer["w"],
+        "height": layer["h"],
+    }
+    assert by_layer[plain]["appearance"]["visible"] is False
+    text = by_layer[title]
+    assert text["text"] == "Oficina" and text["layout"]["fontSize"] == 0.1
+    assert text["appearance"]["color"] == "#13bdf2"
+    assert [item["appearance"]["layer"] for item in view["elements"]] == [0, 1, 2]
+    losses = {(item["layerId"], item["feature"]) for item in compiled["fidelity"]["losses"]}
+    assert (photo, "recipe") in losses and (photo, "fit-cover") in losses
+    assert (title, "text-align") in losses
+    assert not any(layer_id == plain for layer_id, _ in losses)
+    assert compiled["fidelity"]["state"] == "partial"
+    clean = sa.SceneAuthoringSession()
+    clean.add_text("x", 0.1, 0.1)
+    assert sa.compile_scene(clean.document, "scene-1", str)["fidelity"]["state"] == "complete"
+    with pytest.raises(sa.SceneAuthoringError):
+        sa.compile_scene(clean.document, "scene-9", str)

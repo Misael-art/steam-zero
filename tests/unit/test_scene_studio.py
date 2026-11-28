@@ -97,3 +97,115 @@ def test_every_operation_persists_and_unknown_is_refused(tmp_path: Path) -> None
     assert reopened["media"][0]["status"] == "available"
     service.master_path(media).unlink()
     assert service.load("org.test.ops")["media"][0]["status"] == "missing"
+
+
+def test_inspector_clipboard_and_scene_operations_through_service(tmp_path: Path) -> None:
+    service = SceneStudioService(tmp_path / "scenes")
+    sid = service.create("org.test.inspector", "Inspetor")["sessionId"]
+    photo = tmp_path / "p.png"
+    photo.write_bytes(_png(32, 18) + b"payload")
+    media = service.import_media(sid, photo, origin="folder")["mediaId"]
+    layer = service.transact(sid, "drop", {"mediaId": media, "x": 0.5, "y": 0.5})["selection"][0]
+    snap = service.transact(sid, "set-geometry", {"layerId": layer, "x": 0.2, "w": 0.25})
+    placed = snap["document"]["scenes"][0]["layers"][0]
+    assert (placed["x"], placed["w"]) == (0.2, 0.25)
+    text = service.transact(sid, "add-text", {"text": "Olá", "x": 0.1, "y": 0.1})["selection"][0]
+    styled = service.transact(
+        sid, "set-text", {"layerId": text, "text": "Oficina", "style": {"align": "center"}}
+    )
+    assert styled["document"]["scenes"][0]["layers"][1]["style"]["align"] == "center"
+    service.transact(sid, "rename-layer", {"layerId": text, "name": "Título"})
+    copied = service.transact(sid, "copy", {"layerIds": [layer, text]})
+    assert copied["clipboard"] == 2
+    pasted = service.transact(sid, "paste", {})
+    assert len(pasted["selection"]) == 2
+    duplicated = service.transact(sid, "duplicate", {"layerIds": [layer]})
+    assert len(duplicated["document"]["scenes"][0]["layers"]) == 5
+    service.transact(sid, "remove-layers", {"layerIds": duplicated["selection"]})
+    scene = service.transact(sid, "add-scene", {"name": "Dois"})["sceneId"]
+    service.transact(sid, "rename-scene", {"sceneId": scene, "name": "Detalhes"})
+    removed = service.transact(sid, "remove-scene", {"sceneId": scene})
+    assert [item["id"] for item in removed["document"]["scenes"]] == ["scene-1"]
+    with pytest.raises(SceneAuthoringError):
+        service.transact(sid, "remove-scene", {"sceneId": "scene-1"})
+
+
+def test_draft_survives_session_loss_and_is_recovered_explicitly(tmp_path: Path) -> None:
+    service = SceneStudioService(tmp_path / "scenes")
+    created = service.create("org.test.draft", "Rascunho")
+    sid = created["sessionId"]
+    assert created["dirty"] is False and created["saved"] is False
+    edited = service.transact(sid, "add-text", {"text": "Antes da queda", "x": 0.1, "y": 0.1})
+    assert edited["dirty"] is True and edited["draftWrite"] == "saved"
+    # A new project with the same ID sees the older draft and cannot overwrite it.
+    parallel = service.create("org.test.draft", "outro")
+    assert parallel["draft"] == {"available": True, "pending": True}
+    # The editing process is gone; a new service on the same root recovers.
+    revived = SceneStudioService(tmp_path / "scenes")
+    reopened = revived.load("org.test.draft")
+    assert reopened["draft"] == {"available": True, "pending": True}
+    assert reopened["document"]["scenes"][0]["layers"] == []
+    rid = reopened["sessionId"]
+    # Edits before the decision never overwrite the older draft.
+    blocked = revived.transact(rid, "add-scene", {"name": "Outra"})
+    assert blocked["draftWrite"] == "blocked"
+    restored = revived.transact(rid, "restore-draft", {})
+    assert restored["document"]["scenes"][0]["layers"][0]["text"] == "Antes da queda"
+    assert restored["draft"]["pending"] is False
+    undone = revived.transact(rid, "undo", {})
+    assert undone["document"]["scenes"][0]["layers"] == []
+    revived.transact(rid, "redo", {})
+    saved = revived.save(rid)
+    assert saved["snapshot"]["dirty"] is False
+    assert saved["snapshot"]["draft"]["available"] is False
+    assert revived.list() == ["org.test.draft"]
+    with pytest.raises(SceneAuthoringError):
+        revived.create("org.test.draft", "duplicado")
+    final = revived.load("org.test.draft")
+    assert final["document"]["scenes"][0]["layers"][0]["text"] == "Antes da queda"
+    assert final["draft"] == {"available": False, "pending": False}
+
+
+def test_discarded_draft_and_failed_draft_write_never_fail_the_edit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = SceneStudioService(tmp_path / "scenes")
+    sid = service.create("org.test.discard", "Descartar")["sessionId"]
+    service.transact(sid, "add-text", {"text": "x", "x": 0.1, "y": 0.1})
+    other = SceneStudioService(tmp_path / "scenes")
+    rid = other.load("org.test.discard")["sessionId"]
+    dropped = other.transact(rid, "discard-draft", {})
+    assert dropped["draft"] == {"available": False, "pending": False}
+    with pytest.raises(SceneAuthoringError):
+        other.transact(rid, "restore-draft", {})
+
+    def boom(*_args: object, **_kwargs: object) -> None:
+        raise OSError("disco cheio")
+
+    monkeypatch.setattr("steamzero.domain.scene_authoring.save", boom)
+    failed = other.transact(rid, "add-text", {"text": "y", "x": 0.2, "y": 0.2})
+    assert failed["draftWrite"] == "failed"
+    assert failed["document"]["scenes"][0]["layers"][0]["text"] == "y"
+    assert failed["dirty"] is True
+
+
+def test_compiled_reads_saved_revision_and_reports_missing_master(tmp_path: Path) -> None:
+    service = SceneStudioService(tmp_path / "scenes")
+    sid = service.create("org.test.compiled", "Compilar")["sessionId"]
+    with pytest.raises(SceneAuthoringError):
+        service.compiled("org.test.compiled", "scene-1")
+    photo = tmp_path / "p.png"
+    photo.write_bytes(_png(32, 18) + b"payload")
+    media = service.import_media(sid, photo, origin="folder")["mediaId"]
+    service.transact(sid, "drop", {"mediaId": media, "x": 0.5, "y": 0.5})
+    service.save(sid)
+    service.transact(sid, "add-text", {"text": "só no rascunho", "x": 0.1, "y": 0.1})
+    compiled = service.compiled("org.test.compiled", "scene-1")
+    elements = compiled["scene"]["views"][0]["elements"]
+    assert [item["kind"] for item in elements] == ["image"]  # draft is not published
+    assert elements[0]["source"] == service.master_path(media).resolve().as_uri()
+    assert len(compiled["revision"]) == 64
+    service.master_path(media).unlink()
+    degraded = service.compiled("org.test.compiled", "scene-1")
+    assert degraded["fidelity"]["state"] == "partial"
+    assert any(loss["feature"] == "master-missing" for loss in degraded["fidelity"]["losses"])

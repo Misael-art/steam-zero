@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtTest
+import QtQuick.Window
 import "../../src/steamzero/ui/qml"
 
 Item {
@@ -74,6 +75,7 @@ Item {
         }
     }
 
+    Component { id: spyComponent; SignalSpy {} }
     SignalSpy { id: layoutSpy; target: graph; signalName: "layoutRequested" }
     SignalSpy { id: linkSpy; target: graph; signalName: "connectRequested" }
 
@@ -163,11 +165,23 @@ Item {
             const effects = editor.recipeEffects(editor.layers[0].recipe)
             verify(effects.some(function(e) { return e.type === "saturation" && e.parameters.amount === -1 }))
             verify(effects.some(function(e) { return e.type === "brightness" }))
-            tryVerify(function() {
-                const live = liveLayer(stage, editor.layers[0].id)
-                const loader = live ? findChild(live, "sceneLayerEffect") : null
-                return loader !== null && loader.status === Loader.Ready && loader.item.effects.length === 2
-            }, 5000)
+            if (editor.recipeEffectsAvailable) {
+                tryVerify(function() {
+                    const live = liveLayer(stage, editor.layers[0].id)
+                    const loader = live ? findChild(live, "sceneLayerEffect") : null
+                    return loader !== null && loader.status === Loader.Ready && loader.item.effects.length === 2
+                }, 5000)
+            } else {
+                // Software renderer: the recipe is kept but cannot be drawn; the original
+                // photo stays visible with an explicit notice instead of disappearing.
+                compare(GraphicsInfo.api, GraphicsInfo.Software)
+                tryVerify(function() {
+                    const live = liveLayer(stage, editor.layers[0].id)
+                    return live !== null && findChild(live, "sceneLayerImage").visible
+                        && findChild(live, "sceneLayerRecipeFallback").visible
+                }, 5000)
+                verify(find("sceneRecipeBackendNotice").visible)
+            }
             const composed = JSON.stringify(editor.layers)
 
             // Window resize: pixels change, normalized composition does not.
@@ -249,6 +263,114 @@ Item {
             panel.deleteSelectedInstance()
             tryVerify(function() { return panel.noticeIsError && panel.notice.indexOf("entrada") >= 0 }, 5000)
             compare(panel.menus.length, 2)
+        }
+
+        // Canonical JSON: a revision re-read from disk has sorted keys.
+        function canonical(value) {
+            if (Array.isArray(value))
+                return "[" + value.map(canonical).join(",") + "]"
+            if (value !== null && typeof value === "object")
+                return "{" + Object.keys(value).sort().map(function(key) {
+                    return JSON.stringify(key) + ":" + canonical(value[key])
+                }).join(",") + "}"
+            return JSON.stringify(value)
+        }
+
+        function reveal(item) {
+            loader.item.revealInspector(item)
+            wait(30)
+            return item
+        }
+
+        function typeInto(field, value) {
+            reveal(field)
+            mouseClick(field)
+            field.selectAll()
+            for (let i = 0; i < value.length; ++i)
+                keyClick(value[i])
+            keyClick(Qt.Key_Return)
+        }
+
+        function test_04_inspector_typography_shortcuts_close_guard_and_draft() {
+            panelLoader.active = false
+            // The whole inspector session runs in the reduced window.
+            loader.width = 1024; loader.height = 740
+            loader.active = true
+            let editor = loader.item
+            // A saved project is reopened, never overwritten by a new one.
+            tryVerify(function() { return editor.snapshot !== null && editor.layers.length === 2 }, 5000)
+            compare(editor.snapshot.saved, true)
+            compare(editor.dirty, false)
+            compare(editor.statusText, "Salvo")
+
+            // Numeric inspector in reference pixels, keeping the proportion.
+            const image = editor.layers[0]
+            editor.edit("select", {layerId: image.id})
+            tryVerify(function() { return editor.selectedLayer !== null }, 5000)
+            typeInto(find("sceneGeometry-x"), "100")
+            tryVerify(function() { return Math.abs(editor.layers[0].x - 100 / 1280) < 1e-9 }, 5000)
+            const ratio = editor.layers[0].w / editor.layers[0].h
+            typeInto(find("sceneGeometry-w"), "400")
+            tryVerify(function() { return Math.abs(editor.layers[0].w - 400 / 1280) < 1e-9 }, 5000)
+            fuzzyCompare(editor.layers[0].w / editor.layers[0].h, ratio, 1e-6)
+            verify(editor.dirty)
+            compare(editor.statusText, "Alterações não salvas")
+
+            // A refused value is reported next to the work and the field shows the document again.
+            const widthBefore = find("sceneGeometry-w").text
+            typeInto(find("sceneGeometry-w"), "0")
+            tryVerify(function() { return editor.noticeIsError }, 5000)
+            tryCompare(find("sceneGeometry-w"), "text", widthBefore, 5000)
+
+            // Text and typography through the inspector.
+            mouseClick(find("sceneAddText"))
+            tryVerify(function() { return editor.selectedLayer !== null && editor.selectedLayer.kind === "text" }, 5000)
+            mouseClick(reveal(find("sceneText-align-center")))
+            tryVerify(function() { return editor.selectedLayer.style.align === "center" }, 5000)
+            typeInto(find("sceneTextSize"), "90")
+            tryVerify(function() { return Math.abs(editor.selectedLayer.style.fontSize - 90 / 720) < 1e-9 }, 5000)
+            typeInto(find("sceneTextColor"), "#f2b84b")
+            tryVerify(function() { return editor.selectedLayer.style.color === "#f2b84b" }, 5000)
+
+            // Keyboard: copy, paste, nudge and delete act on the canvas selection.
+            const canvas = find("sceneCanvasFocus")
+            canvas.forceActiveFocus()
+            const textId = editor.selectedLayer.id
+            const textX = editor.selectedLayer.x
+            keyClick(Qt.Key_Right, Qt.ShiftModifier)
+            tryVerify(function() { return Math.abs(editor.selectedLayer.x - (textX + 10 / 1280)) < 1e-9 }, 5000)
+            keySequence("Ctrl+C")
+            tryVerify(function() { return editor.snapshot.clipboard === 1 }, 5000)
+            keySequence("Ctrl+V")
+            tryVerify(function() { return editor.layers.length === 4 && editor.selection[0] !== textId }, 5000)
+            canvas.forceActiveFocus()
+            keyClick(Qt.Key_Delete)
+            tryVerify(function() { return editor.layers.length === 3 }, 5000)
+            const composed = canonical(editor.layers)
+
+            // Closing with pending changes asks first; keeping the draft closes.
+            const closed = createTemporaryObject(spyComponent, harness, {target: editor, signalName: "closeRequested"})
+            mouseClick(find("sceneClose"))
+            const guard = find("sceneCloseGuard")
+            tryVerify(function() { return guard.opened }, 5000)
+            compare(closed.count, 0)
+            mouseClick(findChild(guard.contentItem, "sceneCloseKeepDraft"))
+            tryCompare(closed, "count", 1)
+
+            // Reopening offers the draft; the saved revision stays until the author chooses.
+            loader.active = false
+            loader.active = true
+            editor = loader.item
+            tryVerify(function() { return editor.snapshot !== null && editor.draftPending }, 5000)
+            compare(editor.layers.length, 2)
+            verify(find("sceneDraftBanner").visible)
+            mouseClick(find("sceneRestoreDraft"))
+            tryVerify(function() { return canonical(editor.layers) === composed }, 5000)
+            verify(editor.dirty)
+            verify(!editor.draftPending)
+            mouseClick(find("sceneSave"))
+            tryVerify(function() { return !editor.dirty && editor.notice.indexOf("salvo") >= 0 }, 5000)
+            compare(editor.snapshot.draft.available, false)
         }
     }
 }

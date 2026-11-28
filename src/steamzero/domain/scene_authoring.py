@@ -41,6 +41,14 @@ FITS = frozenset({"cover", "contain"})
 PRESETS = frozenset({"none", "mono", "warm", "cool"})
 ALIGN_MODES = frozenset({"left", "hcenter", "right", "top", "vcenter", "bottom"})
 HANDLES = frozenset({"nw", "n", "ne", "e", "se", "s", "sw", "w"})
+TEXT_FAMILIES = frozenset({"sans", "serif", "mono"})
+TEXT_WEIGHTS = frozenset({"regular", "bold"})
+TEXT_ALIGNS = frozenset({"left", "center", "right"})
+MIN_FONT_SIZE = 0.01
+MAX_FONT_SIZE = 0.5
+MAX_TEXT_CHARS = 500
+PASTE_OFFSET = 0.02
+_COLOR = re.compile(r"^#[0-9a-f]{6}$")
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 
@@ -82,6 +90,37 @@ def validate_recipe(recipe: Mapping[str, Any]) -> dict[str, Any]:
         raise SceneAuthoringError(f"preset desconhecido: {merged['preset']}")
     if merged["fit"] not in FITS:
         raise SceneAuthoringError(f"enquadramento desconhecido: {merged['fit']}")
+    return merged
+
+
+def default_text_style() -> dict[str, Any]:
+    """Typography of a text layer. ``fontSize`` is a fraction of the stage height."""
+    return {
+        "fontSize": 0.06,
+        "color": "#f2f6fb",
+        "weight": "bold",
+        "align": "left",
+        "family": "sans",
+    }
+
+
+def validate_text_style(style: Mapping[str, Any]) -> dict[str, Any]:
+    merged = {**default_text_style(), **dict(style)}
+    if set(merged) != set(default_text_style()):
+        raise SceneAuthoringError("tipografia contém campos não publicados")
+    merged["fontSize"] = _clamp(
+        _number(merged["fontSize"], "tamanho da fonte"), MIN_FONT_SIZE, MAX_FONT_SIZE
+    )
+    color = str(merged["color"]).lower()
+    if not _COLOR.match(color):
+        raise SceneAuthoringError("cor do texto precisa ser #rrggbb")
+    merged["color"] = color
+    if merged["weight"] not in TEXT_WEIGHTS:
+        raise SceneAuthoringError(f"peso de fonte desconhecido: {merged['weight']}")
+    if merged["align"] not in TEXT_ALIGNS:
+        raise SceneAuthoringError(f"alinhamento de texto desconhecido: {merged['align']}")
+    if merged["family"] not in TEXT_FAMILIES:
+        raise SceneAuthoringError(f"família de fonte desconhecida: {merged['family']}")
     return merged
 
 
@@ -198,6 +237,12 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
             if layer["w"] < MIN_SIZE or layer["h"] < MIN_SIZE:
                 raise SceneAuthoringError("camada abaixo do tamanho mínimo")
             layer["recipe"] = validate_recipe(layer.get("recipe", {}))
+            if layer["kind"] == "text":
+                if len(str(layer.get("text", ""))) > MAX_TEXT_CHARS:
+                    raise SceneAuthoringError("texto excede o limite publicado")
+                layer["style"] = validate_text_style(layer.get("style", {}))
+            elif "style" in layer:
+                raise SceneAuthoringError("tipografia só se aplica a camadas de texto")
     result: dict[str, Any] = document
     return result
 
@@ -260,6 +305,8 @@ class SceneAuthoringSession:
         self._data = validate_document(document or new_document())
         self._undo: list[dict[str, Any]] = []
         self._redo: list[dict[str, Any]] = []
+        self._baseline: dict[str, Any] = deepcopy(self._data)
+        self._clipboard: list[dict[str, Any]] = []
         self.selection: list[str] = []
         self.scene_id: str = str(self._data["scenes"][0]["id"])
         self._counter = 0
@@ -275,6 +322,29 @@ class SceneAuthoringSession:
     @property
     def can_redo(self) -> bool:
         return bool(self._redo)
+
+    @property
+    def dirty(self) -> bool:
+        """True when the document differs from the last saved or opened revision."""
+        return self._data != self._baseline
+
+    @property
+    def clipboard_size(self) -> int:
+        return len(self._clipboard)
+
+    def mark_saved(self) -> None:
+        self._baseline = deepcopy(self._data)
+
+    def replace_document(self, document: Mapping[str, Any]) -> None:
+        """Adopt a recovered revision (e.g. a draft) as one undoable edit."""
+        validated = validate_document(document)
+
+        def mutate(data: dict[str, Any]) -> None:
+            data.clear()
+            data.update(deepcopy(validated))
+
+        self._commit(mutate)
+        self._repair_context()
 
     def _scene(self, data: dict[str, Any] | None = None) -> dict[str, Any]:
         source = self._data if data is None else data
@@ -428,7 +498,7 @@ class SceneAuthoringSession:
                     "id": layer_id,
                     "kind": "text",
                     "name": text[:40] or "Texto",
-                    "text": text[:500],
+                    "text": text[:MAX_TEXT_CHARS],
                     "x": x,
                     "y": y,
                     "w": 0.3,
@@ -436,6 +506,7 @@ class SceneAuthoringSession:
                     "visible": True,
                     "locked": False,
                     "recipe": default_recipe(),
+                    "style": default_text_style(),
                 }
             )
 
@@ -587,6 +658,147 @@ class SceneAuthoringSession:
         recipe: dict[str, Any] = self.layer(layer_id)["recipe"]
         return recipe
 
+    def set_geometry(
+        self,
+        layer_id: str,
+        *,
+        x: float | None = None,
+        y: float | None = None,
+        w: float | None = None,
+        h: float | None = None,
+    ) -> dict[str, Any]:
+        """Exact numeric edit from the inspector (normalized stage units)."""
+        current = self.layer(layer_id)
+        values = {
+            "x": current["x"] if x is None else _clamp(_number(x, "x"), -1.0, 2.0),
+            "y": current["y"] if y is None else _clamp(_number(y, "y"), -1.0, 2.0),
+            "w": current["w"] if w is None else _number(w, "largura"),
+            "h": current["h"] if h is None else _number(h, "altura"),
+        }
+        if values["w"] < MIN_SIZE or values["h"] < MIN_SIZE:
+            raise SceneAuthoringError("camada abaixo do tamanho mínimo")
+        if values["w"] > 3.0 or values["h"] > 3.0:
+            raise SceneAuthoringError("camada acima do tamanho máximo")
+
+        def mutate(data: dict[str, Any]) -> None:
+            self._editable(data, layer_id).update(values)
+
+        self._commit(mutate)
+        return self.layer(layer_id)
+
+    def set_text(self, layer_id: str, *, text: str | None = None, **style: Any) -> dict[str, Any]:
+        """Edit the content and typography of a text layer."""
+        if self.layer(layer_id)["kind"] != "text":
+            raise SceneAuthoringError("camada não é de texto")
+
+        def mutate(data: dict[str, Any]) -> None:
+            layer = self._editable(data, layer_id)
+            if text is not None:
+                layer["text"] = str(text)
+            layer["style"] = validate_text_style({**layer.get("style", {}), **style})
+
+        self._commit(mutate)
+        return self.layer(layer_id)
+
+    def rename_layer(self, layer_id: str, name: str) -> None:
+        label = str(name).strip()[:80]
+        if not label:
+            raise SceneAuthoringError("nome da camada não pode ficar vazio")
+
+        def mutate(data: dict[str, Any]) -> None:
+            for layer in self._scene_layers(data):
+                if layer["id"] == layer_id:
+                    layer["name"] = label
+                    return
+            raise SceneAuthoringError(f"camada não existe: {layer_id}")
+
+        self._commit(mutate)
+
+    def copy(self, layer_ids: Sequence[str]) -> int:
+        """Copy layers to the session clipboard; the document is unchanged."""
+        if not layer_ids:
+            raise SceneAuthoringError("selecione ao menos uma camada para copiar")
+        order = {layer["id"]: i for i, layer in enumerate(self._scene()["layers"])}
+        chosen = sorted({str(item) for item in layer_ids}, key=lambda item: order.get(item, -1))
+        self._clipboard = [self.layer(item) for item in chosen]
+        return len(self._clipboard)
+
+    def paste(self) -> list[str]:
+        """Paste clipboard layers into the current scene with new IDs, offset and selected."""
+        if not self._clipboard:
+            raise SceneAuthoringError("a área de transferência está vazia")
+        return self._insert_copies(self._clipboard)
+
+    def duplicate(self, layer_ids: Sequence[str]) -> list[str]:
+        if not layer_ids:
+            raise SceneAuthoringError("selecione ao menos uma camada para duplicar")
+        order = {layer["id"]: i for i, layer in enumerate(self._scene()["layers"])}
+        chosen = sorted({str(item) for item in layer_ids}, key=lambda item: order.get(item, -1))
+        return self._insert_copies([self.layer(item) for item in chosen])
+
+    def _insert_copies(self, sources: Sequence[Mapping[str, Any]]) -> list[str]:
+        masters = {master["id"] for master in self._data["masters"]}
+        taken = [layer["id"] for layer in self._scene()["layers"]]
+        copies: list[dict[str, Any]] = []
+        for source in sources:
+            if source.get("kind") == "image" and source.get("mediaId") not in masters:
+                raise SceneAuthoringError("a foto copiada não está mais na biblioteca do projeto")
+            clone = deepcopy(dict(source))
+            clone["id"] = self._new_id(str(source["kind"]), taken)
+            taken.append(clone["id"])
+            clone["x"] = float(clone["x"]) + PASTE_OFFSET
+            clone["y"] = float(clone["y"]) + PASTE_OFFSET
+            clone["locked"] = False
+            copies.append(clone)
+        self._commit(lambda data: self._scene_layers(data).extend(deepcopy(copies)))
+        self.selection = [item["id"] for item in copies]
+        return list(self.selection)
+
+    def remove_layers(self, layer_ids: Sequence[str]) -> None:
+        ids = {str(item) for item in layer_ids}
+        if not ids:
+            raise SceneAuthoringError("selecione ao menos uma camada para remover")
+        for layer_id in ids:
+            self.layer(layer_id)
+
+        def mutate(data: dict[str, Any]) -> None:
+            layers = self._scene_layers(data)
+            for layer in layers:
+                if layer["id"] in ids and layer.get("locked"):
+                    raise SceneAuthoringError(f"camada bloqueada: {layer['id']}")
+            layers[:] = [layer for layer in layers if layer["id"] not in ids]
+
+        self._commit(mutate)
+        self._repair_context()
+
+    def rename_scene(self, scene_id: str, name: str) -> None:
+        label = str(name).strip()[:80]
+        if not label:
+            raise SceneAuthoringError("nome da cena não pode ficar vazio")
+
+        def mutate(data: dict[str, Any]) -> None:
+            for scene in data["scenes"]:
+                if scene["id"] == scene_id:
+                    scene["name"] = label
+                    return
+            raise SceneAuthoringError(f"cena não existe: {scene_id}")
+
+        self._commit(mutate)
+
+    def remove_scene(self, scene_id: str) -> None:
+        if scene_id not in {scene["id"] for scene in self._data["scenes"]}:
+            raise SceneAuthoringError(f"cena não existe: {scene_id}")
+        if len(self._data["scenes"]) == 1:
+            raise SceneAuthoringError("o projeto precisa de ao menos uma cena")
+        self._commit(
+            lambda data: data.__setitem__(
+                "scenes", [scene for scene in data["scenes"] if scene["id"] != scene_id]
+            )
+        )
+        if self.scene_id == scene_id:
+            self.scene_id = str(self._data["scenes"][0]["id"])
+            self.selection = []
+
     def remove_layer(self, layer_id: str) -> None:
         def mutate(data: dict[str, Any]) -> None:
             layers = self._scene_layers(data)
@@ -645,3 +857,87 @@ def save(path: Path, document: Mapping[str, Any]) -> None:
 
 def load(path: Path) -> dict[str, Any]:
     return parse(path.read_bytes())
+
+
+# --- compilation for the shared scene renderer -----------------------------
+
+COMPILED_VIEW_ID = "system"
+
+
+def _recipe_is_neutral(recipe: Mapping[str, Any]) -> bool:
+    return bool(
+        recipe["preset"] == "none" and recipe["brightness"] == 0.0 and recipe["saturation"] == 1.0
+    )
+
+
+def compile_scene(
+    document: Mapping[str, Any],
+    scene_id: str,
+    master_source: Callable[[str], str],
+) -> dict[str, Any]:
+    """Translate one authored scene into the compiled-scene IR of the Launcher.
+
+    The IR is the one ``SceneEsdeView`` already renders for imported scenes
+    (normalized ``layout`` and ``appearance`` per element), so the Studio and
+    the Launcher can draw the same persisted revision with the same component.
+    Anything that renderer does not execute yet is reported per layer in
+    ``fidelity.losses`` instead of being claimed as reproduced (section 22.8).
+    ``master_source`` maps a master SHA-256 to the URI the renderer loads.
+    """
+    data = validate_document(document)
+    scene = next((item for item in data["scenes"] if item["id"] == scene_id), None)
+    if scene is None:
+        raise SceneAuthoringError(f"cena não existe: {scene_id}")
+    elements: list[dict[str, Any]] = []
+    losses: list[dict[str, str]] = []
+
+    def lose(layer: Mapping[str, Any], feature: str, detail: str) -> None:
+        losses.append({"layerId": str(layer["id"]), "feature": feature, "detail": detail})
+
+    for index, layer in enumerate(scene["layers"]):
+        element: dict[str, Any] = {
+            "id": f"{scene_id}-{layer['id']}",
+            "name": str(layer["name"]),
+            "kind": layer["kind"],
+            "layout": {
+                "x": float(layer["x"]),
+                "y": float(layer["y"]),
+                "width": float(layer["w"]),
+                "height": float(layer["h"]),
+            },
+            "appearance": {"layer": index, "visible": bool(layer["visible"])},
+            "origin": {"kind": KIND, "sceneId": scene_id, "layerId": str(layer["id"])},
+        }
+        if layer["kind"] == "image":
+            element["source"] = master_source(str(layer["mediaId"]))
+            recipe = layer["recipe"]
+            if not _recipe_is_neutral(recipe):
+                lose(layer, "recipe", "tratamento de cor não é executado pelo renderer de cena")
+            if recipe["fit"] == "cover":
+                lose(layer, "fit-cover", "renderer de cena mostra a foto inteira (conter)")
+            if (recipe["focalX"], recipe["focalY"]) != (0.5, 0.5):
+                lose(layer, "focal-point", "ponto focal não é aplicado pelo renderer de cena")
+        else:
+            style = layer["style"]
+            element["text"] = str(layer.get("text", ""))
+            element["layout"]["fontSize"] = float(style["fontSize"])
+            element["appearance"]["color"] = str(style["color"])
+            if style["align"] != "left":
+                lose(layer, "text-align", "alinhamento horizontal do texto não é aplicado")
+            if style["family"] != "sans" or style["weight"] != "bold":
+                lose(layer, "text-font", "família e peso da fonte seguem o padrão do renderer")
+        elements.append(element)
+    return {
+        "scene": {
+            "id": scene_id,
+            "schemaVersion": 1,
+            "source": KIND,
+            "name": str(scene["name"]),
+            "views": [{"id": COMPILED_VIEW_ID, "elements": elements}],
+        },
+        "fidelity": {
+            "elements": len(elements),
+            "losses": losses,
+            "state": "partial" if losses else "complete",
+        },
+    }

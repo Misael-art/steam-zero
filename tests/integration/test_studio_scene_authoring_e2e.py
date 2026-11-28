@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import struct
@@ -17,6 +18,8 @@ from tests.integration.test_experience_journey_bridge_e2e import (  # noqa: F401
     journey_bridge,
 )
 from tests.integration.test_ui_shell_retrofe_import_late_response import RUNNER
+
+from steamzero.core import fs
 
 
 def _png(path: Path, width: int, height: int, rgb: tuple[int, int, int]) -> Path:
@@ -99,6 +102,63 @@ def test_scene_bridge_roundtrip_and_refusals(journey_bridge, tmp_path: Path) -> 
     )
     assert reopened["media"][0]["status"] == "available"
     assert reopened["document"] == saved["snapshot"]["document"]
+
+
+def test_failed_write_through_bridge_preserves_saved_project_and_session(
+    journey_bridge,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base, token, _ = journey_bridge
+    created = _request(
+        base,
+        token,
+        "/studio/scene/create",
+        method="POST",
+        payload={"projectId": "org.test.write-failure", "name": "Falha"},
+    )
+    sid = created["sessionId"]
+
+    def transact(operation: str, payload: dict[str, object]) -> dict[str, object]:
+        return _request(
+            base,
+            token,
+            "/studio/scene/transact",
+            method="POST",
+            payload={"sessionId": sid, "operation": operation, "payload": payload},
+        )
+
+    transact("add-text", {"text": "Salvo", "x": 0.1, "y": 0.1})
+    _request(base, token, "/studio/scene/save", method="POST", payload={"sessionId": sid})
+    scenes = tmp_path / "xdg-data" / "steamzero" / "scenes"
+    project = scenes / "org.test.write-failure.scene.json"
+    saved_bytes = project.read_bytes()
+    edited = transact("add-text", {"text": "Depois", "x": 0.2, "y": 0.2})
+    assert edited["dirty"] is True
+    real_write = fs.write_atomic
+
+    def disk_full(path: Path, data: bytes, **kwargs: object) -> None:
+        if path.name.endswith(".scene.json") and not path.name.endswith(".draft.json"):
+            raise OSError(errno.ENOSPC, "No space left on device")
+        real_write(path, data, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(fs, "write_atomic", disk_full)
+    try:
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            _request(base, token, "/studio/scene/save", method="POST", payload={"sessionId": sid})
+        detail = json.loads(refused.value.read().decode("utf-8"))
+        assert refused.value.code == 400
+        assert "preservado" in json.dumps(detail, ensure_ascii=False)
+        assert project.read_bytes() == saved_bytes
+        # The session keeps the unsaved edit; the author can retry after fixing the folder.
+        still = transact("select", {"layerId": None})
+        assert still["dirty"] is True
+        assert len(still["document"]["scenes"][0]["layers"]) == 2
+    finally:
+        monkeypatch.setattr(fs, "write_atomic", real_write)
+    retried = _request(base, token, "/studio/scene/save", method="POST", payload={"sessionId": sid})
+    assert retried["snapshot"]["dirty"] is False
+    assert project.read_bytes() != saved_bytes
 
 
 @pytest.mark.visual

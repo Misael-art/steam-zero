@@ -62,6 +62,9 @@ class SceneStudioService:
     def __init__(self, root: Path) -> None:
         self.root = root
         self._sessions: dict[str, tuple[str, sa.SceneAuthoringSession]] = {}
+        # Sessions opened while an older draft exists must not overwrite it
+        # before the author restores or discards that draft.
+        self._draft_pending: set[str] = set()
         self._lock = threading.RLock()
 
     def _project_path(self, project_id: str) -> Path:
@@ -72,18 +75,54 @@ class SceneStudioService:
     def _masters_dir(self) -> Path:
         return self.root / "masters"
 
+    def _draft_path(self, project_id: str) -> Path:
+        return self._project_path(project_id).with_name(f"{project_id}.scene.draft.json")
+
+    def _read_draft(self, project_id: str) -> dict[str, Any] | None:
+        try:
+            return sa.load(self._draft_path(project_id))
+        except FileNotFoundError:
+            return None
+        except (OSError, sa.SceneAuthoringError):
+            return None
+
+    def _write_draft(self, token: str) -> str:
+        """Persist the in-memory revision; never fails the edit that produced it."""
+        project_id, session = self._get(token)
+        if token in self._draft_pending:
+            return "blocked"
+        try:
+            if session.dirty:
+                fs.ensure_dir(self.root)
+                sa.save(self._draft_path(project_id), session.document)
+            else:
+                self._draft_path(project_id).unlink(missing_ok=True)
+        except (OSError, sa.SceneAuthoringError):
+            return "failed"
+        return "saved" if session.dirty else "none"
+
     def create(self, project_id: str, name: str) -> dict[str, Any]:
-        self._project_path(project_id)
+        if self._project_path(project_id).exists():
+            raise sa.SceneAuthoringError("projeto já existe; abra-o para continuar a edição")
         return self._open(project_id, sa.SceneAuthoringSession(sa.new_document(name)))
 
     def load(self, project_id: str) -> dict[str, Any]:
-        document = sa.load(self._project_path(project_id))
+        path = self._project_path(project_id)
+        draft = self._read_draft(project_id)
+        if not path.exists() and draft is not None:
+            # Never saved, but a draft survived: reopen an empty revision and
+            # offer the draft, so recovery is an explicit, undoable choice.
+            return self._open(project_id, sa.SceneAuthoringSession(sa.new_document()))
+        document = sa.load(path)
         return self._open(project_id, sa.SceneAuthoringSession(document))
 
     def _open(self, project_id: str, session: sa.SceneAuthoringSession) -> dict[str, Any]:
         token = secrets.token_urlsafe(18)
         with self._lock:
             self._sessions[token] = (project_id, session)
+            draft = self._read_draft(project_id)
+            if draft is not None and draft != session.document:
+                self._draft_pending.add(token)
         return self.snapshot(token)
 
     def _get(self, token: str) -> tuple[str, sa.SceneAuthoringSession]:
@@ -95,6 +134,7 @@ class SceneStudioService:
     def snapshot(self, token: str) -> dict[str, Any]:
         with self._lock:
             project_id, session = self._get(token)
+            draft = self._read_draft(project_id)
             return {
                 "sessionId": token,
                 "projectId": project_id,
@@ -103,6 +143,13 @@ class SceneStudioService:
                 "document": session.document,
                 "media": session.media_report(self._locate),
                 "history": {"canUndo": session.can_undo, "canRedo": session.can_redo},
+                "dirty": session.dirty,
+                "saved": self._project_path(project_id).exists(),
+                "clipboard": session.clipboard_size,
+                "draft": {
+                    "available": draft is not None and draft != session.document,
+                    "pending": token in self._draft_pending,
+                },
                 "masterRoot": str(self._masters_dir()),
             }
 
@@ -148,7 +195,7 @@ class SceneStudioService:
 
     def transact(self, token: str, operation: str, payload: Mapping[str, Any]) -> dict[str, Any]:
         with self._lock:
-            _project, session = self._get(token)
+            project_id, session = self._get(token)
             ids = [str(item) for item in payload.get("layerIds", [])]
             if operation == "drop":
                 session.drop_master(
@@ -164,8 +211,10 @@ class SceneStudioService:
                     float(payload["dy"]),
                     snap=bool(payload.get("snap", True)),
                 )
+                draft_status = self._write_draft(token)
                 snapshot = self.snapshot(token)
                 snapshot["guides"] = list(result.guides)
+                snapshot["draftWrite"] = draft_status
                 return snapshot
             elif operation == "resize":
                 keep = payload.get("keepAspect")
@@ -199,24 +248,107 @@ class SceneStudioService:
                 session.add_scene(str(payload["name"]))
             elif operation == "open-scene":
                 session.open_scene(str(payload["sceneId"]))
+            elif operation == "set-geometry":
+                session.set_geometry(
+                    str(payload["layerId"]),
+                    **{
+                        key: float(payload[key])
+                        for key in ("x", "y", "w", "h")
+                        if payload.get(key) is not None
+                    },
+                )
+            elif operation == "set-text":
+                style = dict(payload.get("style", {}))
+                text = payload.get("text")
+                session.set_text(
+                    str(payload["layerId"]), text=None if text is None else str(text), **style
+                )
+            elif operation == "rename-layer":
+                session.rename_layer(str(payload["layerId"]), str(payload["name"]))
+            elif operation == "copy":
+                session.copy(ids)
+            elif operation == "paste":
+                session.paste()
+            elif operation == "duplicate":
+                session.duplicate(ids)
+            elif operation == "remove-layers":
+                session.remove_layers(ids)
+            elif operation == "rename-scene":
+                session.rename_scene(str(payload["sceneId"]), str(payload["name"]))
+            elif operation == "remove-scene":
+                session.remove_scene(str(payload["sceneId"]))
+            elif operation == "restore-draft":
+                draft = self._read_draft(project_id)
+                if draft is None:
+                    raise sa.SceneAuthoringError("não há rascunho recuperável deste projeto")
+                session.replace_document(draft)
+                self._draft_pending.discard(token)
+            elif operation == "discard-draft":
+                self._draft_path(project_id).unlink(missing_ok=True)
+                self._draft_pending.discard(token)
+                return self.snapshot(token)
             elif operation == "undo":
                 session.undo()
             elif operation == "redo":
                 session.redo()
             else:
                 raise sa.SceneAuthoringError(f"operação de cena não permitida: {operation}")
-            return self.snapshot(token)
+            draft_status = self._write_draft(token)
+            snapshot = self.snapshot(token)
+            snapshot["draftWrite"] = draft_status
+            return snapshot
 
     def save(self, token: str) -> dict[str, Any]:
         with self._lock:
             project_id, session = self._get(token)
             fs.ensure_dir(self.root)
             sa.save(self._project_path(project_id), session.document)
+            session.mark_saved()
+            if token not in self._draft_pending:
+                # An older, unacknowledged draft is kept until restored or discarded.
+                self._draft_path(project_id).unlink(missing_ok=True)
             return {"status": "saved", "projectId": project_id, "snapshot": self.snapshot(token)}
+
+    def compiled(self, project_id: str, scene_id: str) -> dict[str, Any]:
+        """Compile the saved revision (never the draft) for the shared renderer.
+
+        Studio preview and Launcher read this same persisted revision. Masters
+        that are missing or changed are reported as losses, not drawn as success.
+        """
+        with self._lock:
+            path = self._project_path(project_id)
+            if not path.exists():
+                raise sa.SceneAuthoringError("projeto ainda não foi salvo")
+            revision = path.read_bytes()
+            document = sa.parse(revision)
+            masters = self._masters_dir()
+            result = sa.compile_scene(
+                document, scene_id, lambda media_id: (masters / media_id).resolve().as_uri()
+            )
+            unavailable = [
+                report
+                for report in (sa.resolve_master(m, self._locate) for m in document["masters"])
+                if report["status"] != "available"
+            ]
+            for report in unavailable:
+                result["fidelity"]["losses"].append(
+                    {
+                        "layerId": "",
+                        "feature": f"master-{report['status']}",
+                        "detail": f"foto {report['mediaId'][:12]} {report['status']}",
+                    }
+                )
+            if result["fidelity"]["losses"]:
+                result["fidelity"]["state"] = "partial"
+            result["revision"] = sa.master_id(revision)
+            result["projectId"] = project_id
+            return result
 
     def list(self) -> list[str]:
         if not self.root.is_dir():
             return []
         return sorted(
-            path.name.removesuffix(".scene.json") for path in self.root.glob("*.scene.json")
+            path.name.removesuffix(".scene.json")
+            for path in self.root.glob("*.scene.json")
+            if not path.name.endswith(".scene.draft.json")
         )
