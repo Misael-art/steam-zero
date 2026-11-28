@@ -526,5 +526,29 @@ Item {
             mouseClick(reveal(find("sceneWheelSide-grayscale")))
             tryVerify(function() { return editor.selectedLayer.wheel.side.mode === "grayscale" && editor.dirty }, 5000)
         }
+
+        function test_07_crop_and_mask_through_the_inspector() {
+            let editor = loader.item
+            const imageIndex = editor.layers.findIndex(function(layer) { return layer.kind === "image" })
+            const layerId = editor.layers[imageIndex].id
+            editor.edit("select", {layerId: layerId})
+            tryVerify(function() { return editor.selectedLayer && editor.selectedLayer.id === layerId }, 5000)
+            const master = editor.masters.filter(function(m) { return m.id === editor.selectedLayer.mediaId })[0]
+            typeInto(find("sceneCrop-left"), "20")
+            tryVerify(function() { return editor.selectedLayer.recipe.crop && editor.selectedLayer.recipe.crop.left === 0.2 }, 5000)
+            mouseClick(reveal(find("sceneMask-rounded")))
+            tryVerify(function() { return editor.selectedLayer.recipe.mask && editor.selectedLayer.recipe.mask.shape === "rounded" }, 5000)
+            const stage = find("sceneStage")
+            let image = null
+            tryVerify(function() {
+                const live = liveLayer(stage, layerId)
+                image = live ? findChild(live, "sceneLayerImage") : null
+                return image !== null && image.status === Image.Ready
+                    && Math.abs(image.sourceClipRect.width - 0.8 * master.width) < 1
+            }, 5000)
+            fuzzyCompare(image.implicitWidth, 0.8 * master.width, 1)
+            mouseClick(reveal(find("sceneMask-none")))
+            tryVerify(function() { return !editor.selectedLayer.recipe.mask }, 5000)
+        }
     }
 }

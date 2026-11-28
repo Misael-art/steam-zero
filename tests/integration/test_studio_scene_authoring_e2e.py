@@ -216,6 +216,7 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     assert "FAIL!" not in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_03" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_06" in output, output[-7000:]
+    assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_07" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_05" in output, output[-7000:]
 
 
@@ -255,7 +256,19 @@ def test_saved_revision_renders_the_same_in_studio_and_shared_renderer(tmp_path:
     second = service.import_media(sid, tall, origin="library")["mediaId"]
     a = service.transact(sid, "drop", {"mediaId": first, "x": 0.3, "y": 0.4})["selection"][0]
     service.transact(sid, "set-geometry", {"layerId": a, "x": 0.05, "y": 0.1, "w": 0.4, "h": 0.5})
-    service.transact(sid, "set-recipe", {"layerId": a, "recipe": {"focalX": 0.9, "fit": "cover"}})
+    service.transact(
+        sid,
+        "set-recipe",
+        {
+            "layerId": a,
+            "recipe": {
+                "focalX": 0.9,
+                "fit": "cover",
+                "crop": {"left": 0.1, "bottom": 0.2},
+                "mask": {"shape": "rounded", "radius": 0.2},
+            },
+        },
+    )
     b = service.transact(sid, "drop", {"mediaId": second, "x": 0.7, "y": 0.5})["selection"][0]
     service.transact(sid, "set-geometry", {"layerId": b, "x": 0.55, "y": 0.1, "w": 0.4, "h": 0.4})
     service.transact(
@@ -333,6 +346,17 @@ def test_saved_revision_renders_the_same_in_studio_and_shared_renderer(tmp_path:
     metric = next(
         (line.split("qml: ", 1)[-1] for line in output.splitlines() if "PARITY" in line), ""
     )
+    # Parity alone passes when both consumers fail alike: pin the mask itself.
+    # Layer "a" (x 0.05, y 0.1) has a rounded mask; its corner shows the stage
+    # background when the mask is drawn (RHI) and the photo when it is not.
+    from PIL import Image
+
+    rendered = Image.open(capture_dir / "launcher-renderer.png").convert("RGB")
+    corner = rendered.getpixel((int(0.05 * rendered.size[0]) + 2, int(0.1 * rendered.size[1]) + 2))
+    if "backend=3" in metric:
+        assert max(corner) < 60, corner
+    else:
+        assert max(corner) > 100, corner
     (capture_dir / "parity.json").write_text(
         json.dumps({"metric": metric, "revision": published["revision"]}), encoding="utf-8"
     )

@@ -72,7 +72,8 @@ Item {
             for (let i = 0; i < observed.length; ++i) {
                 const element = harness.config.compiled.views[0].elements[i]
                 const effects = element.appearance.effects || []
-                const expected = software && effects.length > 0 ? "partial" : "rendered"
+                const masked = !!element.appearance.mask && element.appearance.mask.shape !== "none"
+                const expected = software && (effects.length > 0 || masked) ? "partial" : "rendered"
                 compare(observed[i].state, expected, element.id)
             }
             // The editor-only "recipe not drawn" badge is chrome, not composition.

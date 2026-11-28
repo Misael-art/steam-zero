@@ -120,6 +120,15 @@ não são desenhadas: o foco continua distinguível por escala, opacidade e uma
 moldura geométrica, e a observação do item é `partial`. Movimento reduzido
 remove as transições.
 
+### Recorte e máscara (2026-11-28)
+
+"Tratamento da foto" ganhou máscara (nenhuma, arredondada com raio, elipse) e
+recorte por lado em % do original. Ambos são receita v2 não destrutiva; a
+compilação publica o recorte com as dimensões do master e editor e Launcher
+desenham pelo `sourceClipRect` e pelo `SceneMaskEffect`. Sem MultiEffect a
+máscara não é desenhada e o elemento fica `partial`, com aviso no inspetor.
+[Evidência](../09-operations/evidence/2026-11-28-studio-crop-mask/README.md).
+
 Próximos critérios do Studio, em ordem: wheel de master único da seção 22.5
 montada pela Cena, incluindo contorno; recorte e máscara; breakpoints e
 variantes por proporção; ações e dados tipados dos serviços em camadas.

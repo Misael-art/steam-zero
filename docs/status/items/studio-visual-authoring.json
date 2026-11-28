@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "24159c604469c7da80ebcb2948a1ea438e2d681892352895409613a2d251ad85",
+  "scopeDigest": "0ee801936296516f62b9654451810d2a2405d7d620a3cf144f88bf529571a0ef",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -44,7 +44,9 @@
     "src/steamzero/ui/qml/SceneWheelView.qml",
     "tests/qml/check_scene_wheel_view.qml",
     "tests/integration/test_scene_wheel_view.py",
-    "docs/09-operations/evidence/2026-11-28-studio-wheel-22-5"
+    "docs/09-operations/evidence/2026-11-28-studio-wheel-22-5",
+    "src/steamzero/ui/qml/SceneMaskEffect.qml",
+    "docs/09-operations/evidence/2026-11-28-studio-crop-mask"
   ],
   "dependsOn": [
     "SZ-THEME-STUDIO",
@@ -66,7 +68,8 @@
     "Cena compilada para o IR do renderer comum a partir da revisão salva, com perdas por camada explícitas.",
     "Cena do Studio escolhida por uma etapa da Jornada (authored-scene, v3), publicada à prévia e ao Launcher pela mesma revisão salva e desenhada pelo renderer comum com cor, cover/ponto focal exato e tipografia; paridade de pixels Studio × renderer em software e RHI.",
     "Efeitos de foto e timeline de entrada, saída e destaque por camada, com edição pela ponte, quadros-chave, prévia de rascunho e a mesma projeção persistida no Launcher.",
-    "Wheel de master único (22.5) pela Cena: masters da biblioteca, laterais monocromático/silhueta e centro colorido com contorno por alpha por receitas, escala/opacidade/transição no inspetor, navegação nos dois sentidos, interrupção, arte ausente, movimento reduzido e foco sem efeito; mesma revisão no Launcher; sem variantes persistidas."
+    "Wheel de master único (22.5) pela Cena: masters da biblioteca, laterais monocromático/silhueta e centro colorido com contorno por alpha por receitas, escala/opacidade/transição no inspetor, navegação nos dois sentidos, interrupção, arte ausente, movimento reduzido e foco sem efeito; mesma revisão no Launcher; sem variantes persistidas.",
+    "Recorte e máscara (arredondada/elipse) como receita v2 não destrutiva, pela interface, desenhados igual no Studio e no Launcher; partial sem MultiEffect."
   ],
   "evidence": [
     {
@@ -118,7 +121,7 @@
       "result": "passed"
     }
   ],
-  "nextAction": "Wheel 22.5 em fonte/Qt offscreen (software e RHI). Próximo lote: recortes e máscaras na Cena; depois breakpoints/variantes por proporção, dados e ações tipados nas camadas, round-trip de pacote e lacunas RetroFE/ES-DE. Instalação e prova física por último.",
+  "nextAction": "Wheel 22.5 e recorte/máscara em fonte/Qt offscreen. Próximo lote: breakpoints e variantes por proporção (Deck 16:10, Full HD 16:9, ultrawide 21:9) na Cena; depois dados e ações tipados nas camadas, round-trip de pacote e lacunas RetroFE/ES-DE. Instalação e prova física por último.",
   "activeWorkstreams": [
     "WS-2026-11-STUDIO-VISUAL-AUTHORING"
   ],

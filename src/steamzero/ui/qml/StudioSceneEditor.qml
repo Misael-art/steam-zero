@@ -342,6 +342,19 @@ Item {
         return snapshot && snapshot.masterRoot ? "file://" + snapshot.masterRoot + "/" + mediaId : ""
     }
 
+    function cropRect(layer) {
+        if (!layer || layer.kind !== "image" || !layer.recipe || !layer.recipe.crop)
+            return Qt.rect(0, 0, 0, 0)
+        let master = null
+        for (let i = 0; i < masters.length; ++i)
+            if (masters[i].id === layer.mediaId) master = masters[i]
+        if (!master)
+            return Qt.rect(0, 0, 0, 0)
+        const c = layer.recipe.crop
+        return Qt.rect(c.left * master.width, c.top * master.height,
+                       (1 - c.left - c.right) * master.width, (1 - c.top - c.bottom) * master.height)
+    }
+
     function masterName(mediaId) {
         for (let i = 0; i < masters.length; ++i)
             if (masters[i].id === mediaId)
@@ -880,8 +893,11 @@ Item {
                                             // Recorte de `cover` só na foto: as alças ficam fora do clip
                                             // e continuam recebendo o ponteiro.
                                             Item {
+                                                id: photoContent
                                                 anchors.fill: parent
                                                 clip: layerItem.modelData.kind === "image"
+                                                // Com máscara, o SceneMaskEffect desenha este conteúdo.
+                                                visible: photoMask.status !== Loader.Ready
                                                 Image {
                                                     id: layerImage
                                                     objectName: "sceneLayerImage"
@@ -897,6 +913,8 @@ Item {
                                                     visible: layerItem.modelData.kind === "image"
                                                         && (layerEffect.status !== Loader.Ready || layerEffect.item === null)
                                                     source: layerItem.modelData.kind === "image" ? editor.masterUrl(layerItem.modelData.mediaId) : ""
+                                                    // Recorte não destrutivo em coordenadas do master.
+                                                    sourceClipRect: editor.cropRect(layerItem.modelData)
                                                     fillMode: coverMode ? Image.Stretch : Image.PreserveAspectFit
                                                     layer.enabled: layerEffect.status === Loader.Ready
                                                 }
@@ -914,6 +932,20 @@ Item {
                                                         item.sourceItem = layerImage
                                                         item.effects = Qt.binding(function() { return layerEffect.effects })
                                                     }
+                                                }
+                                            }
+                                            Loader {
+                                                id: photoMask
+                                                objectName: "sceneLayerMask"
+                                                anchors.fill: parent
+                                                readonly property var mask: layerItem.modelData.kind === "image" && layerItem.modelData.recipe
+                                                    ? layerItem.modelData.recipe.mask : undefined
+                                                active: !!mask && mask.shape !== "none" && editor.recipeEffectsAvailable
+                                                source: active ? "SceneMaskEffect.qml" : ""
+                                                onLoaded: {
+                                                    item.source = photoContent
+                                                    item.shape = Qt.binding(function() { return photoMask.mask ? photoMask.mask.shape : "none" })
+                                                    item.radius = Qt.binding(function() { return photoMask.mask ? photoMask.mask.radius : 0 })
                                                 }
                                             }
                                             Rectangle {
@@ -1460,6 +1492,77 @@ Item {
                                 readonly property var values: ["cover", "contain"]
                                 currentIndex: editor.selectedLayer && editor.selectedLayer.recipe ? Math.max(0, values.indexOf(editor.selectedLayer.recipe.fit)) : 0
                                 onActivated: function(index) { editor.edit("set-recipe", {layerId: editor.selectedLayer.id, recipe: {fit: values[index]}}) }
+                            }
+                            // Máscara e recorte: receita não destrutiva sobre o mesmo master.
+                            Label { text: qsTr("Máscara"); color: editor.mutedColor; font.pixelSize: 12 }
+                            Flow {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                spacing: 4
+                                Repeater {
+                                    model: [["none", qsTr("Nenhuma")], ["rounded", qsTr("Arredondada")], ["ellipse", qsTr("Elipse")]]
+                                    delegate: Button {
+                                        required property var modelData
+                                        objectName: "sceneMask-" + modelData[0]
+                                        text: modelData[1]
+                                        checkable: true
+                                        checked: !!editor.selectedLayer && !!editor.selectedLayer.recipe
+                                            && (editor.selectedLayer.recipe.mask ? editor.selectedLayer.recipe.mask.shape : "none") === modelData[0]
+                                        onClicked: editor.edit("set-recipe", {layerId: editor.selectedLayer.id,
+                                            recipe: {mask: {shape: modelData[0], radius: editor.selectedLayer.recipe.mask ? editor.selectedLayer.recipe.mask.radius : 0.15}}})
+                                    }
+                                }
+                            }
+                            Slider {
+                                objectName: "sceneMaskRadius"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                visible: !!editor.selectedLayer && !!editor.selectedLayer.recipe && !!editor.selectedLayer.recipe.mask
+                                    && editor.selectedLayer.recipe.mask.shape === "rounded"
+                                from: 0; to: 0.5; stepSize: 0.01
+                                value: visible ? editor.selectedLayer.recipe.mask.radius : 0
+                                Accessible.name: qsTr("Raio da máscara")
+                                onPressedChanged: if (!pressed) editor.edit("set-recipe", {layerId: editor.selectedLayer.id,
+                                    recipe: {mask: {shape: "rounded", radius: value}}})
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                wrapMode: Text.WordWrap
+                                visible: !editor.recipeEffectsAvailable && !!editor.selectedLayer && !!editor.selectedLayer.recipe
+                                    && !!editor.selectedLayer.recipe.mask
+                                color: editor.warningColor; font.pixelSize: 12
+                                text: qsTr("A máscara está salva, mas este renderer não a desenha (software); a foto aparece retangular.")
+                            }
+                            Label { text: qsTr("Recorte (% do original)"); color: editor.mutedColor; font.pixelSize: 12 }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                columns: 2
+                                columnSpacing: 6
+                                Repeater {
+                                    model: [["left", qsTr("Esquerda")], ["right", qsTr("Direita")], ["top", qsTr("Topo")], ["bottom", qsTr("Base")]]
+                                    delegate: SyncedField {
+                                        required property var modelData
+                                        objectName: "sceneCrop-" + modelData[0]
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        Layout.preferredWidth: 40
+                                        placeholderText: modelData[1]
+                                        modelText: editor.selectedLayer && editor.selectedLayer.recipe && editor.selectedLayer.recipe.crop
+                                            ? String(Math.round(editor.selectedLayer.recipe.crop[modelData[0]] * 100)) : "0"
+                                        validator: IntValidator { bottom: 0; top: 45 }
+                                        rightPadding: 24
+                                        Accessible.name: qsTr("Recorte %1 em porcentagem").arg(modelData[1])
+                                        onEditingFinished: {
+                                            const crop = Object.assign({left: 0, top: 0, right: 0, bottom: 0},
+                                                                       editor.selectedLayer.recipe.crop || ({}))
+                                            crop[modelData[0]] = Number(text) / 100
+                                            editor.edit("set-recipe", {layerId: editor.selectedLayer.id, recipe: {crop: crop}})
+                                        }
+                                        Label { anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: "%"; color: editor.mutedColor; font.pixelSize: 11 }
+                                    }
+                                }
                             }
                             Button {
                                 objectName: "sceneEffectsOpen"

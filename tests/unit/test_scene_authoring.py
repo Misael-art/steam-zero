@@ -522,3 +522,44 @@ def test_wheel_round_trip_keeps_it_editable(tmp_path: Path) -> None:
     reopened = sa.SceneAuthoringSession(sa.load(target))
     assert reopened.document == session.document
     assert reopened.set_wheel(wheel_id, selected=2)["selected"] == 2
+
+
+def test_crop_and_mask_are_non_destructive_v2_recipes() -> None:
+    session = sa.SceneAuthoringSession()
+    photo = session.import_master(
+        PHOTO,
+        name="A",
+        media_type="image/png",
+        width=400,
+        height=200,
+        origin="folder",
+        source_ref="a",
+    )
+    layer = session.drop_master(photo, 0.5, 0.5)
+    assert session.document["schemaVersion"] == sa.SCHEMA_VERSION
+    recipe = session.set_recipe(
+        layer, crop={"left": 0.1, "right": 0.2}, mask={"shape": "ellipse", "radius": 0.1}
+    )
+    assert recipe["crop"] == {"left": 0.1, "top": 0.0, "right": 0.2, "bottom": 0.0}
+    assert recipe["mask"] == {"shape": "ellipse", "radius": 0.5}
+    assert session.document["schemaVersion"] == sa.EFFECTS_SCHEMA_VERSION
+    for bad in (
+        {"crop": {"left": "x"}},
+        {"crop": {"middle": 0.1}},
+        {"mask": {"shape": "star"}},
+    ):
+        with pytest.raises(sa.SceneAuthoringError):
+            session.set_recipe(layer, **bad)
+    appearance = sa.compile_scene(session.document, "scene-1", str)["scene"]["views"][0][
+        "elements"
+    ][0]["appearance"]
+    assert appearance["crop"]["right"] == 0.2 and appearance["mask"]["shape"] == "ellipse"
+    assert (appearance["sourceWidth"], appearance["sourceHeight"]) == (400, 200)
+    cleared = session.set_recipe(
+        layer, crop={"left": 0, "top": 0, "right": 0, "bottom": 0}, mask={"shape": "none"}
+    )
+    assert "crop" not in cleared and "mask" not in cleared
+    text = session.add_text("x", 0.1, 0.1)
+    with pytest.raises(sa.SceneAuthoringError):
+        session.set_recipe(text, crop={"left": 0.1})
+    assert session.document["masters"][0]["id"] == photo  # the master is untouched

@@ -94,8 +94,10 @@ def default_recipe() -> dict[str, Any]:
 
 def validate_recipe(recipe: Mapping[str, Any]) -> dict[str, Any]:
     merged = {**default_recipe(), **dict(recipe)}
-    if set(merged) - (set(default_recipe()) | {"effects"}):
+    if set(merged) - (set(default_recipe()) | {"effects", "crop", "mask"}):
         raise SceneAuthoringError("receita contém campos não publicados")
+    crop = validate_crop(merged.pop("crop", None))
+    mask = validate_mask(merged.pop("mask", None))
     merged["brightness"] = _clamp(_number(merged["brightness"], "brilho"), -1.0, 1.0)
     merged["saturation"] = _clamp(_number(merged["saturation"], "saturação"), 0.0, 2.0)
     merged["focalX"] = _clamp(_number(merged["focalX"], "enquadramento"), 0.0, 1.0)
@@ -119,7 +121,46 @@ def validate_recipe(recipe: Mapping[str, Any]) -> dict[str, Any]:
         effects.append({"type": spec.type.value, **effect_defaults(spec.type), **spec.parameters})
     if effects:
         merged["effects"] = effects
+    if crop is not None:
+        merged["crop"] = crop
+    if mask is not None:
+        merged["mask"] = mask
     return merged
+
+
+CROP_EDGES = ("left", "top", "right", "bottom")
+MASK_SHAPES = frozenset({"none", "rounded", "ellipse"})
+MAX_CROP_EDGE = 0.45
+
+
+def validate_crop(raw: Any) -> dict[str, float] | None:
+    """Non-destructive crop as fractions of the master; neutral crop is omitted."""
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping) or set(raw) - set(CROP_EDGES):
+        raise SceneAuthoringError("recorte contém campos não publicados")
+    crop = {
+        edge: _clamp(_number(raw.get(edge, 0.0), f"recorte {edge}"), 0.0, MAX_CROP_EDGE)
+        for edge in CROP_EDGES
+    }
+    if crop["left"] + crop["right"] > 0.9 or crop["top"] + crop["bottom"] > 0.9:
+        raise SceneAuthoringError("o recorte precisa deixar ao menos 10 % da foto")
+    return crop if any(crop.values()) else None
+
+
+def validate_mask(raw: Any) -> dict[str, Any] | None:
+    """Shape mask drawn by the renderer; the master keeps its pixels."""
+    if raw is None:
+        return None
+    if not isinstance(raw, Mapping) or set(raw) - {"shape", "radius"}:
+        raise SceneAuthoringError("máscara contém campos não publicados")
+    shape = raw.get("shape", "none")
+    if shape not in MASK_SHAPES:
+        raise SceneAuthoringError("máscara precisa ser none, rounded ou ellipse")
+    if shape == "none":
+        return None
+    radius = _clamp(_number(raw.get("radius", 0.15), "raio"), 0.0, 0.5)
+    return {"shape": shape, "radius": radius if shape == "rounded" else 0.5}
 
 
 def authoring_controls() -> dict[str, Any]:
@@ -391,12 +432,14 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
             if layer["w"] < MIN_SIZE or layer["h"] < MIN_SIZE:
                 raise SceneAuthoringError("camada abaixo do tamanho mínimo")
             layer["recipe"] = validate_recipe(layer.get("recipe", {}))
-            if version == SCHEMA_VERSION and ("effects" in layer["recipe"] or "timelines" in layer):
+            if version == SCHEMA_VERSION and (
+                {"effects", "crop", "mask"} & set(layer["recipe"]) or "timelines" in layer
+            ):
                 raise SceneAuthoringError(
                     "efeitos adicionais e timeline exigem um documento de cena v2"
                 )
-            if "effects" in layer["recipe"] and layer["kind"] != "image":
-                raise SceneAuthoringError("efeitos de imagem só se aplicam a fotos")
+            if {"effects", "crop", "mask"} & set(layer["recipe"]) and layer["kind"] != "image":
+                raise SceneAuthoringError("efeitos, recorte e máscara só se aplicam a fotos")
             if "timelines" in layer:
                 timelines = layer.pop("timelines")
                 if not isinstance(timelines, dict) or set(timelines) - set(MOTION_EVENTS):
@@ -537,6 +580,8 @@ class SceneAuthoringSession:
         if candidate["schemaVersion"] == SCHEMA_VERSION and any(
             layer.get("timelines")
             or layer.get("recipe", {}).get("effects")
+            or layer.get("recipe", {}).get("crop")
+            or layer.get("recipe", {}).get("mask")
             or layer.get("kind") == "wheel"
             for scene in candidate["scenes"]
             for layer in scene["layers"]
@@ -1329,6 +1374,15 @@ def compile_scene(
                 focalY=float(recipe["focalY"]),
                 effects=recipe_effects(recipe),
             )
+            master = next((m for m in data["masters"] if m["id"] == layer["mediaId"]), None)
+            if master is not None:
+                element["appearance"].update(
+                    sourceWidth=int(master["width"]), sourceHeight=int(master["height"])
+                )
+            if "crop" in recipe:
+                element["appearance"]["crop"] = dict(recipe["crop"])
+            if "mask" in recipe:
+                element["appearance"]["mask"] = dict(recipe["mask"])
         elif layer["kind"] == "wheel":
             element["wheel"] = compile_wheel(layer, master_source)
         else:

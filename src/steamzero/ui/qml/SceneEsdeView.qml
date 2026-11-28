@@ -814,12 +814,23 @@ Item {
                     // Array.isArray seria sempre falso e a receita sumiria calada.
                     readonly property var effects: app.effects && app.effects.length !== undefined
                         ? Array.from(app.effects) : []
-                    readonly property bool effectsDrawn: effects.length === 0
-                        || (effectLoader.status === Loader.Ready && effectLoader.item !== null)
+                    readonly property var mask: app.mask
+                    readonly property string maskShape: mask ? String(mask.shape) : "none"
+                    readonly property real maskRadius: mask ? Number(mask.radius) : 0
+                    readonly property bool maskDrawable: GraphicsInfo.api !== GraphicsInfo.Software && !view.highContrast
+                    readonly property bool effectsDrawn: (effects.length === 0
+                        || (effectLoader.status === Loader.Ready && effectLoader.item !== null))
+                        && (maskShape === "none" || maskDrawable)
                     // `cover` exato: a foto cobre o slot e o ponto focal (fração da
                     // sobra, como object-position) escolhe o recorte; sem terços.
                     readonly property bool coverMode: lay.tile !== true && app.fit === "cover"
                     clip: coverMode
+                    // Com máscara, o SceneMaskEffect (mesmo componente do editor) desenha
+                    // este conteúdo; o master não é alterado.
+                    Item {
+                        id: maskedContent
+                        anchors.fill: parent
+                        visible: imageMask.status !== Loader.Ready
                     Image {
                         id: artwork
                         readonly property real coverScale: implicitWidth > 0 && implicitHeight > 0
@@ -829,6 +840,11 @@ Item {
                         x: imageElement.coverMode ? (imageElement.width - width) * (app.focalX === undefined ? 0.5 : app.focalX) : 0
                         y: imageElement.coverMode ? (imageElement.height - height) * (app.focalY === undefined ? 0.5 : app.focalY) : 0
                         source: view.sourceFor(modelData, view.selectedItem, "cover")
+                        // Recorte não destrutivo da receita nativa, em coordenadas do master.
+                        sourceClipRect: app.crop && app.sourceWidth ? Qt.rect(
+                            app.crop.left * app.sourceWidth, app.crop.top * app.sourceHeight,
+                            (1 - app.crop.left - app.crop.right) * app.sourceWidth,
+                            (1 - app.crop.top - app.crop.bottom) * app.sourceHeight) : Qt.rect(0, 0, 0, 0)
                         // `tile` e o resto do IR pedem preenchimento distinto; sem
                         // isto um fundo 1x1 esticaria em vez de repetir.
                         fillMode: lay.tile === true ? Image.Tile
@@ -850,6 +866,18 @@ Item {
                         onLoaded: {
                             item.sourceItem = artwork
                             item.effects = Qt.binding(function() { return imageElement.effects })
+                        }
+                    }
+                    }
+                    Loader {
+                        id: imageMask
+                        anchors.fill: parent
+                        active: imageElement.maskShape !== "none" && imageElement.maskDrawable
+                        source: active ? "SceneMaskEffect.qml" : ""
+                        onLoaded: {
+                            item.source = maskedContent
+                            item.shape = Qt.binding(function() { return imageElement.maskShape })
+                            item.radius = Qt.binding(function() { return imageElement.maskRadius })
                         }
                     }
                     Rectangle {
