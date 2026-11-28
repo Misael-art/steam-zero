@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "a9cd80dfa1ec68e3da874d3b1471e53ba5d5fc1cf8ff7219583248ea628a6e9e",
+  "scopeDigest": "54177182f9acf214c040b852cebf7389f40479259e6d981b50a32c44b111ca98",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -46,7 +46,9 @@
     "tests/integration/test_scene_wheel_view.py",
     "docs/09-operations/evidence/2026-11-28-studio-wheel-22-5",
     "src/steamzero/ui/qml/SceneMaskEffect.qml",
-    "docs/09-operations/evidence/2026-11-28-studio-crop-mask"
+    "docs/09-operations/evidence/2026-11-28-studio-crop-mask",
+    "tests/qml/check_scene_aspect_variants.qml",
+    "tests/integration/test_scene_aspect_variants.py"
   ],
   "dependsOn": [
     "SZ-THEME-STUDIO",
@@ -69,7 +71,8 @@
     "Cena do Studio escolhida por uma etapa da Jornada (authored-scene, v3), publicada à prévia e ao Launcher pela mesma revisão salva e desenhada pelo renderer comum com cor, cover/ponto focal exato e tipografia; paridade de pixels Studio × renderer em software e RHI.",
     "Efeitos de foto e timeline de entrada, saída e destaque por camada, com edição pela ponte, quadros-chave, prévia de rascunho e a mesma projeção persistida no Launcher.",
     "Wheel de master único (22.5) pela Cena: masters da biblioteca, laterais monocromático/silhueta e centro colorido com contorno por alpha por receitas, escala/opacidade/transição no inspetor, navegação nos dois sentidos, interrupção, arte ausente, movimento reduzido e foco sem efeito; mesma revisão no Launcher; sem variantes persistidas.",
-    "Recorte e máscara (arredondada/elipse) como receita v2 não destrutiva, pela interface, desenhados igual no Studio e no Launcher; partial sem MultiEffect."
+    "Recorte e máscara (arredondada/elipse) como receita v2 não destrutiva, pela interface, desenhados igual no Studio e no Launcher; partial sem MultiEffect.",
+    "Variantes por proporção (16:10, 16:9 base, 21:9) editadas pela interface, persistidas, removíveis e escolhidas pelo renderer comum conforme a proporção; respostas ordenadas pela revisão do serviço e reabertura real de sessão."
   ],
   "evidence": [
     {
@@ -119,9 +122,15 @@
       "reference": "tests/integration/test_scene_wheel_view.py",
       "command": ".venv/bin/python tools/run_tests_isolated.py tests/integration/test_scene_wheel_view.py -q",
       "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_scene_aspect_variants.py",
+      "command": ".venv/bin/python tools/run_tests_isolated.py tests/integration/test_scene_aspect_variants.py -q",
+      "result": "passed"
     }
   ],
-  "nextAction": "Wheel 22.5 e recorte/máscara em fonte/Qt offscreen. Próximo lote: breakpoints e variantes por proporção (Deck 16:10, Full HD 16:9, ultrawide 21:9) na Cena; depois dados e ações tipados nas camadas, round-trip de pacote e lacunas RetroFE/ES-DE. Instalação e prova física por último.",
+  "nextAction": "Wheel 22.5, recorte/máscara e variantes por proporção em fonte/Qt offscreen. Próximo lote: dados e ações tipados dos serviços em camadas da Cena (slots/bindings); depois round-trip de pacote e lacunas RetroFE/ES-DE. Instalação e prova física por último.",
   "activeWorkstreams": [
     "WS-2026-11-STUDIO-VISUAL-AUTHORING"
   ],

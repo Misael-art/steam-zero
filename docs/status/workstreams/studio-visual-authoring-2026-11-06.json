@@ -32,7 +32,9 @@
     "tests/integration/test_scene_wheel_view.py",
     "docs/09-operations/evidence/2026-11-28-studio-wheel-22-5",
     "src/steamzero/ui/qml/SceneMaskEffect.qml",
-    "docs/09-operations/evidence/2026-11-28-studio-crop-mask"
+    "docs/09-operations/evidence/2026-11-28-studio-crop-mask",
+    "tests/qml/check_scene_aspect_variants.qml",
+    "tests/integration/test_scene_aspect_variants.py"
   ],
   "sharedPaths": [
     "src/steamzero/domain/experience_journey.py",
@@ -49,6 +51,6 @@
     "src/steamzero/ui/qml/SceneEsdeView.qml",
     "src/steamzero/launcher/app.py"
   ],
-  "nextAction": "Recorte e máscara entregues em fonte; próximo lote breakpoints e variantes por proporção na Cena.",
+  "nextAction": "Variantes por proporção entregues em fonte; próximo lote dados e ações tipados em camadas da Cena.",
   "updatedAt": "2026-11-28"
 }

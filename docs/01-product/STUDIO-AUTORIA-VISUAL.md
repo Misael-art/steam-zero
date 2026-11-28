@@ -129,6 +129,23 @@ desenham pelo `sourceClipRect` e pelo `SceneMaskEffect`. Sem MultiEffect a
 máscara não é desenhada e o elemento fica `partial`, com aviso no inspetor.
 [Evidência](../09-operations/evidence/2026-11-28-studio-crop-mask/README.md).
 
+### Variantes por proporção (2026-11-28)
+
+O seletor de proporção do canvas mostra o palco em 16:9 (Full HD, geometria
+base), 16:10 (Deck) ou 21:9 (ultrawide). Fora de 16:9, mover, redimensionar,
+setas e campos numéricos gravam a variante da camada para aquela proporção
+(`set-geometry` com `aspect`); sem variante a camada herda a base, e "Herdar de
+16:9" remove a variante. O alinhamento opera na base e fica indisponível, com
+explicação, fora de 16:9. A compilação publica `variants`; o `SceneEsdeView`
+escolhe a geometria da proporção mais próxima do seu tamanho.
+
+Ordem das respostas: o serviço numera cada snapshot da sessão na ordem de
+processamento (`revision`); o editor descarta snapshot mais antigo que o exibido
+e respostas atrasadas de uma sessão anterior. Abrir adota a nova sessão. A
+guarda anterior, por sequência do cliente, podia descartar a resposta correta
+(o servidor atende conexões em paralelo) e escondia que "Reabrir" não trocava
+de sessão nos testes.
+
 Próximos critérios do Studio, em ordem: wheel de master único da seção 22.5
 montada pela Cena, incluindo contorno; recorte e máscara; breakpoints e
 variantes por proporção; ações e dados tipados dos serviços em camadas.
