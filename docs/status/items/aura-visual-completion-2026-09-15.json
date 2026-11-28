@@ -28,7 +28,7 @@
     "tests/unit/test_component_jobs.py",
     "tests/unit/test_launcher_ui_backend.py"
   ],
-  "scopeDigest": "3158dddca3c3dc09b88000c906d3409415e4f35451b327df644c358712cbd358",
+  "scopeDigest": "4cf8a530ebf83edb2155c349023d4e633f4dafe01dd8f8b45ea753dd21034423",
   "dependsOn": [
     "SZ-AURA-CINEMA-COMPLETION",
     "SZ-AURA-SAVE-STATE-GALLERY",

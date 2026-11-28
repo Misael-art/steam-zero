@@ -105,7 +105,7 @@
     "tools/ui_dialog_probe.qml",
     "tools/ui_scenario_fixtures.py"
   ],
-  "scopeDigest": "63615fb067d154212390cca3db14562b756d4bdab099e9293c5fef958474be44",
+  "scopeDigest": "30fd97281f38b8426493ae95cc9d1eef2e04b7c393b95465a0cc338b8fbfcc94",
   "dependsOn": [],
   "knownGaps": [
     "GAP-UI-LIVE-LAUNCHER-ROUTING",

@@ -16,7 +16,7 @@
     "tests/unit/test_catalog_search.py",
     "tests/integration/test_launcher_search_contract.py"
   ],
-  "scopeDigest": "bee8912b0f5fd047ae484f8b559200470cce676918fcb6178e37f352806fb502",
+  "scopeDigest": "d144afb7205b9cbdf265b23647703ff73a73f0faa2096b43969d612ca624f0c9",
   "dependsOn": [
     "SZ-AURA-METADATA"
   ],

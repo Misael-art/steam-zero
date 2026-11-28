@@ -36,7 +36,8 @@
     "tests/qml/check_scene_aspect_variants.qml",
     "tests/integration/test_scene_aspect_variants.py",
     "tests/integration/test_studio_authoring_package.py",
-    "src/steamzero/adapters/studio_package.py"
+    "src/steamzero/adapters/studio_package.py",
+    "src/steamzero/adapters/studio_dependencies.py"
   ],
   "sharedPaths": [
     "src/steamzero/domain/experience_journey.py",
@@ -56,8 +57,9 @@
     "src/steamzero/launcher/app.py",
     "tests/qml/check_experience_journey_bridge_e2e.qml",
     "tests/qml/check_theme_editor_import.qml",
-    "tests/integration/test_native_context_media.py"
+    "tests/integration/test_native_context_media.py",
+    "src/steamzero/domain/theme_scene.py"
   ],
-  "nextAction": "Checkpoint local sobre c78acaad em f0cc3259 e 630cca96, com regressão focada aprovada. Edições compartilhadas integradas por execução serial. Rodar a integral pelo Fôlego quando houver margem. Em fonte, seguir com referências de temas e cenas RetroFE/ES-DE. Instalação e boot no aceite final.",
+  "nextAction": "Checkpoint local ba424e14 e 52257e1e sobre 15ea59ee. Edições compartilhadas integradas por assunção serial. Integral em fonte concluída com duas comparações compactas em vermelho no Qt local. Conferir no Qt canônico e prosseguir no Studio. Instalação e boot no aceite final.",
   "updatedAt": "2026-11-28"
 }

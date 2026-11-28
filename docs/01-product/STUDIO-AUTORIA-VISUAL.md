@@ -195,7 +195,26 @@ Para um tema nativo, use **Exportar ZIP** no editor de temas e **Importar tema
 ZIP** no catálogo. A Central mostra os dados do manifesto para revisão.
 Quando o ID já existe ou há dados preservados, use **Importar cópia** para
 receber um tema editável com ID próprio. **Abrir no editor** permite conferir
-o resultado. A Jornada informa as referências a temas nativos e cenas
-RetroFE, que viajam nos próprios pacotes.
+o resultado. Os temas nativos referenciados pela Jornada usam seus próprios
+pacotes.
+
+O ZIP da Jornada pode incluir cenas RetroFE já compiladas e temas ES-DE que
+foram adquiridos pelo catálogo. O índice registra a identidade e a revisão,
+preserva os créditos e relaciona os arquivos por SHA-256. XML, includes e
+outros arquivos usados por esses temas mantêm os caminhos relativos declarados.
+Um recurso compartilhado entre RetroFE e ES-DE viaja uma vez e reaproveita o
+blob existente no destino. O Studio e o Launcher resolvem a mesma cena ES-DE.
+
+A confirmação de exportação mostra o que está incluído e o que precisa ser
+obtido separadamente. O transporte incorpora dependências declaradas como
+CC0 1.0, CC BY 4.0 ou CC BY-SA 4.0, com os créditos do pacote. As demais
+licenças aparecem como referência externa. Arquivos indisponíveis, inválidos
+ou acima do orçamento também ficam como referência externa. O pacote usa
+até 32 dependências, 256 recursos de tema e o orçamento compartilhado de
+36 MiB para projetos, originais e recursos.
+
+A importação confere revisões e hashes antes de publicar. Se já houver outra
+revisão com o mesmo ID, o Studio recusa a cópia e preserva a revisão local.
+Dependências idênticas são reutilizadas e a Jornada importada continua editável.
 
 Instalação do SteamZero, boot e prova física permanecem no aceite final.

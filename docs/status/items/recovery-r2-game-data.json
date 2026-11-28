@@ -36,7 +36,7 @@
     "docs/09-operations/evidence/2026-10-23-r2-launcher-data",
     "tests/integration/test_game_metadata_migration_recovery.py"
   ],
-  "scopeDigest": "2b935f1c0c257f2941fc6c6c86a369700e1c90cab390e48e79acdc78ec7f5934",
+  "scopeDigest": "58ffae3ba37ab8968837d74d49c4eb8bcd5202fc9c13f7ab71b9f1d2e787cebd",
   "dependsOn": [
     "SZ-MEDIA-SCRAPING",
     "SZ-AURA-METADATA",

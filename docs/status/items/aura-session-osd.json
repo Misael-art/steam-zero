@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "970572806792962a82357ee70c717bf2a71e7656012530d20479eb9fd0e89b75",
+  "scopeDigest": "bd6dba99eb8603a1e28544df77741322f56de8079b705295f51649d7e7ba2a72",
   "scopePaths": [
     "src/steamzero/domain/session_overlay.py",
     "tests/unit/test_session_overlay.py",

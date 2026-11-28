@@ -16189,3 +16189,22 @@ continuidade, com integral e envio ao PR #269 pendentes. A sessão não acionou
 instalação, release ou boot. Retomar a validação em fonte pelo comando
 `.venv/bin/python tools/run_tests_isolated.py tests -q` no launcher
 participante e continuar a portabilidade das dependências.
+
+## 2026-11-28 — Studio: dependências RetroFE e ES-DE no ZIP da Jornada
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Índice e transporte de dependências com recursos por SHA-256 | `ba424e14` | Dependência externa pela licença, recurso compartilhado no ZIP, reuso no destino, recusa por corrupção e conflito sem sobrescrita |
+| Revisão pela Central e prévia ES-DE usada pelo Studio e Launcher | `52257e1e` | Ponte em perfil isolado, includes aninhados, reabertura em perfil vazio e regressão Qt |
+
+A regressão focada passou com 161 testes. Ruff, formatação, mypy,
+independência, fronteiras e catálogo passaram. O Fôlego admitiu a integral
+com um job. O resultado foi 7.409 aprovados, 48 pulados e duas falhas em
+43m54s. As comparações compactas de ES-DE e RetroFE que já falhavam
+em Qt 6.12.0 voltaram a falhar, com 5.118 e 6.698 pixels divergentes nesta
+rodada. O E2E de autoria de Cena passou na integral. O runner conferiu
+o estado XDG real antes e depois.
+
+Os commits permanecem locais e o PR #269 segue no SHA `c78acaad`. A comparação
+no Qt canônico continua pendente. Instalação, boot e prova física ficam
+para o aceite final.
