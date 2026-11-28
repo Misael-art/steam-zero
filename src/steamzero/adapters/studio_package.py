@@ -63,7 +63,7 @@ def export_bundle(
         archive.writestr(_EXPERIENCE, document.serialize())
         for project_id, payload in projects.items():
             archive.writestr(f"scenes/{project_id}.scene.json", payload)
-        for media_id, payload in masters.items():
+        for media_id, payload in sorted(masters.items()):
             archive.writestr(f"masters/{media_id}", payload, compress_type=ZIP_STORED)
         if dependencies:
             archive.writestr(

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import struct
+import wave
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,30 @@ from steamzero.domain.scene_authoring import SCENE_TEXT_FIELDS, SceneAuthoringEr
 def test_scene_content_fields_match_the_public_journey_types() -> None:
     public_fields = journey_public_field_types()
     assert {key: public_fields[key] for key in SCENE_TEXT_FIELDS} == SCENE_TEXT_FIELDS
+    assert public_fields["videoUrl"] == "string"
+
+
+def test_changed_audio_is_reported_without_publishing_a_playback_uri(tmp_path: Path) -> None:
+    service = SceneStudioService(tmp_path / "scenes")
+    project = "org.test.audio"
+    session = service.create(project, "Áudio")["sessionId"]
+    path = tmp_path / "ambiente.wav"
+    with wave.open(str(path), "wb") as stream:
+        stream.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+        stream.writeframes(bytes(160))
+    media = service.import_media(session, path, origin="folder")["mediaId"]
+    layer = service.transact(session, "drop", {"mediaId": media, "x": 0.5, "y": 0.5})
+    with pytest.raises(SceneAuthoringError, match="fora do limite"):
+        service.transact(
+            session, "set-playback", {"layerId": layer["selection"][0], "playback": {"volume": 2}}
+        )
+    assert service.snapshot(session)["document"] == layer["document"]
+    service.save(session)
+    assert service.compiled(project, "scene-1")["scene"]["views"][0]["elements"][0]["source"]
+    service.master_path(media).write_bytes(b"corrupted audio")
+    compiled = service.compiled(project, "scene-1")
+    assert compiled["scene"]["views"][0]["elements"][0]["source"] == ""
+    assert compiled["fidelity"]["losses"][0]["feature"] == "master-changed"
 
 
 def _png(width: int, height: int) -> bytes:

@@ -45,7 +45,17 @@ MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
 MAX_HISTORY = 100
 MIN_SIZE = 0.01
 SNAP_THRESHOLD = 0.01
-MEDIA_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
+MEDIA_KINDS = {
+    "image/png": "image",
+    "image/jpeg": "image",
+    "image/webp": "image",
+    "audio/wav": "audio",
+    "video/mp4": "video",
+    "video/webm": "video",
+}
+PLAYBACK_KINDS = frozenset({"audio", "video"})
+MAX_PLAYBACK_LAYERS = 4
+MAX_PLAYBACK_DELAY_MS = 15_000
 FITS = frozenset({"cover", "contain"})
 PRESETS = frozenset({"none", "mono", "warm", "cool"})
 ALIGN_MODES = frozenset({"left", "hcenter", "right", "top", "vcenter", "bottom"})
@@ -194,6 +204,7 @@ def authoring_controls() -> dict[str, Any]:
                 "players": 2,
             },
         },
+        "playback": {"maxDelayMs": MAX_PLAYBACK_DELAY_MS},
         "motion": {
             "events": list(MOTION_EVENTS),
             "easings": list(MOTION_EASINGS),
@@ -206,7 +217,11 @@ def authoring_controls() -> dict[str, Any]:
 def validate_content(raw: Any, kind: str) -> dict[str, str]:
     if not isinstance(raw, Mapping) or set(raw) - {"field", "action"}:
         raise SceneAuthoringError("conteúdo da camada inválido")
-    fields = tuple(SCENE_TEXT_FIELDS) if kind == "text" else IMAGE_MEDIA_FIELDS
+    fields = {
+        "text": tuple(SCENE_TEXT_FIELDS),
+        "image": IMAGE_MEDIA_FIELDS,
+        "video": ("videoUrl",),
+    }.get(kind, ())
     actions = SCENE_ACTIONS if kind == "text" else ()
     result: dict[str, str] = {}
     for key, allowed in (("field", fields), ("action", actions)):
@@ -217,6 +232,22 @@ def validate_content(raw: Any, kind: str) -> dict[str, str]:
             raise SceneAuthoringError(f"{key} não publicado para esta camada")
         result[key] = value
     return result
+
+
+def validate_playback(raw: Any, kind: str) -> dict[str, bool | int | float]:
+    if not isinstance(raw, Mapping) or set(raw) - {"volume", "loop", "delayMs"}:
+        raise SceneAuthoringError("controles de reprodução inválidos")
+    volume = _number(raw.get("volume", 0.7 if kind == "audio" else 0), "volume")
+    loop = raw.get("loop", kind == "video")
+    delay = raw.get("delayMs", 0)
+    if (
+        not 0.0 <= volume <= 1.0
+        or type(loop) is not bool
+        or type(delay) is not int
+        or not 0 <= delay <= MAX_PLAYBACK_DELAY_MS
+    ):
+        raise SceneAuthoringError("volume, repetição ou atraso fora do limite publicado")
+    return {"volume": volume, "loop": loop, "delayMs": delay}
 
 
 def validate_timeline(frames: Any) -> list[dict[str, Any]]:
@@ -458,25 +489,32 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
         raise SceneAuthoringError("documento precisa de mestres e ao menos uma cena")
     if len(masters) > MAX_MASTERS or len(scenes) > MAX_SCENES:
         raise SceneAuthoringError("documento excede o limite de mestres ou cenas")
-    master_ids: set[str] = set()
+    master_kinds: dict[str, str] = {}
     total = 0
     for master in masters:
         if not _SHA.match(str(master.get("id", ""))):
             raise SceneAuthoringError("mestre precisa de SHA-256")
-        if master.get("mediaType") not in MEDIA_TYPES:
+        kind = MEDIA_KINDS.get(master.get("mediaType", ""))
+        if kind is None or (kind in PLAYBACK_KINDS and version == SCHEMA_VERSION):
             raise SceneAuthoringError("tipo de mídia não permitido")
         size = int(master.get("bytes", 0))
-        pixels = int(master.get("width", 0)) * int(master.get("height", 0))
-        if size <= 0 or size > MAX_MASTER_BYTES or pixels <= 0 or pixels > MAX_MASTER_PIXELS:
+        width, height = int(master.get("width", 0)), int(master.get("height", 0))
+        if size <= 0 or size > MAX_MASTER_BYTES:
             raise SceneAuthoringError("mestre excede o limite publicado")
+        if kind == "image":
+            if min(width, height) <= 0 or width * height > MAX_MASTER_PIXELS:
+                raise SceneAuthoringError("imagem excede o limite publicado")
+        elif width != 0 or height != 0:
+            raise SceneAuthoringError("mídia audiovisual usa as dimensões do decodificador")
         if master.get("origin") not in {"library", "folder"}:
             raise SceneAuthoringError("origem do mestre precisa ser biblioteca ou pasta")
         total += size
-        master_ids.add(str(master["id"]))
-    if len(master_ids) != len(masters):
+        master_kinds[str(master["id"])] = kind
+    if len(master_kinds) != len(masters):
         raise SceneAuthoringError("mestre duplicado")
     if total > MAX_TOTAL_MASTER_BYTES:
-        raise SceneAuthoringError("fotos importadas excedem o limite do projeto")
+        raise SceneAuthoringError("mídias importadas excedem o limite do projeto")
+    image_ids = {identity for identity, kind in master_kinds.items() if kind == "image"}
     scene_ids: set[str] = set()
     for scene in scenes:
         if not _ID.match(str(scene.get("id", ""))) or scene["id"] in scene_ids:
@@ -485,15 +523,27 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
         layers = scene.get("layers")
         if not isinstance(layers, list) or len(layers) > MAX_LAYERS_PER_SCENE:
             raise SceneAuthoringError("cena excede o limite de camadas")
+        if sum(layer.get("kind") in PLAYBACK_KINDS for layer in layers) > MAX_PLAYBACK_LAYERS:
+            raise SceneAuthoringError("a cena pode ter até quatro camadas de áudio e vídeo")
         layer_ids: set[str] = set()
         for layer in layers:
             if not _ID.match(str(layer.get("id", ""))) or layer["id"] in layer_ids:
                 raise SceneAuthoringError("camada com ID inválido ou duplicado")
             layer_ids.add(layer["id"])
-            if layer.get("kind") == "image" and layer.get("mediaId") not in master_ids:
-                raise SceneAuthoringError(f"camada {layer['id']} referencia mestre ausente")
-            if layer.get("kind") not in {"image", "text", "wheel"}:
+            kind = layer.get("kind")
+            if (
+                kind in {"image", "audio", "video"}
+                and master_kinds.get(layer.get("mediaId")) != kind
+            ):
+                raise SceneAuthoringError(
+                    f"camada {layer['id']} referencia mestre ausente ou incompatível"
+                )
+            if kind not in {"image", "text", "wheel", "audio", "video"}:
                 raise SceneAuthoringError("natureza de camada desconhecida")
+            if kind in PLAYBACK_KINDS:
+                layer["playback"] = validate_playback(layer.get("playback", {}), kind)
+            elif "playback" in layer:
+                raise SceneAuthoringError("reprodução só se aplica a áudio ou vídeo")
             if "variants" in layer:
                 if version == SCHEMA_VERSION:
                     raise SceneAuthoringError(
@@ -505,7 +555,7 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
             if layer["kind"] == "wheel":
                 if version == SCHEMA_VERSION:
                     raise SceneAuthoringError("wheel exige um documento de cena v2")
-                layer["wheel"] = validate_wheel(layer.get("wheel", {}), master_ids)
+                layer["wheel"] = validate_wheel(layer.get("wheel", {}), image_ids)
             elif "wheel" in layer:
                 raise SceneAuthoringError("configuração de wheel só se aplica a camadas wheel")
             for key in ("x", "y", "w", "h"):
@@ -537,9 +587,9 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
             elif "style" in layer:
                 raise SceneAuthoringError("tipografia só se aplica a camadas de texto")
             if "content" in layer:
-                if version == SCHEMA_VERSION or layer["kind"] not in {"text", "image"}:
+                if version == SCHEMA_VERSION or layer["kind"] not in {"text", "image", "video"}:
                     raise SceneAuthoringError(
-                        "conteúdo contextual exige camada de texto ou imagem v2"
+                        "conteúdo contextual exige camada de texto, imagem ou vídeo v2"
                     )
                 if content := validate_content(layer.pop("content"), layer["kind"]):
                     layer["content"] = content
@@ -662,7 +712,9 @@ class SceneAuthoringSession:
                 return deepcopy(layer)
         raise SceneAuthoringError(f"camada não existe: {layer_id}")
 
-    def _commit(self, mutate: Callable[[dict[str, Any]], None]) -> None:
+    def _commit(
+        self, mutate: Callable[[dict[str, Any]], None], *, persist: Callable[[], None] | None = None
+    ) -> None:
         candidate = deepcopy(self._data)
         mutate(candidate)
         if candidate["schemaVersion"] == SCHEMA_VERSION and any(
@@ -681,6 +733,8 @@ class SceneAuthoringSession:
         if validated != self._data:
             if validated["schemaVersion"] == EFFECTS_SCHEMA_VERSION:
                 _encode_document(validated)
+            if persist is not None:
+                persist()
             self._undo.append(self._data)
             del self._undo[:-MAX_HISTORY]
             self._redo.clear()
@@ -739,13 +793,18 @@ class SceneAuthoringSession:
         height: int,
         origin: str,
         source_ref: str,
+        persist: Callable[[], None] | None = None,
     ) -> str:
         """Register a master once; reusing the same bytes returns the same ID."""
         identity = master_id(payload)
         if any(item["id"] == identity for item in self._data["masters"]):
+            if persist is not None:
+                persist()
             return identity
 
         def mutate(data: dict[str, Any]) -> None:
+            if MEDIA_KINDS.get(media_type) in PLAYBACK_KINDS:
+                data.update(schemaVersion=EFFECTS_SCHEMA_VERSION, kind=EFFECTS_KIND)
             data["masters"].append(
                 {
                     "id": identity,
@@ -759,7 +818,7 @@ class SceneAuthoringSession:
                 }
             )
 
-        self._commit(mutate)
+        self._commit(mutate, persist=persist)
         return identity
 
     def library(self, *, origin: str | None = None, query: str = "") -> list[dict[str, Any]]:
@@ -776,9 +835,14 @@ class SceneAuthoringSession:
     def drop_master(self, media_id: str, x: float, y: float, *, width: float = 0.3) -> str:
         master = next((m for m in self._data["masters"] if m["id"] == media_id), None)
         if master is None:
-            raise SceneAuthoringError("foto não está na biblioteca do projeto")
+            raise SceneAuthoringError("mídia não está na biblioteca do projeto")
+        kind = MEDIA_KINDS[master["mediaType"]]
         w = _clamp(width, MIN_SIZE, 1.0)
-        h = w * STAGE_ASPECT * master["height"] / master["width"]
+        h = w
+        if kind == "image":
+            h = w * STAGE_ASPECT * master["height"] / master["width"]
+        elif kind == "audio":
+            h = 0.12
         layer_id = self._new_id("layer", (layer["id"] for layer in self._scene()["layers"]))
 
         def mutate(data: dict[str, Any]) -> None:
@@ -786,7 +850,7 @@ class SceneAuthoringSession:
             layers.append(
                 {
                     "id": layer_id,
-                    "kind": "image",
+                    "kind": kind,
                     "name": master["name"],
                     "mediaId": media_id,
                     "x": _clamp(x - w / 2, -1.0, 2.0),
@@ -1101,13 +1165,25 @@ class SceneAuthoringSession:
     def set_content(self, layer_id: str, content: Any) -> None:
         def mutate(data: dict[str, Any]) -> None:
             layer = self._editable(data, layer_id)
-            if layer["kind"] not in {"text", "image"}:
-                raise SceneAuthoringError("conteúdo contextual só se aplica a texto ou imagem")
+            if layer["kind"] not in {"text", "image", "video"}:
+                raise SceneAuthoringError("conteúdo contextual exige texto, imagem ou vídeo")
             fields = validate_content(content, layer["kind"])
             if fields:
                 layer["content"] = fields
             else:
                 layer.pop("content", None)
+
+        self._commit(mutate)
+
+    def set_playback(self, layer_id: str, values: Any) -> None:
+        if not isinstance(values, Mapping):
+            raise SceneAuthoringError("controles de reprodução inválidos")
+
+        def mutate(data: dict[str, Any]) -> None:
+            layer = self._editable(data, layer_id)
+            if layer["kind"] not in PLAYBACK_KINDS:
+                raise SceneAuthoringError("esta camada não tem reprodução")
+            layer["playback"] = validate_playback({**layer["playback"], **values}, layer["kind"])
 
         self._commit(mutate)
 
@@ -1152,8 +1228,11 @@ class SceneAuthoringSession:
         taken = [layer["id"] for layer in self._scene()["layers"]]
         copies: list[dict[str, Any]] = []
         for source in sources:
-            if source.get("kind") == "image" and source.get("mediaId") not in masters:
-                raise SceneAuthoringError("a foto copiada não está mais na biblioteca do projeto")
+            if (
+                source.get("kind") in {"image", "audio", "video"}
+                and source.get("mediaId") not in masters
+            ):
+                raise SceneAuthoringError("a mídia copiada não está mais na biblioteca do projeto")
             clone = deepcopy(dict(source))
             clone["id"] = self._new_id(str(source["kind"]), taken)
             taken.append(clone["id"])
@@ -1529,6 +1608,11 @@ def compile_scene(
                 element["appearance"]["mask"] = dict(recipe["mask"])
         elif layer["kind"] == "wheel":
             element["wheel"] = compile_wheel(layer, master_source)
+        elif layer["kind"] in PLAYBACK_KINDS:
+            element["source"] = master_source(str(layer["mediaId"]))
+            element["playback"] = dict(layer["playback"])
+            if layer["kind"] == "video" and layer.get("content", {}).get("field") == "videoUrl":
+                element["binding"] = {"source": "item", "field": "videoUrl", "valueType": "string"}
         else:
             style = layer["style"]
             element["text"] = str(layer.get("text", ""))

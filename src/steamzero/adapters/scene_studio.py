@@ -16,7 +16,9 @@ import secrets
 import stat
 import struct
 import threading
+import wave
 from collections.abc import Callable, Mapping
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -58,7 +60,7 @@ def validate_portable_master(master: Mapping[str, Any], payload: bytes) -> None:
     if len(payload) != int(master["bytes"]) or sa.master_id(payload) != master["id"]:
         raise sa.SceneAuthoringError("identidade ou tamanho do original não confere")
     try:
-        actual = sniff_image(payload)
+        actual = sniff_master(payload)
     except struct.error as exc:
         raise sa.SceneAuthoringError("original do pacote incompleto") from exc
     if actual != (master["mediaType"], int(master["width"]), int(master["height"])):
@@ -95,6 +97,33 @@ def sniff_image(payload: bytes) -> tuple[str, int, int]:
                 return "image/jpeg", width, height
             index += 2 + length
     raise sa.SceneAuthoringError("formato de imagem não permitido (PNG, JPEG ou WebP)")
+
+
+def sniff_master(payload: bytes) -> tuple[str, int, int]:
+    """Identify a supported local source without invoking a decoder or re-encoding it."""
+    if payload.startswith(b"RIFF") and payload[8:12] == b"WAVE":
+        try:
+            with wave.open(BytesIO(payload), "rb") as stream:
+                frames = stream.getnframes()
+                frame_bytes = stream.getnchannels() * stream.getsampwidth()
+                if frames <= 0 or len(stream.readframes(frames)) != frames * frame_bytes:
+                    raise sa.SceneAuthoringError("WAV PCM vazio ou incompleto")
+        except (wave.Error, EOFError) as exc:
+            raise sa.SceneAuthoringError("o áudio precisa ser um arquivo WAV PCM válido") from exc
+        return "audio/wav", 0, 0
+    if (
+        len(payload) >= 16
+        and payload[4:8] == b"ftyp"
+        and 16 <= int.from_bytes(payload[:4], "big") <= len(payload)
+        and payload[8:12] in {b"isom", b"iso2", b"mp41", b"mp42", b"avc1", b"M4V ", b"dash"}
+    ):
+        return "video/mp4", 0, 0
+    if payload.startswith(b"\x1a\x45\xdf\xa3") and b"\x42\x82\x84webm" in payload[:4096]:
+        return "video/webm", 0, 0
+    try:
+        return sniff_image(payload)
+    except sa.SceneAuthoringError as exc:
+        raise sa.SceneAuthoringError("use PNG, JPEG, WebP, WAV PCM, MP4 ou WebM") from exc
 
 
 class SceneStudioService:
@@ -179,6 +208,7 @@ class SceneStudioService:
         with self._lock:
             project_id, session = self._get(token)
             draft = self._read_draft(project_id)
+            media = session.media_report(self._locate)
             self._revisions[token] = self._revisions.get(token, 0) + 1
             return {
                 "sessionId": token,
@@ -193,7 +223,7 @@ class SceneStudioService:
                     for layer in session.layers()
                     if layer["kind"] == "image"
                 },
-                "media": session.media_report(self._locate),
+                "media": media,
                 "history": {"canUndo": session.can_undo, "canRedo": session.can_redo},
                 "dirty": session.dirty,
                 "saved": self._project_path(project_id).exists(),
@@ -203,16 +233,22 @@ class SceneStudioService:
                     "pending": token in self._draft_pending,
                 },
                 "masterRoot": str(self._masters_dir()),
-                "compiledWheels": self._compiled_wheels(session),
+                "compiledWheels": self._compiled_wheels(session, self._verified_sources(media)),
             }
 
-    def _compiled_wheels(self, session: sa.SceneAuthoringSession) -> dict[str, Any]:
-        """Wheels of the open scene resolved by the same compiler the Launcher reads."""
-        masters = self._masters_dir()
+    def _verified_sources(self, media: list[dict[str, str]]) -> dict[str, str]:
         return {
-            str(layer["id"]): sa.compile_wheel(
-                layer, lambda media_id: (masters / media_id).resolve().as_uri()
-            )
+            report["mediaId"]: self.master_path(report["mediaId"]).absolute().as_uri()
+            for report in media
+            if report["status"] == "available"
+        }
+
+    def _compiled_wheels(
+        self, session: sa.SceneAuthoringSession, sources: Mapping[str, str]
+    ) -> dict[str, Any]:
+        """Wheels of the open scene resolved by the same compiler the Launcher reads."""
+        return {
+            str(layer["id"]): sa.compile_wheel(layer, lambda media_id: sources.get(media_id, ""))
             for layer in session.layers()
             if layer["kind"] == "wheel"
         }
@@ -220,8 +256,10 @@ class SceneStudioService:
     def _locate(self, master: Mapping[str, Any]) -> bytes | None:
         stored = self._masters_dir() / str(master["id"])
         try:
-            return stored.read_bytes()
-        except OSError:
+            if self._masters_dir().is_symlink():
+                return None
+            return read_portable_file(stored, sa.MAX_MASTER_BYTES)
+        except (OSError, sa.SceneAuthoringError):
             return None
 
     def import_media(self, token: str, source: Path, *, origin: str) -> dict[str, Any]:
@@ -229,12 +267,22 @@ class SceneStudioService:
             _project, session = self._get(token)
             if origin not in {"library", "folder"}:
                 raise sa.SceneAuthoringError("origem precisa ser biblioteca ou pasta")
-            if not source.is_file() or source.is_symlink():
-                raise sa.SceneAuthoringError("foto indisponível ou movida")
-            if source.stat().st_size > sa.MAX_MASTER_BYTES:
-                raise sa.SceneAuthoringError("foto excede 8 MiB")
-            payload = source.read_bytes()
-            media_type, width, height = sniff_image(payload)
+            try:
+                payload = read_portable_file(source, sa.MAX_MASTER_BYTES)
+            except OSError as exc:
+                raise sa.SceneAuthoringError("mídia indisponível ou movida") from exc
+            media_type, width, height = sniff_master(payload)
+            stored = self.master_path(sa.master_id(payload))
+
+            def persist() -> None:
+                if self.root.is_symlink() or self._masters_dir().is_symlink():
+                    raise sa.SceneAuthoringError("armazenamento de mídias indisponível")
+                try:
+                    fs.write_atomic(stored, payload, must_not_exist=True)
+                except FileExistsError:
+                    if read_portable_file(stored, sa.MAX_MASTER_BYTES) != payload:
+                        raise sa.SceneAuthoringError("original local em conflito") from None
+
             media_id = session.import_master(
                 payload,
                 name=source.stem,
@@ -243,13 +291,12 @@ class SceneStudioService:
                 height=height,
                 origin=origin,
                 source_ref=source.name,
+                persist=persist,
             )
-            stored = self._masters_dir() / media_id
-            if not stored.exists():
-                fs.ensure_dir(self._masters_dir())
-                fs.write_atomic(stored, payload)
+            draft_status = self._write_draft(token)
             result = self.snapshot(token)
             result["mediaId"] = media_id
+            result["draftWrite"] = draft_status
             return result
 
     def master_path(self, media_id: str) -> Path:
@@ -304,6 +351,10 @@ class SceneStudioService:
                 )
             elif operation == "set-recipe":
                 session.set_recipe(str(payload["layerId"]), **dict(payload["recipe"]))
+            elif operation == "set-playback":
+                if set(payload) != {"layerId", "playback"}:
+                    raise sa.SceneAuthoringError("campos inválidos para edição da reprodução")
+                session.set_playback(str(payload["layerId"]), payload["playback"])
             elif operation == "set-timeline":
                 if set(payload) != {"layerId", "event", "frames"}:
                     raise sa.SceneAuthoringError("campos inválidos para edição da timeline")
@@ -314,11 +365,11 @@ class SceneStudioService:
                 if payload:
                     raise sa.SceneAuthoringError("prévia da timeline usa a cena em edição")
                 document = session.document
-                masters = self._masters_dir()
+                sources = self._verified_sources(session.media_report(self._locate))
                 preview = sa.compile_scene(
                     document,
                     session.scene_id,
-                    lambda media_id: (masters / media_id).resolve().as_uri(),
+                    lambda media_id: sources.get(media_id, ""),
                 )
                 return {
                     "view": preview["scene"]["views"][0],
@@ -502,21 +553,19 @@ class SceneStudioService:
                 raise sa.SceneAuthoringError("projeto ainda não foi salvo")
             revision = path.read_bytes()
             document = sa.parse(revision)
-            masters = self._masters_dir()
+            media = [sa.resolve_master(master, self._locate) for master in document["masters"]]
+            sources = self._verified_sources(media)
             result = sa.compile_scene(
-                document, scene_id, lambda media_id: (masters / media_id).resolve().as_uri()
+                document, scene_id, lambda media_id: sources.get(media_id, "")
             )
-            unavailable = [
-                report
-                for report in (sa.resolve_master(m, self._locate) for m in document["masters"])
-                if report["status"] != "available"
-            ]
-            for report in unavailable:
+            for report in media:
+                if report["status"] == "available":
+                    continue
                 result["fidelity"]["losses"].append(
                     {
                         "layerId": "",
                         "feature": f"master-{report['status']}",
-                        "detail": f"foto {report['mediaId'][:12]} {report['status']}",
+                        "detail": f"mídia {report['mediaId'][:12]} {report['status']}",
                     }
                 )
             if result["fidelity"]["losses"]:
