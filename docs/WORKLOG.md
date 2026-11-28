@@ -16328,3 +16328,17 @@ fronteiras e catálogo passaram. A captura Qt ficou em
 Fôlego identificou outra sessão pesada em execução e adiou a integral.
 O PR #269 permanece no SHA `c78acaad` até o checkpoint de envio. Instalação
 e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Studio: alinhamento e espaçamento de grupos
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Alinhar e distribuir camadas, grupos e subgrupos | `10a198d5` | Um subgrupo girado e duas camadas com vãos iguais pelo contorno desenhado, seleção mista por mouse e teclado em Qt 1024×740, desfazer, reabertura e ZIP da Jornada |
+| Alinhar na proporção em edição | `10a198d5` | Clique em Alinhar após editar X em 16:10, sem reenvio do valor já salvo nem alteração da base 16:9 |
+
+Passaram 117 testes focados. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A captura Qt ficou em
+`build/visual-evidence/studio-scene/studio-group-alignment.png`.
+A integral ficou pendente pela sessão concorrente detectada pelo Fôlego.
+O PR #269 segue no SHA `c78acaad`, com os oito checks verdes nesse SHA.
+Instalação e boot ficam para o aceite físico final.

@@ -157,14 +157,23 @@ O renderer calcula a posição pela proporção real da tela quando a camada
 herda a âncora. A timeline mantém o deslocamento relativo à posição da
 camada, inclusive ao redimensionar a janela.
 
-### Espaçamento entre camadas
+### Alinhamento e espaçamento
 
-Selecione três ou mais camadas e use **Espaçamento uniforme**, horizontal
-ou vertical. O Studio iguala os espaços entre as bordas de cada camada.
-A faixa ocupada no eixo, as dimensões e a ordem visual são preservadas.
-Em 16:10 ou 21:9, a operação grava somente as variantes das camadas que
-mudaram de posição. **Desfazer** reverte a operação inteira. A seleção
-precisa estar desbloqueada e ter espaço suficiente no eixo escolhido.
+Na árvore, use **Shift+clique** ou **Shift+Espaço** para acrescentar ou
+retirar camadas, grupos e subgrupos da seleção. **Manter grupos juntos**
+considera cada grupo totalmente selecionado como um bloco. Desmarque a opção
+para alinhar ou espaçar os membros individualmente.
+
+Os botões de **Alinhar** usam o palco como referência para um único item e
+o contorno combinado para vários. **Espaçamento uniforme** requer três itens
+ou mais e iguala os vãos entre seus contornos no eixo escolhido, incluindo
+camadas ou grupos girados. A operação preserva as distâncias internas de cada
+bloco, as dimensões e o empilhamento.
+
+O ajuste usa a proporção em edição, inclusive 16:10 e 21:9. Só as camadas
+movidas ganham ou atualizam uma variante. **Desfazer** reverte a operação
+inteira. Desbloqueie as camadas selecionadas antes de fazer o ajuste e, para
+distribuir, deixe espaço suficiente no eixo escolhido.
 
 ### Grupos de camadas
 

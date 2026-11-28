@@ -66,6 +66,6 @@
     "src/steamzero/ui/qml/StudioSceneTimeline.qml",
     "src/steamzero/ui/qml/SceneMediaPlayer.qml"
   ],
-  "nextAction": "Continuidade serial sobre 2c750cd1. Transformações de grupos em 1f655981 e 195bcb0a verificadas com 115 testes em fonte. Retomar a integral pelo launcher do Fôlego com 970 MiB de RAM e 1536 MiB de disco quando a carga concorrente terminar, com .venv/bin/python tools/run_tests_isolated.py tests -q. PR #269 pendente do checkpoint integral; instalação e boot no aceite final.",
+  "nextAction": "Continuidade serial sobre e857298a. Alinhamento e distribuição de blocos em 10a198d5 verificados com 117 testes em fonte. Retomar a integral pelo launcher do Fôlego com 970 MiB de RAM e 1536 MiB de disco quando a sessão concorrente terminar, com .venv/bin/python tools/run_tests_isolated.py tests -q. PR #269 pendente do checkpoint integral. Instalação e boot no aceite final.",
   "updatedAt": "2026-11-28"
 }
