@@ -16244,3 +16244,17 @@ O Fôlego adiou a integral porque havia outra suíte ativa no host. O PR
 #269 segue com oito checks verdes em `c78acaad`. O lote fica disponível
 pelo atalho de desenvolvimento. Instalação e boot ficam para o aceite
 físico final.
+
+## 2026-11-28 — Studio: biblioteca de mídia por teclado
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Retorno ao original quando o vídeo contextual falha | `8132a745` | A prévia volta ao master e o E2E reprova se o Qt detectar outra reavaliação recursiva da vinculação |
+| Busca, origem, tipo e inserção pelo teclado | `2906767b` | Cena em 1024×740, filtro sem resultados, foco visível, setas, Enter, desfazer e regressão da wheel |
+
+A regressão em fonte passou com 65 testes. A rodada final da Cena, wheel e
+variantes passou com 6 testes. A captura da biblioteca foi conferida em
+`build/visual-evidence/studio-scene/studio-media-library.png`. Ruff, mypy,
+independência, fronteiras e catálogo passaram. A suíte integral permanece
+pendente enquanto o Fôlego mede outra suíte ativa. Instalação e boot ficam
+para o aceite físico final.

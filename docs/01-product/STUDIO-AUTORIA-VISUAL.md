@@ -224,9 +224,14 @@ em um item da biblioteca ou arraste-o para inserir uma camada. A Cena guarda o
 original por SHA-256 e inclui o arquivo no ZIP da Jornada. A etapa que usa a
 Cena salva carrega a mesma configuração no Launcher.
 
+A biblioteca combina busca pelo nome, origem e tipo de mídia. Com foco na
+grade, use as setas para escolher um original e **Enter** ou **Espaço** para
+inseri-lo no centro da cena. A wheel usa somente as imagens que correspondem
+aos filtros atuais.
+
 No inspetor, **Reprodução** permite iniciar a mídia **Ao entrar na cena** ou
 **Ao mudar a seleção**. Ajuste volume, repetição e atraso (até 15.000 ms
-após o evento). Use **Parar após** para limitar cada reprodução a até
+após o evento). Use **Limite (ms)** para limitar cada reprodução a até
 60.000 ms. O valor zero deixa a mídia tocar até o fim natural ou enquanto a
 cena estiver ativa, conforme a repetição. Camadas antigas conservam a
 reprodução automática.
