@@ -108,7 +108,7 @@ def test_native_package_restoration_requires_the_users_confirmation() -> None:
     assert completed.returncode == 0, output
     assert "THEME-IMPORT-RECOVERY " in output, output
     report = json.loads(output.split("THEME-IMPORT-RECOVERY ", 1)[1].splitlines()[0])
-    assert report == {"failures": 0, "packageApplyRequests": 2, "restoredWithConfirmation": True}
+    assert report == {"failures": 0, "packageApplyRequests": 3, "restoredWithConfirmation": True}
 
 
 @pytest.mark.parametrize("dpr", [1, 1.5, 2])

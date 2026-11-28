@@ -22,6 +22,7 @@ Window {
     property string lastScheme: ""
     property string lastName: ""
     property bool lastPackageOverwrite: true
+    property bool lastPackageCopy: false
     property bool preservedPackage: false
     property string lastRetrofeLayout: ""
     property string lastRetrofeSceneId: ""
@@ -68,6 +69,7 @@ Window {
         if (actionId === "theme.import.package.apply") {
             packageApplyRequests += 1
             lastPackageOverwrite = payload.overwrite === true
+            lastPackageCopy = payload.asCopy === true
             callback({"themeId": "org.example.imported"})
             return
         }
@@ -132,6 +134,14 @@ Window {
         check(packageApplyRequests === 1, "instalar pacote deve chamar o contrato uma vez")
         check(lastPackageOverwrite === false, "pacote novo não deve sobrescrever")
         harness.preservedPackage = true
+        panel.packageImportSource = "/tmp/another-theme.zip"
+        check(panel.packageImportPreview === null, "outro arquivo precisa de nova revisão")
+        panel.applyPackageImport(true)
+        check(packageApplyRequests === 1, "não se importa cópia sem revisão")
+        panel.inspectPackageImport()
+        panel.applyPackageImport(true)
+        check(packageApplyRequests === 2 && lastPackageCopy && !lastPackageOverwrite,
+              "cópia deve usar o contrato explícito e preservar o tema original")
         panel.inspectPackageImport()
         const dialog = lookup.findChild(panel, "themeImportPackageDialog")
         dialog.open()
@@ -140,12 +150,12 @@ Window {
         check(confirm !== null && confirm.visible, "dados preservados exigem confirmação visível")
         check(install !== null && !install.enabled, "restaurar deve aguardar confirmação")
         panel.applyPackageImport()
-        check(packageApplyRequests === 1, "restaurar sem confirmação não pode enviar pedido")
+        check(packageApplyRequests === 2, "restaurar sem confirmação não pode enviar pedido")
         lookup.mouseClick(confirm)
         check(panel.packageImportOverwrite === true, "clique deve confirmar substituição")
         check(install.enabled, "confirmar deve habilitar restauração")
         lookup.mouseClick(install)
-        check(packageApplyRequests === 2 && lastPackageOverwrite,
+        check(packageApplyRequests === 3 && lastPackageOverwrite && !lastPackageCopy,
               "restauração deve enviar confirmação pelo contrato existente")
         dialog.close()
         panel.retrofeImportSource = "/tmp/retrofe"

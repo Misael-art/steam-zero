@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import builtins
 import json
-import os
 import re
 import secrets
 import threading
@@ -16,6 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
+from steamzero.adapters.scene_studio import SceneStudioService, read_portable_file
+from steamzero.adapters.studio_package import MAX_STUDIO_PACKAGE_BYTES, export_bundle, import_bundle
 from steamzero.domain.experience_journey import (
     MAX_CONNECTIONS,
     MAX_DOCUMENT_BYTES,
@@ -220,9 +221,10 @@ class JourneyStudioService:
     export/import and runtime validation.
     """
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, *, scene_studio: SceneStudioService | None = None) -> None:
         self._store = JourneyStore(root)
         self._root = root
+        self.scene_studio = scene_studio or SceneStudioService(root.with_name("scenes"))
         self._sessions: dict[str, _EditSession] = {}
         self._lock = threading.RLock()
 
@@ -323,7 +325,9 @@ class JourneyStudioService:
 
     def import_copy(self, bundle: bytes, *, copy_name: str) -> dict[str, Any]:
         copy_id = f"org.steamzero.copy-{secrets.token_hex(4)}"
-        document = self._store.import_copy(bundle, copy_id=copy_id, copy_name=copy_name)
+        document, contents, external_projects = import_bundle(
+            bundle, self.scene_studio, copy_id=copy_id, copy_name=copy_name
+        )
         snapshot = self._open(dict(document.data), saved_payload=None)
         snapshot["dependencies"] = self._theme_dependencies(document)
         scene_ids = {
@@ -333,34 +337,26 @@ class JourneyStudioService:
         }
         if scene_ids:
             snapshot["sceneDependencies"] = sorted(scene_ids)
-        snapshot["packageContents"] = ["experience.json"]
+        if external_projects:
+            snapshot["authoredSceneDependencies"] = external_projects
+        snapshot["packageContents"] = contents
         return snapshot
 
     def import_file(self, source: Path, *, copy_name: str) -> dict[str, Any]:
-        if source.is_symlink():
-            raise ValueError("pacote selecionado não pode ser link simbólico")
         try:
-            descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            bundle = read_portable_file(source, MAX_STUDIO_PACKAGE_BYTES)
         except OSError as exc:
             raise ValueError("não foi possível abrir o pacote selecionado") from exc
-        with os.fdopen(descriptor, "rb") as stream:
-            if os.fstat(stream.fileno()).st_size > MAX_DOCUMENT_BYTES + 65536:
-                raise JourneyBudgetError(
-                    "JOURNEY-BUDGET-ARCHIVE",
-                    "pacote de jornada excede o limite compactado publicado",
-                )
-            bundle = stream.read(MAX_DOCUMENT_BYTES + 65537)
-        if len(bundle) > MAX_DOCUMENT_BYTES + 65536:
-            raise JourneyBudgetError(
-                "JOURNEY-BUDGET-ARCHIVE",
-                "pacote de jornada excede o limite compactado publicado",
-            )
         return self.import_copy(bundle, copy_name=copy_name)
 
     def export_copy(self, session_id: str) -> bytes:
+        bundle, _contents = self.export_package(session_id)
+        return bundle
+
+    def export_package(self, session_id: str) -> tuple[bytes, builtins.list[str]]:
         document = self._document(session_id)
         document.ensure_activatable()
-        return self._store.export_copy(document)
+        return export_bundle(document, self.scene_studio)
 
     def preview_menu(
         self,

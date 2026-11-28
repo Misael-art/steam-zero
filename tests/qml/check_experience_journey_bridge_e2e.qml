@@ -412,7 +412,7 @@ Item {
             journey.exportConfirmDialogControl.accept()
             tryVerify(function() {
                 return !journey.busy && journey.exportPlan === null
-                    && journey.notice.indexOf("ZIP contém apenas experience.json") >= 0
+                    && journey.notice.indexOf("Conteúdo: Documento da Jornada") >= 0
             }, 5000, "a confirmação da exportação não concluiu o pacote")
 
             journey.selectedImportUrl = "file://" + harness.bridgeConfig.exportPath

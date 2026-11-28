@@ -239,7 +239,10 @@ Item {
             try {
                 journey.applyView(Object.assign({}, harness.nextView, {
                     menuId: "games", generation: 3, items: [item], selectedItemId: item.id,
-                    availableEvents: [{event: "play", action: "launch", label: "Jogar"}]
+                    canGoBack: true,
+                    availableEvents: [{event: "play", action: "launch", label: "Jogar"},
+                                      {event: "open-saves", action: "open-saves", label: "Saves"}],
+                    sessionCapabilities: {"open-saves": {available: false}}
                 }))
                 const theme = Object.assign({}, savedCinema.theme, {compiledScene: {views: [{
                     id: "gamelist", elements: [{id: "jogar", kind: "boundText", sceneAction: "play",
@@ -251,6 +254,8 @@ Item {
                 const scene = findChild(journey, "launcherCinemaXmlScene")
                 tryVerify(() => scene.visible && !!scene.elementAt(0)?.available)
                 compare(scene.elementAt(0).text, "Celeste")
+                verify(!scene.runSceneAction("open-saves"))
+                verify(!scene.runSceneAction("retry"))
                 tryVerify(() => scene.activeFocus && scene.currentFocusId === "jogar")
                 harness.delayNextPlay = true
                 keyClick(Qt.Key_Return)
@@ -268,6 +273,9 @@ Item {
                     state: "operation-request", operationRequest: {
                         action: "launch", gameId: "celeste", focusId: "library:celeste"}}))
                 compare(harness.launchedGameId, "celeste")
+                verify(scene.runSceneAction("back"))
+                compare(harness.requests[1].event, "back")
+                verify(harness.requests[1].recordId === undefined)
             } finally {
                 journey.cinemaMode = false
                 journey.applyView(harness.nextView)

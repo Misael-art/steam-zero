@@ -377,7 +377,7 @@ Item {
             tryVerify(function() { return editor.layers.length === 4 && editor.selection[0] !== textId }, 5000)
             canvas.forceActiveFocus()
             keyClick(Qt.Key_Delete)
-            tryVerify(function() { return editor.layers.length === 3 }, 5000)
+            tryVerify(function() { return editor.layers.length === 3 && !editor.busy }, 5000)
             const composed = canonical(editor.layers)
 
             // Closing with pending changes asks first; keeping the draft closes.
@@ -644,6 +644,45 @@ Item {
             compare(reopened.content.field, "year")
             compare(reopened.content.action, "play")
             compare(reopened.text, fallback)
+        }
+
+        function test_10_contextual_image_uses_current_item_and_recovers_to_master() {
+            const editor = loader.item
+            const layerIndex = editor.layers.findIndex(layer => layer.kind === "image")
+            const layerId = editor.layers[layerIndex].id
+            editor.edit("select", {layerId: layerId})
+            tryVerify(() => editor.selectedLayer?.id === layerId && !editor.busy, 5000)
+            chooseContent(find("sceneImageBinding"), "coverUrl")
+            tryVerify(() => editor.selectedLayer.content?.field === "coverUrl", 5000, editor.notice)
+            const fallback = editor.masterUrl(editor.selectedLayer.mediaId)
+            let preview = null
+            editor.call("studio.scene.transact", {sessionId: editor.snapshot.sessionId,
+                operation: "preview-motion", payload: {}}, result => { preview = result })
+            tryVerify(() => preview !== null)
+            const cover = "file://" + harness.bridgeConfig.photoB
+            compare(preview.view.elements[layerIndex].origin.layerId, layerId)
+            compare(preview.view.elements[layerIndex].contextualImage.field, "coverUrl")
+            const runtime = createTemporaryObject(runtimeRenderer, harness, {
+                viewData: preview.view, runtimeModel: {items: [{coverUrl: cover}]}
+            })
+            verify(runtime !== null)
+            tryVerify(() => runtime.selectedItem.coverUrl === cover)
+            compare(runtime.bindingValue(preview.view.elements[layerIndex].contextualImage, runtime.selectedItem), cover)
+            compare(runtime.contextualImageFor(preview.view.elements[layerIndex], runtime.selectedItem), cover)
+            tryVerify(() => runtime.elementAt(layerIndex) !== null)
+            const image = findChild(runtime.elementAt(layerIndex), "sceneArtwork")
+            verify(!!image)
+            tryCompare(image, "runtimeSource", cover)
+            tryCompare(image, "status", Image.Ready)
+            compare(String(image.source), cover)
+            runtime.runtimeModel = {items: [{coverUrl: cover + ".missing"}]}
+            tryVerify(() => String(image.source) === fallback && image.status === Image.Ready)
+            runtime.runtimeModel = {items: [{coverUrl: "https://example.invalid/cover.png"}]}
+            compare(String(image.source), fallback)
+            runtime.runtimeModel = {items: [{coverUrl: cover}]}
+            tryVerify(() => String(image.source) === cover && image.status === Image.Ready)
+            mouseClick(find("sceneSave"))
+            tryVerify(() => !editor.dirty && !editor.busy)
         }
     }
 }

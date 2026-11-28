@@ -155,9 +155,19 @@ FocusScope {
     }
 
     function sceneActionAvailable(eventId) {
-        return !busy && cinemaMode && cinemaScene && cinemaScene.focusId === cinemaFocusId
-            && activeItem && supportsEvent(eventId)
-            && (eventId === "select" || (eventId === "play" && !!activeItem.gameId))
+        if (busy || !cinemaMode || !cinemaScene || cinemaScene.focusId !== cinemaFocusId)
+            return false
+        if (eventId === "back")
+            return view && view.canGoBack === true
+        if (!activeItem || !supportsEvent(eventId))
+            return false
+        switch (eventId) {
+        case "select":
+        case "retry": return true
+        case "play": return !!activeItem.gameId
+        case "open-saves": return sessionEventAvailable(eventId)
+        default: return false
+        }
     }
 
     function applyView(next) {
@@ -671,10 +681,16 @@ FocusScope {
             visible: journey.cinemaMode && journey.cinemaScene !== null
             scene: journey.cinemaScene
             currentFocus: journey.cinemaFocusId
-            sceneActions: ({select: !!journey.sceneActionAvailable("select"), play: !!journey.sceneActionAvailable("play")})
+            sceneActions: ({
+                select: !!journey.sceneActionAvailable("select"),
+                play: !!journey.sceneActionAvailable("play"),
+                back: !!journey.sceneActionAvailable("back"),
+                retry: !!journey.sceneActionAvailable("retry"),
+                "open-saves": !!journey.sceneActionAvailable("open-saves")
+            })
             onSceneActionRequested: function(eventId) {
                 if (journey.sceneActionAvailable(eventId))
-                    journey.sendEvent(eventId, journey.activeItem)
+                    journey.sendEvent(eventId, eventId === "back" ? null : journey.activeItem)
             }
             accessibility: ({
                 highContrast: theme.highContrast === true,

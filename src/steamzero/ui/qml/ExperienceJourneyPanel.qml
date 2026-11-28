@@ -263,7 +263,7 @@ Rectangle {
             })
     }
 
-    function refreshListAfterSave() {
+    function refreshListAfterSave(refreshSceneCatalog) {
         invoke("journey.studio.list", {}, function(result) {
             panel.journeyList = result.journeys || []
             panel.activeJourneyId = String(result.activeJourneyId || panel.activeJourneyId)
@@ -274,6 +274,10 @@ Rectangle {
                     break
                 }
             }
+            if (refreshSceneCatalog)
+                invoke("journey.studio.catalog", {}, function(catalogResult) {
+                    panel.catalog = catalogResult || ({readModels: [], themes: []})
+                })
         })
     }
 
@@ -960,6 +964,15 @@ Rectangle {
         return themeId + " (dependência: " + state + ")"
     }
 
+    function packageDescription(contents) {
+        const entries = contents || []
+        const scenes = entries.filter(name => name.startsWith("scenes/")).length
+        const masters = entries.filter(name => name.startsWith("masters/")).length
+        return scenes > 0
+            ? qsTr("Jornada, %1 projeto(s) de cena e %2 imagem(ns) original(is)").arg(scenes).arg(masters)
+            : qsTr("Documento da Jornada")
+    }
+
     function beginImport() {
         if (!selectedImportUrl) {
             importFileDialog.open()
@@ -974,10 +987,13 @@ Rectangle {
             const unresolved = panel.importDependencies.map(panel.dependencyDescription)
                 .concat((result.sceneDependencies || []).map(function(sceneId) {
                     return qsTr("Cena RetroFE %1 (arquivo separado)").arg(sceneId)
+                })).concat((result.authoredSceneDependencies || []).map(function(projectId) {
+                    return qsTr("Projeto de cena %1 (arquivo separado)").arg(projectId)
                 }))
-            panel.notice = qsTr("Cópia importada; o ZIP contém somente experience.json. Dependências: %1")
-                .arg(unresolved.length ? unresolved.join(", ") : qsTr("nenhuma referência personalizada"))
-            panel.refreshListAfterSave()
+            panel.notice = qsTr("Cópia importada. Conteúdo: %1.").arg(panel.packageDescription(result.packageContents))
+            if (unresolved.length)
+                panel.notice += qsTr(" Dependências: %1.").arg(unresolved.join(", "))
+            panel.refreshListAfterSave((result.packageContents || []).some(name => name.startsWith("scenes/")))
             importDialog.close()
         })
     }
@@ -1002,7 +1018,7 @@ Rectangle {
             confirmToken: exportPlan.confirmToken
         }, function() {
             exportConfirmDialog.close()
-            panel.notice = qsTr("Pacote exportado. O ZIP contém apenas experience.json.")
+            panel.notice = qsTr("Pacote exportado. Conteúdo: %1.").arg(panel.packageDescription(panel.exportPlan.packageContents))
             panel.exportPlan = null
         })
     }
@@ -2633,9 +2649,10 @@ Rectangle {
         onAccepted: panel.confirmExport()
         contentItem: Label {
             text: panel.exportPlan
-                ? qsTr("Exportar %1 (%2 bytes)? O ZIP inclui experience.json e referências não incorporadas aos temas.")
+                ? qsTr("Exportar %1 (%2 bytes)? Conteúdo: %3. Temas nativos e cenas RetroFE referenciados usam seus próprios pacotes.")
                     .arg(panel.exportPlan.filename || qsTr("jornada.zip"))
                     .arg(panel.exportPlan.size || 0)
+                    .arg(panel.packageDescription(panel.exportPlan.packageContents))
                 : ""
             color: panel.textColor
             wrapMode: Text.WordWrap

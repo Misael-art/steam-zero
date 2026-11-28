@@ -632,7 +632,7 @@ class DesktopControlServer(ThreadingHTTPServer):
         self.token = token
         self.dashboard = dashboard
         self.journey_studio = journey_studio or JourneyStudioService(paths.data_home() / "journeys")
-        self.scene_studio = SceneStudioService(paths.data_home() / "scenes")
+        self.scene_studio = self.journey_studio.scene_studio
         self._journey_read_models: dict[str, dict[str, Any]] | None = None
         self._journey_media_stamp: tuple[str, int, int, int] | None = None
         self._journey_read_models_lock = threading.RLock()
@@ -1988,9 +1988,15 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 raise SteamZeroError(
                     "E-CONTENT-UNSAFE-PATH", detail="destino não é arquivo regular"
                 )
-            bundle = self._control_server.journey_studio.export_copy(
-                self._required_string(payload, "sessionId")
-            )
+            try:
+                bundle, contents = self._control_server.journey_studio.export_package(
+                    self._required_string(payload, "sessionId")
+                )
+            except FileNotFoundError as exc:
+                raise SteamZeroError(
+                    "E-API-SCHEMA",
+                    detail="salve os projetos e reconecte os originais antes de exportar",
+                ) from exc
             plan = transaction.plan_write_files(
                 {destination: bundle}, root=destination.parent, kind="journey.studio.export"
             )
@@ -1998,7 +2004,7 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 **plan.to_dict(),
                 "filename": destination.name,
                 "size": len(bundle),
-                "packageContents": ["experience.json"],
+                "packageContents": contents,
                 "dependenciesIncluded": False,
             }
         if path == "/journey/studio/export/apply":

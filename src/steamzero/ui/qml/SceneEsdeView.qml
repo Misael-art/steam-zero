@@ -283,8 +283,8 @@ Item {
     readonly property var dataDrivenKinds: ["carousel", "helpSystem", "rating", "badges",
         "systemStatus", "textList", "grid", "gameListInfo", "gameSelector"]
 
-    readonly property var runtimeItems: runtimeModel && Array.isArray(runtimeModel.items)
-        ? runtimeModel.items : []
+    readonly property var runtimeItems: runtimeModel && runtimeModel.items
+        && runtimeModel.items.length !== undefined ? Array.from(runtimeModel.items) : []
     readonly property var selectedItem: view.runtimeItems.length > 0
         && view.activeItemIndex >= 0
         && view.activeItemIndex < view.runtimeItems.length
@@ -370,6 +370,13 @@ Item {
         if (element && element.source) return String(element.source)
         const value = view.valueFor(element, item)
         return value ? String(value) : view.mediaFor(item, role || "cover")
+    }
+
+    function contextualImageFor(element, item) {
+        const uri = view.bindingValue(element.contextualImage, item)
+        return typeof uri === "string"
+            && (uri.startsWith("file:///") || uri.startsWith("qrc:/") || uri.startsWith("data:image/"))
+            ? uri : ""
     }
 
     // Variantes por proporção (cena do Studio): a geometria da proporção mais
@@ -583,7 +590,18 @@ Item {
     }
 
     function canRunSceneAction(eventId) {
-        return (eventId === "select" || eventId === "play") && view.sceneActions[eventId] === true
+        return ["select", "play", "back", "retry", "open-saves"].indexOf(eventId) >= 0
+            && view.sceneActions[eventId] === true
+    }
+
+    function sceneActionLabel(eventId) {
+        switch (eventId) {
+        case "play": return qsTr("Jogar seleção atual")
+        case "back": return qsTr("Voltar na Jornada")
+        case "retry": return qsTr("Tentar novamente")
+        case "open-saves": return qsTr("Abrir partidas salvas")
+        default: return qsTr("Abrir seleção atual")
+        }
     }
 
     function runSceneAction(eventId) {
@@ -873,15 +891,22 @@ Item {
                         visible: imageMask.status !== Loader.Ready
                     Image {
                         id: artwork
+                        objectName: "sceneArtwork"
                         readonly property real coverScale: implicitWidth > 0 && implicitHeight > 0
                             ? Math.max(imageElement.width / implicitWidth, imageElement.height / implicitHeight) : 1
                         width: imageElement.coverMode && implicitWidth > 0 ? implicitWidth * coverScale : imageElement.width
                         height: imageElement.coverMode && implicitHeight > 0 ? implicitHeight * coverScale : imageElement.height
                         x: imageElement.coverMode ? (imageElement.width - width) * (app.focalX === undefined ? 0.5 : app.focalX) : 0
                         y: imageElement.coverMode ? (imageElement.height - height) * (app.focalY === undefined ? 0.5 : app.focalY) : 0
-                        source: view.sourceFor(modelData, view.selectedItem, "cover")
+                        readonly property string runtimeSource: view.contextualImageFor(modelData, view.selectedItem)
+                        property string failedRuntimeSource: ""
+                        readonly property bool usesRuntimeSource: runtimeSource !== "" && runtimeSource !== failedRuntimeSource
+                        onRuntimeSourceChanged: failedRuntimeSource = ""
+                        source: usesRuntimeSource ? runtimeSource : view.sourceFor(modelData, view.selectedItem, "cover")
+                        onStatusChanged: if (status === Image.Error && usesRuntimeSource)
+                            failedRuntimeSource = runtimeSource
                         // Recorte não destrutivo da receita nativa, em coordenadas do master.
-                        sourceClipRect: app.crop && app.sourceWidth ? Qt.rect(
+                        sourceClipRect: !usesRuntimeSource && app.crop && app.sourceWidth ? Qt.rect(
                             app.crop.left * app.sourceWidth, app.crop.top * app.sourceHeight,
                             (1 - app.crop.left - app.crop.right) * app.sourceWidth,
                             (1 - app.crop.top - app.crop.bottom) * app.sourceHeight) : Qt.rect(0, 0, 0, 0)
@@ -1134,8 +1159,7 @@ Item {
                     id: textElement
                     readonly property bool action: !!modelData.sceneAction
                     readonly property bool available: action && view.canRunSceneAction(modelData.sceneAction)
-                    readonly property string actionLabel: modelData.sceneAction === "play"
-                        ? qsTr("Jogar seleção atual") : qsTr("Abrir seleção atual")
+                    readonly property string actionLabel: view.sceneActionLabel(modelData.sceneAction)
                     textFormat: Text.PlainText
                     text: view.textFor(modelData, view.selectedItem,
                                        action ? actionLabel : (modelData.binding ? qsTr("Sem dados") : ""))
