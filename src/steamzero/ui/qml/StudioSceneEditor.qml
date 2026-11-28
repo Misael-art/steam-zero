@@ -48,6 +48,9 @@ Item {
     property bool keepAspect: true
     property bool busy: false
     property var collapsedGroups: []
+    property var treeDragSource: null
+    property var treeDrop: null
+    property point treePointer: Qt.point(-1, -1)
     property var draggedLayerIds: []
     property point dragOffset: Qt.point(0, 0)
     // Foco de prévia por wheel (não persistido): navegar não altera o documento.
@@ -188,36 +191,43 @@ Item {
     readonly property var layers: currentScene ? currentScene.layers : []
     readonly property var selection: snapshot ? snapshot.selection : []
     readonly property var groups: currentScene?.groups || []
-    readonly property var groupByLayer: {
-        const membership = Object.create(null)
+    readonly property var groupsById: {
+        const byId = Object.create(null)
         for (const group of groups)
-            for (const member of group.layerIds)
-                membership[member] = group
-        return membership
+            byId[group.id] = group
+        return byId
     }
-    readonly property var selectedGroup: groups.find(group =>
-        group.layerIds.length === selection.length
-        && group.layerIds.every(member => selection.includes(member))) || null
-    readonly property bool canGroupSelection: selection.length >= 2
-        && selection.every(member => !groupByLayer[member])
+    readonly property var layersById: {
+        const byId = Object.create(null)
+        for (const layer of layers)
+            byId[layer.id] = layer
+        return byId
+    }
+    readonly property var hierarchy: snapshot?.layerTree || ({
+        rows: layers.slice().reverse().map(layer => ({kind: "layer", id: layer.id, depth: 0, parentId: null})),
+        members: ({}), selectedGroupId: null, canGroupSelection: false
+    })
+    readonly property var selectedGroup: groupsById[hierarchy.selectedGroupId] || null
+    readonly property bool canGroupSelection: hierarchy.canGroupSelection
+    readonly property var selectedTreeNode: selectedGroup
+        ? hierarchy.rows.find(node => node.kind === "group" && node.id === selectedGroup.id)
+        : selectedLayer ? hierarchy.rows.find(node => node.kind === "layer" && node.id === selectedLayer.id) : null
+    readonly property var selectedSiblings: selectedTreeNode
+        ? hierarchy.rows.filter(node => node.parentId === selectedTreeNode.parentId) : []
+    readonly property int selectedSiblingIndex: selectedSiblings.findIndex(node =>
+        node.id === selectedTreeNode?.id && node.kind === selectedTreeNode?.kind)
+    readonly property var treeGroupTargets: selectedTreeNode ? hierarchy.rows.filter(node =>
+        node.kind === "group" && node.id !== selectedTreeNode.parentId
+        && canPlaceTreeNode(selectedTreeNode, node, "inside")) : []
     readonly property var layerTreeRows: {
         const rows = []
-        const shown = new Set()
-        const order = layers.slice().reverse()
-        for (const layer of order) {
-            const group = groupByLayer[layer.id]
-            if (!group) {
-                rows.push({layer: layer, indented: false})
-            } else if (!shown.has(group.id)) {
-                shown.add(group.id)
-                rows.push({group: group})
-                if (!collapsedGroups.includes(group.id)) {
-                    for (const child of order) {
-                        if (groupByLayer[child.id]?.id === group.id)
-                            rows.push({layer: child, indented: true})
-                    }
-                }
-            }
+        let hiddenDepth = -1
+        for (const node of hierarchy.rows) {
+            if (hiddenDepth >= 0 && node.depth > hiddenDepth)
+                continue
+            const group = node.kind === "group" ? groupsById[node.id] : null
+            rows.push({node: node, group: group, layer: node.kind === "layer" ? layersById[node.id] : null})
+            hiddenDepth = group && collapsedGroups.includes(group.id) ? node.depth : -1
         }
         return rows
     }
@@ -454,11 +464,45 @@ Item {
     }
 
     function selectOnCanvas(layerId, extend) {
-        const group = groupByLayer[layerId]
+        const group = canvasGroup(layerId)
         if (group)
             edit("select-group", {groupId: group.id, extend: extend})
         else
             edit("select", {layerId: layerId, extend: extend})
+    }
+
+    function canvasGroup(layerId) {
+        let group = groups.find(item => item.layerIds.includes(layerId))
+        while (group?.parentId)
+            group = groupsById[group.parentId]
+        return group
+    }
+
+    function canPlaceTreeNode(source, target, placement) {
+        if (source.kind === target.kind && source.id === target.id)
+            return false
+        if (source.kind === "group") {
+            let parent = placement === "inside" ? target.id : target.parentId
+            while (parent) {
+                if (parent === source.id) return false
+                parent = groupsById[parent]?.parentId
+            }
+        }
+        return true
+    }
+
+    function moveTreeNode(source, placement, target) {
+        if (!source || busy) return
+        if (placement === "inside")
+            collapsedGroups = collapsedGroups.filter(groupId => groupId !== target.id)
+        edit("move-tree-node", {kind: source.kind, nodeId: source.id, placement: placement,
+            targetKind: target?.kind || "", targetId: target?.id || ""})
+    }
+
+    function stepTreeNode(direction) {
+        const target = selectedSiblings[selectedSiblingIndex + direction]
+        if (target)
+            moveTreeNode(selectedTreeNode, direction < 0 ? "before" : "after", target)
     }
 
     function previewMotion() {
@@ -1350,8 +1394,9 @@ Item {
                                                     pressAt = mapToItem(stage, mouse.x, mouse.y)
                                                     moved = false
                                                     const id = layerItem.modelData.id
+                                                    const group = editor.canvasGroup(id)
                                                     editor.draggedLayerIds = layerItem.selected ? editor.selection
-                                                        : editor.groupByLayer[id]?.layerIds || [id]
+                                                        : group ? editor.hierarchy.members[group.id] : [id]
                                                     canMove = !editor.layers.some(layer =>
                                                         layer.locked && editor.draggedLayerIds.includes(layer.id))
                                                 }
@@ -2516,6 +2561,7 @@ Item {
                             color: editor.mutedColor
                         }
                         ListView {
+                            id: layerList
                             objectName: "sceneLayerList"
                             Layout.fillWidth: true
                             Layout.preferredHeight: Math.min(contentHeight, 260)
@@ -2523,79 +2569,248 @@ Item {
                             clip: true
                             spacing: 4
                             model: editor.layerTreeRows
-                            delegate: RowLayout {
+                            function updateDrop(point) {
+                                editor.treePointer = point
+                                editor.treeDrop = null
+                                if (!editor.treeDragSource || point.x < 0 || point.x >= width
+                                        || point.y < 0 || point.y >= height)
+                                    return
+                                const y = point.y + contentY
+                                const index = indexAt(point.x + contentX, y)
+                                const tile = itemAtIndex(index)
+                                if (!tile) return
+                                const target = editor.layerTreeRows[index].node
+                                const fraction = (y - tile.y) / tile.height
+                                const zone = target.kind === "group" && fraction >= 0.27 && fraction <= 0.73
+                                    ? "inside" : fraction < 0.5 ? "before" : "after"
+                                if (editor.canPlaceTreeNode(editor.treeDragSource, target, zone))
+                                    editor.treeDrop = {target: target, placement: zone}
+                            }
+                            Timer {
+                                interval: 45
+                                repeat: true
+                                running: !!editor.treeDragSource && layerList.interactive
+                                onTriggered: {
+                                    const y = editor.treePointer.y
+                                    if (y < 0 || y >= layerList.height) return
+                                    const step = y < 18 ? -10 : y > layerList.height - 18 ? 10 : 0
+                                    if (step === 0) return
+                                    layerList.contentY = Math.max(0,
+                                        Math.min(layerList.contentHeight - layerList.height, layerList.contentY + step))
+                                    layerList.updateDrop(editor.treePointer)
+                                }
+                            }
+                            delegate: Item {
                                 id: treeRow
                                 required property var modelData
                                 readonly property var group: modelData.group || null
                                 readonly property var entryLayer: modelData.layer || null
+                                readonly property var node: modelData.node
                                 width: ListView.view.width
-                                spacing: 2
-                                Item {
-                                    visible: !!treeRow.modelData.indented
-                                    Layout.preferredWidth: 12
+                                height: rowControls.implicitHeight
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    z: 2
+                                    readonly property var drop: editor.treeDrop
+                                    visible: !!drop && drop.target.kind === treeRow.node.kind
+                                        && drop.target.id === treeRow.node.id
+                                    readonly property bool inside: drop?.placement === "inside"
+                                    y: drop?.placement === "after" ? parent.height - height : 0
+                                    height: inside ? parent.height : 2
+                                    color: inside ? "transparent" : editor.accentColor
+                                    border.color: editor.accentColor
+                                    border.width: inside ? 2 : 0
+                                    radius: inside ? 4 : 0
                                 }
-                                Button {
-                                    objectName: "sceneGroupDisclosure-" + (treeRow.group?.id || "")
-                                    visible: !!treeRow.group
-                                    implicitWidth: 24
-                                    readonly property bool collapsed: editor.collapsedGroups.includes(treeRow.group?.id)
-                                    text: collapsed ? "▸" : "▾"
-                                    Accessible.name: collapsed ? qsTr("Expandir %1").arg(treeRow.group?.name || "")
-                                        : qsTr("Recolher %1").arg(treeRow.group?.name || "")
-                                    onClicked: {
-                                        const id = treeRow.group.id
-                                        editor.collapsedGroups = collapsed
-                                            ? editor.collapsedGroups.filter(value => value !== id)
-                                            : editor.collapsedGroups.concat([id])
+                                RowLayout {
+                                    id: rowControls
+                                    anchors.fill: parent
+                                    spacing: 2
+                                    Item {
+                                        visible: treeRow.node.depth > 0
+                                        Layout.preferredWidth: Math.min(treeRow.node.depth, 5) * 9
                                     }
-                                }
-                                Button {
-                                    objectName: treeRow.group ? "sceneGroupRow-" + treeRow.group.id
-                                        : "sceneLayerRow-" + treeRow.entryLayer.id
-                                    Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
-                                    text: treeRow.group ? treeRow.group.name
-                                        : (treeRow.entryLayer.kind === "text" ? "T  " : "▣  ") + treeRow.entryLayer.name
-                                    highlighted: treeRow.group ? editor.selectedGroup?.id === treeRow.group.id
-                                        : editor.selection.includes(treeRow.entryLayer.id)
-                                    Accessible.name: treeRow.group ? qsTr("Selecionar grupo %1").arg(treeRow.group.name)
-                                        : qsTr("Selecionar camada %1").arg(treeRow.entryLayer.name)
-                                    onClicked: {
-                                        if (treeRow.group)
-                                            editor.edit("select-group", {groupId: treeRow.group.id})
-                                        else
-                                            editor.edit("select", {layerId: treeRow.entryLayer.id})
+                                    Label {
+                                        Layout.preferredWidth: 17
+                                        Layout.fillHeight: true
+                                        text: "⠿"
+                                        verticalAlignment: Text.AlignVCenter
+                                        horizontalAlignment: Text.AlignHCenter
+                                        color: grab.pressed ? editor.accentColor : editor.mutedColor
+                                        ToolTip.visible: grab.containsMouse && !grab.pressed
+                                        ToolTip.text: qsTr("Arraste para cima, para baixo ou para dentro de um grupo")
+                                        MouseArea {
+                                            id: grab
+                                            objectName: "sceneTreeDrag-" + treeRow.node.kind + "-" + treeRow.node.id
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            preventStealing: true
+                                            enabled: !editor.busy
+                                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                            onPressed: {
+                                                editor.treeDragSource = treeRow.node
+                                                editor.treeDrop = null
+                                                editor.treePointer = Qt.point(-1, -1)
+                                            }
+                                            onPositionChanged: mouse => {
+                                                if (pressed)
+                                                    layerList.updateDrop(mapToItem(layerList, mouse.x, mouse.y))
+                                            }
+                                            onReleased: {
+                                                const source = editor.treeDragSource
+                                                const drop = editor.treeDrop
+                                                editor.treeDragSource = null
+                                                editor.treeDrop = null
+                                                if (source && drop)
+                                                    editor.moveTreeNode(source, drop.placement, drop.target)
+                                            }
+                                            onCanceled: {
+                                                editor.treeDragSource = null
+                                                editor.treeDrop = null
+                                            }
+                                        }
                                     }
-                                }
-                                Label {
-                                    visible: !!treeRow.group
-                                    text: treeRow.group ? String(treeRow.group.layerIds.length) : ""
-                                    color: editor.mutedColor
-                                }
-                                Button {
-                                    visible: !!treeRow.entryLayer
-                                    text: treeRow.entryLayer?.visible ? "◉" : "○"
-                                    implicitWidth: 36
-                                    Accessible.name: treeRow.entryLayer?.visible ? qsTr("Ocultar %1").arg(treeRow.entryLayer.name)
-                                        : qsTr("Mostrar %1").arg(treeRow.entryLayer?.name || "")
-                                    onClicked: editor.edit("set-flag", {layerId: treeRow.entryLayer.id, flag: "visible", value: !treeRow.entryLayer.visible})
-                                }
-                                Button {
-                                    visible: !!treeRow.entryLayer
-                                    text: treeRow.entryLayer?.locked ? "🔒" : "🔓"
-                                    implicitWidth: 36
-                                    Accessible.name: treeRow.entryLayer?.locked ? qsTr("Desbloquear %1").arg(treeRow.entryLayer.name)
-                                        : qsTr("Bloquear %1").arg(treeRow.entryLayer?.name || "")
-                                    onClicked: editor.edit("set-flag", {layerId: treeRow.entryLayer.id, flag: "locked", value: !treeRow.entryLayer.locked})
+                                    Button {
+                                        objectName: "sceneGroupDisclosure-" + (treeRow.group?.id || "")
+                                        visible: !!treeRow.group
+                                        implicitWidth: 24
+                                        readonly property bool collapsed: editor.collapsedGroups.includes(treeRow.group?.id)
+                                        text: collapsed ? "▸" : "▾"
+                                        Accessible.name: collapsed ? qsTr("Expandir %1").arg(treeRow.group?.name || "")
+                                            : qsTr("Recolher %1").arg(treeRow.group?.name || "")
+                                        onClicked: {
+                                            const id = treeRow.group.id
+                                            editor.collapsedGroups = collapsed
+                                                ? editor.collapsedGroups.filter(value => value !== id)
+                                                : editor.collapsedGroups.concat([id])
+                                        }
+                                    }
+                                    Button {
+                                        objectName: treeRow.group ? "sceneGroupRow-" + treeRow.group.id
+                                            : "sceneLayerRow-" + treeRow.entryLayer.id
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        text: treeRow.group ? treeRow.group.name
+                                            : (treeRow.entryLayer.kind === "text" ? "T  " : "▣  ") + treeRow.entryLayer.name
+                                        highlighted: treeRow.group ? editor.selectedGroup?.id === treeRow.group.id
+                                            : editor.selection.includes(treeRow.entryLayer.id)
+                                        Accessible.name: treeRow.group ? qsTr("Selecionar grupo %1").arg(treeRow.group.name)
+                                            : qsTr("Selecionar camada %1").arg(treeRow.entryLayer.name)
+                                        onClicked: {
+                                            if (treeRow.group)
+                                                editor.edit("select-group", {groupId: treeRow.group.id})
+                                            else
+                                                editor.edit("select", {layerId: treeRow.entryLayer.id})
+                                        }
+                                    }
+                                    Label {
+                                        visible: !!treeRow.group
+                                        text: treeRow.group ? String(editor.hierarchy.members[treeRow.group.id]?.length || 0) : ""
+                                        color: editor.mutedColor
+                                    }
+                                    Button {
+                                        visible: !!treeRow.entryLayer
+                                        text: treeRow.entryLayer?.visible ? "◉" : "○"
+                                        implicitWidth: 36
+                                        Accessible.name: treeRow.entryLayer?.visible ? qsTr("Ocultar %1").arg(treeRow.entryLayer.name)
+                                            : qsTr("Mostrar %1").arg(treeRow.entryLayer?.name || "")
+                                        onClicked: editor.edit("set-flag", {layerId: treeRow.entryLayer.id, flag: "visible", value: !treeRow.entryLayer.visible})
+                                    }
+                                    Button {
+                                        visible: !!treeRow.entryLayer
+                                        text: treeRow.entryLayer?.locked ? "🔒" : "🔓"
+                                        implicitWidth: 36
+                                        Accessible.name: treeRow.entryLayer?.locked ? qsTr("Desbloquear %1").arg(treeRow.entryLayer.name)
+                                            : qsTr("Bloquear %1").arg(treeRow.entryLayer?.name || "")
+                                        onClicked: editor.edit("set-flag", {layerId: treeRow.entryLayer.id, flag: "locked", value: !treeRow.entryLayer.locked})
+                                    }
                                 }
                             }
                         }
-                        RowLayout {
+                        GridLayout {
                             Layout.fillWidth: true
-                            enabled: editor.selectedLayer !== null
-                            Button { Layout.fillWidth: true; text: qsTr("↑ Subir"); onClicked: editor.edit("reorder", {layerId: editor.selectedLayer.id, index: editor.layers.length}) }
-                            Button { Layout.fillWidth: true; text: qsTr("↓ Descer"); onClicked: editor.edit("reorder", {layerId: editor.selectedLayer.id, index: 0}) }
+                            Layout.minimumWidth: 0
+                            columns: 2
+                            enabled: !!editor.selectedTreeNode && !editor.busy
+                            Button {
+                                objectName: "sceneTreeUp"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: qsTr("↑ Acima")
+                                enabled: editor.selectedSiblingIndex > 0
+                                onClicked: editor.stepTreeNode(-1)
+                            }
+                            Button {
+                                objectName: "sceneTreeDown"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: qsTr("↓ Abaixo")
+                                enabled: editor.selectedSiblingIndex >= 0
+                                    && editor.selectedSiblingIndex + 1 < editor.selectedSiblings.length
+                                onClicked: editor.stepTreeNode(1)
+                            }
+                            Button {
+                                objectName: "sceneTreeMoveTo"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: qsTr("Mover para…")
+                                enabled: editor.treeGroupTargets.length > 0
+                                onClicked: treeDestination.open()
+                            }
+                            Button {
+                                objectName: "sceneTreeOut"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: qsTr("Nível acima")
+                                enabled: !!editor.selectedTreeNode?.parentId
+                                onClicked: editor.moveTreeNode(editor.selectedTreeNode, "out")
+                            }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    ThemedDialog {
+        id: treeDestination
+        objectName: "sceneTreeMoveDialog"
+        title: qsTr("Mover para um grupo")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(editor.width - 48, 420)
+        padding: 18
+        visualScale: editor.visualScale
+        onOpened: treeDestinationChoice.currentIndex = 0
+        contentItem: ColumnLayout {
+            spacing: 12
+            ComboBox {
+                id: treeDestinationChoice
+                objectName: "sceneTreeMoveChoice"
+                Layout.fillWidth: true
+                Layout.minimumHeight: editor.minimumInteractiveTarget
+                Accessible.name: qsTr("Grupo de destino")
+                model: editor.treeGroupTargets.map(node =>
+                    "  ".repeat(Math.min(node.depth, 5)) + editor.groupsById[node.id].name)
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: qsTr("Cancelar")
+                    onClicked: treeDestination.close()
+                }
+                Button {
+                    objectName: "sceneTreeMoveConfirm"
+                    text: qsTr("Mover")
+                    highlighted: true
+                    enabled: treeDestinationChoice.currentIndex >= 0
+                    onClicked: {
+                        const destination = editor.treeGroupTargets[treeDestinationChoice.currentIndex]
+                        if (destination)
+                            editor.moveTreeNode(editor.selectedTreeNode, "inside", destination)
+                        treeDestination.close()
                     }
                 }
             }

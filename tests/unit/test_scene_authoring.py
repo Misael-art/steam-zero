@@ -723,7 +723,7 @@ def test_group_is_organizational_and_moves_as_one_edit_at_every_aspect() -> None
     assert sa.compile_scene(session.document, "scene-1", str) == before
     assert session.select_group(group) == [left, right]
     assert session.select_group(group, extend=True) == []
-    with pytest.raises(sa.SceneAuthoringError, match="desagrupe"):
+    with pytest.raises(sa.SceneAuthoringError, match="mesmo nível"):
         session.group_layers([left, intervening], "Outro grupo")
     saved = session.document
     reopened = sa.SceneAuthoringSession(sa.parse(sa.serialize(saved)))
@@ -773,6 +773,8 @@ def test_group_copy_and_removal_keep_members_valid(tmp_path: Path) -> None:
     session.remove_layer(members[0])
     assert session.document["scenes"][0]["groups"][0]["layerIds"] == members[1:]
     session.remove_layers([members[1]])
+    assert session.document["scenes"][0]["groups"][0]["layerIds"] == members[2:]
+    session.remove_layers([members[2]])
     assert [item["id"] for item in session.document["scenes"][0]["groups"]] == [second["id"]]
     session.copy(copied)
     other = session.add_scene("Cópia")
@@ -789,10 +791,72 @@ def test_group_validation_rejects_foreign_or_repeated_members() -> None:
     ids = [session.add_text(str(i), i / 10, 0.2) for i in range(4)]
     session.group_layers(ids[:2], "Primeiro")
     session.group_layers(ids[2:], "Segundo")
-    for invalid in ([ids[0], ids[3]], [ids[2], ids[2]], [ids[3], "foreign"], [ids[3]]):
+    for invalid in ([ids[0], ids[3]], [ids[2], ids[2]], [ids[3], "foreign"]):
         document = session.document
         document["scenes"][0]["groups"][1]["layerIds"] = invalid
         with pytest.raises(sa.SceneAuthoringError, match="camadas distintas"):
             sa.validate_document(document)
     with pytest.raises(sa.SceneAuthoringError, match="pertencer"):
         session.group_layers([ids[0], "foreign"], "Inexistente")
+
+
+def test_nested_groups_preserve_stack_until_reorder_and_move_as_one_block() -> None:
+    session = sa.SceneAuthoringSession()
+    a, b, c, d, e = [session.add_text(name, 0.1, 0.2) for name in "abcde"]
+    outer = session.group_layers([a, c], "Acima")
+    inner = session.group_layers([b, d], "Dentro")
+    before = sa.compile_scene(session.document, "scene-1", str)
+    session.move_tree_node("group", inner, "inside", "group", outer)
+    assert sa.compile_scene(session.document, "scene-1", str) == before
+    assert session.layer_tree()["members"][outer] == [a, b, c, d]
+    assert session.layer_tree()["selectedGroupId"] == inner
+    assert session.select_group(inner) == [b, d]
+    assert session.select_group(outer) == [a, b, c, d]
+    nested = session.document
+    with pytest.raises(sa.SceneAuthoringError, match="descendente"):
+        session.move_tree_node("group", outer, "inside", "group", inner)
+    with pytest.raises(sa.SceneAuthoringError, match="descendente"):
+        session.move_tree_node("group", outer, "after", "layer", d)
+    assert session.document == nested
+    session.move_tree_node("group", inner, "before", "layer", e)
+    assert [layer["id"] for layer in session.layers()] == [a, c, e, b, d]
+    assert all("parentId" not in group for group in session.document["scenes"][0]["groups"])
+    session.undo()
+    assert session.document == nested
+    session.move_tree_node("layer", b, "out")
+    assert session.layer_tree()["members"][inner] == [d]
+    assert [layer["id"] for layer in session.layers()] == [a, b, c, d, e]
+    session.undo()
+    session.ungroup(outer)
+    assert session.document["scenes"][0]["groups"] == [
+        {"id": inner, "name": "Dentro", "layerIds": [b, d]}
+    ]
+
+
+def test_group_children_reopen_copy_and_reject_cyclic_files() -> None:
+    session = sa.SceneAuthoringSession()
+    ids = [session.add_text(str(n), 0.1, 0.2) for n in range(3)]
+    outer = session.group_layers(ids, "Pai")
+    inner = session.group_layers(ids[:2], "Filho")
+    saved = session.document
+    reopened = sa.SceneAuthoringSession(sa.parse(sa.serialize(saved)))
+    rows = {row["id"]: row for row in reopened.layer_tree()["rows"]}
+    assert rows[inner]["parentId"] == outer
+    assert rows[ids[0]]["depth"] == 2
+    assert rows[ids[2]]["depth"] == 1
+    reopened.copy(reopened.select_group(outer))
+    clone_scene = reopened.add_scene("Cópia")
+    remapped = reopened.paste()
+    clone = next(scene for scene in reopened.document["scenes"] if scene["id"] == clone_scene)
+    first, second = clone["groups"]
+    assert second["parentId"] == first["id"]
+    assert second["layerIds"] == remapped[:2]
+    assert first["layerIds"] == remapped[2:]
+    assert {first["id"], second["id"]}.isdisjoint({outer, inner})
+    broken = session.document
+    broken["scenes"][0]["groups"][0]["parentId"] = inner
+    with pytest.raises(sa.SceneAuthoringError, match="ciclos"):
+        sa.validate_document(broken)
+    broken["scenes"][0]["groups"][0]["parentId"] = "group-absent"
+    with pytest.raises(sa.SceneAuthoringError, match="pai não existe"):
+        sa.validate_document(broken)

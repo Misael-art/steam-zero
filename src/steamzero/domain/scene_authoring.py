@@ -665,13 +665,17 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def _validate_groups(groups: Any, layer_ids: set[str]) -> list[dict[str, Any]]:
-    if not isinstance(groups, list) or len(groups) > len(layer_ids) // 2:
+    if not isinstance(groups, list) or len(groups) > MAX_LAYERS_PER_SCENE:
         raise SceneAuthoringError("grupos excedem o limite da cena")
     used_ids: set[str] = set()
     used_layers: set[str] = set()
     result: list[dict[str, Any]] = []
     for group in groups:
-        if not isinstance(group, Mapping) or set(group) != {"id", "name", "layerIds"}:
+        if (
+            not isinstance(group, Mapping)
+            or not {"id", "name", "layerIds"} <= set(group)
+            or set(group) - {"id", "name", "layerIds", "parentId"}
+        ):
             raise SceneAuthoringError("grupo contém campos inválidos")
         identity, name, members = group["id"], group["name"], group["layerIds"]
         if not isinstance(identity, str) or not _ID.fullmatch(identity) or identity in used_ids:
@@ -680,7 +684,6 @@ def _validate_groups(groups: Any, layer_ids: set[str]) -> list[dict[str, Any]]:
             raise SceneAuthoringError("nome de grupo inválido")
         if (
             not isinstance(members, list)
-            or len(members) < 2
             or any(not isinstance(member, str) for member in members)
             or len(set(members)) != len(members)
             or not set(members) <= layer_ids
@@ -689,8 +692,41 @@ def _validate_groups(groups: Any, layer_ids: set[str]) -> list[dict[str, Any]]:
             raise SceneAuthoringError("grupo precisa de camadas distintas e exclusivas da cena")
         used_ids.add(identity)
         used_layers.update(members)
-        result.append({"id": identity, "name": name.strip(), "layerIds": members})
+        entry = {"id": identity, "name": name.strip(), "layerIds": members}
+        parent = group.get("parentId")
+        if parent is not None:
+            if not isinstance(parent, str):
+                raise SceneAuthoringError("grupo pai inválido")
+            entry["parentId"] = parent
+        result.append(entry)
+    by_id = {group["id"]: group for group in result}
+    for group in result:
+        if not group["layerIds"] and not any(
+            child.get("parentId") == group["id"] for child in result
+        ):
+            raise SceneAuthoringError("grupo precisa ter ao menos um item")
+        ancestors = {group["id"]}
+        parent = group.get("parentId")
+        while parent is not None:
+            if parent not in by_id:
+                raise SceneAuthoringError("grupo pai não existe nesta cena")
+            if parent in ancestors:
+                raise SceneAuthoringError("grupos não podem formar ciclos")
+            ancestors.add(parent)
+            parent = by_id[parent].get("parentId")
     return result
+
+
+def _group_members(groups: Sequence[Mapping[str, Any]]) -> dict[str, set[str]]:
+    """Expand direct membership in the already validated hierarchy."""
+    parents = {group["id"]: group.get("parentId") for group in groups}
+    members = {group["id"]: set(group["layerIds"]) for group in groups}
+    for group in groups:
+        parent = group.get("parentId")
+        while parent is not None:
+            members[parent].update(group["layerIds"])
+            parent = parents[parent]
+    return members
 
 
 @dataclass
@@ -754,6 +790,7 @@ class SceneAuthoringSession:
         self._baseline: dict[str, Any] = deepcopy(self._data)
         self._clipboard: tuple[list[dict[str, Any]], list[dict[str, Any]]] = ([], [])
         self.selection: list[str] = []
+        self._active_group: str | None = None
         self.scene_id: str = str(self._data["scenes"][0]["id"])
         self._counter = 0
 
@@ -802,6 +839,59 @@ class SceneAuthoringSession:
 
     def layers(self) -> list[dict[str, Any]]:
         return deepcopy(self._scene()["layers"])
+
+    def layer_tree(self) -> dict[str, Any]:
+        scene = self._scene()
+        groups = scene.get("groups", [])
+        members = _group_members(groups)
+        ids = [layer["id"] for layer in scene["layers"]]
+        stack = {layer_id: index for index, layer_id in enumerate(ids)}
+        parents = {layer_id: group["id"] for group in groups for layer_id in group["layerIds"]}
+        children: dict[str | None, list[tuple[int, str, str]]] = {}
+        for layer_id in ids:
+            children.setdefault(parents.get(layer_id), []).append(
+                (stack[layer_id], "layer", layer_id)
+            )
+        for group in groups:
+            group_id = group["id"]
+            rank = max(stack[layer_id] for layer_id in members[group_id])
+            children.setdefault(group.get("parentId"), []).append((rank, "group", group_id))
+
+        rows: list[dict[str, Any]] = []
+
+        def visit(parent: str | None, depth: int) -> None:
+            for _rank, kind, identity in sorted(children.get(parent, []), reverse=True):
+                rows.append({"kind": kind, "id": identity, "parentId": parent, "depth": depth})
+                if kind == "group":
+                    visit(identity, depth + 1)
+
+        visit(None, 0)
+        chosen = set(self.selection)
+        active = self._active_group
+        if active is None or members.get(active) != chosen:
+            active = None
+            if len(chosen) > 1:
+                active = next(
+                    (
+                        row["id"]
+                        for row in reversed(rows)
+                        if row["kind"] == "group" and members[row["id"]] == chosen
+                    ),
+                    None,
+                )
+        return {
+            "rows": rows,
+            "members": {
+                group_id: sorted(leaves, key=stack.__getitem__)
+                for group_id, leaves in members.items()
+            },
+            "selectedGroupId": active,
+            "canGroupSelection": (
+                len(chosen) >= 2
+                and active is None
+                and len({parents.get(layer_id) for layer_id in chosen}) == 1
+            ),
+        }
 
     def layer(self, layer_id: str) -> dict[str, Any]:
         for layer in self._scene()["layers"]:
@@ -994,6 +1084,7 @@ class SceneAuthoringSession:
         return layer_id
 
     def select(self, layer_id: str | None, *, extend: bool = False) -> list[str]:
+        self._active_group = None
         if layer_id is None:
             self.selection = []
             return []
@@ -1017,7 +1108,20 @@ class SceneAuthoringSession:
         raise SceneAuthoringError("grupo não existe nesta cena")
 
     def select_group(self, group_id: str, *, extend: bool = False) -> list[str]:
-        return self._select_layers(self._group(self._scene(), group_id)["layerIds"], extend=extend)
+        scene = self._scene()
+        self._group(scene, group_id)
+        members = _group_members(scene.get("groups", []))[group_id]
+        self._active_group = None if extend else group_id
+        return self._select_layers(
+            [layer["id"] for layer in scene["layers"] if layer["id"] in members], extend=extend
+        )
+
+    @staticmethod
+    def _layer_parent(scene: Mapping[str, Any], layer_id: str) -> str | None:
+        for group in scene.get("groups", []):
+            if layer_id in group["layerIds"]:
+                return str(group["id"])
+        return None
 
     def group_layers(self, layer_ids: Sequence[str], name: str) -> str:
         ids = set(layer_ids)
@@ -1028,17 +1132,26 @@ class SceneAuthoringSession:
         if len(members) != len(ids):
             raise SceneAuthoringError("camadas precisam pertencer à cena aberta")
         groups = scene.get("groups", [])
-        if any(ids.intersection(group["layerIds"]) for group in groups):
-            raise SceneAuthoringError("desagrupe a seleção antes de criar um novo grupo")
+        parents = {self._layer_parent(scene, member) for member in members}
+        if len(parents) != 1:
+            raise SceneAuthoringError("selecione camadas do mesmo nível para agrupar")
+        parent = parents.pop()
         group_id = self._new_id("group", (group["id"] for group in groups))
 
         def mutate(data: dict[str, Any]) -> None:
-            self._scene(data).setdefault("groups", []).append(
-                {"id": group_id, "name": name, "layerIds": members}
-            )
+            scene = self._scene(data)
+            group: dict[str, Any] = {"id": group_id, "name": name, "layerIds": members}
+            if parent is not None:
+                owner = self._group(scene, parent)
+                owner["layerIds"] = [
+                    layer_id for layer_id in owner["layerIds"] if layer_id not in ids
+                ]
+                group["parentId"] = parent
+            scene.setdefault("groups", []).append(group)
 
         self._commit(mutate)
         self.selection = members
+        self._active_group = group_id
         return group_id
 
     def rename_group(self, group_id: str, name: str) -> None:
@@ -1048,14 +1161,98 @@ class SceneAuthoringSession:
         self._commit(mutate)
 
     def ungroup(self, group_id: str) -> None:
-        members = list(self._group(self._scene(), group_id)["layerIds"])
+        members = self.select_group(group_id)
 
         def mutate(data: dict[str, Any]) -> None:
             scene = self._scene(data)
+            group = self._group(scene, group_id)
+            parent = group.get("parentId")
+            if parent is not None:
+                self._group(scene, parent)["layerIds"].extend(group["layerIds"])
+            for child in scene["groups"]:
+                if child.get("parentId") == group_id:
+                    child.pop("parentId")
+                    if parent is not None:
+                        child["parentId"] = parent
             scene["groups"] = [group for group in scene["groups"] if group["id"] != group_id]
 
         self._commit(mutate)
         self.selection = members
+        self._active_group = None
+
+    def move_tree_node(
+        self,
+        kind: str,
+        identity: str,
+        placement: str,
+        target_kind: str = "",
+        target_id: str = "",
+    ) -> None:
+        """Reparent a node or change its position in the drawing stack as a block."""
+        scene = self._scene()
+        members = _group_members(scene.get("groups", []))
+
+        def node(node_kind: str, node_id: str) -> tuple[str | None, set[str]]:
+            if node_kind == "layer":
+                self.layer(node_id)
+                return self._layer_parent(scene, node_id), {node_id}
+            if node_kind == "group":
+                return self._group(scene, node_id).get("parentId"), members[node_id]
+            raise SceneAuthoringError("item inválido na árvore")
+
+        source_parent, source_layers = node(kind, identity)
+        anchors: set[str] = set()
+        if placement == "out":
+            if source_parent is None or target_kind or target_id:
+                raise SceneAuthoringError("o item já está na raiz ou recebeu um destino inválido")
+            destination = self._group(scene, source_parent).get("parentId")
+        else:
+            if (kind, identity) == (target_kind, target_id):
+                raise SceneAuthoringError("escolha outro item como destino")
+            target_parent, target_layers = node(target_kind, target_id)
+            if placement == "inside" and target_kind == "group":
+                destination = target_id
+            elif placement in ("before", "after"):
+                destination = target_parent
+                anchors = target_layers - source_layers
+            else:
+                raise SceneAuthoringError("destino da movimentação inválido")
+
+        ancestor = destination
+        while ancestor is not None:
+            if kind == "group" and ancestor == identity:
+                raise SceneAuthoringError(
+                    "um grupo não pode ser movido para dentro de si ou de um descendente"
+                )
+            ancestor = self._group(scene, ancestor).get("parentId")
+
+        def mutate(data: dict[str, Any]) -> None:
+            scene = self._scene(data)
+            if destination != source_parent:
+                if kind == "group":
+                    group = self._group(scene, identity)
+                    group.pop("parentId", None)
+                    if destination is not None:
+                        group["parentId"] = destination
+                else:
+                    if source_parent is not None:
+                        self._group(scene, source_parent)["layerIds"].remove(identity)
+                    if destination is not None:
+                        self._group(scene, destination)["layerIds"].append(identity)
+                self._prune_groups(scene, set())
+            if anchors:
+                layers = scene["layers"]
+                block = [layer for layer in layers if layer["id"] in source_layers]
+                remaining = [layer for layer in layers if layer["id"] not in source_layers]
+                indices = [i for i, layer in enumerate(remaining) if layer["id"] in anchors]
+                index = max(indices) + 1 if placement == "before" else min(indices)
+                scene["layers"] = remaining[:index] + block + remaining[index:]
+
+        self._commit(mutate)
+        if kind == "group":
+            self.select_group(identity)
+        else:
+            self.select(identity)
 
     def move(
         self,
@@ -1421,10 +1618,26 @@ class SceneAuthoringSession:
         order = {layer["id"]: i for i, layer in enumerate(self._scene()["layers"])}
         ids = set(layer_ids)
         chosen = sorted(ids, key=lambda item: order.get(item, -1))
-        groups = [
-            group for group in self._scene().get("groups", []) if set(group["layerIds"]) <= ids
+        scene = self._scene()
+        groups = scene.get("groups", [])
+        members = _group_members(groups)
+        excluded: set[str] = set()
+        active = self._active_group
+        if active is not None and members.get(active) != ids:
+            active = None
+        if active is not None:
+            parent = self._group(scene, active).get("parentId")
+            while parent is not None:
+                excluded.add(parent)
+                parent = self._group(scene, parent).get("parentId")
+        chosen_groups = [
+            group
+            for group in groups
+            if (len(ids) > 1 or active is not None)
+            and group["id"] not in excluded
+            and members[group["id"]] <= ids
         ]
-        return [self.layer(item) for item in chosen], deepcopy(groups)
+        return [self.layer(item) for item in chosen], deepcopy(chosen_groups)
 
     def copy(self, layer_ids: Sequence[str]) -> int:
         """Copy layers and any complete groups in the selection."""
@@ -1447,6 +1660,7 @@ class SceneAuthoringSession:
         taken = [layer["id"] for layer in self._scene()["layers"]]
         copies: list[dict[str, Any]] = []
         remapped: dict[str, str] = {}
+        copied_groups: list[dict[str, Any]] = []
         for source in sources:
             if (
                 source.get("kind") in {"image", "audio", "video"}
@@ -1468,25 +1682,49 @@ class SceneAuthoringSession:
         def mutate(data: dict[str, Any]) -> None:
             scene = self._scene(data)
             scene["layers"].extend(copies)
+            group_ids = [group["id"] for group in scene.get("groups", [])]
+            new_groups: dict[str, str] = {}
+            for group in groups:
+                group_id = self._new_id("group", group_ids)
+                group_ids.append(group_id)
+                new_groups[group["id"]] = group_id
             for group in groups:
                 target = scene.setdefault("groups", [])
-                target.append(
-                    {
-                        "id": self._new_id("group", (entry["id"] for entry in target)),
-                        "name": group["name"],
-                        "layerIds": [remapped[member] for member in group["layerIds"]],
-                    }
-                )
+                entry = {
+                    "id": new_groups[group["id"]],
+                    "name": group["name"],
+                    "layerIds": [remapped[member] for member in group["layerIds"]],
+                }
+                if parent := new_groups.get(group.get("parentId", "")):
+                    entry["parentId"] = parent
+                target.append(entry)
+                copied_groups.append(entry)
 
         self._commit(mutate)
         self.selection = [item["id"] for item in copies]
+        copied_members = _group_members(copied_groups)
+        self._active_group = next(
+            (
+                group["id"]
+                for group in copied_groups
+                if "parentId" not in group and copied_members[group["id"]] == set(self.selection)
+            ),
+            None,
+        )
         return list(self.selection)
 
     def _prune_groups(self, scene: dict[str, Any], removed: set[str]) -> None:
-        for group in scene.get("groups", []):
+        groups = scene.get("groups", [])
+        for group in groups:
             group["layerIds"] = [item for item in group["layerIds"] if item not in removed]
-        if "groups" in scene:
-            scene["groups"] = [group for group in scene["groups"] if len(group["layerIds"]) >= 2]
+        while groups:
+            parents = {group.get("parentId") for group in groups}
+            retained = [group for group in groups if group["layerIds"] or group["id"] in parents]
+            if len(retained) == len(groups):
+                scene["groups"] = groups
+                return
+            groups = retained
+        scene.pop("groups", None)
 
     def remove_layers(self, layer_ids: Sequence[str]) -> None:
         ids = {str(item) for item in layer_ids}
@@ -1552,6 +1790,7 @@ class SceneAuthoringSession:
         )
         self.scene_id = scene_id
         self.selection = []
+        self._active_group = None
         return scene_id
 
     def open_scene(self, scene_id: str) -> None:
@@ -1559,6 +1798,7 @@ class SceneAuthoringSession:
             raise SceneAuthoringError(f"cena não existe: {scene_id}")
         self.scene_id = scene_id
         self.selection = []
+        self._active_group = None
 
     def media_report(
         self, locate: Callable[[Mapping[str, Any]], bytes | None]

@@ -862,7 +862,7 @@ Item {
             tryVerify(() => !editor.busy && editor.layers.length === count, 5000, editor.notice)
         }
 
-        function test_17_missing_original_is_restored_without_rebinding_layers() {
+        function test_18_missing_original_is_restored_without_rebinding_layers() {
             loader.visible = false
             recoveryLoader.active = true
             const editor = recoveryLoader.item
@@ -1113,6 +1113,83 @@ Item {
             mouseClick(reveal(find("sceneUngroup")))
             tryVerify(() => !editor.busy && editor.groups.length === 0)
             compare(editor.layers.map(layer => layer.id), originalOrder)
+        }
+
+        function test_17_nested_tree_drag_and_reorder_persist() {
+            const editor = loader.item
+            editor.edit("add-scene", {name: "Árvore de composição"})
+            tryVerify(() => !editor.busy && editor.currentScene.name === "Árvore de composição")
+            const ids = []
+            for (let i = 0; i < 5; ++i) {
+                editor.edit("add-text", {text: "Item " + (i + 1), x: 0.06 + 0.19 * i, y: 0.45})
+                tryVerify(() => !editor.busy && editor.layers.length === i + 1)
+                const id = editor.selectedLayer.id
+                ids.push(id)
+                editor.edit("set-geometry", {layerId: id, w: 0.15})
+                tryVerify(() => !editor.busy && editor.selectedLayer.w === 0.15)
+            }
+            editor.edit("group-layers", {layerIds: ids.slice(0, 2), name: "Interface"})
+            tryVerify(() => !editor.busy && editor.groups.length === 1)
+            const outer = editor.selectedGroup.id
+            editor.edit("group-layers", {layerIds: ids.slice(2, 4), name: "Rótulos"})
+            tryVerify(() => !editor.busy && editor.groups.length === 2)
+            const inner = editor.selectedGroup.id
+
+            const list = find("sceneLayerList")
+            function dragGroupTo(targetKind, targetId, fraction, placement) {
+                reveal(list)
+                const handle = findChild(list, "sceneTreeDrag-group-" + inner)
+                const rowName = targetKind === "group" ? "sceneGroupRow-" : "sceneLayerRow-"
+                const destination = findChild(list, rowName + targetId)
+                verify(!!handle && !!destination)
+                const start = handle.mapToItem(list, handle.width / 2, handle.height / 2)
+                const end = destination.mapToItem(list, destination.width / 2, destination.height * fraction)
+                mousePress(list, start.x, start.y)
+                mouseMove(list, end.x, end.y, 70, Qt.LeftButton)
+                tryVerify(() => editor.treeDrop?.placement === placement
+                          && editor.treeDrop.target.id === targetId)
+                mouseRelease(list, end.x, end.y)
+            }
+            dragGroupTo("group", outer, 0.5, "inside")
+            tryVerify(() => !editor.busy && editor.groups.find(group => group.id === inner).parentId === outer)
+            compare(editor.layers.map(layer => layer.id), ids)
+            compare(editor.hierarchy.rows.find(node => node.id === inner).depth, 1)
+            compare(editor.hierarchy.rows.find(node => node.id === ids[2]).depth, 2)
+
+            mouseClick(reveal(find("sceneTreeOut")))
+            tryVerify(() => !editor.busy && !editor.groups.find(group => group.id === inner).parentId)
+            const reordered = [ids[0], ids[1], ids[4], ids[2], ids[3]]
+            dragGroupTo("layer", ids[4], 0.2, "before")
+            tryVerify(() => !editor.busy && editor.layers.map(layer => layer.id).join() === reordered.join())
+            mouseClick(reveal(find("sceneTreeDown")))
+            tryVerify(() => !editor.busy && editor.layers.map(layer => layer.id).join() === ids.join())
+            mouseClick(reveal(find("sceneTreeUp")))
+            tryVerify(() => !editor.busy && editor.layers.map(layer => layer.id).join() === reordered.join())
+            mouseClick(reveal(find("sceneTreeMoveTo")))
+            const move = find("sceneTreeMoveDialog")
+            tryVerify(() => move.opened)
+            compare(find("sceneTreeMoveChoice").currentText, "Interface")
+            mouseClick(findChild(move, "sceneTreeMoveConfirm"))
+            tryVerify(() => !editor.busy && editor.selectedGroup.parentId === outer)
+            compare(editor.layers.map(layer => layer.id), reordered)
+
+            const sceneId = editor.currentScene.id
+            mouseClick(find("sceneSave"))
+            tryVerify(() => !editor.busy && !editor.dirty)
+            const session = editor.snapshot.sessionId
+            editor.open(false)
+            tryVerify(() => editor.snapshot?.sessionId !== session && !editor.busy)
+            editor.edit("open-scene", {sceneId: sceneId})
+            tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
+            compare(editor.groups.find(group => group.id === inner).parentId, outer)
+            compare(editor.layers.map(layer => layer.id), reordered)
+            editor.edit("select-group", {groupId: outer})
+            tryVerify(() => !editor.busy && editor.selectedGroup?.id === outer)
+            compare(editor.selection.length, 4)
+            if (bridgeConfig.evidenceDir) {
+                reveal(find("sceneLayerList"))
+                grabImage(editor).save(bridgeConfig.evidenceDir + "/studio-nested-layer-tree.png")
+            }
         }
     }
 }

@@ -57,7 +57,9 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     edit("set-anchor", layerId=image, anchor="bottom-left")
     label = edit("add-text", text="Sem publicadora", x=0.1, y=0.1)["selection"][0]
     edit("set-content", layerId=label, content={"field": "publisher", "action": "back"})
-    grouped = edit("group-layers", layerIds=[image, label], name="Composição")
+    outer = edit("group-layers", layerIds=[image, label], name="Composição")["layerTree"][
+        "selectedGroupId"
+    ]
     audio = edit("drop", mediaId=audio_master, x=0.7, y=0.7)["selection"][0]
     playback = {
         "volume": 0.35,
@@ -67,6 +69,18 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
         "durationMs": 3000,
     }
     edit("set-playback", layerId=audio, playback=playback)
+    caption = edit("add-text", text="Trilha", x=0.1, y=0.85)["selection"][0]
+    inner = edit("group-layers", layerIds=[audio, caption], name="Som")["layerTree"][
+        "selectedGroupId"
+    ]
+    grouped = edit(
+        "move-tree-node",
+        kind="group",
+        nodeId=inner,
+        placement="inside",
+        targetKind="group",
+        targetId=outer,
+    )
     saved = post("/studio/scene/save", sessionId=scene_session)["snapshot"]["document"]
     edit("set-text", layerId=label, text="Rascunho local")
     photo.unlink()
@@ -127,7 +141,7 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
         copied_id, appearance["sceneId"], root=profile / "scenes"
     )["scene"]
     elements = {element["origin"]["layerId"]: element for element in scene["views"][0]["elements"]}
-    assert list(elements) == [image, label, audio]
+    assert list(elements) == [image, label, audio, caption]
     assert elements[image]["contextualImage"]["field"] == "coverUrl"
     assert elements[image]["anchor"]["y"] == 1.0
     assert elements[label]["binding"]["field"] == "publisher"

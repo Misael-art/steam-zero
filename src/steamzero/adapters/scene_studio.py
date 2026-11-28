@@ -217,6 +217,7 @@ class SceneStudioService:
                 "projectId": project_id,
                 "sceneId": session.scene_id,
                 "selection": list(session.selection),
+                "layerTree": session.layer_tree(),
                 "document": session.document,
                 "authoringControls": sa.authoring_controls(),
                 "layerEffects": {
@@ -417,6 +418,16 @@ class SceneStudioService:
                 session.rename_group(str(payload["groupId"]), payload["name"])
             elif operation == "ungroup":
                 session.ungroup(str(payload["groupId"]))
+            elif operation == "move-tree-node":
+                if set(payload) != {"kind", "nodeId", "placement", "targetKind", "targetId"}:
+                    raise sa.SceneAuthoringError("campos inválidos para mover item na árvore")
+                session.move_tree_node(
+                    str(payload["kind"]),
+                    str(payload["nodeId"]),
+                    str(payload["placement"]),
+                    str(payload["targetKind"]),
+                    str(payload["targetId"]),
+                )
             elif operation == "reorder":
                 session.reorder(str(payload["layerId"]), int(payload["index"]))
             elif operation == "set-flag":
