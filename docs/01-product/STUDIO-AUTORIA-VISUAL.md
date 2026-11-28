@@ -166,6 +166,23 @@ Em 16:10 ou 21:9, a operação grava somente as variantes das camadas que
 mudaram de posição. **Desfazer** reverte a operação inteira. A seleção
 precisa estar desbloqueada e ter espaço suficiente no eixo escolhido.
 
+### Grupos de camadas
+
+Selecione duas ou mais camadas livres e clique em **Agrupar camadas**.
+O grupo pode ser nomeado no inspetor e recolhido na árvore. Clique no
+grupo ou em um de seus elementos no palco para selecionar o conjunto.
+Selecione uma camada filha na árvore para editar apenas aquela camada.
+
+Arraste ou use as setas para mover a seleção em uma única operação.
+Na proporção alternativa, o movimento grava as variantes dos membros
+sem alterar a composição 16:9. **Desagrupar** mantém todas as camadas.
+Uma cópia da seleção inclui cada grupo completo com IDs novos.
+
+Os grupos são salvos na Cena e acompanham o ZIP da Jornada. A ordem de
+desenho, os IDs e a configuração das camadas são preservados quando o
+grupo é criado ou desfeito. O Launcher desenha as camadas da revisão
+salva na mesma ordem. A estrutura atual organiza grupos de um nível.
+
 ### Camadas com dados e ações da Jornada
 
 O inspetor de texto permite escolher título, plataforma, ano ou gênero da

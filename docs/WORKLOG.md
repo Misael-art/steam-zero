@@ -16287,3 +16287,17 @@ fronteiras e catálogo passaram. A captura Qt ficou em
 `build/visual-evidence/studio-scene/studio-anchored-composition.png`.
 A integral foi adiada pela carga concorrente detectada pelo Fôlego.
 Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Studio: grupos persistentes de camadas
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Agrupar, renomear, recolher e desagrupar sem alterar a ordem de desenho | `bd27dcf1` | Árvore e palco Qt em 1024×740 pela ponte real, reabertura e ZIP da Jornada |
+| Selecionar e arrastar os membros juntos | `bd27dcf1` | Prévia do arraste dos membros, variante 21:9 e desfazer/refazer em uma operação |
+
+Passaram 109 testes focados. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A captura Qt ficou em
+`build/visual-evidence/studio-scene/studio-layer-group.png`.
+A primeira consulta ao Fôlego liberou a margem, mas o launcher recusou
+a partida da integral na revalidação por paginação ativa. O perfil
+de desenvolvimento foi preservado. Instalação e boot ficam no aceite final.
