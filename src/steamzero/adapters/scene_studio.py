@@ -16,11 +16,12 @@ import secrets
 import stat
 import struct
 import threading
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 from steamzero.core import fs
+from steamzero.core.errors import SteamZeroError
 from steamzero.domain import scene_authoring as sa
 
 _PROJECT_ID = re.compile(r"^[a-z0-9]+(?:[.-][a-z0-9]+)+$")
@@ -455,7 +456,13 @@ class SceneStudioService:
                     raise sa.SceneAuthoringError("pacote excede o limite de cenas e originais")
         return projects, masters
 
-    def import_projects(self, projects: Mapping[str, bytes], masters: Mapping[str, bytes]) -> None:
+    def import_projects(
+        self,
+        projects: Mapping[str, bytes],
+        masters: Mapping[str, bytes],
+        *,
+        publish_dependencies: Callable[[], None],
+    ) -> None:
         """Publish validated copies with fresh IDs and reuse identical originals."""
         with self._lock:
             if self.root.is_symlink() or self._masters_dir().is_symlink():
@@ -477,7 +484,8 @@ class SceneStudioService:
                         raise sa.SceneAuthoringError("já existe edição local com o ID da cópia")
                     fs.write_atomic(target, data, must_not_exist=True)
                     published.append(target)
-            except (OSError, sa.SceneAuthoringError):
+                publish_dependencies()
+            except (OSError, ValueError, SteamZeroError):
                 for target in published:
                     fs.remove_file(target)
                 raise

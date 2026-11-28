@@ -325,18 +325,25 @@ class JourneyStudioService:
 
     def import_copy(self, bundle: bytes, *, copy_name: str) -> dict[str, Any]:
         copy_id = f"org.steamzero.copy-{secrets.token_hex(4)}"
-        document, contents, external_projects = import_bundle(
+        document, contents, external_projects, dependency_report = import_bundle(
             bundle, self.scene_studio, copy_id=copy_id, copy_name=copy_name
         )
         snapshot = self._open(dict(document.data), saved_payload=None)
         snapshot["dependencies"] = self._theme_dependencies(document)
+        if dependency_report:
+            snapshot["packageDependencies"] = dependency_report
+        included_scenes = {
+            item["id"]
+            for item in dependency_report
+            if item["kind"] == "retrofe" and item["state"] == "included"
+        }
         scene_ids = {
             appearance["sceneId"]
             for menu in document.menus
             if (appearance := menu.get("appearance", {})).get("mode") == "imported-scene"
         }
-        if scene_ids:
-            snapshot["sceneDependencies"] = sorted(scene_ids)
+        if external_scenes := scene_ids - included_scenes:
+            snapshot["sceneDependencies"] = sorted(external_scenes)
         if external_projects:
             snapshot["authoredSceneDependencies"] = external_projects
         snapshot["packageContents"] = contents
@@ -350,10 +357,12 @@ class JourneyStudioService:
         return self.import_copy(bundle, copy_name=copy_name)
 
     def export_copy(self, session_id: str) -> bytes:
-        bundle, _contents = self.export_package(session_id)
+        bundle, _contents, _dependencies = self.export_package(session_id)
         return bundle
 
-    def export_package(self, session_id: str) -> tuple[bytes, builtins.list[str]]:
+    def export_package(
+        self, session_id: str
+    ) -> tuple[bytes, builtins.list[str], builtins.list[dict[str, Any]]]:
         document = self._document(session_id)
         document.ensure_activatable()
         return export_bundle(document, self.scene_studio)
