@@ -9,7 +9,6 @@ import os
 import struct
 import subprocess
 import urllib.error
-import warnings
 import zlib
 from pathlib import Path
 
@@ -216,11 +215,7 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     assert completed.returncode == 0, "\n".join(overflow) + "\n" + output[-7000:]
     assert "FAIL!" not in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_03" in output, output[-7000:]
-    misses = [line for line in output.splitlines() if "POINTER-FOCUS-MISS" in line]
-    if misses:
-        # Visible in the CI log without failing: a pointer miss is a layout gap to
-        # investigate in the canonical image, not a keyboard-entry failure.
-        warnings.warn("; ".join(misses), UserWarning, stacklevel=1)
+    assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_05" in output, output[-7000:]
 
 
 def _gradient_png(path: Path, width: int, height: int) -> Path:
@@ -263,7 +258,16 @@ def test_saved_revision_renders_the_same_in_studio_and_shared_renderer(tmp_path:
     b = service.transact(sid, "drop", {"mediaId": second, "x": 0.7, "y": 0.5})["selection"][0]
     service.transact(sid, "set-geometry", {"layerId": b, "x": 0.55, "y": 0.1, "w": 0.4, "h": 0.4})
     service.transact(
-        sid, "set-recipe", {"layerId": b, "recipe": {"fit": "contain", "preset": "mono"}}
+        sid,
+        "set-recipe",
+        {
+            "layerId": b,
+            "recipe": {
+                "fit": "contain",
+                "preset": "mono",
+                "effects": [{"type": "contrast", "amount": 0.35}],
+            },
+        },
     )
     t = service.transact(sid, "add-text", {"text": "Meridiano", "x": 0.05, "y": 0.7})["selection"]
     service.transact(

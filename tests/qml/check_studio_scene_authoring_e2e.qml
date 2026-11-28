@@ -76,6 +76,10 @@ Item {
     }
 
     Component { id: spyComponent; SignalSpy {} }
+    Component {
+        id: runtimeRenderer
+        SceneEsdeView { width: 160; height: 90 }
+    }
     SignalSpy { id: layoutSpy; target: graph; signalName: "layoutRequested" }
     SignalSpy { id: linkSpy; target: graph; signalName: "connectRequested" }
 
@@ -162,7 +166,7 @@ Item {
             tryVerify(function() { return editor.selectedLayer !== null }, 5000)
             editor.edit("set-recipe", {layerId: editor.layers[0].id, recipe: {preset: "mono", brightness: 0.2}})
             tryVerify(function() { return editor.layers[0].recipe.preset === "mono" }, 5000)
-            const effects = editor.recipeEffects(editor.layers[0].recipe)
+            const effects = editor.snapshot.layerEffects[editor.layers[0].id]
             verify(effects.some(function(e) { return e.type === "saturation" && e.parameters.amount === -1 }))
             verify(effects.some(function(e) { return e.type === "brightness" }))
             if (editor.recipeEffectsAvailable) {
@@ -285,15 +289,7 @@ Item {
         function typeInto(field, value) {
             reveal(field)
             mouseClick(field)
-            if (!field.activeFocus) {
-                // Recorded, not hidden: the canonical Qt 6.11.2 image missed the
-                // pointer on the text color field (run 46122559967). The keyboard
-                // entry under test continues through explicit focus.
-                const at = field.mapToItem(null, field.width / 2, field.height / 2)
-                console.warn("POINTER-FOCUS-MISS " + field.objectName + " at " + Math.round(at.x)
-                             + "," + Math.round(at.y) + " size " + field.width + "x" + field.height)
-                field.forceActiveFocus()
-            }
+            tryCompare(field, "activeFocus", true, 1000, "O clique precisa focar " + field.objectName)
             field.selectAll()
             for (let i = 0; i < value.length; ++i)
                 keyClick(value[i])
@@ -404,6 +400,78 @@ Item {
             mouseClick(find("sceneSave"))
             tryVerify(function() { return !editor.dirty && editor.notice.indexOf("salvo") >= 0 }, 5000)
             compare(editor.snapshot.draft.available, false)
+        }
+
+        function test_05_effect_nodes_and_timeline_through_the_inspector() {
+            harness.Window.window.width = 1024
+            harness.Window.window.height = 740
+            let editor = loader.item
+            const imageIndex = editor.layers.findIndex(function(layer) { return layer.kind === "image" })
+            const layerId = editor.layers[imageIndex].id
+            editor.edit("select", {layerId: layerId})
+            tryVerify(function() { return editor.selectedLayer && editor.selectedLayer.id === layerId }, 5000)
+
+            mouseClick(reveal(find("sceneEffectsOpen")))
+            const effects = find("sceneEffectsDialog")
+            tryCompare(effects, "opened", true)
+            mouseClick(findChild(effects.contentItem, "sceneEffectAdd"))
+            tryVerify(function() { return editor.selectedLayer.recipe.effects?.length === 1 }, 5000)
+            const effect = editor.selectedLayer.recipe.effects[0].type
+            verify(editor.snapshot.layerEffects[layerId].some(function(node) { return node.type === effect }))
+            const effectValue = findChild(effects.contentItem, "sceneEffectValue-" + effect)
+            const oldContrast = editor.selectedLayer.recipe.effects[0].amount
+            mouseClick(effectValue, effectValue.width * 0.75, effectValue.height / 2)
+            tryVerify(function() { return editor.selectedLayer.recipe.effects[0].amount !== oldContrast }, 5000)
+            const contrast = editor.selectedLayer.recipe.effects[0].amount
+            if (bridgeConfig.evidenceDir)
+                grabImage(harness.Window.window.contentItem).save(bridgeConfig.evidenceDir + "/studio-effects.png")
+            effects.close()
+
+            mouseClick(reveal(find("sceneTimelineOpen")))
+            const timeline = find("sceneTimelineDialog")
+            tryVerify(function() { return timeline.opened && timeline.preview !== null && !editor.busy }, 5000)
+            const add = findChild(timeline.contentItem, "sceneTimelineAdd")
+            mouseClick(add)
+            tryVerify(function() { return timeline.frames.length === 1 && !editor.busy }, 5000)
+            mouseClick(add)
+            tryVerify(function() { return timeline.frames.length === 2 && !editor.busy }, 5000)
+            compare(timeline.frames[1].timeMs, 250)
+            mouseClick(findChild(timeline.contentItem, "sceneTimelineFrame-0"))
+            const opacity = findChild(timeline.contentItem, "sceneTimelineOpacity")
+            opacity.value = 0
+            mouseClick(findChild(timeline.contentItem, "sceneTimelineApply"))
+            tryVerify(function() { return timeline.frames[0].opacity === 0 && !editor.busy }, 5000)
+            const renderer = findChild(timeline.contentItem, "sceneTimelineRenderer")
+            const cursor = findChild(timeline.contentItem, "sceneTimelinePlayhead")
+            tryVerify(function() { return renderer.elementAt(imageIndex) !== null }, 5000)
+            compare(renderer.unsupportedTimelines.length, 0)
+            cursor.value = 125
+            tryVerify(function() { return Math.abs(renderer.elementAt(imageIndex).parent.opacity - 0.5) < 0.01 }, 5000)
+            if (bridgeConfig.evidenceDir)
+                grabImage(harness.Window.window.contentItem).save(bridgeConfig.evidenceDir + "/studio-timeline.png")
+            cursor.value = 250
+            tryVerify(function() { return renderer.elementAt(imageIndex).parent.opacity === 1 }, 5000)
+            renderer.reducedMotion = true
+            cursor.value = 0
+            tryVerify(function() { return renderer.elementAt(imageIndex).parent.opacity === 1 }, 5000)
+
+            const runtime = createTemporaryObject(runtimeRenderer, harness, {viewData: timeline.preview.view})
+            verify(runtime !== null)
+            const runtimeLayer = runtime.elementAt(imageIndex).parent
+            compare(runtimeLayer.opacity, 0)
+            tryCompare(runtimeLayer, "opacity", 1, 5000)
+            timeline.close()
+            mouseClick(find("sceneSave"))
+            tryVerify(function() { return !editor.dirty && !editor.busy }, 5000)
+            loader.active = false
+            loader.active = true
+            editor = loader.item
+            tryVerify(function() { return editor.snapshot !== null }, 5000)
+            const reopened = editor.layers.find(function(layer) { return layer.id === layerId })
+            compare(reopened.recipe.effects[0].type, effect)
+            compare(reopened.recipe.effects[0].amount, contrast)
+            compare(reopened.timelines.enter[0].opacity, 0)
+            compare(reopened.timelines.enter[1].timeMs, 250)
         }
     }
 }

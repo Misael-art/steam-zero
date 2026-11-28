@@ -124,6 +124,8 @@ Item {
     }
     readonly property var layers: currentScene ? currentScene.layers : []
     readonly property var selection: snapshot ? snapshot.selection : []
+    readonly property var authoringControls: snapshot && snapshot.authoringControls
+        ? snapshot.authoringControls : {effects: {}, motion: {events: [], easings: [], maxKeyframes: 0, maxTimeMs: 0}}
     readonly property var selectedLayer: {
         if (selection.length !== 1)
             return null
@@ -292,20 +294,13 @@ Item {
         edit("move", {layerIds: selection, dx: dx / referenceWidth, dy: dy / referenceHeight, snap: false})
     }
 
-    // Receita → efeitos do renderer compartilhado. O master nunca é alterado.
-    function recipeEffects(recipe) {
-        if (!recipe)
-            return []
-        const effects = []
-        const saturation = recipe.preset === "mono" ? -1.0 : Number(recipe.saturation) - 1.0
-        if (saturation !== 0)
-            effects.push({type: "saturation", parameters: {amount: Math.max(-1, Math.min(1, saturation))}})
-        if (Number(recipe.brightness) !== 0)
-            effects.push({type: "brightness", parameters: {amount: Number(recipe.brightness)}})
-        if (recipe.preset === "warm" || recipe.preset === "cool")
-            effects.push({type: "colorize", parameters: {strength: 0.25,
-                color: recipe.preset === "warm" ? "#ff9a3c" : "#3c9aff"}})
-        return effects
+    function previewMotion() {
+        if (!snapshot)
+            return
+        call("studio.scene.transact", {sessionId: snapshot.sessionId,
+             operation: "preview-motion", payload: {}}, function(result) {
+            if (timeline.visible) timeline.preview = result
+        })
     }
 
     function masterUrl(mediaId) {
@@ -863,7 +858,8 @@ Item {
                                                     objectName: "sceneLayerEffect"
                                                     x: layerImage.x; y: layerImage.y
                                                     width: layerImage.width; height: layerImage.height
-                                                    readonly property var effects: editor.recipeEffects(layerItem.modelData.recipe)
+                                                    readonly property var effects: editor.snapshot && editor.snapshot.layerEffects
+                                                        ? editor.snapshot.layerEffects[layerItem.modelData.id] || [] : []
                                                     active: editor.recipeEffectsAvailable
                                                         && layerItem.modelData.kind === "image" && effects.length > 0
                                                     source: active ? "MediaMultiEffectRenderer.qml" : ""
@@ -1409,6 +1405,24 @@ Item {
                                 currentIndex: editor.selectedLayer && editor.selectedLayer.recipe ? Math.max(0, values.indexOf(editor.selectedLayer.recipe.fit)) : 0
                                 onActivated: function(index) { editor.edit("set-recipe", {layerId: editor.selectedLayer.id, recipe: {fit: values[index]}}) }
                             }
+                            Button {
+                                objectName: "sceneEffectsOpen"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                text: qsTr("Editar efeitos…")
+                                enabled: editor.selectedLayer !== null && !editor.selectedLayer.locked && !editor.busy
+                                onClicked: effects.open()
+                            }
+                        }
+
+                        Button {
+                            objectName: "sceneTimelineOpen"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            visible: editor.selectedLayer !== null
+                            enabled: visible && !editor.selectedLayer.locked && !editor.busy
+                            text: qsTr("Editar timeline…")
+                            onClicked: timeline.open()
                         }
 
                         // Tipografia
@@ -1574,6 +1588,45 @@ Item {
                     }
                 }
             }
+        }
+    }
+
+    StudioSceneEffects {
+        id: effects
+        anchors.centerIn: parent
+        width: Math.min(editor.width - 48, 500)
+        height: Math.min(editor.height - 48, 480)
+        palette: editor.palette
+        definitions: editor.authoringControls.effects
+        effects: editor.selectedLayer ? editor.selectedLayer.recipe.effects || [] : []
+        busy: editor.busy
+        errorMessage: editor.noticeIsError ? editor.notice : ""
+        onChanged: function(nodes) {
+            editor.edit("set-recipe", {layerId: editor.selectedLayer.id, recipe: {effects: nodes}})
+        }
+    }
+
+    StudioSceneTimeline {
+        id: timeline
+        anchors.centerIn: parent
+        width: Math.min(editor.width - 48, 840)
+        height: Math.min(editor.height - 48, 660)
+        palette: editor.palette
+        controls: editor.authoringControls.motion
+        tracks: editor.selectedLayer ? editor.selectedLayer.timelines || {} : {}
+        referenceWidth: editor.referenceWidth
+        referenceHeight: editor.referenceHeight
+        reducedMotion: editor.reducedMotion
+        busy: editor.busy
+        errorMessage: editor.noticeIsError ? editor.notice : ""
+        onPreviewRequested: editor.previewMotion()
+        onChanged: function(event, frames) {
+            editor.call("studio.scene.transact", {sessionId: editor.snapshot.sessionId,
+                operation: "set-timeline", payload: {layerId: editor.selectedLayer.id, event: event, frames: frames}},
+                function(result) {
+                    editor.apply(result)
+                    if (timeline.visible) editor.previewMotion()
+                })
         }
     }
 

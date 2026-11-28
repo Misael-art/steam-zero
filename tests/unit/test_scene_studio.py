@@ -240,3 +240,34 @@ def test_catalog_and_journey_resolver_publish_the_saved_revision(tmp_path: Path)
     assert resolve_journey_authored_scene("org.test.res", "scene-9", root=root)["state"] == (
         "missing"
     )
+
+
+def test_motion_preview_uses_draft_then_matches_saved_launcher_revision(tmp_path: Path) -> None:
+    service = SceneStudioService(tmp_path / "scenes")
+    sid = service.create("org.test.motion", "Movimento")["sessionId"]
+    state = service.transact(sid, "add-text", {"text": "Título", "x": 0.1, "y": 0.2})
+    layer_id = state["selection"][0]
+    service.save(sid)
+    first = {
+        "timeMs": 0,
+        "offsetX": -0.1,
+        "offsetY": 0,
+        "opacity": 0,
+        "scale": 1,
+        "easing": "linear",
+    }
+    second = {**first, "timeMs": 500, "offsetX": 0, "opacity": 1}
+    service.transact(
+        sid, "set-timeline", {"layerId": layer_id, "event": "enter", "frames": [first, second]}
+    )
+    preview = service.transact(sid, "preview-motion", {})
+    assert preview["draft"] is True
+    assert preview["durations"]["enter"] == 500
+    assert "on" in preview["view"]["elements"][0]
+    saved = service.compiled("org.test.motion", "scene-1")
+    assert "on" not in saved["scene"]["views"][0]["elements"][0]
+    service.save(sid)
+    saved = service.compiled("org.test.motion", "scene-1")
+    assert saved["revision"] == preview["revision"]
+    assert saved["scene"]["views"][0] == preview["view"]
+    assert service.transact(sid, "preview-motion", {})["draft"] is False

@@ -22,9 +22,17 @@ from pathlib import Path
 from typing import Any
 
 from steamzero.core import fs
+from steamzero.domain.theme_effects import (
+    EffectSpec,
+    EffectType,
+    effect_defaults,
+    effect_editor_schema,
+)
 
 KIND = "steamzero-scene-authoring-v1"
 SCHEMA_VERSION = 1
+EFFECTS_KIND = "steamzero-scene-authoring-v2"
+EFFECTS_SCHEMA_VERSION = 2
 STAGE_ASPECT = 16 / 9
 MAX_SCENES = 20
 MAX_LAYERS_PER_SCENE = 60
@@ -48,6 +56,12 @@ MIN_FONT_SIZE = 0.01
 MAX_FONT_SIZE = 0.5
 MAX_TEXT_CHARS = 500
 PASTE_OFFSET = 0.02
+SCENE_EFFECTS = (EffectType.CONTRAST, EffectType.BLUR, EffectType.COLORIZE, EffectType.OPACITY)
+MOTION_EVENTS = ("enter", "exit", "highlightEnter")
+MOTION_EASINGS = ("linear", "easeIn", "easeOut", "easeInOut")
+MAX_KEYFRAMES = 16
+MAX_TIMELINE_MS = 1500
+_FRAME_FIELDS = {"timeMs", "offsetX", "offsetY", "opacity", "scale", "easing"}
 _COLOR = re.compile(r"^#[0-9a-f]{6}$")
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
@@ -80,7 +94,7 @@ def default_recipe() -> dict[str, Any]:
 
 def validate_recipe(recipe: Mapping[str, Any]) -> dict[str, Any]:
     merged = {**default_recipe(), **dict(recipe)}
-    if set(merged) != set(default_recipe()):
+    if set(merged) - (set(default_recipe()) | {"effects"}):
         raise SceneAuthoringError("receita contém campos não publicados")
     merged["brightness"] = _clamp(_number(merged["brightness"], "brilho"), -1.0, 1.0)
     merged["saturation"] = _clamp(_number(merged["saturation"], "saturação"), 0.0, 2.0)
@@ -90,7 +104,67 @@ def validate_recipe(recipe: Mapping[str, Any]) -> dict[str, Any]:
         raise SceneAuthoringError(f"preset desconhecido: {merged['preset']}")
     if merged["fit"] not in FITS:
         raise SceneAuthoringError(f"enquadramento desconhecido: {merged['fit']}")
+    nodes = merged.pop("effects", [])
+    if not isinstance(nodes, list) or len(nodes) > len(SCENE_EFFECTS):
+        raise SceneAuthoringError("lista de efeitos inválida ou acima do limite")
+    effects: list[dict[str, Any]] = []
+    seen: set[EffectType] = set()
+    for node in nodes:
+        if not isinstance(node, Mapping) or "fallback" in node:
+            raise SceneAuthoringError("efeito de camada inválido")
+        spec = EffectSpec.from_dict(node)
+        if spec.type not in SCENE_EFFECTS or spec.type in seen:
+            raise SceneAuthoringError(f"efeito de camada não disponível ou repetido: {spec.type}")
+        seen.add(spec.type)
+        effects.append({"type": spec.type.value, **effect_defaults(spec.type), **spec.parameters})
+    if effects:
+        merged["effects"] = effects
     return merged
+
+
+def authoring_controls() -> dict[str, Any]:
+    schema = effect_editor_schema()
+    return {
+        "effects": {effect.value: schema[effect.value]["parameters"] for effect in SCENE_EFFECTS},
+        "motion": {
+            "events": list(MOTION_EVENTS),
+            "easings": list(MOTION_EASINGS),
+            "maxKeyframes": MAX_KEYFRAMES,
+            "maxTimeMs": MAX_TIMELINE_MS,
+        },
+    }
+
+
+def validate_timeline(frames: Any) -> list[dict[str, Any]]:
+    if not isinstance(frames, list) or len(frames) > MAX_KEYFRAMES:
+        raise SceneAuthoringError(f"a timeline aceita até {MAX_KEYFRAMES} quadros-chave")
+    result = []
+    previous = -1
+    for frame in frames:
+        if not isinstance(frame, Mapping) or set(frame) != _FRAME_FIELDS:
+            raise SceneAuthoringError("quadro-chave contém campos inválidos")
+        time = frame["timeMs"]
+        if (
+            isinstance(time, bool)
+            or not isinstance(time, int)
+            or not previous < time <= MAX_TIMELINE_MS
+        ):
+            raise SceneAuthoringError("tempos precisam ser únicos, crescentes e dentro do limite")
+        if previous < 0 and time != 0:
+            raise SceneAuthoringError("o primeiro quadro-chave precisa começar em 0 ms")
+        previous = time
+        if frame["easing"] not in MOTION_EASINGS:
+            raise SceneAuthoringError("curva de movimento não disponível")
+        for field, lower, upper in (
+            ("offsetX", -1, 1),
+            ("offsetY", -1, 1),
+            ("opacity", 0, 1),
+            ("scale", 0.5, 2),
+        ):
+            if not lower <= _number(frame[field], field) <= upper:
+                raise SceneAuthoringError(f"{field} fora de {lower:g}..{upper:g}")
+        result.append(dict(frame))
+    return result
 
 
 def default_text_style() -> dict[str, Any]:
@@ -185,7 +259,11 @@ def new_document(name: str = "Experiência") -> dict[str, Any]:
 
 def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
     """Validate structure, budgets and references of a scene-authoring document."""
-    if raw.get("schemaVersion") != SCHEMA_VERSION or raw.get("kind") != KIND:
+    version = raw.get("schemaVersion")
+    if type(version) is not int or (version, raw.get("kind")) not in (
+        (SCHEMA_VERSION, KIND),
+        (EFFECTS_SCHEMA_VERSION, EFFECTS_KIND),
+    ):
         raise SceneAuthoringError("documento de cena não é da versão publicada")
     if set(raw) != {"schemaVersion", "kind", "name", "masters", "scenes"}:
         raise SceneAuthoringError("documento de cena contém campos não publicados")
@@ -237,6 +315,21 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
             if layer["w"] < MIN_SIZE or layer["h"] < MIN_SIZE:
                 raise SceneAuthoringError("camada abaixo do tamanho mínimo")
             layer["recipe"] = validate_recipe(layer.get("recipe", {}))
+            if version == SCHEMA_VERSION and ("effects" in layer["recipe"] or "timelines" in layer):
+                raise SceneAuthoringError(
+                    "efeitos adicionais e timeline exigem um documento de cena v2"
+                )
+            if "effects" in layer["recipe"] and layer["kind"] != "image":
+                raise SceneAuthoringError("efeitos de imagem só se aplicam a fotos")
+            if "timelines" in layer:
+                timelines = layer.pop("timelines")
+                if not isinstance(timelines, dict) or set(timelines) - set(MOTION_EVENTS):
+                    raise SceneAuthoringError("evento de movimento não disponível")
+                normalized = {
+                    event: validate_timeline(frames) for event, frames in timelines.items()
+                }
+                if active := {event: frames for event, frames in normalized.items() if frames}:
+                    layer["timelines"] = active
             if layer["kind"] == "text":
                 if len(str(layer.get("text", ""))) > MAX_TEXT_CHARS:
                     raise SceneAuthoringError("texto excede o limite publicado")
@@ -365,8 +458,16 @@ class SceneAuthoringSession:
     def _commit(self, mutate: Callable[[dict[str, Any]], None]) -> None:
         candidate = deepcopy(self._data)
         mutate(candidate)
+        if candidate["schemaVersion"] == SCHEMA_VERSION and any(
+            layer.get("timelines") or layer.get("recipe", {}).get("effects")
+            for scene in candidate["scenes"]
+            for layer in scene["layers"]
+        ):
+            candidate.update(schemaVersion=EFFECTS_SCHEMA_VERSION, kind=EFFECTS_KIND)
         validated = validate_document(candidate)
         if validated != self._data:
+            if validated["schemaVersion"] == EFFECTS_SCHEMA_VERSION:
+                _encode_document(validated)
             self._undo.append(self._data)
             del self._undo[:-MAX_HISTORY]
             self._redo.clear()
@@ -658,6 +759,20 @@ class SceneAuthoringSession:
         recipe: dict[str, Any] = self.layer(layer_id)["recipe"]
         return recipe
 
+    def set_timeline(self, layer_id: str, event: str, frames: Any) -> None:
+        if event not in MOTION_EVENTS:
+            raise SceneAuthoringError("evento de movimento não disponível")
+        timeline = validate_timeline(frames)
+
+        def mutate(data: dict[str, Any]) -> None:
+            layer = self._editable(data, layer_id)
+            if timeline:
+                layer.setdefault("timelines", {})[event] = timeline
+            elif "timelines" in layer:
+                layer["timelines"].pop(event, None)
+
+        self._commit(mutate)
+
     def set_geometry(
         self,
         layer_id: str,
@@ -830,9 +945,11 @@ class SceneAuthoringSession:
 
 
 def serialize(document: Mapping[str, Any]) -> bytes:
-    payload = json.dumps(
-        validate_document(document), ensure_ascii=False, sort_keys=True, indent=2
-    ).encode("utf-8")
+    return _encode_document(validate_document(document))
+
+
+def _encode_document(document: Mapping[str, Any]) -> bytes:
+    payload = json.dumps(document, ensure_ascii=False, sort_keys=True, indent=2).encode("utf-8")
     if len(payload) > MAX_DOCUMENT_BYTES:
         raise SceneAuthoringError("documento de cena excede o limite")
     return payload
@@ -892,7 +1009,40 @@ def recipe_effects(recipe: Mapping[str, Any]) -> list[dict[str, Any]]:
                 },
             }
         )
-    return effects
+    by_type = {effect["type"]: effect for effect in effects}
+    for node in recipe.get("effects", []):
+        effect_type = node["type"]
+        by_type[effect_type] = {
+            "type": effect_type,
+            "parameters": {key: value for key, value in node.items() if key != "type"},
+        }
+    return list(by_type.values())
+
+
+def _compile_timeline(
+    layer: Mapping[str, Any], frames: Sequence[Mapping[str, Any]]
+) -> list[dict[str, Any]]:
+    blocks: list[dict[str, Any]] = []
+    previous = 0
+    for frame in frames:
+        values = {
+            "x": layer["x"] + frame["offsetX"],
+            "y": layer["y"] + frame["offsetY"],
+            "alpha": frame["opacity"],
+            "scale": frame["scale"],
+        }
+        time = frame["timeMs"]
+        blocks.append(
+            {
+                "duration": (time - previous) / 1000,
+                "animations": [
+                    {"property": channel, "to": value, "easing": frame["easing"]}
+                    for channel, value in values.items()
+                ],
+            }
+        )
+        previous = time
+    return blocks
 
 
 def compile_scene(
@@ -928,7 +1078,7 @@ def compile_scene(
                 "height": float(layer["h"]),
             },
             "appearance": {"layer": index, "visible": bool(layer["visible"])},
-            "origin": {"kind": KIND, "sceneId": scene_id, "layerId": str(layer["id"])},
+            "origin": {"kind": data["kind"], "sceneId": scene_id, "layerId": str(layer["id"])},
         }
         if layer["kind"] == "image":
             element["source"] = master_source(str(layer["mediaId"]))
@@ -950,12 +1100,17 @@ def compile_scene(
                 align=str(style["align"]),
                 wrap=True,
             )
+        if "timelines" in layer:
+            element["on"] = {
+                event: _compile_timeline(layer, frames)
+                for event, frames in layer["timelines"].items()
+            }
         elements.append(element)
     return {
         "scene": {
             "id": scene_id,
             "schemaVersion": 1,
-            "source": KIND,
+            "source": data["kind"],
             "name": str(scene["name"]),
             "views": [{"id": COMPILED_VIEW_ID, "elements": elements}],
         },

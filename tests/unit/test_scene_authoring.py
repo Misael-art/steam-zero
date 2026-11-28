@@ -318,6 +318,7 @@ def test_compile_scene_matches_renderer_ir_and_reports_losses() -> None:
     assert by_layer[plain]["appearance"]["visible"] is False
     text = by_layer[title]
     assert text["text"] == "Oficina" and text["layout"]["fontSize"] == 0.1
+
     assert text["appearance"]["color"] == "#13bdf2"
     assert [item["appearance"]["layer"] for item in view["elements"]] == [0, 1, 2]
     assert image["appearance"]["fit"] == "cover"
@@ -348,3 +349,66 @@ def test_recipe_effects_mapping_matches_editor_presets() -> None:
     warm = sa.recipe_effects({**base, "preset": "warm", "saturation": 1.5})
     assert warm[0] == {"type": "saturation", "parameters": {"amount": 0.5}}
     assert warm[-1]["parameters"]["color"] == "#ff9a3c"
+
+
+def test_scene_effects_and_motion_keep_the_master_and_round_trip(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    session, master, _ = _session()
+    photo = session.drop_master(master, 0.5, 0.5)
+    scene_v1 = session.document
+    assert sa.parse(sa.serialize(scene_v1)) == scene_v1
+    session.set_recipe(photo, preset="warm", effects=[{"type": "contrast", "amount": 0.25}])
+    start = {
+        "timeMs": 0,
+        "offsetX": 0.1,
+        "offsetY": 0,
+        "opacity": 0,
+        "scale": 0.8,
+        "easing": "linear",
+    }
+    end = {**start, "timeMs": 600, "offsetX": 0.0, "opacity": 1, "scale": 1, "easing": "easeOut"}
+    session.set_timeline(photo, "enter", [start, end])
+    document = session.document
+    assert (document["schemaVersion"], document["kind"]) == (2, sa.EFFECTS_KIND)
+    with pytest.raises(sa.SceneAuthoringError, match="v2"):
+        sa.validate_document({**document, "schemaVersion": 1, "kind": sa.KIND})
+    with pytest.raises(ValueError, match="repetido"):
+        session.set_recipe(photo, effects=[{"type": "blur"}, {"type": "blur"}])
+    with pytest.raises(sa.SceneAuthoringError, match="primeiro"):
+        session.set_timeline(photo, "enter", [end])
+    with pytest.raises(sa.SceneAuthoringError, match="fora"):
+        session.set_timeline(photo, "enter", [start, {**end, "scale": 3}])
+    assert session.document == document
+    session.undo()
+    assert "timelines" not in session.layer(photo)
+    session.undo()
+    assert session.document == scene_v1
+    session.redo()
+    session.redo()
+    reopened = sa.parse(sa.serialize(session.document))
+    assert reopened == document
+    output = sa.compile_scene(reopened, "scene-1", lambda sha: f"file:///m/{sha}")
+    element = output["scene"]["views"][0]["elements"][0]
+    assert element["source"] == f"file:///m/{master}"
+    effects = element["appearance"]["effects"]
+    assert [effect["type"] for effect in effects] == ["colorize", "contrast"]
+    assert effects[1]["parameters"] == {"amount": 0.25}
+    first, second = element["on"]["enter"]
+    assert first["duration"] == 0 and second["duration"] == 0.6
+    x, _, opacity, scale = second["animations"]
+    assert x == {"property": "x", "to": element["layout"]["x"], "easing": "easeOut"}
+    assert opacity["to"] == scale["to"] == 1
+    session.copy([photo])
+    session.undo()
+    session.undo()
+    assert session.document == scene_v1
+    [pasted] = session.paste()
+    assert session.layer(pasted)["timelines"]["enter"] == [start, end]
+    assert session.document["schemaVersion"] == 2
+    before = session.document
+    with monkeypatch.context() as limit:
+        limit.setattr(sa, "MAX_DOCUMENT_BYTES", len(sa.serialize(before)))
+        with pytest.raises(sa.SceneAuthoringError, match="excede o limite"):
+            session.set_timeline(pasted, "exit", [start, end])
+    assert session.document == before

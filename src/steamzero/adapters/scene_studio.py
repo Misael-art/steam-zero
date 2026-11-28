@@ -141,6 +141,12 @@ class SceneStudioService:
                 "sceneId": session.scene_id,
                 "selection": list(session.selection),
                 "document": session.document,
+                "authoringControls": sa.authoring_controls(),
+                "layerEffects": {
+                    layer["id"]: sa.recipe_effects(layer["recipe"])
+                    for layer in session.layers()
+                    if layer["kind"] == "image"
+                },
                 "media": session.media_report(self._locate),
                 "history": {"canUndo": session.can_undo, "canRedo": session.can_redo},
                 "dirty": session.dirty,
@@ -240,6 +246,38 @@ class SceneStudioService:
                 )
             elif operation == "set-recipe":
                 session.set_recipe(str(payload["layerId"]), **dict(payload["recipe"]))
+            elif operation == "set-timeline":
+                if set(payload) != {"layerId", "event", "frames"}:
+                    raise sa.SceneAuthoringError("campos inválidos para edição da timeline")
+                session.set_timeline(
+                    str(payload["layerId"]), str(payload["event"]), payload["frames"]
+                )
+            elif operation == "preview-motion":
+                if payload:
+                    raise sa.SceneAuthoringError("prévia da timeline usa a cena em edição")
+                document = session.document
+                masters = self._masters_dir()
+                preview = sa.compile_scene(
+                    document,
+                    session.scene_id,
+                    lambda media_id: (masters / media_id).resolve().as_uri(),
+                )
+                return {
+                    "view": preview["scene"]["views"][0],
+                    "revision": sa.master_id(sa.serialize(document)),
+                    "draft": session.dirty or not self._project_path(project_id).exists(),
+                    "durations": {
+                        event: max(
+                            (
+                                layer["timelines"][event][-1]["timeMs"]
+                                for layer in session.layers()
+                                if layer["visible"] and event in layer.get("timelines", {})
+                            ),
+                            default=0,
+                        )
+                        for event in sa.MOTION_EVENTS
+                    },
+                }
             elif operation == "remove-layer":
                 session.remove_layer(str(payload["layerId"]))
             elif operation == "add-text":
