@@ -49,6 +49,12 @@ Item {
         schedule()
     }
 
+    function fallbackToMaster() {
+        if (playbackState === "failed" && preferredSource !== "" && clip === preferredSource
+                && masterSource !== "" && masterSource !== preferredSource)
+            failedSource = preferredSource
+    }
+
     onPreferredSourceChanged: failedSource = ""
     onPlaybackEnabledChanged: {
         if (!playbackEnabled) selectionTriggered = false
@@ -60,11 +66,7 @@ Item {
     }
     onClipChanged: schedule()
     onDelayMsChanged: schedule()
-    onPlaybackStateChanged: {
-        if (playbackState === "failed" && preferredSource !== "" && clip === preferredSource
-                && masterSource !== "" && masterSource !== preferredSource)
-            failedSource = preferredSource
-    }
+    onPlaybackStateChanged: if (playbackState === "failed") Qt.callLater(track.fallbackToMaster)
     Component.onCompleted: {
         complete = true
         schedule()
