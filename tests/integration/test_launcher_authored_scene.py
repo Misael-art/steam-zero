@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.integration.test_studio_scene_authoring_e2e import _wav
 
 from steamzero.adapters.scene_studio import SceneStudioService, resolve_journey_authored_scene
 from steamzero.domain.experience_journey import JourneyDocument, JourneyStore
@@ -69,6 +70,18 @@ def _launch(
                 "content": {"field": "title", "action": "select"},
             },
         )
+        audio = _wav(tmp_path / "tema.wav")
+        media_id = scenes.import_media(sid, audio, origin="folder")["mediaId"]
+        dropped = scenes.transact(sid, "drop", {"mediaId": media_id, "x": 0.1, "y": 0.1})
+        scenes.transact(
+            sid,
+            "set-playback",
+            {
+                "layerId": dropped["selection"][0],
+                "playback": {"volume": 0.4, "delayMs": 250, "loop": True},
+            },
+        )
+        audio.unlink()
     if with_wheel:
         media = []
         for index in range(3):
@@ -186,13 +199,16 @@ def test_launcher_cinema_delivers_the_authored_binding_and_current_public_record
     bridge = captured["bridge"]
     row = bridge.journey_current()["items"][0]
     cinema = bridge.cinema(f"journey:platforms:{row['id']}", width=1024, height=740)
-    element = cinema["theme"]["compiledScene"]["views"][0]["elements"][0]
+    element, audio = cinema["theme"]["compiledScene"]["views"][0]["elements"]
     preview = resolve_journey_authored_scene(
         "org.test.launcher-scene", "scene-1", root=captured["scenes"]
     )
     assert cinema["theme"]["sceneRevision"] == preview["revision"]
     assert element["sceneAction"] == "select"
     assert element["binding"]["valueType"] == "string"
+    assert audio["kind"] == "audio"
+    assert audio["playback"] == {"volume": 0.4, "delayMs": 250, "loop": True}
+    assert audio["source"] == preview["scene"]["views"][0]["elements"][1]["source"]
     selected = cinema["items"][cinema["selected"]]
     assert selected["journeyRecordId"] == row["id"]
     assert selected[element["binding"]["field"]]

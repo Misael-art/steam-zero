@@ -6,9 +6,11 @@ from __future__ import annotations
 import errno
 import json
 import os
+import shutil
 import struct
 import subprocess
 import urllib.error
+import wave
 import zlib
 from pathlib import Path
 
@@ -17,6 +19,7 @@ from tests.integration.test_experience_journey_bridge_e2e import (  # noqa: F401
     _request,
     journey_bridge,
 )
+from tests.integration.test_native_wheel_audio import _fixture_clip
 from tests.integration.test_ui_shell_retrofe_import_late_response import RUNNER
 
 from steamzero.core import fs
@@ -36,6 +39,13 @@ def _png(path: Path, width: int, height: int, rgb: tuple[int, int, int]) -> Path
         + chunk(b"IDAT", zlib.compress(raw))
         + chunk(b"IEND", b"")
     )
+    return path
+
+
+def _wav(path: Path) -> Path:
+    with wave.open(str(path), "wb") as stream:
+        stream.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
+        stream.writeframes(b"\0\0" * 16_000)
     return path
 
 
@@ -172,6 +182,9 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     evidence_dir.mkdir(parents=True, exist_ok=True)
     config.parent.mkdir(exist_ok=True)
     assert not config.exists(), "há um arquivo efêmero anterior que precisa ser inspecionado"
+    video = tmp_path / "recorte.mp4"
+    if shutil.which("ffmpeg"):
+        _fixture_clip(video, "blue", "330")
     config.write_text(
         json.dumps(
             {
@@ -179,6 +192,8 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
                 "apiToken": token,
                 "photoA": str(_png(tmp_path / "capa-a.png", 160, 90, (30, 120, 200))),
                 "photoB": str(_png(tmp_path / "capa-b.png", 80, 80, (220, 180, 40))),
+                "audio": str(_wav(tmp_path / "trilha.wav")),
+                "video": str(video) if video.is_file() else "",
                 "evidenceDir": str(evidence_dir),
             }
         ),
@@ -220,6 +235,9 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_08" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_09" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_10" in output, output[-7000:]
+    assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_11" in output, output[-7000:]
+    if video.is_file():
+        assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_12" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_05" in output, output[-7000:]
 
 

@@ -30,7 +30,7 @@ Item {
         && Array.isArray(externalViewData.elements)
         && (!activeTheme.requestedSceneId || externalScene.drawnCount > 0)
     readonly property bool importedSceneWithoutContent: Boolean(activeTheme.requestedSceneId)
-        && externalViewData !== null && externalScene.drawnCount === 0
+        && externalViewData !== null && externalScene.drawnCount === 0 && !externalScene.hasPlayableTracks
     readonly property var themeTokens: activeTheme && activeTheme.resolved
         ? activeTheme.resolved : ({})
     readonly property var themeColors: themeTokens.color || ({})
@@ -77,6 +77,7 @@ Item {
     readonly property var peripheralCoverEffectStack: highContrast ? []
         : (Array.isArray(themeEffects.peripheralCover) ? themeEffects.peripheralCover : [])
     readonly property string videoSource: visible && selectionReady && performanceTier === "cinematic"
+        && !externalScene.hasPlayableTracks
         ? String(selectedGame.videoUrl || "") : ""
     readonly property string connectionState: scene && scene.connectionState
         ? String(scene.connectionState) : "connected"
@@ -247,7 +248,8 @@ Item {
         objectName: "launcherCinemaXmlScene"
         anchors.fill: parent
         z: 50
-        visible: cinema.externalSceneAvailable
+        visible: cinema.externalSceneAvailable || (cinema.selectionReady && hasPlayableTracks)
+        mediaPlaybackEnabled: cinema.selectionReady
         viewData: cinema.externalViewData || ({"id": "", "elements": []})
         runtimeModel: ({
             "items": cinema.scene && Array.isArray(cinema.scene.items) ? cinema.scene.items : [],

@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import QtQuick
+
+Item {
+    id: track
+    property string preferredSource: ""
+    property string masterSource: ""
+    property bool playbackEnabled: true
+    property bool audioOnly: false
+    property bool muted: true
+    property var options: ({})
+    property string failedSource: ""
+    property bool armed: false
+    property bool complete: false
+    property bool decodeTimedOut: false
+    readonly property string clip: preferredSource !== "" && preferredSource !== failedSource
+        ? preferredSource : masterSource
+    readonly property int delayMs: Number(options.delayMs || 0)
+    readonly property bool ready: !!decoder.item && decoder.item.ready
+    readonly property bool hasAudio: !!decoder.item && decoder.item.hasAudio
+    readonly property bool audioOutputAvailable: !!decoder.item && decoder.item.audioOutputAvailable
+    readonly property string playbackState: !playbackEnabled ? "idle"
+        : clip === "" || decoder.status === Loader.Error ? "unavailable"
+        : decodeTimedOut ? "failed"
+        : audioOnly && hasAudio && !audioOutputAvailable ? "unavailable"
+        : decoder.item ? (decoder.item.finished ? "finished" : decoder.item.playbackState)
+            : armed ? "loading" : "waiting"
+    readonly property real position: decoder.item ? decoder.item.position : 0
+
+    function schedule() {
+        if (!complete) return
+        delay.stop()
+        armed = false
+        decodeTimedOut = false
+        if (!playbackEnabled || clip === "") return
+        if (delayMs === 0) armed = true
+        else delay.start()
+    }
+
+    onPreferredSourceChanged: failedSource = ""
+    onPlaybackEnabledChanged: schedule()
+    onClipChanged: schedule()
+    onDelayMsChanged: schedule()
+    onPlaybackStateChanged: {
+        if (playbackState === "failed" && preferredSource !== "" && clip === preferredSource
+                && masterSource !== "" && masterSource !== preferredSource)
+            failedSource = preferredSource
+    }
+    Component.onCompleted: {
+        complete = true
+        schedule()
+    }
+
+    Timer {
+        id: delay
+        interval: track.delayMs
+        onTriggered: track.armed = true
+    }
+    Timer {
+        interval: 8000
+        running: track.playbackState === "loading"
+        onTriggered: track.decodeTimedOut = true
+    }
+
+    // Keep the scene usable when the host lacks QtMultimedia.
+    Loader {
+        id: decoder
+        anchors.fill: parent
+        active: track.armed && track.playbackEnabled && !track.decodeTimedOut
+        visible: !track.audioOnly
+        source: "SceneMediaPlayer.qml"
+        onLoaded: {
+            item.muted = Qt.binding(() => track.muted)
+            item.volume = Qt.binding(() => Number(track.options.volume || 0))
+            item.loops = Qt.binding(() => track.options.loop === true ? -1 : 1)
+            item.source = Qt.binding(() => track.clip)
+        }
+    }
+}

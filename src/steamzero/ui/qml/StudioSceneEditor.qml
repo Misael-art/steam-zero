@@ -190,6 +190,10 @@ Item {
             && (editor.libraryQuery === ""
                 || String(item.name).toLowerCase().indexOf(editor.libraryQuery.toLowerCase()) >= 0)
     })
+    readonly property var filteredLogos: filteredMasters.filter(item => item.mediaType.startsWith("image/"))
+    readonly property var imageMasters: masters.filter(item => item.mediaType.startsWith("image/"))
+    readonly property bool selectedPlayback: !!selectedLayer && !!selectedLayer.playback
+    property var playbackPreview: null
     readonly property string statusText: {
         if (!snapshot)
             return qsTr("Abrindo…")
@@ -281,7 +285,7 @@ Item {
         call("studio.scene.import-media", {sessionId: snapshot.sessionId, path: path, origin: origin},
              function(result) {
                  editor.apply(result)
-                 editor.notice = qsTr("Foto disponível na biblioteca do projeto.")
+                 editor.notice = qsTr("Mídia disponível na biblioteca do projeto.")
                  if (dropAt && result.mediaId)
                      editor.edit("drop", {mediaId: result.mediaId, x: dropAt.x, y: dropAt.y})
              })
@@ -419,7 +423,30 @@ Item {
     }
 
     function masterUrl(mediaId) {
-        return snapshot && snapshot.masterRoot ? "file://" + snapshot.masterRoot + "/" + mediaId : ""
+        return snapshot && snapshot.masterRoot && mediaStatus[mediaId] === "available"
+            ? "file://" + encodeURI(snapshot.masterRoot) + "/" + mediaId : ""
+    }
+
+    function mediaLabel(mediaType) {
+        if (mediaType.startsWith("audio/")) return qsTr("Áudio")
+        if (mediaType.startsWith("video/")) return qsTr("Vídeo")
+        return qsTr("Imagem")
+    }
+
+    function setPlayback(values) {
+        if (selectedPlayback && !busy)
+            edit("set-playback", {layerId: selectedLayer.id, playback: values})
+    }
+
+    function openPlaybackPreview() {
+        if (!snapshot || busy) return
+        const session = snapshot.sessionId
+        call("studio.scene.transact", {sessionId: session, operation: "preview-motion", payload: {}},
+             function(result) {
+                 if (!editor.snapshot || editor.snapshot.sessionId !== session) return
+                 editor.playbackPreview = result.view
+                 playbackPreviewDialog.open()
+             })
     }
 
     function cropRect(layer) {
@@ -664,9 +691,10 @@ Item {
                         Button {
                             Layout.fillWidth: true
                             implicitHeight: editor.minimumInteractiveTarget
-                            text: qsTr("＋ Fotos")
+                            objectName: "sceneAddMedia"
+                            text: qsTr("＋ Mídia")
                             enabled: !!editor.snapshot
-                            ToolTip.visible: hovered; ToolTip.text: qsTr("Trazer fotos de uma pasta")
+                            ToolTip.visible: hovered; ToolTip.text: qsTr("Trazer imagens, áudio ou vídeo de uma pasta")
                             onClicked: photoDialog.open()
                         }
                         Button {
@@ -680,7 +708,7 @@ Item {
                     }
                     TextField {
                         objectName: "sceneLibrarySearch"
-                        placeholderText: qsTr("Buscar uma foto")
+                        placeholderText: qsTr("Buscar mídia")
                         Layout.fillWidth: true
                         onTextChanged: editor.libraryQuery = text
                     }
@@ -729,16 +757,25 @@ Item {
                                 Drag.hotSpot.x: width / 2
                                 Drag.hotSpot.y: width / 2
                                 Accessible.role: Accessible.Button
-                                Accessible.name: qsTr("Foto %1. Clique para inserir no centro").arg(cell.modelData.name)
+                                Accessible.name: qsTr("%1 %2. Inserir no centro")
+                                    .arg(editor.mediaLabel(cell.modelData.mediaType)).arg(cell.modelData.name)
                                 Image {
                                     x: 6; y: 6
                                     width: parent.width - 12
                                     height: width * 0.7
-                                    source: editor.masterUrl(cell.modelData.id)
+                                    visible: cell.modelData.mediaType.startsWith("image/")
+                                    source: visible ? editor.masterUrl(cell.modelData.id) : ""
                                     fillMode: Image.PreserveAspectCrop
                                     asynchronous: true
                                     sourceSize.width: 192
                                     clip: true
+                                }
+                                Label {
+                                    anchors.centerIn: parent
+                                    visible: !cell.modelData.mediaType.startsWith("image/")
+                                    text: editor.mediaLabel(cell.modelData.mediaType)
+                                    color: editor.accentColor
+                                    font.bold: true
                                 }
                                 Text {
                                     anchors.left: parent.left
@@ -771,12 +808,12 @@ Item {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         text: qsTr("Criar wheel com estes logos")
-                        enabled: !!editor.snapshot && editor.filteredMasters.length >= 2
-                            && editor.filteredMasters.length <= 12
+                        enabled: !!editor.snapshot && editor.filteredLogos.length >= 2
+                            && editor.filteredLogos.length <= 12
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Uma wheel usa cada logo uma vez; laterais e centro são receitas sobre o mesmo original (2 a 12 logos).")
-                        onClicked: editor.edit("add-wheel", {mediaIds: editor.filteredMasters.map(function(m) { return m.id })},
-                                               qsTr("Wheel criada com %1 logos.").arg(editor.filteredMasters.length))
+                        onClicked: editor.edit("add-wheel", {mediaIds: editor.filteredLogos.map(function(m) { return m.id })},
+                                               qsTr("Wheel criada com %1 logos.").arg(editor.filteredLogos.length))
                     }
                     Label {
                         Layout.fillWidth: true
@@ -784,8 +821,8 @@ Item {
                         color: editor.mutedColor
                         font.pixelSize: Math.round(12 * editor.visualScale)
                         text: editor.masters.length === 0
-                            ? qsTr("Traga fotos com “＋ Fotos”, pela biblioteca ou arrastando arquivos para cá.")
-                            : qsTr("Arraste uma foto para a cena ou clique para inseri-la no centro.")
+                            ? qsTr("Traga mídia da biblioteca ou arraste arquivos para cá.")
+                            : qsTr("Arraste uma mídia para a cena ou selecione para inserir no centro.")
                     }
                 }
             }
@@ -1072,6 +1109,23 @@ Item {
                                                     wrapMode: Text.WordWrap
                                                     color: editor.textColor
                                                     text: qsTr("Foto indisponível — reconecte ou remova")
+                                                }
+                                            }
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                visible: !!layerItem.modelData.playback
+                                                color: editor.raisedColor
+                                                border.color: editor.mediaStatus[layerItem.modelData.mediaId] === "available"
+                                                    ? editor.accentColor : editor.errorColor
+                                                Label {
+                                                    anchors.centerIn: parent
+                                                    width: Math.max(0, parent.width - 12)
+                                                    elide: Text.ElideRight
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    textFormat: Text.PlainText
+                                                    text: (layerItem.modelData.kind === "audio" ? qsTr("Áudio · %1") : qsTr("Vídeo · %1"))
+                                                        .arg(layerItem.modelData.name)
+                                                    color: editor.textColor
                                                 }
                                             }
                                             SceneWheelView {
@@ -1827,14 +1881,14 @@ Item {
                                     objectName: "sceneWheelAddPicker"
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
-                                    model: editor.masters.map(function(m) { return m.name })
+                                    model: editor.imageMasters.map(function(m) { return m.name })
                                     Accessible.name: qsTr("Logo para adicionar")
                                 }
                                 Button {
                                     objectName: "sceneWheelAdd"; text: qsTr("＋")
                                     enabled: wheelInspector.wheel !== null && wheelInspector.wheel.items.length < 12 && wheelAddPicker.currentIndex >= 0
                                     Accessible.name: qsTr("Adicionar logo à wheel")
-                                    onClicked: editor.setWheel({items: wheelInspector.wheel.items.concat([editor.masters[wheelAddPicker.currentIndex].id])})
+                                    onClicked: editor.setWheel({items: wheelInspector.wheel.items.concat([editor.imageMasters[wheelAddPicker.currentIndex].id])})
                                 }
                             }
                             Label { text: qsTr("Laterais"); color: editor.textColor; font.bold: true }
@@ -1958,6 +2012,69 @@ Item {
                                 color: editor.warningColor; font.pixelSize: 12
                                 visible: !editor.recipeEffectsAvailable
                                 text: qsTr("Neste renderer as receitas de cor e contorno não são desenhadas; o foco aparece por escala, opacidade e moldura.")
+                            }
+                        }
+
+                        ColumnLayout {
+                            id: playbackInspector
+                            Layout.minimumWidth: 0
+                            Layout.fillWidth: true
+                            visible: editor.selectedPlayback
+                            spacing: 6
+                            readonly property var settings: editor.selectedLayer?.playback || ({})
+                            Label { text: qsTr("Reprodução"); color: editor.textColor; font.bold: true }
+                            ComboBox {
+                                objectName: "sceneVideoBinding"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                visible: editor.selectedLayer?.kind === "video"
+                                enabled: !editor.busy && !editor.selectedLayer?.locked
+                                model: [qsTr("Vídeo do projeto"), qsTr("Vídeo do jogo selecionado")]
+                                currentIndex: editor.selectedLayer?.content?.field === "videoUrl" ? 1 : 0
+                                Accessible.name: qsTr("Fonte do vídeo")
+                                onActivated: index => editor.setLayerContent("field", index === 1 ? "videoUrl" : "")
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { Layout.fillWidth: true; text: qsTr("Volume (%)"); color: editor.mutedColor }
+                                SpinBox {
+                                    objectName: "sceneMediaVolume"
+                                    enabled: !editor.busy && !editor.selectedLayer?.locked
+                                    from: 0; to: 100; stepSize: 5
+                                    editable: true
+                                    value: Math.round(Number(playbackInspector.settings.volume || 0) * 100)
+                                    Accessible.name: qsTr("Volume em porcentagem")
+                                    onValueModified: editor.setPlayback({volume: value / 100})
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { Layout.fillWidth: true; text: qsTr("Atraso (ms)"); color: editor.mutedColor }
+                                SpinBox {
+                                    objectName: "sceneMediaDelay"
+                                    enabled: !editor.busy && !editor.selectedLayer?.locked
+                                    from: 0; to: editor.authoringControls.playback?.maxDelayMs || 0
+                                    stepSize: 100
+                                    editable: true
+                                    value: playbackInspector.settings.delayMs || 0
+                                    Accessible.name: qsTr("Atraso desde a entrada, em milissegundos")
+                                    onValueModified: editor.setPlayback({delayMs: value})
+                                }
+                            }
+                            CheckBox {
+                                objectName: "sceneMediaLoop"
+                                enabled: !editor.busy && !editor.selectedLayer?.locked
+                                text: qsTr("Repetir")
+                                checked: playbackInspector.settings.loop === true
+                                onToggled: editor.setPlayback({loop: checked})
+                            }
+                            Button {
+                                objectName: "sceneMediaPreview"
+                                text: qsTr("Prévia audiovisual")
+                                enabled: !editor.busy
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: editor.minimumInteractiveTarget
+                                onClicked: editor.openPlaybackPreview()
                             }
                         }
 
@@ -2197,6 +2314,63 @@ Item {
         }
     }
 
+    Dialog {
+        id: playbackPreviewDialog
+        objectName: "sceneMediaPreviewDialog"
+        title: qsTr("Prévia audiovisual")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(editor.width - 32, 740)
+        height: Math.min(editor.height - 32, 540)
+        standardButtons: Dialog.Close
+        property bool playing: true
+        onOpened: {
+            playing = true
+            previewSound.checked = false
+        }
+        onClosed: editor.playbackPreview = null
+        contentItem: ColumnLayout {
+            Rectangle {
+                id: playbackStage
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                color: "#101a29"
+                clip: true
+                SceneEsdeView {
+                    id: playbackRenderer
+                    objectName: "sceneMediaPreviewRenderer"
+                    anchors.centerIn: parent
+                    width: Math.min(playbackStage.width, playbackStage.height * 16 / 9)
+                    height: width * 9 / 16
+                    viewData: editor.playbackPreview
+                    mediaPlaybackEnabled: playbackPreviewDialog.visible && playbackPreviewDialog.playing
+                    mediaMuted: !previewSound.checked
+                    reducedMotion: editor.reducedMotion
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                visible: playbackRenderer.renderObservations.some(row =>
+                    ["failed", "unavailable", "partial"].includes(row.state))
+                color: editor.warningColor
+                text: qsTr("Uma camada ficou sem reprodução completa. Confira o arquivo e a saída de áudio.")
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Button {
+                    text: playbackPreviewDialog.playing ? qsTr("Parar") : qsTr("Reproduzir")
+                    objectName: "sceneMediaTogglePlayback"
+                    onClicked: playbackPreviewDialog.playing = !playbackPreviewDialog.playing
+                }
+                CheckBox {
+                    id: previewSound
+                    text: qsTr("Ouvir na prévia")
+                }
+            }
+        }
+    }
+
     // Fechar com alterações pendentes: salvar, manter no rascunho ou continuar.
     Dialog {
         id: closeGuard
@@ -2238,16 +2412,16 @@ Item {
 
     FileDialog {
         id: photoDialog
-        title: qsTr("Trazer fotos")
+        title: qsTr("Trazer mídia")
         fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("Imagens (*.png *.jpg *.jpeg *.webp)")]
+        nameFilters: [qsTr("Mídias (*.png *.jpg *.jpeg *.webp *.wav *.mp4 *.webm)")]
         onAccepted: selectedFiles.forEach(function(url) { editor.importFile(url, "folder") })
     }
     FileDialog {
         id: libraryDialog
         title: qsTr("Escolher da biblioteca canônica")
         fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("Imagens (*.png *.jpg *.jpeg *.webp)")]
+        nameFilters: [qsTr("Mídias (*.png *.jpg *.jpeg *.webp *.wav *.mp4 *.webm)")]
         onAccepted: selectedFiles.forEach(function(url) { editor.importFile(url, "library") })
     }
 }

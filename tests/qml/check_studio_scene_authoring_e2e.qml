@@ -388,15 +388,18 @@ Item {
             compare(closed.count, 0)
             mouseClick(findChild(guard.contentItem, "sceneCloseKeepDraft"))
             tryCompare(closed, "count", 1)
+            tryVerify(() => !guard.visible, 5000)
 
             // Reopening offers the draft; the saved revision stays until the author chooses.
             loader.active = false
             loader.active = true
             editor = loader.item
-            tryVerify(function() { return editor.snapshot !== null && editor.draftPending }, 5000)
+            tryVerify(function() { return editor.snapshot !== null && editor.draftPending && !editor.busy }, 5000)
             compare(editor.layers.length, 2)
             verify(find("sceneDraftBanner").visible)
-            mouseClick(find("sceneRestoreDraft"))
+            const restoreButton = find("sceneRestoreDraft")
+            waitForRendering(restoreButton)
+            mouseClick(restoreButton)
             tryVerify(function() { return canonical(editor.layers) === composed }, 5000,
                       "restored=" + canonical(editor.layers) + " expected=" + composed + " notice=" + editor.notice)
             verify(editor.dirty)
@@ -683,6 +686,82 @@ Item {
             tryVerify(() => String(image.source) === cover && image.status === Image.Ready)
             mouseClick(find("sceneSave"))
             tryVerify(() => !editor.dirty && !editor.busy)
+        }
+
+        function test_11_audio_layer_plays_with_delay_and_stops_when_closed() {
+            const editor = loader.item
+            const count = editor.layers.length
+            editor.importFile("file://" + harness.bridgeConfig.audio, "folder", {x: 0.75, y: 0.7})
+            tryVerify(() => editor.layers.length === count + 1 && editor.selectedLayer?.kind === "audio"
+                      && !editor.busy, 5000, editor.notice)
+            const layerId = editor.selectedLayer.id
+            const delay = find("sceneMediaDelay")
+            reveal(delay)
+            delay.forceActiveFocus()
+            keyClick(Qt.Key_Up)
+            tryVerify(() => editor.selectedLayer.playback.delayMs === 100 && !editor.busy, 5000, editor.notice)
+            mouseClick(reveal(find("sceneMediaLoop")))
+            tryVerify(() => editor.selectedLayer.playback.loop && !editor.busy, 5000, editor.notice)
+            mouseClick(reveal(find("sceneMediaPreview")))
+            const dialog = find("sceneMediaPreviewDialog")
+            tryVerify(() => dialog.opened)
+            const renderer = find("sceneMediaPreviewRenderer")
+            const track = renderer.elementAt(count)
+            verify(track !== null && track.audioOnly && track.muted)
+            compare(track.delayMs, 100)
+            tryVerify(() => track.position > 0 || track.playbackState === "unavailable", 5000,
+                      "a trilha precisa avançar ou relatar a indisponibilidade da saída")
+            if (track.playbackState === "unavailable" && track.hasAudio)
+                verify(!track.audioOutputAvailable)
+            mouseClick(find("sceneMediaTogglePlayback"))
+            tryCompare(track, "playbackState", "idle")
+            compare(track.position, 0)
+            dialog.close()
+            tryVerify(() => !dialog.opened)
+            mouseClick(find("sceneSave"))
+            tryVerify(() => !editor.busy && !editor.dirty)
+            const session = editor.snapshot.sessionId
+            editor.open(false)
+            tryVerify(() => editor.snapshot?.sessionId !== session && !editor.busy)
+            const reopened = editor.layers.find(layer => layer.id === layerId)
+            compare(reopened.playback.delayMs, 100)
+            compare(reopened.playback.loop, true)
+        }
+
+        function test_12_video_preview_decodes_frames_and_releases_the_track() {
+            if (!harness.bridgeConfig.video) skip("ffmpeg indisponível para gravar o clipe de prova")
+            const editor = loader.item
+            const count = editor.layers.length
+            editor.importFile("file://" + harness.bridgeConfig.video, "folder", {x: 0.75, y: 0.5})
+            tryVerify(() => editor.layers.length === count + 1 && editor.selectedLayer?.kind === "video"
+                      && !editor.busy, 5000, editor.notice)
+            const picker = find("sceneVideoBinding")
+            mouseClick(reveal(picker))
+            tryVerify(() => picker.popup.opened)
+            keyClick(Qt.Key_End)
+            keyClick(Qt.Key_Return)
+            tryVerify(() => editor.selectedLayer.content?.field === "videoUrl" && !editor.busy,
+                      5000, editor.notice)
+            mouseClick(reveal(find("sceneMediaPreview")))
+            const dialog = find("sceneMediaPreviewDialog")
+            tryVerify(() => dialog.opened)
+            const renderer = find("sceneMediaPreviewRenderer")
+            const track = renderer.elementAt(count)
+            verify(track !== null && !track.audioOnly && track.muted)
+            const master = String(track.masterSource)
+            tryVerify(() => track.ready || track.playbackState === "unavailable", 6000,
+                      "estado do vídeo: " + track.playbackState)
+            renderer.runtimeModel = {items: [{videoUrl: "https://example.invalid/media.mp4"}]}
+            compare(track.clip, master)
+            renderer.runtimeModel = {items: [{videoUrl: "file://" + harness.bridgeConfig.video + ".missing"}]}
+            tryVerify(() => track.failedSource !== "" || track.playbackState === "unavailable",
+                      5000, "estado do fallback: " + track.playbackState)
+            if (track.failedSource !== "") {
+                tryCompare(track, "clip", master)
+                tryCompare(track, "ready", true)
+            }
+            dialog.close()
+            tryVerify(() => !dialog.opened && editor.playbackPreview === null)
         }
     }
 }

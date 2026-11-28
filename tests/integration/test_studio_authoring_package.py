@@ -15,7 +15,7 @@ from tests.integration.test_experience_journey_bridge_e2e import (  # noqa: F401
     _request,
     journey_bridge,
 )
-from tests.integration.test_studio_scene_authoring_e2e import _png
+from tests.integration.test_studio_scene_authoring_e2e import _png, _wav
 
 from steamzero.adapters.journey_studio import JourneyStudioService
 from steamzero.adapters.scene_studio import resolve_journey_authored_scene
@@ -41,6 +41,11 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     master = post(
         "/studio/scene/import-media", sessionId=scene_session, path=str(photo), origin="folder"
     )["mediaId"]
+    track = _wav(tmp_path / "efeito.wav")
+    audio_bytes = track.read_bytes()
+    audio_master = post(
+        "/studio/scene/import-media", sessionId=scene_session, path=str(track), origin="folder"
+    )["mediaId"]
 
     def edit(operation: str, **payload: Any) -> dict[str, Any]:
         return post(
@@ -51,9 +56,13 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     edit("set-content", layerId=image, content={"field": "coverUrl"})
     label = edit("add-text", text="Sem publicadora", x=0.1, y=0.1)["selection"][0]
     edit("set-content", layerId=label, content={"field": "publisher", "action": "back"})
+    audio = edit("drop", mediaId=audio_master, x=0.7, y=0.7)["selection"][0]
+    playback = {"volume": 0.35, "delayMs": 250, "loop": True}
+    edit("set-playback", layerId=audio, playback=playback)
     saved = post("/studio/scene/save", sessionId=scene_session)["snapshot"]["document"]
     edit("set-text", layerId=label, text="Rascunho local")
     photo.unlink()
+    track.unlink()
 
     journey = post("/journey/studio/create", name="Jornada viajante")
     session_id = journey["sessionId"]
@@ -73,7 +82,11 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     )
     path = tmp_path / "portatil.zip"
     plan = post("/journey/studio/export/prepare", sessionId=session_id, destination=str(path))
-    entries = ["experience.json", f"scenes/{project_id}.scene.json", f"masters/{master}"]
+    entries = [
+        "experience.json",
+        f"scenes/{project_id}.scene.json",
+        *(f"masters/{identity}" for identity in sorted([master, audio_master])),
+    ]
     assert plan["packageContents"] == entries
     assert not path.exists()
     confirmed = post(
@@ -99,7 +112,8 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     assert copied_id != project_id
     assert receiver.scene_studio.load(copied_id)["document"] == saved
     assert receiver.scene_studio.master_path(master).read_bytes() == data
-    assert len(list((profile / "scenes" / "masters").iterdir())) == 1
+    assert receiver.scene_studio.master_path(audio_master).read_bytes() == audio_bytes
+    assert len(list((profile / "scenes" / "masters").iterdir())) == 2
     scene = resolve_journey_authored_scene(
         copied_id, appearance["sceneId"], root=profile / "scenes"
     )["scene"]
@@ -108,11 +122,13 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     assert elements[label]["binding"]["field"] == "publisher"
     assert elements[label]["sceneAction"] == "back"
     assert elements[label]["fallbackText"] == "Sem publicadora"
+    assert elements[audio]["kind"] == "audio"
+    assert elements[audio]["playback"] == playback
     assert (
         receiver.import_file(path, copy_name="Outra cópia")["document"]["id"]
         != copied["document"]["id"]
     )
-    assert len(list((profile / "scenes" / "masters").iterdir())) == 1
+    assert len(list((profile / "scenes" / "masters").iterdir())) == 2
 
     broken = BytesIO()
     with ZipFile(BytesIO(exported)) as original, ZipFile(broken, "w") as archive:

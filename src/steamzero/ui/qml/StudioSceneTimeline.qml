@@ -157,6 +157,7 @@ Dialog {
                 viewData: timelineDialog.preview ? timelineDialog.preview.view : null
                 motionPreviewEvent: timelineDialog.eventName
                 motionPreviewTime: Math.round(playhead.value)
+                mediaPlaybackEnabled: false
                 reducedMotion: timelineDialog.reducedMotion
             }
         }

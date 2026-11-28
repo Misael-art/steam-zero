@@ -47,6 +47,8 @@ Item {
     property int exitBudgetMs: 1500
     // Cópia de saída: elementos nascem no estado final de entrada, sem animá-la.
     property bool startSettled: false
+    property bool mediaPlaybackEnabled: true
+    property bool mediaMuted: false
     // Somente a prévia da Cena percorre um evento em um tempo escolhido.
     property int motionPreviewTime: -1
     property string motionPreviewEvent: "enter"
@@ -212,6 +214,8 @@ Item {
                 state = item.sourceStatus === Image.Ready
                     ? (item.effectsDrawn === false ? "partial" : "rendered")
                     : item.sourceStatus === Image.Error ? "decodeFailed" : "loading"
+            if (state === "rendered" && loader.modelData.playback)
+                state = loader.modelData.kind === "video" && item.ready ? "rendered" : item.playbackState
             out.push({id: loader.modelData.id, kind: loader.modelData.kind, state: state})
         }
         return out
@@ -379,6 +383,11 @@ Item {
             ? uri : ""
     }
 
+    function contextualVideoFor(element) {
+        const uri = view.valueFor(element, view.selectedItem)
+        return typeof uri === "string" && uri.startsWith("file:///") ? uri : ""
+    }
+
     // Variantes por proporção (cena do Studio): a geometria da proporção mais
     // próxima da view substitui a base 16:9; sem variante, vale a base.
     readonly property var aspectRatios: ({"16:9": 16 / 9, "16:10": 16 / 10, "21:9": 21 / 9})
@@ -410,6 +419,8 @@ Item {
         if (element.kind === "wheel") return !!element.wheel && element.wheel.count > 0
         if (element.kind === "text" || element.kind === "boundText")
             return !!(element.text || element.binding || view.selectedItem)
+        if (element.playback && (element.kind === "audio" || element.kind === "video"))
+            return true // The track reports unavailable media without trying another resource type.
         if (element.kind === "video")
             return !!(view.sourceFor(element, view.selectedItem, "video") || view.selectedItem)
         return view.dataDrivenKinds.indexOf(element.kind) !== -1
@@ -420,10 +431,13 @@ Item {
     readonly property int drawnCount: {
         let n = 0
         for (let i = 0; i < elements.length; ++i) {
-            if (view.isDrawable(elements[i])) n += 1
+            if (elements[i].kind !== "audio" && view.isDrawable(elements[i])) n += 1
         }
         return n
     }
+    readonly property bool hasPlayableTracks: elements.some(element => element.playback
+        && view.isDrawable(element)
+        && (element.source || (element.kind === "video" && view.contextualVideoFor(element))))
 
     // O que a engine compilou e esta superfície não desenhou, com a razão.
     readonly property var notDrawn: {
@@ -847,6 +861,8 @@ Item {
                 if (modelData.kind === "image") return imageComponent
                 if (modelData.kind === "wheel") return wheelComponent
                 if (modelData.kind === "text" || modelData.kind === "boundText") return textComponent
+                if (modelData.playback && (modelData.kind === "audio" || modelData.kind === "video"))
+                    return authoredTrackComponent
                 if (modelData.kind === "video") return videoComponent
                 if (modelData.kind === "carousel") return carouselComponent
                 if (modelData.kind === "rating") return ratingComponent
@@ -1028,6 +1044,39 @@ Item {
                                         10, view.numberOr(lay, "fontSize", 0.02) * view.height)
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            Component {
+                id: authoredTrackComponent
+                SceneTrack {
+                    id: authoredTrack
+                    objectName: "sceneAuthoredTrack"
+                    preferredSource: modelData.kind === "video" ? view.contextualVideoFor(modelData) : ""
+                    masterSource: String(modelData.source || "")
+                    audioOnly: modelData.kind === "audio"
+                    muted: view.mediaMuted
+                    options: modelData.playback
+                    playbackEnabled: view.mediaPlaybackEnabled && visible && !view.exiting
+                        && !view.startSettled && (audioOnly || !view.reducedMotion)
+
+                    Rectangle {
+                        anchors.fill: parent
+                        visible: !authoredTrack.audioOnly
+                        color: "#101a29"
+                        z: -1
+                        Text {
+                            anchors.centerIn: parent
+                            width: Math.max(0, parent.width - 16)
+                            horizontalAlignment: Text.AlignHCenter
+                            elide: Text.ElideRight
+                            textFormat: Text.PlainText
+                            text: authoredTrack.playbackState === "failed"
+                                || authoredTrack.playbackState === "unavailable"
+                                ? qsTr("Vídeo indisponível") : String(modelData.name || qsTr("Vídeo"))
+                            color: "#c7d5e5"
                         }
                     }
                 }
