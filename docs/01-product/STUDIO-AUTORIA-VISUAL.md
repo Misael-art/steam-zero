@@ -158,11 +158,44 @@ A mesma camada pode pedir `select` ou `play`. A Jornada determina a
 disponibilidade pelo evento publicado no menu atual e só encaminha pedidos
 com seleção vigente. O serviço existente continua responsável por resultado
 e correlação do pedido. A prévia mantém a ação desabilitada. No Launcher,
-setas horizontais continuam a percorrer os itens e as verticais percorrem
-as ações disponíveis da cena. A ponte preserva configuração, desfazer e
-reabrir. Este lote cobre dados de texto e essas duas ações da Jornada.
+setas horizontais percorrem os itens e as verticais percorrem as ações
+disponíveis da cena. A ponte preserva configuração e histórico ao editar,
+desfazer e reabrir a cena.
 
-O próximo lote amplia as fontes e ações componíveis e fecha o round-trip
-do pacote com as lacunas RetroFE/ES-DE registradas. Instalação e boot integram
-o aceite físico final. A validação em fonte usa o ambiente gerenciado e o
-perfil isolado.
+O inspetor também oferece desenvolvedora, publicadora, data de lançamento e
+número de jogadores. Camadas de imagem podem acompanhar capa, logo, ícone,
+arte de fundo, letreiro ou captura do item selecionado. O canvas de edição
+mostra o master de reserva e a prévia da Jornada usa a mídia do item atual.
+Se a mídia estiver ausente ou a decodificação falhar, o renderer mostra o
+master. O recorte manual pertence ao master. Cores, enquadramento e máscara
+continuam definidos pela receita da camada.
+
+As camadas de texto também podem voltar, pedir nova tentativa ou abrir partidas
+salvas. Voltar exige histórico, nova tentativa exige evento publicado e
+seleção vigente, e abrir partidas salvas exige a capacidade da sessão. Os
+mesmos eventos da Jornada atendem teclado, ponteiro e acessibilidade.
+
+### Exportar e importar no Studio
+
+Para compartilhar uma cena, salve o projeto, vincule a cena a um menu e use
+**Exportar** na Jornada. A confirmação lista o documento da Jornada, os
+projetos de cena na revisão salva e as imagens originais identificadas por
+SHA-256. Um original usado por vários projetos ocupa uma entrada no ZIP.
+Originais ausentes ou alterados impedem a exportação. O pacote tem orçamento
+de 32 projetos, 128 originais e 36 MiB para cenas e imagens.
+
+**Importar** abre uma cópia editável da Jornada e registra cópias dos projetos
+da Cena com IDs novos. As referências são atualizadas, os originais idênticos
+são reaproveitados e os projetos locais ficam disponíveis com o estado
+anterior. Salve a Jornada importada quando quiser guardá-la. Pacotes
+anteriores continuam aceitos. A importação identifica os projetos externos
+referenciados por esses pacotes.
+
+Para um tema nativo, use **Exportar ZIP** no editor de temas e **Importar tema
+ZIP** no catálogo. A Central mostra os dados do manifesto para revisão.
+Quando o ID já existe ou há dados preservados, use **Importar cópia** para
+receber um tema editável com ID próprio. **Abrir no editor** permite conferir
+o resultado. A Jornada informa as referências a temas nativos e cenas
+RetroFE, que viajam nos próprios pacotes.
+
+Instalação do SteamZero, boot e prova física permanecem no aceite final.

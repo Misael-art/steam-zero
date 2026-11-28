@@ -16168,3 +16168,24 @@ permaneceu idêntico nas rodadas.
 
 Próximo lote em fonte: ampliar as fontes e ações componíveis e fechar o
 round-trip de pacote. Instalação e boot ficam no aceite físico final.
+
+## 2026-11-28 — Studio: fontes de camadas e portabilidade de projetos
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Metadados, mídia contextual e projeto transportável | `f0cc3259` | Tipos públicos, mídia de reserva, revisão salva e original verificado |
+| Jornada e Launcher, ZIP da Cena e cópia de tema nativo | `630cca96` | E2E Qt, ponte HTTP, importação em perfil vazio, reabertura, origem corrompida e substituição explícita |
+
+A regressão focada passou com 128 testes. A confirmação do ZIP e o catálogo
+importado passaram na rodada final pela ponte. Ruff, formatação, mypy,
+independência, fronteiras e catálogo passaram. O ambiente de teste foi isolado
+e o estado real conferiu antes e depois. A exportação de Jornada inclui a
+revisão salva dos projetos e cada master uma vez. Temas nativos e cenas
+RetroFE referenciados usam pacotes separados.
+
+A avaliação do Fôlego para a integral, com um job e pico estimado de 940 MiB,
+registrou falta de RAM e atividade de swap. Checkpoint local na branch de
+continuidade, com integral e envio ao PR #269 pendentes. A sessão não acionou
+instalação, release ou boot. Retomar a validação em fonte pelo comando
+`.venv/bin/python tools/run_tests_isolated.py tests -q` no launcher
+participante e continuar a portabilidade das dependências.

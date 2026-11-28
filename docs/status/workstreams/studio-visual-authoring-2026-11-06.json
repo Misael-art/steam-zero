@@ -34,7 +34,9 @@
     "src/steamzero/ui/qml/SceneMaskEffect.qml",
     "docs/09-operations/evidence/2026-11-28-studio-crop-mask",
     "tests/qml/check_scene_aspect_variants.qml",
-    "tests/integration/test_scene_aspect_variants.py"
+    "tests/integration/test_scene_aspect_variants.py",
+    "tests/integration/test_studio_authoring_package.py",
+    "src/steamzero/adapters/studio_package.py"
   ],
   "sharedPaths": [
     "src/steamzero/domain/experience_journey.py",
@@ -51,8 +53,11 @@
     "src/steamzero/ui/qml/SceneEsdeView.qml",
     "src/steamzero/ui/qml/launcher/LauncherCinema.qml",
     "tests/qml/launcher/check_launcher_journey.qml",
-    "src/steamzero/launcher/app.py"
+    "src/steamzero/launcher/app.py",
+    "tests/qml/check_experience_journey_bridge_e2e.qml",
+    "tests/qml/check_theme_editor_import.qml",
+    "tests/integration/test_native_context_media.py"
   ],
-  "nextAction": "Retomada serial sobre 00b2b3a4, com wheel, recorte/máscara e variantes preservados. O monitor anterior acompanha apenas CI. Lote atual: fontes públicas e ações select/play em camadas da Cena. Assunção prospectiva das edições compartilhadas em SceneEsdeView, LauncherCinema e LauncherJourney, com devolução após integração. Testes em fonte primeiro; instalação e boot no aceite físico final. Conteúdo contextual em c1d313bf e 91d5e808, com gates e prova focada em fonte. Prosseguir com fontes e ações adicionais e o round-trip de pacote.",
+  "nextAction": "Checkpoint local sobre c78acaad em f0cc3259 e 630cca96, com regressão focada aprovada. Edições compartilhadas integradas por execução serial. Rodar a integral pelo Fôlego quando houver margem. Em fonte, seguir com referências de temas e cenas RetroFE/ES-DE. Instalação e boot no aceite final.",
   "updatedAt": "2026-11-28"
 }
