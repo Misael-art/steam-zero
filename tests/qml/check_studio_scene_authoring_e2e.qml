@@ -341,7 +341,7 @@ Item {
             // Hex without '#': keyboard mapping of '#' differs across Qt builds.
             typeInto(find("sceneTextColor"), "f2b84b")
             // No inspector field may overflow the reduced window (it hid the color field).
-            const names = ["sceneTextSize", "sceneTextColor", "sceneLayerName"]
+            const names = ["sceneTextSize", "sceneTextColor", "sceneLayerName", "sceneAddScene", "sceneZoom"]
             for (let i = 0; i < names.length; ++i) {
                 const item = find(names[i])
                 const right = item.mapToItem(editor, item.width, 0).x

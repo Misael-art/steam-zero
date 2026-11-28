@@ -106,6 +106,11 @@ Item {
     readonly property bool recipeEffectsAvailable: GraphicsInfo.api !== GraphicsInfo.Software
     readonly property string recipeBackendNotice: qsTr("Tratamento salvo, mas não desenhado neste renderer (software). A foto aparece sem o tratamento.")
 
+    // Painéis: biblioteca e inspetor com largura própria; o canvas fica com o resto.
+    readonly property real libraryPanelWidth: Math.max(190, Math.min(230, width * 0.17))
+    readonly property real inspectorPanelWidth: Math.max(220, Math.min(290, width * 0.22))
+    readonly property real canvasPanelWidth: Math.max(320, width - 24 - 20 - libraryPanelWidth - inspectorPanelWidth)
+
     readonly property int referenceWidth: 1280
     readonly property int referenceHeight: 720
     readonly property var documentData: snapshot ? snapshot.document : null
@@ -493,7 +498,8 @@ Item {
 
             // Biblioteca: busca e origem localizam fotos; não tratam a imagem.
             Rectangle {
-                Layout.preferredWidth: Math.max(190, Math.min(230, editor.width * 0.17))
+                Layout.preferredWidth: editor.libraryPanelWidth
+                Layout.maximumWidth: editor.libraryPanelWidth
                 Layout.fillHeight: true
                 radius: 10
                 color: editor.surfaceColor
@@ -645,8 +651,12 @@ Item {
             }
 
             // Área de criação: palco 16:9 encaixado; posições são normalizadas.
+            // Largura máxima explícita: a implícita dos rótulos e barras varia com
+            // a fonte e empurrava o inspetor para fora da janela de 1024 px.
             ColumnLayout {
                 Layout.fillWidth: true
+                Layout.preferredWidth: editor.canvasPanelWidth
+                Layout.maximumWidth: editor.canvasPanelWidth
                 Layout.fillHeight: true
                 spacing: 8
 
@@ -1142,7 +1152,8 @@ Item {
 
             // Propriedades: geometria com unidades, alinhamento, tratamento, tipografia e camadas.
             Rectangle {
-                Layout.preferredWidth: Math.max(220, Math.min(290, editor.width * 0.22))
+                Layout.preferredWidth: editor.inspectorPanelWidth
+                Layout.maximumWidth: editor.inspectorPanelWidth
                 Layout.fillHeight: true
                 radius: 10
                 color: editor.surfaceColor
