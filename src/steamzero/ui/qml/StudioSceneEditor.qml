@@ -500,6 +500,8 @@ Item {
             Rectangle {
                 Layout.preferredWidth: editor.libraryPanelWidth
                 Layout.maximumWidth: editor.libraryPanelWidth
+                Layout.minimumWidth: editor.libraryPanelWidth
+                clip: true
                 Layout.fillHeight: true
                 radius: 10
                 color: editor.surfaceColor
@@ -657,6 +659,8 @@ Item {
                 Layout.fillWidth: true
                 Layout.preferredWidth: editor.canvasPanelWidth
                 Layout.maximumWidth: editor.canvasPanelWidth
+                // Explícito: o mínimo calculado pelo conteúdo (barras, rótulos) vencia o máximo.
+                Layout.minimumWidth: Math.min(320, editor.canvasPanelWidth)
                 Layout.fillHeight: true
                 spacing: 8
 
@@ -1154,6 +1158,8 @@ Item {
             Rectangle {
                 Layout.preferredWidth: editor.inspectorPanelWidth
                 Layout.maximumWidth: editor.inspectorPanelWidth
+                Layout.minimumWidth: editor.inspectorPanelWidth
+                clip: true
                 Layout.fillHeight: true
                 radius: 10
                 color: editor.surfaceColor

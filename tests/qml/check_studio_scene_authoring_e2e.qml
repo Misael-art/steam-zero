@@ -345,6 +345,18 @@ Item {
             for (let i = 0; i < names.length; ++i) {
                 const item = find(names[i])
                 const right = item.mapToItem(editor, item.width, 0).x
+                if (right > editor.width) {
+                    // Evidence for the canonical image: capture plus the parent chain
+                    // (class, x, width, implicitWidth) up to the editor.
+                    let chain = ""
+                    for (let node = item; node && node !== editor; node = node.parent)
+                        chain += " <- " + String(node).split("(")[0] + "[" + (node.objectName || "") + "] x="
+                            + Math.round(node.x) + " w=" + Math.round(node.width)
+                            + " iw=" + Math.round(node.implicitWidth || 0)
+                    console.warn("OVERFLOW " + names[i] + chain)
+                    if (bridgeConfig.evidenceDir)
+                        grabImage(editor).save(bridgeConfig.evidenceDir + "/overflow-" + names[i] + ".png")
+                }
                 verify(right <= editor.width, names[i] + " right edge " + right + " > " + editor.width)
             }
             const colorField = find("sceneTextColor")

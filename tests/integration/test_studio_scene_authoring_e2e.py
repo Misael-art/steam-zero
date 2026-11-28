@@ -168,6 +168,9 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     base, token, _ = journey_bridge
     root = Path(__file__).resolve().parents[2]
     config = root / "build" / "studio-scene-e2e.json"
+    # Published by the canonical visual gate (build/visual-evidence/**) on failure.
+    evidence_dir = root / "build" / "visual-evidence" / "studio-scene"
+    evidence_dir.mkdir(parents=True, exist_ok=True)
     config.parent.mkdir(exist_ok=True)
     assert not config.exists(), "há um arquivo efêmero anterior que precisa ser inspecionado"
     config.write_text(
@@ -177,6 +180,7 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
                 "apiToken": token,
                 "photoA": str(_png(tmp_path / "capa-a.png", 160, 90, (30, 120, 200))),
                 "photoB": str(_png(tmp_path / "capa-b.png", 80, 80, (220, 180, 40))),
+                "evidenceDir": str(evidence_dir),
             }
         ),
         encoding="utf-8",
@@ -208,7 +212,8 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     finally:
         config.unlink(missing_ok=True)
     output = (completed.stdout or "") + (completed.stderr or "")
-    assert completed.returncode == 0, output[-7000:]
+    overflow = [line for line in output.splitlines() if "OVERFLOW" in line]
+    assert completed.returncode == 0, "\n".join(overflow) + "\n" + output[-7000:]
     assert "FAIL!" not in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_03" in output, output[-7000:]
     misses = [line for line in output.splitlines() if "POINTER-FOCUS-MISS" in line]
