@@ -797,5 +797,55 @@ Item {
             dialog.close()
             tryVerify(() => !dialog.opened && editor.playbackPreview === null)
         }
+
+        function test_13_media_library_filters_and_inserts_with_the_keyboard() {
+            const editor = loader.item
+            const count = editor.layers.length
+            const audio = editor.masters.find(master => master.mediaType === "audio/wav")
+            verify(audio !== undefined)
+            const type = find("sceneLibraryType")
+            const search = find("sceneLibrarySearch")
+            const grid = find("sceneLibraryList")
+            const wheel = find("sceneCreateWheel")
+            grid.forceActiveFocus()
+            tryCompare(grid, "activeFocus", true)
+            grid.currentIndex = 0
+            keyClick(Qt.Key_Right)
+            compare(grid.currentIndex, 1)
+            mouseClick(type)
+            tryVerify(() => type.popup.opened)
+            keyClick(Qt.Key_End)
+            keyClick(Qt.Key_Up)
+            keyClick(Qt.Key_Return)
+            tryCompare(editor, "libraryType", "audio")
+            tryCompare(grid, "count", 1)
+            verify(!wheel.enabled)
+
+            mouseClick(find("sceneLibraryOrigin-library"))
+            tryCompare(grid, "count", 0)
+            verify(find("sceneLibraryHint").text.includes("Nenhuma mídia"))
+            verify(!grid.activeFocusOnTab)
+            mouseClick(find("sceneLibraryOrigin-folder"))
+            tryCompare(grid, "count", 1)
+            verify(find("sceneLibraryOrigin-folder").checked)
+
+            mouseClick(search)
+            keyClick(Qt.Key_Z)
+            tryCompare(grid, "count", 0)
+            keyClick(Qt.Key_Backspace)
+            keyClick(Qt.Key_T, Qt.ShiftModifier)
+            tryCompare(grid, "count", 1)
+            grid.forceActiveFocus()
+            tryCompare(grid, "activeFocus", true)
+            tryCompare(grid, "currentIndex", 0)
+            verify(type.mapToItem(grid, type.width, 0).x <= grid.width + 1)
+            if (bridgeConfig.evidenceDir)
+                grabImage(editor).save(bridgeConfig.evidenceDir + "/studio-media-library.png")
+            keyClick(Qt.Key_Return)
+            tryVerify(() => !editor.busy && editor.layers.length === count + 1
+                      && editor.selectedLayer.mediaId === audio.id, 5000, editor.notice)
+            keyClick(Qt.Key_Z, Qt.ControlModifier)
+            tryVerify(() => !editor.busy && editor.layers.length === count, 5000, editor.notice)
+        }
     }
 }

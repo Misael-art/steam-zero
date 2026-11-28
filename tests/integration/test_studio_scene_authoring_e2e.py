@@ -226,9 +226,12 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     finally:
         config.unlink(missing_ok=True)
     output = (completed.stdout or "") + (completed.stderr or "")
-    overflow = [line for line in output.splitlines() if "OVERFLOW" in line]
-    assert completed.returncode == 0, "\n".join(overflow) + "\n" + output[-7000:]
+    diagnostics = [
+        line for line in output.splitlines() if "OVERFLOW" in line or line.startswith("FAIL!")
+    ]
+    assert completed.returncode == 0, "\n".join(diagnostics) + "\n" + output[-7000:]
     assert "FAIL!" not in output, output[-7000:]
+    assert "QML SceneTrack: Binding loop" not in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_03" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_06" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_07" in output, output[-7000:]
@@ -238,6 +241,7 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_11" in output, output[-7000:]
     if video.is_file():
         assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_12" in output, output[-7000:]
+    assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_13" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_05" in output, output[-7000:]
 
 

@@ -39,6 +39,7 @@ Item {
     property string draftWarning: ""
     property string libraryQuery: ""
     property string libraryOrigin: ""
+    property string libraryType: ""
     property bool gridVisible: false
     property bool snapEnabled: true
     // 0 = ajustar à janela; outros valores = escala sobre a referência 1280 × 720.
@@ -185,11 +186,13 @@ Item {
             out[report[i].mediaId] = report[i].status
         return out
     }
-    readonly property var filteredMasters: masters.filter(function(item) {
-        return (editor.libraryOrigin === "" || item.origin === editor.libraryOrigin)
-            && (editor.libraryQuery === ""
-                || String(item.name).toLowerCase().indexOf(editor.libraryQuery.toLowerCase()) >= 0)
-    })
+    readonly property var filteredMasters: {
+        const query = editor.libraryQuery.trim().toLowerCase()
+        return masters.filter(item =>
+            (editor.libraryOrigin === "" || item.origin === editor.libraryOrigin)
+            && (editor.libraryType === "" || item.mediaType.startsWith(editor.libraryType + "/"))
+            && String(item.name).toLowerCase().includes(query))
+    }
     readonly property var filteredLogos: filteredMasters.filter(item => item.mediaType.startsWith("image/"))
     readonly property var imageMasters: masters.filter(item => item.mediaType.startsWith("image/"))
     readonly property bool selectedPlayback: !!selectedLayer && !!selectedLayer.playback
@@ -647,7 +650,7 @@ Item {
             Layout.fillHeight: true
             spacing: 10
 
-            // Biblioteca: busca e origem localizam fotos; não tratam a imagem.
+            // A biblioteca localiza os originais antes de inserir uma camada.
             Rectangle {
                 Layout.preferredWidth: editor.libraryPanelWidth
                 Layout.maximumWidth: editor.libraryPanelWidth
@@ -673,12 +676,12 @@ Item {
                     spacing: 6
                     RowLayout {
                         Layout.fillWidth: true
-                        ColumnLayout {
-                            Layout.minimumWidth: 0
-                            spacing: 0
+                        Label {
                             Layout.fillWidth: true
-                            Label { text: qsTr("ORIGENS"); color: editor.mutedColor; font.pixelSize: Math.round(11 * editor.visualScale); font.bold: true; font.letterSpacing: 1.2 }
-                            Label { text: qsTr("Biblioteca"); color: editor.textColor; font.bold: true; font.pixelSize: Math.round(17 * editor.visualScale) }
+                            text: qsTr("Biblioteca")
+                            color: editor.textColor
+                            font.bold: true
+                            font.pixelSize: Math.round(17 * editor.visualScale)
                         }
                         Label {
                             objectName: "sceneLibraryCount"
@@ -709,21 +712,36 @@ Item {
                     TextField {
                         objectName: "sceneLibrarySearch"
                         placeholderText: qsTr("Buscar mídia")
+                        Accessible.name: placeholderText
                         Layout.fillWidth: true
-                        onTextChanged: editor.libraryQuery = text
+                        text: editor.libraryQuery
+                        onTextEdited: editor.libraryQuery = text
+                    }
+                    ComboBox {
+                        objectName: "sceneLibraryType"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.minimumHeight: editor.minimumInteractiveTarget
+                        readonly property var values: ["", "image", "audio", "video"]
+                        model: [qsTr("Todos os tipos"), qsTr("Imagens"), qsTr("Áudio"), qsTr("Vídeos")]
+                        currentIndex: values.indexOf(editor.libraryType)
+                        Accessible.name: qsTr("Filtrar por tipo de mídia")
+                        onActivated: index => editor.libraryType = values[index]
                     }
                     Flow {
                         Layout.minimumWidth: 0
                         Layout.fillWidth: true
                         spacing: 4
                         Repeater {
-                            model: [["", qsTr("Todas")], ["library", qsTr("Biblioteca")], ["folder", qsTr("Minhas fotos")]]
+                            model: [["", qsTr("Todas")], ["library", qsTr("Biblioteca")], ["folder", qsTr("Da pasta")]]
                             delegate: Button {
                                 required property var modelData
                                 objectName: "sceneLibraryOrigin-" + (modelData[0] || "all")
                                 text: modelData[1]
+                                autoExclusive: true
                                 checkable: true
                                 checked: editor.libraryOrigin === modelData[0]
+                                highlighted: checked
                                 onClicked: editor.libraryOrigin = modelData[0]
                             }
                         }
@@ -737,10 +755,23 @@ Item {
                         cellWidth: width / 2
                         cellHeight: cellWidth + 26
                         model: editor.filteredMasters
+                        activeFocusOnTab: count > 0
+                        Accessible.role: Accessible.List
+                        Accessible.name: qsTr("Mídias encontradas")
+                        Keys.onReturnPressed: insertMedia(currentIndex)
+                        Keys.onEnterPressed: insertMedia(currentIndex)
+                        Keys.onSpacePressed: insertMedia(currentIndex)
+                        function insertMedia(index) {
+                            const master = editor.filteredMasters[index]
+                            if (master)
+                                editor.edit("drop", {mediaId: master.id, x: 0.5, y: 0.5})
+                        }
+
                         ScrollBar.vertical: ScrollBar {}
                         delegate: Item {
                             id: cell
                             required property var modelData
+                            required property int index
                             width: libraryGrid.cellWidth
                             height: libraryGrid.cellHeight
                             Rectangle {
@@ -750,15 +781,20 @@ Item {
                                 height: cell.height - 6
                                 radius: 8
                                 color: editor.raisedColor
-                                border.color: editor.mediaStatus[cell.modelData.id] === "available" ? editor.borderColor : editor.errorColor
+                                readonly property bool keyboardFocus: libraryGrid.activeFocus && cell.GridView.isCurrentItem
+                                border.width: keyboardFocus ? 2 : 1
+                                border.color: keyboardFocus ? editor.accentColor
+                                    : editor.mediaStatus[cell.modelData.id] === "available" ? editor.borderColor : editor.errorColor
                                 Drag.active: tileDrag.drag.active
                                 Drag.keys: ["steamzero-master"]
                                 Drag.mimeData: ({"text/plain": cell.modelData.id})
                                 Drag.hotSpot.x: width / 2
                                 Drag.hotSpot.y: width / 2
                                 Accessible.role: Accessible.Button
+                                Accessible.focused: keyboardFocus
                                 Accessible.name: qsTr("%1 %2. Inserir no centro")
                                     .arg(editor.mediaLabel(cell.modelData.mediaType)).arg(cell.modelData.name)
+                                Accessible.onPressAction: libraryGrid.insertMedia(cell.index)
                                 Image {
                                     x: 6; y: 6
                                     width: parent.width - 12
@@ -793,7 +829,10 @@ Item {
                                     anchors.fill: parent
                                     drag.target: tile
                                     cursorShape: Qt.OpenHandCursor
-                                    onClicked: editor.edit("drop", {mediaId: cell.modelData.id, x: 0.5, y: 0.5})
+                                    onClicked: {
+                                        libraryGrid.currentIndex = cell.index
+                                        libraryGrid.insertMedia(cell.index)
+                                    }
                                     onReleased: {
                                         tile.Drag.drop()
                                         tile.x = 0
@@ -822,7 +861,10 @@ Item {
                         font.pixelSize: Math.round(12 * editor.visualScale)
                         text: editor.masters.length === 0
                             ? qsTr("Traga mídia da biblioteca ou arraste arquivos para cá.")
+                            : editor.filteredMasters.length === 0
+                            ? qsTr("Nenhuma mídia corresponde aos filtros.")
                             : qsTr("Arraste uma mídia para a cena ou selecione para inserir no centro.")
+                        objectName: "sceneLibraryHint"
                     }
                 }
             }
@@ -2079,7 +2121,7 @@ Item {
                                     Layout.fillWidth: true
                                     Layout.minimumWidth: 0
                                     wrapMode: Text.WordWrap
-                                    text: qsTr("Parar após (ms, 0 = sem limite)")
+                                    text: qsTr("Limite (ms)")
                                     color: editor.mutedColor
                                 }
                                 SpinBox {
@@ -2090,6 +2132,8 @@ Item {
                                     editable: true
                                     value: playbackInspector.settings.durationMs || 0
                                     Accessible.name: qsTr("Limite de reprodução em milissegundos, zero para sem limite")
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Parar após este tempo. Zero deixa a reprodução sem limite.")
                                     onValueModified: editor.setPlayback({durationMs: value})
                                 }
                             }
