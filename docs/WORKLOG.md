@@ -16301,3 +16301,16 @@ fronteiras e catálogo passaram. A captura Qt ficou em
 A primeira consulta ao Fôlego liberou a margem, mas o launcher recusou
 a partida da integral na revalidação por paginação ativa. O perfil
 de desenvolvimento foi preservado. Instalação e boot ficam no aceite final.
+
+## 2026-11-28 — Studio: aninhamento e ordem na árvore de camadas
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Aninhar, mover para o nível acima e rejeitar ciclos | `7a1497c5` | Modelo, cópia, histórico, Qt pela ponte real, reabertura e ZIP da Jornada |
+| Reordenar por arraste ou comando e manter a ordem interna do bloco | `7a1497c5` | Posição acima e abaixo com a mesma revisão salva, arraste sobre grupo e acima de camada em janela de 1024×740 |
+
+Passaram 111 testes em fonte e a repetição final do E2E Qt. Ruff,
+formatação, mypy, independência, fronteiras e catálogo passaram. A captura
+ficou em `build/visual-evidence/studio-scene/studio-nested-layer-tree.png`.
+A integral ficou pendente porque o Fôlego mediu outra carga ativa.
+Instalação e boot ficam para o aceite físico final.

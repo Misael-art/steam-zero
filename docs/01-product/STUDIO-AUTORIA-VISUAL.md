@@ -168,20 +168,27 @@ precisa estar desbloqueada e ter espaço suficiente no eixo escolhido.
 
 ### Grupos de camadas
 
-Selecione duas ou mais camadas livres e clique em **Agrupar camadas**.
-O grupo pode ser nomeado no inspetor e recolhido na árvore. Clique no
-grupo ou em um de seus elementos no palco para selecionar o conjunto.
-Selecione uma camada filha na árvore para editar apenas aquela camada.
+Selecione duas ou mais camadas do mesmo nível e clique em **Agrupar camadas**.
+O grupo pode ser nomeado no inspetor e recolhido na árvore. No palco,
+clicar em um membro seleciona o grupo mais externo. Selecione uma camada
+ou um subgrupo na árvore para editar somente aquele item.
+
+Use a alça à esquerda do item para reorganizar a árvore. Soltar no
+centro de um grupo muda o grupo pai e preserva o empilhamento. Soltar
+acima ou abaixo muda também a ordem de desenho. Um grupo sobe ou desce
+como bloco, com a ordem interna preservada. Os comandos **Mover para…**,
+**Nível acima**, **Acima** e **Abaixo** oferecem as mesmas operações pela
+seleção. Um grupo pode manter um único membro e é removido se ficar vazio.
 
 Arraste ou use as setas para mover a seleção em uma única operação.
 Na proporção alternativa, o movimento grava as variantes dos membros
 sem alterar a composição 16:9. **Desagrupar** mantém todas as camadas.
 Uma cópia da seleção inclui cada grupo completo com IDs novos.
 
-Os grupos são salvos na Cena e acompanham o ZIP da Jornada. A ordem de
-desenho, os IDs e a configuração das camadas são preservados quando o
-grupo é criado ou desfeito. O Launcher desenha as camadas da revisão
-salva na mesma ordem. A estrutura atual organiza grupos de um nível.
+Os grupos e os vínculos entre pai e filho são salvos na Cena e acompanham
+o ZIP da Jornada. Agrupar e desagrupar preservam os IDs, o empilhamento e
+a configuração das camadas. Desagrupar promove os filhos ao nível do
+grupo removido. O Launcher desenha o empilhamento da revisão salva.
 
 ### Camadas com dados e ações da Jornada
 

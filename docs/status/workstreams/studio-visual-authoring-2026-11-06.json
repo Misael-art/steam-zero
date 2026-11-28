@@ -65,6 +65,6 @@
     "src/steamzero/ui/qml/StudioSceneTimeline.qml",
     "src/steamzero/ui/qml/SceneMediaPlayer.qml"
   ],
-  "nextAction": "Checkpoint local bd27dcf1 sobre d6353c50. Grupos persistentes com movimento transacional na proporção ativa e 109 testes em fonte. Revalidação do Fôlego recusou a partida da integral por paginação ativa. Retomar quando o launcher admitir a carga. Instalação e boot no aceite final.",
+  "nextAction": "Checkpoint local 7a1497c5 sobre 79045e5d. Grupos aninhados e reordenação com 111 testes em fonte e repetição final do E2E Qt. Retomar a integral após a carga concorrente medida pelo Fôlego. Instalação e boot no aceite final.",
   "updatedAt": "2026-11-28"
 }
