@@ -298,6 +298,36 @@ def new_document(name: str = "Experiência") -> dict[str, Any]:
     }
 
 
+BASE_ASPECT = "16:9"
+ASPECTS = {"16:9": 16 / 9, "16:10": 16 / 10, "21:9": 21 / 9}
+
+
+def effective_geometry(layer: Mapping[str, Any], aspect: str) -> dict[str, float]:
+    """Geometry used for ``aspect``: its variant when authored, else the base."""
+    variant = layer.get("variants", {}).get(aspect) if aspect != BASE_ASPECT else None
+    source = variant if variant else layer
+    return {key: float(source[key]) for key in ("x", "y", "w", "h")}
+
+
+def nearest_aspect(width: float, height: float) -> str:
+    ratio = width / height if height > 0 else ASPECTS[BASE_ASPECT]
+    return min(ASPECTS, key=lambda name: abs(ASPECTS[name] - ratio))
+
+
+def validate_variants(raw: Any) -> dict[str, dict[str, float]]:
+    if not isinstance(raw, Mapping) or set(raw) - (set(ASPECTS) - {BASE_ASPECT}):
+        raise SceneAuthoringError("variantes só existem para 16:10 e 21:9")
+    result: dict[str, dict[str, float]] = {}
+    for aspect, geometry in raw.items():
+        if not isinstance(geometry, Mapping) or set(geometry) != {"x", "y", "w", "h"}:
+            raise SceneAuthoringError("variante precisa de x, y, w e h")
+        values = {key: _number(geometry[key], key) for key in ("x", "y", "w", "h")}
+        if values["w"] < MIN_SIZE or values["h"] < MIN_SIZE:
+            raise SceneAuthoringError("variante abaixo do tamanho mínimo")
+        result[str(aspect)] = values
+    return result
+
+
 WHEEL_MIN_ITEMS = 2
 WHEEL_MAX_ITEMS = 12
 WHEEL_SIDE_MODES = frozenset({"grayscale", "silhouette"})
@@ -421,6 +451,14 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
                 raise SceneAuthoringError(f"camada {layer['id']} referencia mestre ausente")
             if layer.get("kind") not in {"image", "text", "wheel"}:
                 raise SceneAuthoringError("natureza de camada desconhecida")
+            if "variants" in layer:
+                if version == SCHEMA_VERSION:
+                    raise SceneAuthoringError(
+                        "variantes por proporção exigem um documento de cena v2"
+                    )
+                variants = validate_variants(layer.pop("variants"))
+                if variants:
+                    layer["variants"] = variants
             if layer["kind"] == "wheel":
                 if version == SCHEMA_VERSION:
                     raise SceneAuthoringError("wheel exige um documento de cena v2")
@@ -583,6 +621,7 @@ class SceneAuthoringSession:
             or layer.get("recipe", {}).get("crop")
             or layer.get("recipe", {}).get("mask")
             or layer.get("kind") == "wheel"
+            or layer.get("variants")
             for scene in candidate["scenes"]
             for layer in scene["layers"]
         ):
@@ -904,9 +943,16 @@ class SceneAuthoringSession:
         y: float | None = None,
         w: float | None = None,
         h: float | None = None,
+        aspect: str = BASE_ASPECT,
     ) -> dict[str, Any]:
-        """Exact numeric edit from the inspector (normalized stage units)."""
-        current = self.layer(layer_id)
+        """Exact numeric edit (normalized stage units).
+
+        ``aspect`` other than 16:9 writes that layer's variant for the aspect,
+        starting from its effective geometry there; the base stays untouched.
+        """
+        if aspect not in ASPECTS:
+            raise SceneAuthoringError(f"proporção não disponível: {aspect}")
+        current = effective_geometry(self.layer(layer_id), aspect)
         values = {
             "x": current["x"] if x is None else _clamp(_number(x, "x"), -1.0, 2.0),
             "y": current["y"] if y is None else _clamp(_number(y, "y"), -1.0, 2.0),
@@ -919,10 +965,28 @@ class SceneAuthoringSession:
             raise SceneAuthoringError("camada acima do tamanho máximo")
 
         def mutate(data: dict[str, Any]) -> None:
-            self._editable(data, layer_id).update(values)
+            layer = self._editable(data, layer_id)
+            if aspect == BASE_ASPECT:
+                layer.update(values)
+            else:
+                layer.setdefault("variants", {})[aspect] = dict(values)
 
         self._commit(mutate)
         return self.layer(layer_id)
+
+    def clear_variant(self, layer_id: str, aspect: str) -> None:
+        """Back to inheriting the 16:9 geometry for ``aspect``."""
+        if aspect not in ASPECTS or aspect == BASE_ASPECT:
+            raise SceneAuthoringError("só variantes 16:10 e 21:9 podem ser removidas")
+
+        def mutate(data: dict[str, Any]) -> None:
+            layer = self._editable(data, layer_id)
+            variants = layer.get("variants", {})
+            variants.pop(aspect, None)
+            if not variants:
+                layer.pop("variants", None)
+
+        self._commit(mutate)
 
     def add_wheel(self, media_ids: Sequence[str], x: float = 0.1, y: float = 0.35) -> str:
         """Create a wheel from library logos; each item keeps its one master."""
@@ -1365,6 +1429,16 @@ def compile_scene(
             "appearance": {"layer": index, "visible": bool(layer["visible"])},
             "origin": {"kind": data["kind"], "sceneId": scene_id, "layerId": str(layer["id"])},
         }
+        if layer.get("variants"):
+            element["variants"] = {
+                aspect: {
+                    "x": geometry["x"],
+                    "y": geometry["y"],
+                    "width": geometry["w"],
+                    "height": geometry["h"],
+                }
+                for aspect, geometry in layer["variants"].items()
+            }
         if layer["kind"] == "image":
             element["source"] = master_source(str(layer["mediaId"]))
             recipe = layer["recipe"]

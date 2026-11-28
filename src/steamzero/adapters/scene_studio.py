@@ -65,6 +65,9 @@ class SceneStudioService:
         # Sessions opened while an older draft exists must not overwrite it
         # before the author restores or discards that draft.
         self._draft_pending: set[str] = set()
+        # Monotonic per-session revision, in processing order: clients apply a
+        # snapshot only if it is not older than the one they already show.
+        self._revisions: dict[str, int] = {}
         self._lock = threading.RLock()
 
     def _project_path(self, project_id: str) -> Path:
@@ -135,8 +138,10 @@ class SceneStudioService:
         with self._lock:
             project_id, session = self._get(token)
             draft = self._read_draft(project_id)
+            self._revisions[token] = self._revisions.get(token, 0) + 1
             return {
                 "sessionId": token,
+                "revision": self._revisions[token],
                 "projectId": project_id,
                 "sceneId": session.scene_id,
                 "selection": list(session.selection),
@@ -298,9 +303,12 @@ class SceneStudioService:
                 session.add_scene(str(payload["name"]))
             elif operation == "open-scene":
                 session.open_scene(str(payload["sceneId"]))
+            elif operation == "clear-variant":
+                session.clear_variant(str(payload["layerId"]), str(payload["aspect"]))
             elif operation == "set-geometry":
                 session.set_geometry(
                     str(payload["layerId"]),
+                    aspect=str(payload.get("aspect", sa.BASE_ASPECT)),
                     **{
                         key: float(payload[key])
                         for key in ("x", "y", "w", "h")

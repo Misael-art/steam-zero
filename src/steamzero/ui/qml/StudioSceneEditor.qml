@@ -134,7 +134,25 @@ Item {
     readonly property real canvasPanelWidth: Math.max(320, width - 24 - 20 - libraryPanelWidth - inspectorPanelWidth)
 
     readonly property int referenceWidth: 1280
-    readonly property int referenceHeight: 720
+    // Proporção da prévia: 16:9 é a geometria base; 16:10 (Deck) e 21:9
+    // (ultrawide) editam variantes da camada, herdando a base até serem criadas.
+    property string previewAspect: "16:9"
+    readonly property var aspectRatios: ({"16:9": 16 / 9, "16:10": 16 / 10, "21:9": 21 / 9})
+    readonly property real previewRatio: aspectRatios[previewAspect]
+    readonly property bool variantMode: previewAspect !== "16:9"
+    readonly property int referenceHeight: Math.round(referenceWidth / previewRatio)
+
+    function geometryOf(layer) {
+        if (!layer)
+            return ({x: 0, y: 0, w: 0, h: 0})
+        const variant = variantMode && layer.variants ? layer.variants[previewAspect] : undefined
+        const source = variant ? variant : layer
+        return {x: source.x, y: source.y, w: source.w, h: source.h}
+    }
+
+    function hasVariant(layer) {
+        return !!layer && variantMode && !!layer.variants && !!layer.variants[previewAspect]
+    }
     readonly property var documentData: snapshot ? snapshot.document : null
     readonly property var currentScene: {
         if (!documentData)
@@ -179,35 +197,31 @@ Item {
         return snapshot.saved ? qsTr("Salvo") : qsTr("Projeto novo")
     }
 
-    // Pedidos são assíncronos e podem responder fora de ordem. O serviço aplica
-    // as edições na ordem de chegada; a resposta de um pedido anterior ao último
-    // já aplicado é descartada para não restaurar um snapshot antigo.
-    property int requestSequence: 0
-    property int appliedSequence: 0
+    // Pedidos são assíncronos e o serviço pode processá-los em outra ordem.
+    // Cada snapshot traz a revisão da sessão na ordem de processamento; apply()
+    // descarta um snapshot mais antigo que o exibido.
+    property int pendingRequests: 0
 
     function call(action, payload, onSuccess) {
+        editor.pendingRequests += 1
         editor.busy = true
-        const sequence = ++editor.requestSequence
         const dispatched = requestAction(action, payload, function(result) {
-            if (sequence < editor.appliedSequence)
-                return
-            editor.appliedSequence = sequence
-            editor.busy = sequence !== editor.requestSequence
+            editor.pendingRequests = Math.max(0, editor.pendingRequests - 1)
+            editor.busy = editor.pendingRequests > 0
             editor.noticeIsError = false
             if (onSuccess)
                 onSuccess(result || ({}))
         }, function(error) {
-            if (sequence < editor.appliedSequence)
-                return
-            editor.appliedSequence = sequence
-            editor.busy = false
+            editor.pendingRequests = Math.max(0, editor.pendingRequests - 1)
+            editor.busy = editor.pendingRequests > 0
             editor.notice = typeof error === "string" ? error
                 : (error && error.detail ? String(error.detail) : qsTr("A edição foi recusada"))
             editor.noticeIsError = true
             editor.resync()
         })
         if (dispatched === false) {
-            editor.busy = false
+            editor.pendingRequests = Math.max(0, editor.pendingRequests - 1)
+            editor.busy = editor.pendingRequests > 0
             editor.notice = qsTr("As ações de cena não estão disponíveis nesta sessão.")
             editor.noticeIsError = true
         }
@@ -216,6 +230,10 @@ Item {
     function apply(result) {
         if (result.snapshot)
             result = result.snapshot
+        if (editor.snapshot && result.sessionId !== editor.snapshot.sessionId)
+            return
+        if (editor.snapshot && Number(result.revision) < Number(editor.snapshot.revision))
+            return
         editor.snapshot = result
         editor.guides = result.guides || []
         if (result.draftWrite === "failed")
@@ -235,7 +253,13 @@ Item {
     function open(newProject) {
         call(newProject ? "studio.scene.create" : "studio.scene.load",
              newProject ? {projectId: projectId, name: qsTr("Experiência")} : {projectId: projectId},
-             apply)
+             function(result) {
+                 // Abrir adota a nova sessão; respostas atrasadas da anterior
+                 // passam a ser ignoradas por apply().
+                 editor.snapshot = null
+                 editor.wheelPreview = ({})
+                 editor.apply(result)
+             })
     }
 
     function edit(operation, payload, message) {
@@ -306,7 +330,8 @@ Item {
         const value = Number(text)
         if (!layer || !isFinite(value))
             return
-        const payload = {layerId: layer.id}
+        const geometry = geometryOf(layer)
+        const payload = {layerId: layer.id, aspect: previewAspect}
         if (field === "x")
             payload.x = value / referenceWidth
         else if (field === "y")
@@ -314,11 +339,11 @@ Item {
         else if (field === "w") {
             payload.w = value / referenceWidth
             if (keepAspect)
-                payload.h = payload.w * layer.h / layer.w
+                payload.h = payload.w * geometry.h / geometry.w
         } else {
             payload.h = value / referenceHeight
             if (keepAspect)
-                payload.w = payload.h * layer.w / layer.h
+                payload.w = payload.h * geometry.w / geometry.h
         }
         edit("set-geometry", payload)
     }
@@ -326,7 +351,22 @@ Item {
     function nudge(dx, dy) {
         if (selection.length === 0)
             return
+        if (variantMode) {
+            moveVariant(selection, dx / referenceWidth, dy / referenceHeight)
+            return
+        }
         edit("move", {layerIds: selection, dx: dx / referenceWidth, dy: dy / referenceHeight, snap: false})
+    }
+
+    // Na variante, mover grava a geometria da proporção (sem encaixe).
+    function moveVariant(ids, dx, dy) {
+        for (let i = 0; i < ids.length; ++i) {
+            const layer = layers.filter(function(item) { return item.id === ids[i] })[0]
+            if (!layer || layer.locked)
+                continue
+            const g = geometryOf(layer)
+            edit("set-geometry", {layerId: layer.id, aspect: previewAspect, x: g.x + dx, y: g.y + dy, w: g.w, h: g.h})
+        }
     }
 
     function previewMotion() {
@@ -758,6 +798,16 @@ Item {
                                 onToggled: editor.snapEnabled = checked
                             }
                             ComboBox {
+                                objectName: "sceneAspect"
+                                model: [qsTr("16:9 · Full HD"), qsTr("16:10 · Deck"), qsTr("21:9 · ultrawide")]
+                                readonly property var values: ["16:9", "16:10", "21:9"]
+                                currentIndex: Math.max(0, values.indexOf(editor.previewAspect))
+                                onActivated: function(index) { editor.previewAspect = values[index] }
+                                Accessible.name: qsTr("Proporção da prévia")
+                                ToolTip.visible: hovered
+                                ToolTip.text: qsTr("16:9 edita a geometria base; 16:10 e 21:9 editam variantes da camada")
+                            }
+                            ComboBox {
                                 objectName: "sceneZoom"
                                 model: [qsTr("Ajustar à janela"), "50%", "100%", "150%", "200%"]
                                 readonly property var values: [0, 0.5, 1, 1.5, 2]
@@ -774,9 +824,9 @@ Item {
                             Layout.fillHeight: true
                             clip: true
                             interactive: false
-                            readonly property real fitWidth: Math.max(1, Math.min(width - 32, (height - 32) * 16 / 9))
+                            readonly property real fitWidth: Math.max(1, Math.min(width - 32, (height - 32) * editor.previewRatio))
                             readonly property real stageWidth: editor.zoom > 0 ? editor.referenceWidth * editor.zoom : fitWidth
-                            readonly property real stageHeight: stageWidth * 9 / 16
+                            readonly property real stageHeight: stageWidth / editor.previewRatio
                             contentWidth: Math.max(width, stageWidth + 32)
                             contentHeight: Math.max(height, stageHeight + 32)
                             ScrollBar.horizontal: ScrollBar { policy: area.contentWidth > area.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
@@ -883,10 +933,11 @@ Item {
                                             objectName: "sceneLayer-" + modelData.id
                                             readonly property bool selected: editor.selection.indexOf(modelData.id) >= 0
                                             readonly property var style: modelData.style || ({})
-                                            x: modelData.x * stage.width
-                                            y: modelData.y * stage.height
-                                            width: modelData.w * stage.width
-                                            height: modelData.h * stage.height
+                                            readonly property var geometry: editor.geometryOf(modelData)
+                                            x: geometry.x * stage.width
+                                            y: geometry.y * stage.height
+                                            width: geometry.w * stage.width
+                                            height: geometry.h * stage.height
                                             visible: modelData.visible
                                             z: index
 
@@ -1048,8 +1099,8 @@ Item {
                                                 }
                                                 onPositionChanged: function(mouse) {
                                                     const now = mapToItem(stage, mouse.x, mouse.y)
-                                                    layerItem.x = layerItem.modelData.x * stage.width + (now.x - pressAt.x)
-                                                    layerItem.y = layerItem.modelData.y * stage.height + (now.y - pressAt.y)
+                                                    layerItem.x = layerItem.geometry.x * stage.width + (now.x - pressAt.x)
+                                                    layerItem.y = layerItem.geometry.y * stage.height + (now.y - pressAt.y)
                                                     moved = true
                                                 }
                                                 onReleased: function(mouse) {
@@ -1060,6 +1111,10 @@ Item {
                                                     }
                                                     const now = mapToItem(stage, mouse.x, mouse.y)
                                                     const ids = layerItem.selected ? editor.selection : [layerItem.modelData.id]
+                                                    if (editor.variantMode) {
+                                                        editor.moveVariant(ids, (now.x - pressAt.x) / stage.width, (now.y - pressAt.y) / stage.height)
+                                                        return
+                                                    }
                                                     editor.edit("move", {layerIds: ids,
                                                                          dx: (now.x - pressAt.x) / stage.width,
                                                                          dy: (now.y - pressAt.y) / stage.height,
@@ -1088,7 +1143,7 @@ Item {
                                                         // Retorno durante o gesto: a camada acompanha a alça.
                                                         onPositionChanged: function(mouse) {
                                                             const p = mapToItem(stage, mouse.x, mouse.y)
-                                                            const m = layerItem.modelData
+                                                            const m = layerItem.geometry
                                                             let left = m.x * stage.width, top = m.y * stage.height
                                                             let right = left + m.w * stage.width, bottom = top + m.h * stage.height
                                                             if (handle.modelData.indexOf("w") >= 0) left = Math.min(p.x, right - 4)
@@ -1106,6 +1161,13 @@ Item {
                                                         }
                                                         onReleased: function(mouse) {
                                                             const p = mapToItem(stage, mouse.x, mouse.y)
+                                                            if (editor.variantMode) {
+                                                                // A prévia ao vivo já calculou o retângulo final.
+                                                                editor.edit("set-geometry", {layerId: layerItem.modelData.id, aspect: editor.previewAspect,
+                                                                    x: layerItem.x / stage.width, y: layerItem.y / stage.height,
+                                                                    w: layerItem.width / stage.width, h: layerItem.height / stage.height})
+                                                                return
+                                                            }
                                                             editor.edit("resize", {
                                                                 layerId: layerItem.modelData.id, handle: handle.modelData,
                                                                 x: p.x / stage.width, y: p.y / stage.height,
@@ -1335,7 +1397,7 @@ Item {
                                             Layout.minimumWidth: 0
                                             Layout.fillWidth: true
                                             enabled: editor.selectedLayer !== null && !editor.selectedLayer.locked
-                                            modelText: editor.selectedLayer ? String(editor.px(editor.selectedLayer[modelData[0]], modelData[2])) : ""
+                                            modelText: editor.selectedLayer ? String(editor.px(editor.geometryOf(editor.selectedLayer)[modelData[0]], modelData[2])) : ""
                                             validator: IntValidator { bottom: -4000; top: 8000 }
                                             inputMethodHints: Qt.ImhFormattedNumbersOnly
                                             rightPadding: 28
@@ -1344,6 +1406,29 @@ Item {
                                             Label { anchors.right: parent.right; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; text: "px"; color: editor.mutedColor; font.pixelSize: 11 }
                                         }
                                     }
+                                }
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                visible: editor.variantMode
+                                Label {
+                                    objectName: "sceneVariantState"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    wrapMode: Text.WordWrap
+                                    color: editor.hasVariant(editor.selectedLayer) ? editor.accentColor : editor.mutedColor
+                                    font.pixelSize: 12
+                                    text: editor.hasVariant(editor.selectedLayer)
+                                        ? qsTr("Variante %1 própria desta camada").arg(editor.previewAspect)
+                                        : qsTr("Herdando 16:9; editar cria a variante %1").arg(editor.previewAspect)
+                                }
+                                Button {
+                                    objectName: "sceneClearVariant"
+                                    text: qsTr("Herdar de 16:9")
+                                    visible: editor.hasVariant(editor.selectedLayer)
+                                    onClicked: editor.edit("clear-variant", {layerId: editor.selectedLayer.id, aspect: editor.previewAspect},
+                                                           qsTr("A camada voltou a usar a geometria 16:9."))
                                 }
                             }
                             CheckBox {
@@ -1362,7 +1447,11 @@ Item {
                             spacing: 4
                             Label { text: qsTr("Alinhar"); color: editor.textColor; font.bold: true }
                             Label {
-                                text: editor.selection.length > 1 ? qsTr("Pelos limites da seleção") : qsTr("Pelos limites da cena")
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                wrapMode: Text.WordWrap
+                                text: editor.variantMode ? qsTr("Alinhar ajusta a geometria 16:9; volte à prévia 16:9 para alinhar")
+                                    : editor.selection.length > 1 ? qsTr("Pelos limites da seleção") : qsTr("Pelos limites da cena")
                                 color: editor.mutedColor; font.pixelSize: 12
                             }
                             GridLayout {
@@ -1379,7 +1468,7 @@ Item {
                                         objectName: "sceneAlign-" + modelData[0]
                                         Layout.fillWidth: true
                                         text: modelData[1]
-                                        enabled: editor.selection.length > 0
+                                        enabled: editor.selection.length > 0 && !editor.variantMode
                                         Accessible.name: qsTr("Alinhar: %1").arg(modelData[1])
                                         onClicked: editor.edit("align", {layerIds: editor.selection, mode: modelData[0]}, qsTr("Alinhamento aplicado."))
                                     }

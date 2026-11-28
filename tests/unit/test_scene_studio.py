@@ -310,3 +310,12 @@ def sa_master_id(payload: bytes) -> str:
     from steamzero.domain.scene_authoring import master_id
 
     return master_id(payload)
+
+
+def test_snapshots_carry_a_monotonic_revision_in_processing_order(tmp_path: Path) -> None:
+    service = SceneStudioService(tmp_path / "scenes")
+    first = service.create("org.test.revision", "Revisão")
+    sid = first["sessionId"]
+    second = service.transact(sid, "add-text", {"text": "a", "x": 0.1, "y": 0.1})
+    third = service.transact(sid, "select", {"layerId": None})
+    assert first["revision"] < second["revision"] < third["revision"]

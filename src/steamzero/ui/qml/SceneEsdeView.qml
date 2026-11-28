@@ -366,6 +366,23 @@ Item {
         return value ? String(value) : view.mediaFor(item, role || "cover")
     }
 
+    // Variantes por proporção (cena do Studio): a geometria da proporção mais
+    // próxima da view substitui a base 16:9; sem variante, vale a base.
+    readonly property var aspectRatios: ({"16:9": 16 / 9, "16:10": 16 / 10, "21:9": 21 / 9})
+    readonly property string aspectName: {
+        const ratio = view.height > 0 ? view.width / view.height : 16 / 9
+        let best = "16:9"
+        for (const name in aspectRatios)
+            if (Math.abs(aspectRatios[name] - ratio) < Math.abs(aspectRatios[best] - ratio))
+                best = name
+        return best
+    }
+    function layoutFor(element) {
+        const base = element && element.layout ? element.layout : ({})
+        const variant = element && element.variants ? element.variants[view.aspectName] : undefined
+        return variant ? Object.assign({}, base, variant) : base
+    }
+
     function isDrawable(element) {
         if (!view.hasGeometry(element)) return false
         // `visible: false` é escolha do tema, não falha nossa. Contá-lo como
@@ -453,7 +470,7 @@ Item {
             if (node && node.entryBlocks && node.modelData.id === element.id)
                 return {x: node.x, y: node.y, width: node.width, height: node.height}
         }
-        const lay = element && element.layout ? element.layout : ({})
+        const lay = view.layoutFor(element)
         const fx = view.numberOr(lay, "x", 0)
         const fy = view.numberOr(lay, "y", 0)
         const fw = view.numberOr(lay, "width", 0)
@@ -590,7 +607,7 @@ Item {
             id: node
             required property var modelData
 
-            readonly property var lay: modelData.layout ? modelData.layout : ({})
+            readonly property var lay: view.layoutFor(modelData)
             readonly property var app: modelData.appearance ? modelData.appearance : ({})
 
             readonly property real fx: view.numberOr(lay, "x", 0)

@@ -563,3 +563,40 @@ def test_crop_and_mask_are_non_destructive_v2_recipes() -> None:
     with pytest.raises(sa.SceneAuthoringError):
         session.set_recipe(text, crop={"left": 0.1})
     assert session.document["masters"][0]["id"] == photo  # the master is untouched
+
+
+def test_aspect_variants_keep_the_base_and_compile_per_aspect() -> None:
+    session = sa.SceneAuthoringSession()
+    text = session.add_text("Título", 0.1, 0.1)
+    base = session.layer(text)
+    variant = session.set_geometry(text, x=0.02, w=0.5, aspect="21:9")
+    assert (variant["x"], variant["w"]) == (base["x"], base["w"])  # base untouched
+    assert variant["variants"]["21:9"] == {"x": 0.02, "y": base["y"], "w": 0.5, "h": base["h"]}
+    assert session.document["schemaVersion"] == sa.EFFECTS_SCHEMA_VERSION
+    assert sa.effective_geometry(session.layer(text), "21:9")["x"] == 0.02
+    assert sa.effective_geometry(session.layer(text), "16:10")["x"] == base["x"]
+    with pytest.raises(sa.SceneAuthoringError):
+        session.set_geometry(text, x=0.1, aspect="4:3")
+    with pytest.raises(sa.SceneAuthoringError):
+        session.clear_variant(text, "16:9")
+    element = sa.compile_scene(session.document, "scene-1", str)["scene"]["views"][0]["elements"][0]
+    assert element["variants"] == {
+        "21:9": {"x": 0.02, "y": base["y"], "width": 0.5, "height": base["h"]}
+    }
+    assert [sa.nearest_aspect(*size) for size in ((1280, 800), (1920, 1080), (2560, 1080))] == [
+        "16:10",
+        "16:9",
+        "21:9",
+    ]
+    session.clear_variant(text, "21:9")
+    assert "variants" not in session.layer(text)
+    broken = session.document
+    broken["scenes"][0]["layers"][0]["variants"] = {"21:9": {"x": 0.1}}
+    with pytest.raises(sa.SceneAuthoringError):
+        sa.validate_document(broken)
+    legacy = sa.new_document()
+    legacy["scenes"][0]["layers"].append(
+        {**base, "variants": {"21:9": dict(x=0, y=0, w=0.2, h=0.2)}}
+    )
+    with pytest.raises(sa.SceneAuthoringError):
+        sa.validate_document(legacy)

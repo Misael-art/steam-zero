@@ -217,6 +217,7 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_03" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_06" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_07" in output, output[-7000:]
+    assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_08" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_05" in output, output[-7000:]
 
 

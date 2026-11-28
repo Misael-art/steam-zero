@@ -202,8 +202,11 @@ Item {
 
             mouseClick(find("sceneSave"))
             tryVerify(function() { return editor.notice.indexOf("salvo") >= 0 }, 5000)
+            const firstSession = editor.snapshot.sessionId
             editor.open(false)
-            tryVerify(function() { return JSON.stringify(editor.layers) === composed }, 5000)
+            // A real reopen: a new session reading the saved file (sorted keys).
+            tryVerify(function() { return editor.snapshot.sessionId !== firstSession
+                && canonical(editor.layers) === canonical(JSON.parse(composed)) }, 5000)
             compare(editor.snapshot.media.filter(function(m) { return m.status === "available" }).length, 2)
         }
 
@@ -518,8 +521,10 @@ Item {
             compare(outline.parameters.color, "#13bdf2")
             mouseClick(find("sceneSave"))
             tryVerify(function() { return !editor.dirty }, 5000)
+            const previousSession = editor.snapshot.sessionId
             editor.open(false)
-            tryVerify(function() { return editor.snapshot && editor.compiledWheels[wheelId] !== undefined }, 5000)
+            tryVerify(function() { return editor.snapshot && editor.snapshot.sessionId !== previousSession
+                && editor.compiledWheels[wheelId] !== undefined }, 5000)
             editor.edit("select", {layerId: wheelId})
             tryVerify(function() { return editor.selectedLayer && editor.selectedLayer.kind === "wheel" }, 5000)
             compare(editor.selectedLayer.wheel.side.mode, "silhouette")
@@ -549,6 +554,43 @@ Item {
             fuzzyCompare(image.implicitWidth, 0.8 * master.width, 1)
             mouseClick(reveal(find("sceneMask-none")))
             tryVerify(function() { return !editor.selectedLayer.recipe.mask }, 5000)
+        }
+
+        function test_08_aspect_variant_through_the_inspector() {
+            let editor = loader.item
+            const textIndex = editor.layers.findIndex(function(layer) { return layer.kind === "text" })
+            const layerId = editor.layers[textIndex].id
+            const base = editor.layers[textIndex]
+            editor.edit("select", {layerId: layerId})
+            tryVerify(function() { return editor.selectedLayer && editor.selectedLayer.id === layerId }, 5000)
+            const aspect = find("sceneAspect")
+            aspect.currentIndex = 1
+            aspect.activated(1)
+            tryCompare(editor, "previewAspect", "16:10")
+            const stage = find("sceneStage")
+            tryVerify(function() { return Math.abs(stage.width / stage.height - 1.6) < 0.01 }, 3000)
+            verify(find("sceneVariantState").text.indexOf("Herdando") === 0)
+            typeInto(find("sceneGeometry-x"), "64")
+            tryVerify(function() {
+                const layer = editor.selectedLayer
+                return layer.variants && Math.abs(layer.variants["16:10"].x - 64 / 1280) < 1e-9
+            }, 5000)
+            compare(editor.selectedLayer.x, base.x)  // the 16:9 base is untouched
+            verify(find("sceneVariantState").text.indexOf("Variante 16:10") === 0)
+            verify(!find("sceneAlign-left").enabled)
+            mouseClick(find("sceneSave"))
+            tryVerify(function() { return !editor.dirty }, 5000)
+            const sessionBefore = editor.snapshot.sessionId
+            editor.open(false)
+            tryVerify(function() { return editor.snapshot !== null && editor.snapshot.sessionId !== sessionBefore && editor.layers.some(function(layer) {
+                return layer.id === layerId && layer.variants && layer.variants["16:10"] }) }, 5000)
+            editor.edit("select", {layerId: layerId})
+            tryVerify(function() { return editor.selectedLayer && editor.selectedLayer.id === layerId }, 5000)
+            mouseClick(reveal(find("sceneClearVariant")))
+            tryVerify(function() { return !editor.selectedLayer.variants }, 5000)
+            aspect.currentIndex = 0
+            aspect.activated(0)
+            tryCompare(editor, "previewAspect", "16:9")
         }
     }
 }
