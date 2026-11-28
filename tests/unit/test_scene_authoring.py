@@ -860,3 +860,105 @@ def test_group_children_reopen_copy_and_reject_cyclic_files() -> None:
     broken["scenes"][0]["groups"][0]["parentId"] = "group-absent"
     with pytest.raises(sa.SceneAuthoringError, match="pai não existe"):
         sa.validate_document(broken)
+
+
+def test_group_affine_resize_and_rotation_preserve_nested_members_and_other_aspects() -> None:
+    session = sa.SceneAuthoringSession()
+    ids = [session.add_text(str(n), 0.12 + n * 0.13, 0.25 + n * 0.05) for n in range(4)]
+    outer = session.group_layers(ids[:3], "Pai")
+    inner = session.group_layers(ids[:2], "Filho")
+    before = session.document
+    base_layers = session.layers()
+    old = session.group_bounds(outer, "21:9")
+    target = {"x": old["x"] + 0.1, "y": old["y"] - 0.02, "w": old["w"] * 0.6, "h": old["h"] * 1.5}
+    session.set_group_geometry(outer, "21:9", target)
+    assert session.group_bounds(outer, "21:9") == pytest.approx(target)
+    assert [sa.effective_geometry(layer, "16:9") for layer in session.layers()] == [
+        sa.effective_geometry(layer, "16:9") for layer in base_layers
+    ]
+    assert sa.effective_transform(session.layer(ids[0]), "21:9") == pytest.approx((0.6, 0, 0, 1.5))
+    assert session.layer(ids[3]) == base_layers[3]
+    scaled = session.document
+    subgroup = session.group_bounds(inner, "21:9")
+    session.rotate_group(inner, "21:9", 90)
+    rotated = session.group_bounds(inner, "21:9")
+    ratio = sa.ASPECTS["21:9"]
+    assert (rotated["w"], rotated["h"]) == pytest.approx(
+        (subgroup["h"] / ratio, subgroup["w"] * ratio)
+    )
+    for axis, size in (("x", "w"), ("y", "h")):
+        assert rotated[axis] + rotated[size] / 2 == pytest.approx(
+            subgroup[axis] + subgroup[size] / 2
+        )
+    assert sa.effective_transform(session.layer(ids[0]), "21:9") == pytest.approx((0, -1.5, 0.6, 0))
+    assert session.layer(ids[2]) == scaled["scenes"][0]["layers"][2]
+    assert session.layer_tree()["members"][outer] == ids[:3]
+
+    current = session.group_bounds(inner, "21:9")
+    session.set_group_geometry(inner, "21:9", {"w": current["w"] * 0.75, "h": current["h"] * 1.1})
+    assert sa.effective_transform(session.layer(ids[0]), "21:9") == pytest.approx(
+        (0, -1.125, 0.66, 0)
+    )
+    transformed = session.document
+    reopened = sa.SceneAuthoringSession(sa.parse(sa.serialize(transformed)))
+    element = sa.compile_scene(reopened.document, "scene-1", str)["scene"]["views"][0]["elements"][
+        0
+    ]
+    assert element["variants"]["21:9"]["transform"] == pytest.approx([0, -1.125, 0.66, 0])
+    reopened.set_geometry(ids[0], x=0.25, aspect="21:9")
+    assert sa.effective_transform(reopened.layer(ids[0]), "21:9") == pytest.approx(
+        (0, -1.125, 0.66, 0)
+    )
+    session.undo()
+    session.undo()
+    assert session.document == scaled
+    session.undo()
+    assert session.document == before
+
+
+def test_locked_descendant_and_invalid_group_transform_preserve_the_document() -> None:
+    session = sa.SceneAuthoringSession()
+    ids = [session.add_text(str(n), 0.12 + n * 0.13, 0.25) for n in range(3)]
+    outer = session.group_layers(ids, "Pai")
+    session.group_layers(ids[:2], "Filho")
+    session.set_flag(ids[1], "locked", True)
+    before = session.document
+    with pytest.raises(sa.SceneAuthoringError, match="bloqueada"):
+        session.rotate_group(outer, "16:9", 30)
+    with pytest.raises(sa.SceneAuthoringError, match="tamanho do grupo"):
+        session.set_group_geometry(outer, "16:9", {"w": 0})
+    with pytest.raises(sa.SceneAuthoringError, match="valores finitos"):
+        session.set_group_geometry(outer, "16:9", {"x": float("inf")})
+    with pytest.raises(sa.SceneAuthoringError, match="valor finito"):
+        session.rotate_group(outer, "16:9", float("inf"))
+    assert session.document == before
+    before["scenes"][0]["layers"][0]["transform"] = [1, 0, 0, 0]
+    with pytest.raises(sa.SceneAuthoringError, match="limite de escala"):
+        sa.validate_document(before)
+
+
+def test_manual_aspect_stays_intact_and_new_variant_inherits_transform() -> None:
+    session = sa.SceneAuthoringSession()
+    first = session.add_text("Variante própria", 0.1, 0.2)
+    second = session.add_text("Herdada", 0.6, 0.2)
+    group = session.group_layers([first, second], "Informações")
+    own = session.set_geometry(first, x=0.24, aspect="21:9")["variants"]["21:9"]
+    session.rotate_group(group, "16:9", 90)
+    assert session.layer(first)["variants"]["21:9"] == own
+    assert sa.effective_transform(session.layer(first), "21:9") == sa.IDENTITY_TRANSFORM
+    inherited = sa.effective_transform(session.layer(second), "21:9")
+    assert inherited == pytest.approx((0, -1, 1, 0))
+    session.move([second], 0.025, 0, aspect="21:9", snap=False)
+    assert session.layer(second)["variants"]["21:9"]["transform"] == pytest.approx(inherited)
+
+
+def test_rotated_group_snaps_by_its_painted_bounds() -> None:
+    session = sa.SceneAuthoringSession()
+    ids = [session.add_text(str(i), 0.2 + i * 0.15, 0.21) for i in range(2)]
+    group = session.group_layers(ids, "Rótulos")
+    session.rotate_group(group, "16:9", 90)
+    bounds = session.group_bounds(group, "16:9")
+    moved = session.move(ids, 0.004 - bounds["x"], 0)
+    assert moved.x == 0
+    assert {"axis": "vertical", "at": 0} in moved.guides
+    assert session.group_bounds(group, "16:9")["x"] == pytest.approx(0, abs=1e-12)

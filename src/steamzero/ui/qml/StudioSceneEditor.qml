@@ -14,6 +14,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import QtQuick.Dialogs
 import QtQuick.Window
+import "sceneTransform.js" as SceneTransform
 
 Item {
     id: editor
@@ -53,6 +54,8 @@ Item {
     property point treePointer: Qt.point(-1, -1)
     property var draggedLayerIds: []
     property point dragOffset: Qt.point(0, 0)
+    property var groupResizePreview: null
+    property bool keepGroupAspect: true
     // Foco de prévia por wheel (não persistido): navegar não altera o documento.
     property var wheelPreview: ({})
     readonly property var compiledWheels: snapshot && snapshot.compiledWheels ? snapshot.compiledWheels : ({})
@@ -158,6 +161,10 @@ Item {
         const source = variant || anchored || layer
         return {x: source.x, y: source.y, w: source.w, h: source.h}
     }
+    function transformOf(layer) {
+        const variant = variantMode ? layer?.variants?.[previewAspect] : null
+        return (variant || layer)?.transform || SceneTransform.identity
+    }
 
     function hasVariant(layer) {
         return !!layer && variantMode && !!layer.variants && !!layer.variants[previewAspect]
@@ -208,6 +215,9 @@ Item {
         members: ({}), selectedGroupId: null, canGroupSelection: false
     })
     readonly property var selectedGroup: groupsById[hierarchy.selectedGroupId] || null
+    readonly property var groupBounds: snapshot?.groupBounds?.[previewAspect] || null
+    readonly property bool canTransformGroup: !!groupBounds && !busy
+        && !layers.some(layer => layer.locked && selection.includes(layer.id))
     readonly property bool canGroupSelection: hierarchy.canGroupSelection
     readonly property var selectedTreeNode: selectedGroup
         ? hierarchy.rows.find(node => node.kind === "group" && node.id === selectedGroup.id)
@@ -451,6 +461,44 @@ Item {
                 payload.w = payload.h * geometry.w / geometry.h
         }
         edit("set-geometry", payload)
+    }
+
+    function setGroupField(field, text) {
+        if (!canTransformGroup || !text.trim()) return
+        const value = Number(text) / (field === "y" || field === "h" ? referenceHeight : referenceWidth)
+        if (!Number.isFinite(value)) return
+        const geometry = {}
+        geometry[field] = value
+        if (keepGroupAspect && field === "w") geometry.h = value * groupBounds.h / groupBounds.w
+        if (keepGroupAspect && field === "h") geometry.w = value * groupBounds.w / groupBounds.h
+        edit("set-group-geometry", {groupId: selectedGroup.id, aspect: previewAspect, geometry: geometry})
+    }
+
+    function resizedGroup(frame, handle, dx, dy, proportional) {
+        const min = authoringControls.groupGeometry.minSize
+        const max = authoringControls.groupGeometry.maxSize
+        const west = handle.includes("w"), east = handle.includes("e")
+        const north = handle.includes("n"), south = handle.includes("s")
+        let width = frame.w + (west ? -dx : east ? dx : 0)
+        let height = frame.h + (north ? -dy : south ? dy : 0)
+        if (proportional) {
+            const pw = frame.w * referenceWidth, ph = frame.h * referenceHeight
+            const factor = handle.length === 2
+                ? (width * referenceWidth * pw + height * referenceHeight * ph) / (pw * pw + ph * ph)
+                : (west || east ? width / frame.w : height / frame.h)
+            const lower = Math.max(min / frame.w, min / frame.h)
+            const upper = Math.min(max / frame.w, max / frame.h)
+            const scale = Math.max(lower, Math.min(upper, factor))
+            width = frame.w * scale
+            height = frame.h * scale
+        }
+        width = Math.max(min, Math.min(max, width))
+        height = Math.max(min, Math.min(max, height))
+        return {
+            x: frame.x + (west ? frame.w - width : east ? 0 : (frame.w - width) / 2),
+            y: frame.y + (north ? frame.h - height : south ? 0 : (frame.h - height) / 2),
+            w: width, h: height
+        }
     }
 
     function nudge(dx, dy) {
@@ -1201,10 +1249,21 @@ Item {
                                             readonly property var style: modelData.style || ({})
                                             readonly property var geometry: editor.geometryOf(modelData)
                                             readonly property bool dragging: editor.draggedLayerIds.includes(modelData.id)
-                                            x: geometry.x * stage.width + (dragging ? editor.dragOffset.x : 0)
-                                            y: geometry.y * stage.height + (dragging ? editor.dragOffset.y : 0)
-                                            width: geometry.w * stage.width
-                                            height: geometry.h * stage.height
+                                            readonly property var basis: editor.transformOf(modelData)
+                                            readonly property bool transformed: basis.some((value, index) =>
+                                                value !== SceneTransform.identity[index])
+                                            property var localResizePreview: null
+                                            readonly property var resizing: selected && editor.groupResizePreview
+                                                ? SceneTransform.resizedMember(geometry, basis, editor.groupBounds,
+                                                    editor.groupResizePreview) : null
+                                            x: (resizing || localResizePreview || geometry).x * stage.width + (dragging ? editor.dragOffset.x : 0)
+                                            y: (resizing || localResizePreview || geometry).y * stage.height + (dragging ? editor.dragOffset.y : 0)
+                                            width: (localResizePreview || geometry).w * stage.width
+                                            height: (localResizePreview || geometry).h * stage.height
+                                            transform: Matrix4x4 {
+                                                matrix: SceneTransform.centered(layerItem.resizing?.basis || layerItem.basis,
+                                                    layerItem.width, layerItem.height)
+                                            }
                                             visible: modelData.visible
                                             z: index
 
@@ -1426,7 +1485,8 @@ Item {
                                                 }
                                             }
                                             Repeater {
-                                                model: layerItem.selected && editor.selection.length === 1 && !layerItem.modelData.locked
+                                                model: layerItem.selected && editor.selection.length === 1
+                                                    && !editor.selectedGroup && !layerItem.modelData.locked
                                                     ? ["nw", "n", "ne", "e", "se", "s", "sw", "w"] : []
                                                 delegate: Rectangle {
                                                     id: handle
@@ -1446,10 +1506,16 @@ Item {
                                                             : (handle.modelData === "nw" || handle.modelData === "se" ? Qt.SizeFDiagCursor : Qt.SizeBDiagCursor))
                                                         // Retorno durante o gesto: a camada acompanha a alça.
                                                         onPositionChanged: function(mouse) {
-                                                            const p = mapToItem(stage, mouse.x, mouse.y)
+                                                            if (!pressed) return
+                                                            let p = mapToItem(stage, mouse.x, mouse.y)
                                                             const m = layerItem.geometry
                                                             let left = m.x * stage.width, top = m.y * stage.height
                                                             let right = left + m.w * stage.width, bottom = top + m.h * stage.height
+                                                            const cx = (left + right) / 2, cy = (top + bottom) / 2
+                                                            if (layerItem.transformed) {
+                                                                const local = SceneTransform.inverseVector(layerItem.basis, p.x - cx, p.y - cy)
+                                                                p = Qt.point(cx + local.x, cy + local.y)
+                                                            }
                                                             if (handle.modelData.indexOf("w") >= 0) left = Math.min(p.x, right - 4)
                                                             if (handle.modelData.indexOf("e") >= 0) right = Math.max(p.x, left + 4)
                                                             if (handle.modelData.indexOf("n") >= 0) top = Math.min(p.y, bottom - 4)
@@ -1460,16 +1526,23 @@ Item {
                                                                 if (handle.modelData.indexOf("n") >= 0) top = bottom - h
                                                                 else bottom = top + h
                                                             }
-                                                            layerItem.x = left; layerItem.y = top
-                                                            layerItem.width = right - left; layerItem.height = bottom - top
+                                                            const w = right - left, h = bottom - top
+                                                            const shift = SceneTransform.mappedVector(layerItem.basis,
+                                                                (left + right) / 2 - cx, (top + bottom) / 2 - cy)
+                                                            layerItem.localResizePreview = {
+                                                                x: (cx + shift.x - w / 2) / stage.width,
+                                                                y: (cy + shift.y - h / 2) / stage.height,
+                                                                w: w / stage.width, h: h / stage.height
+                                                            }
                                                         }
                                                         onReleased: function(mouse) {
                                                             const p = mapToItem(stage, mouse.x, mouse.y)
-                                                            if (editor.variantMode) {
-                                                                // A prévia ao vivo já calculou o retângulo final.
+                                                            const preview = layerItem.localResizePreview
+                                                            layerItem.localResizePreview = null
+                                                            if (!preview) return
+                                                            if (editor.variantMode || layerItem.transformed) {
                                                                 editor.edit("set-geometry", {layerId: layerItem.modelData.id, aspect: editor.previewAspect,
-                                                                    x: layerItem.x / stage.width, y: layerItem.y / stage.height,
-                                                                    w: layerItem.width / stage.width, h: layerItem.height / stage.height})
+                                                                    x: preview.x, y: preview.y, w: preview.w, h: preview.h})
                                                                 return
                                                             }
                                                             editor.edit("resize", {
@@ -1479,7 +1552,73 @@ Item {
                                                                     ? (mouse.modifiers & Qt.ShiftModifier) === 0 : false
                                                             })
                                                         }
+                                                        onCanceled: layerItem.localResizePreview = null
                                                     }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        id: groupOutline
+                                        objectName: "sceneGroupBounds"
+                                        readonly property var rect: editor.groupResizePreview || editor.groupBounds
+                                        readonly property bool dragging: editor.draggedLayerIds.length === editor.selection.length
+                                            && editor.draggedLayerIds.every(id => editor.selection.includes(id))
+                                        visible: !!editor.selectedGroup && !!rect
+                                        x: (rect?.x || 0) * stage.width + (dragging ? editor.dragOffset.x : 0)
+                                        y: (rect?.y || 0) * stage.height + (dragging ? editor.dragOffset.y : 0)
+                                        width: (rect?.w || 0) * stage.width
+                                        height: (rect?.h || 0) * stage.height
+                                        color: "transparent"
+                                        border.width: 1
+                                        border.color: editor.accentColor
+                                        z: 1001
+                                        Repeater {
+                                            model: groupOutline.visible && editor.canTransformGroup
+                                                ? ["nw", "n", "ne", "w", "e", "sw", "s", "se"] : []
+                                            delegate: Rectangle {
+                                                id: groupHandle
+                                                required property string modelData
+                                                objectName: "sceneGroupHandle-" + modelData
+                                                width: 12; height: 12; radius: 2
+                                                color: editor.accentColor
+                                                border.color: editor.surfaceColor
+                                                x: (modelData.includes("w") ? 0 : modelData.includes("e")
+                                                    ? groupOutline.width : groupOutline.width / 2) - width / 2
+                                                y: (modelData.includes("n") ? 0 : modelData.includes("s")
+                                                    ? groupOutline.height : groupOutline.height / 2) - height / 2
+                                                Accessible.name: qsTr("Alça %1 do grupo").arg(modelData)
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    anchors.margins: -6
+                                                    preventStealing: true
+                                                    cursorShape: groupHandle.modelData.length === 1
+                                                        ? (groupHandle.modelData === "e" || groupHandle.modelData === "w"
+                                                            ? Qt.SizeHorCursor : Qt.SizeVerCursor)
+                                                        : (groupHandle.modelData === "ne" || groupHandle.modelData === "sw"
+                                                            ? Qt.SizeBDiagCursor : Qt.SizeFDiagCursor)
+                                                    property point pressAt
+                                                    onPressed: mouse => {
+                                                        canvasFocus.forceActiveFocus()
+                                                        pressAt = mapToItem(stage, mouse.x, mouse.y)
+                                                    }
+                                                    onPositionChanged: mouse => {
+                                                        if (!pressed) return
+                                                        const point = mapToItem(stage, mouse.x, mouse.y)
+                                                        editor.groupResizePreview = editor.resizedGroup(editor.groupBounds,
+                                                            groupHandle.modelData, (point.x - pressAt.x) / stage.width,
+                                                            (point.y - pressAt.y) / stage.height,
+                                                            editor.keepGroupAspect !== !!(mouse.modifiers & Qt.ShiftModifier))
+                                                    }
+                                                    onReleased: {
+                                                        const geometry = editor.groupResizePreview
+                                                        editor.groupResizePreview = null
+                                                        if (geometry && editor.selectedGroup)
+                                                            editor.edit("set-group-geometry", {groupId: editor.selectedGroup.id,
+                                                                aspect: editor.previewAspect, geometry: geometry})
+                                                    }
+                                                    onCanceled: editor.groupResizePreview = null
                                                 }
                                             }
                                         }
@@ -1681,6 +1820,73 @@ Item {
                                 text: qsTr("Desagrupar")
                                 enabled: !editor.busy
                                 onClicked: editor.edit("ungroup", {groupId: editor.selectedGroup.id})
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.minimumWidth: 0
+                            Layout.fillWidth: true
+                            visible: !!editor.selectedGroup && !!editor.groupBounds
+                            spacing: 4
+                            Label { text: qsTr("Geometria do grupo"); color: editor.textColor; font.bold: true }
+                            GridLayout {
+                                Layout.fillWidth: true
+                                columns: 2
+                                Repeater {
+                                    model: [["x", qsTr("X"), false], ["y", qsTr("Y"), true],
+                                            ["w", qsTr("Largura"), false], ["h", qsTr("Altura"), true]]
+                                    delegate: ColumnLayout {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.minimumWidth: 0
+                                        spacing: 0
+                                        Label { text: modelData[1]; color: editor.mutedColor; font.pixelSize: 12 }
+                                        SyncedField {
+                                            objectName: "sceneGroupGeometry-" + modelData[0]
+                                            Layout.fillWidth: true
+                                            Layout.preferredWidth: 40
+                                            Layout.minimumWidth: 0
+                                            enabled: editor.canTransformGroup
+                                            modelText: editor.groupBounds ? String(editor.px(
+                                                (editor.groupResizePreview || editor.groupBounds)[modelData[0]], modelData[2])) : ""
+                                            validator: IntValidator { bottom: -4000; top: 8000 }
+                                            inputMethodHints: Qt.ImhFormattedNumbersOnly
+                                            rightPadding: 26
+                                            Accessible.name: qsTr("%1 do grupo em pixels de referência").arg(modelData[1])
+                                            onEditingFinished: if (text !== modelText) editor.setGroupField(modelData[0], text)
+                                            Label { anchors.right: parent.right; anchors.rightMargin: 6; anchors.verticalCenter: parent.verticalCenter; text: "px"; color: editor.mutedColor; font.pixelSize: 11 }
+                                        }
+                                    }
+                                }
+                            }
+                            CheckBox {
+                                objectName: "sceneGroupKeepAspect"
+                                text: qsTr("Manter proporção do grupo")
+                                enabled: editor.canTransformGroup
+                                checked: editor.keepGroupAspect
+                                onToggled: editor.keepGroupAspect = checked
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                SpinBox {
+                                    id: groupDegrees
+                                    objectName: "sceneGroupDegrees"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    from: -180
+                                    to: 180
+                                    value: 90
+                                    stepSize: 15
+                                    editable: true
+                                    enabled: editor.canTransformGroup
+                                    Accessible.name: qsTr("Ângulo de rotação em graus")
+                                }
+                                Button {
+                                    objectName: "sceneRotateGroup"
+                                    text: qsTr("Girar (°)")
+                                    enabled: editor.canTransformGroup && groupDegrees.value !== 0
+                                    onClicked: editor.edit("rotate-group", {groupId: editor.selectedGroup.id,
+                                        aspect: editor.previewAspect, degrees: groupDegrees.value})
+                                }
                             }
                         }
                         Button {
@@ -2688,15 +2894,15 @@ Item {
                                     }
                                     Button {
                                         objectName: treeRow.group ? "sceneGroupRow-" + treeRow.group.id
-                                            : "sceneLayerRow-" + treeRow.entryLayer.id
+                                            : "sceneLayerRow-" + (treeRow.entryLayer?.id || "")
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         text: treeRow.group ? treeRow.group.name
-                                            : (treeRow.entryLayer.kind === "text" ? "T  " : "▣  ") + treeRow.entryLayer.name
+                                            : (treeRow.entryLayer?.kind === "text" ? "T  " : "▣  ") + (treeRow.entryLayer?.name || "")
                                         highlighted: treeRow.group ? editor.selectedGroup?.id === treeRow.group.id
-                                            : editor.selection.includes(treeRow.entryLayer.id)
+                                            : editor.selection.includes(treeRow.entryLayer?.id || "")
                                         Accessible.name: treeRow.group ? qsTr("Selecionar grupo %1").arg(treeRow.group.name)
-                                            : qsTr("Selecionar camada %1").arg(treeRow.entryLayer.name)
+                                            : qsTr("Selecionar camada %1").arg(treeRow.entryLayer?.name || "")
                                         onClicked: {
                                             if (treeRow.group)
                                                 editor.edit("select-group", {groupId: treeRow.group.id})

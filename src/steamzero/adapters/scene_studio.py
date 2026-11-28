@@ -210,6 +210,8 @@ class SceneStudioService:
             draft = self._read_draft(project_id)
             media = session.media_report(self._locate)
             layers = session.layers()
+            tree = session.layer_tree()
+            group_id = tree["selectedGroupId"]
             self._revisions[token] = self._revisions.get(token, 0) + 1
             return {
                 "sessionId": token,
@@ -217,7 +219,12 @@ class SceneStudioService:
                 "projectId": project_id,
                 "sceneId": session.scene_id,
                 "selection": list(session.selection),
-                "layerTree": session.layer_tree(),
+                "layerTree": tree,
+                "groupBounds": {
+                    aspect: session.group_bounds(group_id, aspect) for aspect in sa.ASPECTS
+                }
+                if group_id
+                else {},
                 "document": session.document,
                 "authoringControls": sa.authoring_controls(),
                 "layerEffects": {
@@ -416,6 +423,18 @@ class SceneStudioService:
                 session.select_group(str(payload["groupId"]), extend=bool(payload.get("extend")))
             elif operation == "rename-group":
                 session.rename_group(str(payload["groupId"]), payload["name"])
+            elif operation == "set-group-geometry":
+                if set(payload) != {"groupId", "aspect", "geometry"}:
+                    raise sa.SceneAuthoringError("campos inválidos para geometria do grupo")
+                session.set_group_geometry(
+                    str(payload["groupId"]), str(payload["aspect"]), payload["geometry"]
+                )
+            elif operation == "rotate-group":
+                if set(payload) != {"groupId", "aspect", "degrees"}:
+                    raise sa.SceneAuthoringError("campos inválidos para rotação do grupo")
+                session.rotate_group(
+                    str(payload["groupId"]), str(payload["aspect"]), payload["degrees"]
+                )
             elif operation == "ungroup":
                 session.ungroup(str(payload["groupId"]))
             elif operation == "move-tree-node":

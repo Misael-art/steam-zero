@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from copy import deepcopy
@@ -44,6 +45,8 @@ MAX_TOTAL_MASTER_BYTES = 32 * 1024 * 1024
 MAX_DOCUMENT_BYTES = 2 * 1024 * 1024
 MAX_HISTORY = 100
 MIN_SIZE = 0.01
+MAX_GROUP_SIZE = 3.0
+IDENTITY_TRANSFORM: tuple[float, float, float, float] = (1.0, 0.0, 0.0, 1.0)
 SNAP_THRESHOLD = 0.01
 MEDIA_KINDS = {
     "image/png": "image",
@@ -212,6 +215,7 @@ def authoring_controls() -> dict[str, Any]:
             "events": list(PLAYBACK_EVENTS),
         },
         "anchors": ["proportional", *LAYER_ANCHORS],
+        "groupGeometry": {"minSize": MIN_SIZE, "maxSize": MAX_GROUP_SIZE},
         "motion": {
             "events": list(MOTION_EVENTS),
             "easings": list(MOTION_EASINGS),
@@ -438,16 +442,68 @@ def nearest_aspect(width: float, height: float) -> str:
     return min(ASPECTS, key=lambda name: abs(ASPECTS[name] - ratio))
 
 
-def validate_variants(raw: Any) -> dict[str, dict[str, float]]:
+def validate_transform(raw: Any) -> list[float]:
+    if not isinstance(raw, list) or len(raw) != 4:
+        raise SceneAuthoringError("transformação exige quatro coeficientes")
+    values = [_number(value, "transformação") for value in raw]
+    a, b, c, d = values
+    if max(map(abs, values)) > 1024 or abs(a * d - b * c) < 1e-12:
+        raise SceneAuthoringError("transformação fora do limite de escala")
+    return values
+
+
+def effective_transform(layer: Mapping[str, Any], aspect: str) -> tuple[float, float, float, float]:
+    variant = layer.get("variants", {}).get(aspect) if aspect != BASE_ASPECT else None
+    source = variant if variant is not None else layer
+    a, b, c, d = source.get("transform", IDENTITY_TRANSFORM)
+    return float(a), float(b), float(c), float(d)
+
+
+def _painted_rect(
+    rect: dict[str, float], transform: tuple[float, float, float, float], ratio: float
+) -> dict[str, float]:
+    if transform == IDENTITY_TRANSFORM:
+        return rect
+    a, b, c, d = transform
+    width = abs(a) * rect["w"] + abs(b) * rect["h"] / ratio
+    height = abs(c) * rect["w"] * ratio + abs(d) * rect["h"]
+    return {
+        "x": rect["x"] + (rect["w"] - width) / 2,
+        "y": rect["y"] + (rect["h"] - height) / 2,
+        "w": width,
+        "h": height,
+    }
+
+
+def _write_layer_geometry(
+    layer: dict[str, Any], values: Mapping[str, float], aspect: str
+) -> dict[str, Any]:
+    target = layer
+    if aspect != BASE_ASPECT:
+        variants = layer.setdefault("variants", {})
+        if aspect not in variants:
+            inherited = effective_transform(layer, aspect)
+            variants[aspect] = (
+                {"transform": list(inherited)} if inherited != IDENTITY_TRANSFORM else {}
+            )
+        target = variants[aspect]
+    target.update(values)
+    return target
+
+
+def validate_variants(raw: Any) -> dict[str, dict[str, Any]]:
     if not isinstance(raw, Mapping) or set(raw) - (set(ASPECTS) - {BASE_ASPECT}):
         raise SceneAuthoringError("variantes só existem para 16:10 e 21:9")
-    result: dict[str, dict[str, float]] = {}
+    result: dict[str, dict[str, Any]] = {}
     for aspect, geometry in raw.items():
-        if not isinstance(geometry, Mapping) or set(geometry) != {"x", "y", "w", "h"}:
+        fields = {"x", "y", "w", "h"}
+        if not isinstance(geometry, Mapping) or set(geometry) - {"transform"} != fields:
             raise SceneAuthoringError("variante precisa de x, y, w e h")
-        values = {key: _number(geometry[key], key) for key in ("x", "y", "w", "h")}
+        values: dict[str, Any] = {key: _number(geometry[key], key) for key in ("x", "y", "w", "h")}
         if values["w"] < MIN_SIZE or values["h"] < MIN_SIZE:
             raise SceneAuthoringError("variante abaixo do tamanho mínimo")
+        if "transform" in geometry:
+            values["transform"] = validate_transform(geometry["transform"])
         result[str(aspect)] = values
     return result
 
@@ -613,6 +669,10 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
                     raise SceneAuthoringError(
                         "âncora exige uma camada visual v2 e uma posição publicada"
                     )
+            if "transform" in layer:
+                if version == SCHEMA_VERSION:
+                    raise SceneAuthoringError("transformações exigem um documento de cena v2")
+                layer["transform"] = validate_transform(layer["transform"])
             if layer["kind"] == "wheel":
                 if version == SCHEMA_VERSION:
                     raise SceneAuthoringError("wheel exige um documento de cena v2")
@@ -914,6 +974,7 @@ class SceneAuthoringSession:
                 or layer.get("kind") == "wheel"
                 or layer.get("variants")
                 or layer.get("anchor")
+                or layer.get("transform")
                 or layer.get("content")
                 for layer in scene["layers"]
             )
@@ -1254,6 +1315,96 @@ class SceneAuthoringSession:
         else:
             self.select(identity)
 
+    def _group_rectangles(
+        self, group_id: str, aspect: str
+    ) -> list[tuple[str, dict[str, float], tuple[float, float, float, float]]]:
+        if aspect not in ASPECTS:
+            raise SceneAuthoringError(f"proporção não disponível: {aspect}")
+        scene = self._scene()
+        self._group(scene, group_id)
+        ids = _group_members(scene.get("groups", []))[group_id]
+        return [
+            (layer["id"], effective_geometry(layer, aspect), effective_transform(layer, aspect))
+            for layer in scene["layers"]
+            if layer["id"] in ids
+        ]
+
+    def group_bounds(self, group_id: str, aspect: str) -> dict[str, float]:
+        """Axis-aligned envelope of all transformed descendants, including nested groups."""
+        rectangles = self._group_rectangles(group_id, aspect)
+        bounds = [_painted_rect(rect, basis, ASPECTS[aspect]) for _, rect, basis in rectangles]
+        x, y = min(rect["x"] for rect in bounds), min(rect["y"] for rect in bounds)
+        return {
+            "x": x,
+            "y": y,
+            "w": max(rect["x"] + rect["w"] for rect in bounds) - x,
+            "h": max(rect["y"] + rect["h"] for rect in bounds) - y,
+        }
+
+    def set_group_geometry(self, group_id: str, aspect: str, geometry: Any) -> None:
+        if (
+            not isinstance(geometry, Mapping)
+            or not geometry
+            or set(geometry) - {"x", "y", "w", "h"}
+        ):
+            raise SceneAuthoringError("campos inválidos para geometria do grupo")
+        old = self.group_bounds(group_id, aspect)
+        values = {key: _number(value, key) for key, value in geometry.items()}
+        if not all(map(math.isfinite, values.values())):
+            raise SceneAuthoringError("geometria do grupo exige valores finitos")
+        if any(not MIN_SIZE <= values[key] <= MAX_GROUP_SIZE for key in values.keys() & {"w", "h"}):
+            raise SceneAuthoringError("tamanho do grupo fora do limite publicado")
+        target = {**old, **values}
+        sx, sy = target["w"] / old["w"], target["h"] / old["h"]
+        self._transform_group(
+            group_id, aspect, (sx, 0, 0, sy), (old["x"], old["y"]), (target["x"], target["y"])
+        )
+
+    def rotate_group(self, group_id: str, aspect: str, degrees: float) -> None:
+        bounds = self.group_bounds(group_id, aspect)
+        degrees = _number(degrees, "ângulo")
+        if not math.isfinite(degrees):
+            raise SceneAuthoringError("ângulo exige um valor finito")
+        angle = math.radians(math.remainder(degrees, 360))
+        center = bounds["x"] + bounds["w"] / 2, bounds["y"] + bounds["h"] / 2
+        cosine, sine = math.cos(angle), math.sin(angle)
+        self._transform_group(group_id, aspect, (cosine, -sine, sine, cosine), center, center)
+
+    def _transform_group(
+        self,
+        group_id: str,
+        aspect: str,
+        transform: tuple[float, float, float, float],
+        source: tuple[float, float],
+        target: tuple[float, float],
+    ) -> None:
+        if transform == IDENTITY_TRANSFORM and source == target:
+            return
+        a, b, c, d = transform
+        ratio = ASPECTS[aspect]
+        rectangles = self._group_rectangles(group_id, aspect)
+
+        def mutate(data: dict[str, Any]) -> None:
+            for layer_id, rect, (e, f, g, h) in rectangles:
+                layer = self._editable(data, layer_id)
+                dx = rect["x"] + rect["w"] / 2 - source[0]
+                dy = rect["y"] + rect["h"] / 2 - source[1]
+                values = {
+                    **rect,
+                    "x": target[0] + a * dx + b * dy / ratio - rect["w"] / 2,
+                    "y": target[1] + c * dx * ratio + d * dy - rect["h"] / 2,
+                }
+                geometry = _write_layer_geometry(layer, values, aspect)
+                matrix = [a * e + b * g, a * f + b * h, c * e + d * g, c * f + d * h]
+                if (
+                    aspect != BASE_ASPECT
+                    or "transform" in geometry
+                    or matrix != list(IDENTITY_TRANSFORM)
+                ):
+                    geometry["transform"] = matrix
+
+        self._commit(mutate)
+
     def move(
         self,
         layer_ids: Sequence[str],
@@ -1266,15 +1417,23 @@ class SceneAuthoringSession:
         ids = list(dict.fromkeys(layer_ids))
         if not ids or aspect not in ASPECTS:
             raise SceneAuthoringError("selecione camadas e uma proporção disponível")
-        current = [effective_geometry(self.layer(item), aspect) for item in ids]
-        left = min(layer["x"] for layer in current) + dx
-        top = min(layer["y"] for layer in current) + dy
-        right = max(layer["x"] + layer["w"] for layer in current) + dx
-        bottom = max(layer["y"] + layer["h"] for layer in current) + dy
+        layers = [self.layer(item) for item in ids]
+        current = [effective_geometry(layer, aspect) for layer in layers]
+        ratio = ASPECTS[aspect]
+        bounds = [
+            _painted_rect(rect, effective_transform(layer, aspect), ratio)
+            for layer, rect in zip(layers, current, strict=True)
+        ]
+        left = min(rect["x"] for rect in bounds) + dx
+        top = min(rect["y"] for rect in bounds) + dy
+        right = max(rect["x"] + rect["w"] for rect in bounds) + dx
+        bottom = max(rect["y"] + rect["h"] for rect in bounds) + dy
         result = SnapResult(left, top, ())
         if snap:
             others = [
-                effective_geometry(layer, aspect)
+                _painted_rect(
+                    effective_geometry(layer, aspect), effective_transform(layer, aspect), ratio
+                )
                 for layer in self._scene()["layers"]
                 if layer["id"] not in ids and layer["visible"]
             ]
@@ -1289,7 +1448,7 @@ class SceneAuthoringSession:
                 if aspect == BASE_ASPECT:
                     layer.update(x=x, y=y)
                 elif offset_x or offset_y:
-                    layer.setdefault("variants", {})[aspect] = {**geometry, "x": x, "y": y}
+                    _write_layer_geometry(layer, {**geometry, "x": x, "y": y}, aspect)
 
         self._commit(mutate)
         return result
@@ -1391,7 +1550,7 @@ class SceneAuthoringSession:
                     if aspect == BASE_ASPECT:
                         layer[axis] = position
                     else:
-                        layer.setdefault("variants", {})[aspect] = {**rectangle, axis: position}
+                        _write_layer_geometry(layer, {**rectangle, axis: position}, aspect)
                 position += rectangle[size] + gap
 
         self._commit(mutate)
@@ -1473,10 +1632,7 @@ class SceneAuthoringSession:
 
         def mutate(data: dict[str, Any]) -> None:
             layer = self._editable(data, layer_id)
-            if aspect == BASE_ASPECT:
-                layer.update(values)
-            else:
-                layer.setdefault("variants", {})[aspect] = dict(values)
+            _write_layer_geometry(layer, values, aspect)
 
         self._commit(mutate)
         return self.layer(layer_id)
@@ -2066,9 +2222,12 @@ def compile_scene(
                     "y": geometry["y"],
                     "width": geometry["w"],
                     "height": geometry["h"],
+                    **({"transform": geometry["transform"]} if "transform" in geometry else {}),
                 }
                 for aspect, geometry in layer["variants"].items()
             }
+        if "transform" in layer:
+            element["layout"]["transform"] = layer["transform"]
         if anchor := layer.get("anchor"):
             x, y = LAYER_ANCHORS[anchor]
             element["anchor"] = {
