@@ -16258,3 +16258,19 @@ variantes passou com 6 testes. A captura da biblioteca foi conferida em
 independência, fronteiras e catálogo passaram. A suíte integral permanece
 pendente enquanto o Fôlego mede outra suíte ativa. Instalação e boot ficam
 para o aceite físico final.
+
+## 2026-11-28 — Studio: recuperação do original da Cena
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Restaurar original ausente ou alterado | `883da0ad` | Identidade verificada, reabertura, exportação deduplicada e preservação de revisão, rascunho e vínculos, inclusive em falha de escrita ou troca concorrente |
+| Acionar recuperação pela interface e pela ponte | `a5492e70` | Qt offscreen em 1024×740, arquivo diferente recusado e duas camadas renderizadas de novo após a escolha da cópia exata |
+
+Passaram 86 testes focados no ambiente de desenvolvimento isolado.
+A seleção de arquivo da interface do sistema foi simulada no E2E. A
+ponte HTTP, a publicação do original e a decodificação das duas imagens
+foram exercitadas. A captura `studio-original-restored.png` ficou em
+`build/visual-evidence/studio-scene/`. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A última admissão da integral aguardava
+outra carga ativa no Fôlego. O PR #269 mantém os oito checks verdes no
+SHA remoto `c78acaad`. Instalação e boot ficam no aceite físico final.

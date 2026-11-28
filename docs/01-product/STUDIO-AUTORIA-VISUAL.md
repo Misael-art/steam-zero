@@ -29,7 +29,7 @@ do produto usam PNGs sintéticos gerados em tempo de execução.
 | Inspetor em pixels de referência de um palco 1280 × 720; o documento continua normalizado. Geometria exata (`set-geometry`), tipografia de texto (`style`: tamanho relativo à altura, cor `#rrggbb`, peso, alinhamento, família), renomear, copiar/colar/duplicar (área de transferência da sessão, IDs novos, deslocamento de 2 %), remoção múltipla, renomear/remover cena. Texto legado recebe a tipografia padrão na validação; `style` em imagem é recusado. | Valores legíveis com unidade junto do controle; recusa mantém documento e histórico, e os campos voltam ao valor do documento. | `set_geometry`, `set_text`, `validate_text_style`, `copy`/`paste`/`duplicate`, `remove_layers`, `rename_scene`/`remove_scene` |
 | Alterações pendentes e rascunho: `dirty` compara com a última revisão salva ou aberta. Cada edição aceita grava `<projeto>.scene.draft.json`; salvar promove e retira o rascunho. Um rascunho anterior diferente fica **pendente**: não é sobrescrito por edições novas nem por salvar até o autor recuperar (edição desfazível) ou descartar. Falha ao gravar o rascunho não reprova a edição e aparece como aviso. `create` recusa projeto já salvo; o editor abre o salvo. Fechar com alterações pede Salvar e fechar / Fechar e manter rascunho / Continuar. | Fechamento, queda do processo ou falha de escrita não perdem o que o autor viu; nunca há sobrescrita silenciosa. | `SceneStudioService._write_draft`, `_draft_pending`, operações `restore-draft`/`discard-draft`, `sceneCloseGuard` |
 | Compilação para o renderer comum: `compile_scene` traduz a cena para o IR de cena compilada que o `SceneEsdeView` do Launcher já desenha (layout normalizado, `source` por master, `fontSize`/cor de texto). `SceneStudioService.compiled` lê somente a revisão **salva** e informa o hash dela. Recursos que esse renderer ainda não executa (receita de cor, `cover`, ponto focal, alinhamento/família/peso de texto) e mestres ausentes/alterados saem como perdas por camada, com estado `partial`. | Preview e Launcher devem consumir a mesma revisão persistida pelo mesmo componente (seção 22.10); perdas explícitas em vez de paridade presumida (22.8). | `compile_scene`, `SceneStudioService.compiled` |
-| Bridge: rotas allowlisted `/studio/scene/{create,load,list,import-media,transact,save}` e `/journey/studio/{removal-impact,natures}`; novas operações de Jornada entram em `_JOURNEY_OPERATION_FIELDS`. | Mesmo regime das rotas existentes: chaves exatas, recusa estruturada "nenhuma mudança foi feita". | `desktop_ui.py`, `desktop_contracts.py` |
+| Bridge: rotas allowlisted `/studio/scene/{create,load,list,import-media,restore-media,transact,save}` e `/journey/studio/{removal-impact,natures}`; novas operações de Jornada entram em `_JOURNEY_OPERATION_FIELDS`. | Mesmo regime das rotas existentes: chaves exatas, recusa estruturada "nenhuma mudança foi feita". | `desktop_ui.py`, `desktop_contracts.py` |
 
 ## Critérios de aceite
 
@@ -216,6 +216,20 @@ até 32 dependências, 256 recursos de tema e o orçamento compartilhado de
 A importação confere revisões e hashes antes de publicar. Se já houver outra
 revisão com o mesmo ID, o Studio recusa a cópia e preserva a revisão local.
 Dependências idênticas são reutilizadas e a Jornada importada continua editável.
+
+### Recuperar originais da Cena
+
+Na biblioteca, marque **Só indisponíveis** para localizar originais ausentes
+ou alterados. Selecione um item para abrir **Restaurar original**. O mesmo
+comando aparece no inspetor de uma camada vinculada à mídia indisponível.
+Escolha uma cópia exata do original. A conferência usa SHA-256, tamanho e
+metadados do arquivo. A cópia pode ter outro nome ou estar em outra pasta.
+
+Uma recuperação bem-sucedida mantém os IDs das camadas e do original, as
+receitas e o histórico. A revisão salva e o rascunho permanecem idênticos.
+Todas as camadas que referenciam o original voltam a usá-lo. O Launcher
+encontra a mídia quando volta a carregar a Cena salva, e a exportação
+volta a incluir o original uma única vez.
 
 ### Áudio e vídeo da Cena
 

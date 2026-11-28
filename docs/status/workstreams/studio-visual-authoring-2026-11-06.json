@@ -65,6 +65,6 @@
     "src/steamzero/ui/qml/StudioSceneTimeline.qml",
     "src/steamzero/ui/qml/SceneMediaPlayer.qml"
   ],
-  "nextAction": "Checkpoint local 8132a745 e 2906767b sobre 22b86e51. Busca, filtros, navegação e inserção por teclado em 1024×740, reabertura da revisão e fallback de mídia verificados em fonte. Preservada a assunção serial da prova check_theme_scene_runtime_e2e.qml da WS-2026-10-STUDIO-DRAFT-HISTORY. Avançar na recuperação de mídia indisponível. A suíte integral aguarda margem após a carga concorrente. Instalação e boot no aceite final.",
+  "nextAction": "Checkpoint local 883da0ad e a5492e70 sobre 1cea1e5d. Recuperação do original indisponível testada pela biblioteca e pelo inspetor com 86 testes focados. Retomar a integral após a carga medida pelo Fôlego e conferir o gate visual canônico do SHA enviado. Continuar a autoria de composição em fonte. Instalação e boot no aceite final.",
   "updatedAt": "2026-11-28"
 }
