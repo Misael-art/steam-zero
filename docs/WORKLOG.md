@@ -16229,3 +16229,18 @@ memória. O runner conferiu o estado XDG real. As novas avaliações ainda
 recusaram a integral por RAM insuficiente. O checkpoint permanece local
 e o avanço em fonte fica disponível pelo atalho de desenvolvimento.
 Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Studio: início e parada da reprodução
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Evento, atraso e limite por camada | `193be765` | Valores fora do contrato recusados, revisão preservada e configurações reabertas a partir do ZIP |
+| Seleção confirmada no renderer comum | `bce3866b` | Simulação no Studio, parada do player, revisão salva no Launcher e destaque RetroFE apenas quando a seleção é confirmada |
+
+A rodada focada passou com 80 testes em fonte, incluindo Qt offscreen,
+ponte HTTP, regressões do renderer importado e prova de áudio isolada.
+Ruff, formatação, mypy, independência, fronteiras e catálogo aprovados.
+O Fôlego adiou a integral porque havia outra suíte ativa no host. O PR
+#269 segue com oito checks verdes em `c78acaad`. O lote fica disponível
+pelo atalho de desenvolvimento. Instalação e boot ficam para o aceite
+físico final.

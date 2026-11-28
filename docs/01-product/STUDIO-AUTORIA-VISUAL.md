@@ -224,16 +224,26 @@ em um item da biblioteca ou arraste-o para inserir uma camada. A Cena guarda o
 original por SHA-256 e inclui o arquivo no ZIP da Jornada. A etapa que usa a
 Cena salva carrega a mesma configuração no Launcher.
 
-No inspetor, **Reprodução** ajusta volume, atraso desde a entrada e repetição.
+No inspetor, **Reprodução** permite iniciar a mídia **Ao entrar na cena** ou
+**Ao mudar a seleção**. Ajuste volume, repetição e atraso (até 15.000 ms
+após o evento). Use **Parar após** para limitar cada reprodução a até
+60.000 ms. O valor zero deixa a mídia tocar até o fim natural ou enquanto a
+cena estiver ativa, conforme a repetição. Camadas antigas conservam a
+reprodução automática.
+
 O vídeo pode acompanhar o clipe publicado pelo jogo selecionado. Nesse caso,
 o master do projeto volta a ser usado se a publicação estiver ausente ou
 falhar na decodificação. Uma Cena aceita até quatro camadas audiovisuais e
 mídias de até 8 MiB cada, dentro do orçamento existente do projeto.
 
-**Prévia audiovisual** reproduz a revisão em edição. O som começa desativado
-e pode ser habilitado pela opção **Ouvir na prévia**. Parar ou fechar libera
-os players. No Launcher, a reprodução pertence à Cena visível com seleção
-vigente. Movimento reduzido mantém a composição disponível sem reproduzir
+**Prévia audiovisual** reproduz a revisão em edição. Use **Simular mudança
+de seleção** para conferir as camadas disparadas por esse evento. O som
+começa desativado e pode ser habilitado pela opção **Ouvir na prévia**.
+Parar ou fechar libera os players. No Launcher, a confirmação da nova
+seleção dispara a animação de destaque e a trilha. O atraso da trilha
+é contado a partir desse evento. A seleção inicial serve de referência.
+Ao sair da cena, os players são liberados. Movimento reduzido
+mantém a composição disponível sem reproduzir
 vídeo. QtMultimedia ausente, erro de decodificação ou falta de saída de áudio
 aparecem como indisponibilidade na prévia.
 

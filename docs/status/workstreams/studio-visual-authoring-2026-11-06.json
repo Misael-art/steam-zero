@@ -55,6 +55,7 @@
     "src/steamzero/ui/qml/SceneEsdeView.qml",
     "src/steamzero/ui/qml/launcher/LauncherCinema.qml",
     "tests/qml/launcher/check_launcher_journey.qml",
+    "tests/qml/check_theme_scene_runtime_e2e.qml",
     "src/steamzero/launcher/app.py",
     "tests/qml/check_experience_journey_bridge_e2e.qml",
     "tests/qml/check_theme_editor_import.qml",
@@ -64,6 +65,6 @@
     "src/steamzero/ui/qml/StudioSceneTimeline.qml",
     "src/steamzero/ui/qml/SceneMediaPlayer.qml"
   ],
-  "nextAction": "Checkpoint local 07ae5bc5 e 9e62fec0 sobre 1733b6e6. Camadas audiovisuais testadas em fonte com reabertura, ZIP e renderer comum. A integral pelo Fôlego foi interrompida a 27% pela reserva de RAM. Retomar o gate quando houver margem. Instalação e boot no aceite final.",
+  "nextAction": "Checkpoint local 193be765 e bce3866b sobre 82af9f2b, com 80 testes focados verdes em fonte. Assunção serial da prova check_theme_scene_runtime_e2e.qml da WS-2026-10-STUDIO-DRAFT-HISTORY para evidenciar destaque e reprodução na seleção confirmada. Integral aguardando a suíte concorrente medida pelo Fôlego. Continuar a autoria em fonte. Instalação e boot no aceite final.",
   "updatedAt": "2026-11-28"
 }
