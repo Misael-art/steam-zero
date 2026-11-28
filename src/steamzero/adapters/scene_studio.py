@@ -304,6 +304,55 @@ class SceneStudioService:
             raise sa.SceneAuthoringError("ID de mídia inválido")
         return self._masters_dir() / media_id
 
+    def restore_media(self, token: str, media_id: str, source: Path) -> dict[str, Any]:
+        """Restore the exact master bytes without editing the document or its history."""
+        with self._lock:
+            _project, session = self._get(token)
+            target = self.master_path(media_id)
+            master = next(
+                (row for row in session.document["masters"] if row["id"] == media_id), None
+            )
+            if master is None:
+                raise sa.SceneAuthoringError("o original não pertence a este projeto")
+            if self.root.is_symlink() or target.parent.is_symlink():
+                raise sa.SceneAuthoringError("armazenamento de mídias indisponível")
+            try:
+                data = read_portable_file(source, sa.MAX_MASTER_BYTES)
+            except OSError as exc:
+                raise sa.SceneAuthoringError("não foi possível ler o arquivo escolhido") from exc
+            validate_portable_master(master, data)
+            try:
+                previous = read_portable_file(target, sa.MAX_MASTER_BYTES)
+            except FileNotFoundError:
+                fs.write_atomic(target, data, must_not_exist=True)
+            else:
+                if previous != data:
+                    self._repair_master(target, previous, data)
+            return self.snapshot(token)
+
+    @staticmethod
+    def _repair_master(target: Path, previous: bytes, data: bytes) -> None:
+        # Stage the original before moving the damaged entry. A conflicting
+        # entry is returned to its slot, never overwritten by the repair.
+        staged = fs.write_tmp(target.parent, data)
+        try:
+            custody = fs.take_custody(target, target.parent)
+            try:
+                if (
+                    custody is not None
+                    and read_portable_file(custody, sa.MAX_MASTER_BYTES) != previous
+                ):
+                    raise sa.SceneAuthoringError("o original local mudou durante a recuperação")
+                fs.publish_link(staged, target)
+            except (OSError, sa.SceneAuthoringError, SteamZeroError):
+                if custody is not None:
+                    fs.return_custody(custody, target)
+                raise
+            if custody is not None:
+                fs.release_custody(custody)
+        finally:
+            fs.discard_tmp(staged)
+
     def transact(self, token: str, operation: str, payload: Mapping[str, Any]) -> dict[str, Any]:
         with self._lock:
             project_id, session = self._get(token)

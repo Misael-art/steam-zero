@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import errno
 import struct
 import wave
 from pathlib import Path
@@ -11,6 +12,7 @@ import pytest
 
 from steamzero.adapters.journey_public import journey_public_field_types
 from steamzero.adapters.scene_studio import SceneStudioService, sniff_image
+from steamzero.core import fs
 from steamzero.domain.scene_authoring import SCENE_TEXT_FIELDS, SceneAuthoringError
 
 
@@ -62,6 +64,122 @@ def _png(width: int, height: int) -> bytes:
         + struct.pack(">II", width, height)
         + b"\x08\x02\x00\x00\x00"
     )
+
+
+@pytest.mark.parametrize("damage", ["missing", "changed"])
+def test_restore_master_preserves_document_draft_and_export(tmp_path: Path, damage: str) -> None:
+    root = tmp_path / "scenes"
+    service = SceneStudioService(root)
+    project = "org.test.restore"
+    session = service.create(project, "Recuperação")["sessionId"]
+    original = tmp_path / "backup.png"
+    original.write_bytes(_png(64, 36))
+    media_id = service.import_media(session, original, origin="library")["mediaId"]
+    layer = service.transact(session, "drop", {"mediaId": media_id, "x": 0.5, "y": 0.5})
+    service.transact(session, "duplicate", {"layerIds": layer["selection"]})
+    service.save(session)
+    project_file = root / f"{project}.scene.json"
+    revision = service.compiled(project, "scene-1")["revision"]
+    saved_bytes = project_file.read_bytes()
+    service.transact(session, "add-text", {"text": "Rascunho", "x": 0.2, "y": 0.2})
+    draft_file = root / f"{project}.scene.draft.json"
+    draft_bytes = draft_file.read_bytes()
+    target = service.master_path(media_id)
+    if damage == "missing":
+        target.unlink()
+    else:
+        target.write_bytes(b"damaged")
+    before = service.snapshot(session)
+    assert before["media"][0]["status"] == damage
+    assert service.compiled(project, "scene-1")["fidelity"]["state"] == "partial"
+
+    unrelated = tmp_path / "another.png"
+    unrelated.write_bytes(_png(65, 36))
+    with pytest.raises(SceneAuthoringError, match="identidade ou tamanho"):
+        service.restore_media(session, media_id, unrelated)
+    other_session = service.create("org.test.other-restore", "Outro projeto")["sessionId"]
+    with pytest.raises(SceneAuthoringError, match="não pertence"):
+        service.restore_media(other_session, media_id, original)
+    assert service.snapshot(session)["media"][0]["status"] == damage
+
+    restored = service.restore_media(session, media_id, original)
+    for field in ("document", "selection", "history", "dirty", "draft"):
+        assert restored[field] == before[field]
+    assert restored["media"][0]["status"] == "available"
+    assert project_file.read_bytes() == saved_bytes
+    assert draft_file.read_bytes() == draft_bytes
+    inode = target.stat().st_ino
+    service.restore_media(session, media_id, original)
+    assert target.stat().st_ino == inode
+
+    compiled = service.compiled(project, "scene-1")
+    assert compiled["revision"] == revision
+    assert {item["source"] for item in compiled["scene"]["views"][0]["elements"]} == {
+        target.as_uri()
+    }
+    exported, masters = service.export_projects({project: {"scene-1"}})
+    assert exported == {project: saved_bytes}
+    assert masters == {media_id: original.read_bytes()}
+    reopened = service.load(project)
+    assert reopened["media"][0]["status"] == "available"
+    assert reopened["draft"]["pending"]
+    assert [layer["mediaId"] for layer in reopened["document"]["scenes"][0]["layers"]] == [
+        media_id,
+        media_id,
+    ]
+
+
+def test_restore_master_returns_custody_on_failed_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = SceneStudioService(tmp_path / "scenes")
+    session = service.create("org.test.restore-failure", "Oficina")["sessionId"]
+    original = tmp_path / "original.png"
+    original.write_bytes(_png(32, 32))
+    media_id = service.import_media(session, original, origin="folder")["mediaId"]
+    target = service.master_path(media_id)
+    target.write_bytes(b"damaged")
+    with monkeypatch.context() as patch:
+
+        def disk_full(_staged: Path, _target: Path) -> None:
+            assert not _target.exists()
+            raise OSError(errno.ENOSPC, "disk full")
+
+        patch.setattr(fs, "publish_link", disk_full)
+        with pytest.raises(OSError, match="disk full"):
+            service.restore_media(session, media_id, original)
+        assert target.read_bytes() == b"damaged"
+        assert list(target.parent.iterdir()) == [target]
+
+    assert service.restore_media(session, media_id, original)["media"][0]["status"] == "available"
+
+
+def test_restore_master_preserves_an_entry_that_changed_during_repair(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    service = SceneStudioService(tmp_path / "scenes")
+    session = service.create("org.test.restore-race", "Oficina")["sessionId"]
+    original = tmp_path / "original.png"
+    original.write_bytes(_png(32, 32))
+    media_id = service.import_media(session, original, origin="folder")["mediaId"]
+    target = service.master_path(media_id)
+    target.write_bytes(b"damaged")
+    take_custody = fs.take_custody
+    concurrent = tmp_path / "external.png"
+    concurrent.write_bytes(b"external file")
+
+    def replace_before_custody(path: Path, holding: Path) -> Path | None:
+        # The changed entry is checked after custody, without following its target.
+        path.unlink()
+        path.symlink_to(concurrent)
+        return take_custody(path, holding)
+
+    monkeypatch.setattr(fs, "take_custody", replace_before_custody)
+    with pytest.raises(OSError):
+        service.restore_media(session, media_id, original)
+    assert target.readlink() == concurrent
+    assert concurrent.read_bytes() == b"external file"
+    assert list(target.parent.iterdir()) == [target]
 
 
 def test_sniff_png_jpeg_webp_and_refusal() -> None:

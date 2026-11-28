@@ -40,6 +40,7 @@ Item {
     property string libraryQuery: ""
     property string libraryOrigin: ""
     property string libraryType: ""
+    property bool libraryUnavailableOnly: false
     property bool gridVisible: false
     property bool snapEnabled: true
     // 0 = ajustar à janela; outros valores = escala sobre a referência 1280 × 720.
@@ -186,11 +187,14 @@ Item {
             out[report[i].mediaId] = report[i].status
         return out
     }
+    readonly property bool hasUnavailableMedia: masters.some(master => editor.mediaIssue(master.id) !== "")
+    onHasUnavailableMediaChanged: if (!hasUnavailableMedia) libraryUnavailableOnly = false
     readonly property var filteredMasters: {
         const query = editor.libraryQuery.trim().toLowerCase()
         return masters.filter(item =>
             (editor.libraryOrigin === "" || item.origin === editor.libraryOrigin)
             && (editor.libraryType === "" || item.mediaType.startsWith(editor.libraryType + "/"))
+            && (!editor.libraryUnavailableOnly || editor.mediaIssue(item.id) !== "")
             && String(item.name).toLowerCase().includes(query))
     }
     readonly property var filteredLogos: filteredMasters.filter(item => item.mediaType.startsWith("image/"))
@@ -291,6 +295,32 @@ Item {
                  editor.notice = qsTr("Mídia disponível na biblioteca do projeto.")
                  if (dropAt && result.mediaId)
                      editor.edit("drop", {mediaId: result.mediaId, x: dropAt.x, y: dropAt.y})
+             })
+    }
+
+    function mediaIssue(mediaId) {
+        const status = editor.mediaStatus[mediaId]
+        return status === "missing" || status === "changed" ? status : ""
+    }
+
+    function openMediaRecovery(mediaId) {
+        if (!snapshot || busy || mediaIssue(mediaId) === "") return
+        const master = masters.find(row => row.id === mediaId)
+        if (!master) return
+        mediaRecovery.sessionId = snapshot.sessionId
+        mediaRecovery.master = master
+        mediaRecovery.open()
+    }
+
+    function restoreMedia(sessionId, mediaId, url) {
+        if (snapshot?.sessionId !== sessionId || !String(url).startsWith("file://")) return
+        const path = decodeURIComponent(String(url).replace(/^file:\/\/(?:localhost)?/, ""))
+        call("studio.scene.restore-media", {sessionId: sessionId, mediaId: mediaId, path: path},
+             function(result) {
+                 if (editor.snapshot?.sessionId !== sessionId) return
+                 editor.apply(result)
+                 if (editor.mediaStatus[mediaId] === "available")
+                     editor.notice = qsTr("Original restaurado. As camadas vinculadas já podem usá-lo.")
              })
     }
 
@@ -746,6 +776,15 @@ Item {
                             }
                         }
                     }
+                    CheckBox {
+                        objectName: "sceneLibraryUnavailable"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        visible: editor.hasUnavailableMedia
+                        text: qsTr("Só indisponíveis")
+                        checked: editor.libraryUnavailableOnly
+                        onToggled: editor.libraryUnavailableOnly = checked
+                    }
                     GridView {
                         id: libraryGrid
                         objectName: "sceneLibraryList"
@@ -758,12 +797,15 @@ Item {
                         activeFocusOnTab: count > 0
                         Accessible.role: Accessible.List
                         Accessible.name: qsTr("Mídias encontradas")
-                        Keys.onReturnPressed: insertMedia(currentIndex)
-                        Keys.onEnterPressed: insertMedia(currentIndex)
-                        Keys.onSpacePressed: insertMedia(currentIndex)
-                        function insertMedia(index) {
+                        Keys.onReturnPressed: activateMedia(currentIndex)
+                        Keys.onEnterPressed: activateMedia(currentIndex)
+                        Keys.onSpacePressed: activateMedia(currentIndex)
+                        function activateMedia(index) {
                             const master = editor.filteredMasters[index]
-                            if (master)
+                            if (!master) return
+                            if (editor.mediaIssue(master.id) !== "")
+                                editor.openMediaRecovery(master.id)
+                            else
                                 editor.edit("drop", {mediaId: master.id, x: 0.5, y: 0.5})
                         }
 
@@ -772,6 +814,7 @@ Item {
                             id: cell
                             required property var modelData
                             required property int index
+                            readonly property string issue: editor.mediaIssue(modelData.id)
                             width: libraryGrid.cellWidth
                             height: libraryGrid.cellHeight
                             Rectangle {
@@ -792,14 +835,14 @@ Item {
                                 Drag.hotSpot.y: width / 2
                                 Accessible.role: Accessible.Button
                                 Accessible.focused: keyboardFocus
-                                Accessible.name: qsTr("%1 %2. Inserir no centro")
-                                    .arg(editor.mediaLabel(cell.modelData.mediaType)).arg(cell.modelData.name)
-                                Accessible.onPressAction: libraryGrid.insertMedia(cell.index)
+                                Accessible.name: cell.issue !== "" ? qsTr("Restaurar o original de %1").arg(cell.modelData.name)
+                                    : qsTr("%1 %2. Inserir no centro").arg(editor.mediaLabel(cell.modelData.mediaType)).arg(cell.modelData.name)
+                                Accessible.onPressAction: libraryGrid.activateMedia(cell.index)
                                 Image {
                                     x: 6; y: 6
                                     width: parent.width - 12
                                     height: width * 0.7
-                                    visible: cell.modelData.mediaType.startsWith("image/")
+                                    visible: cell.issue === "" && cell.modelData.mediaType.startsWith("image/")
                                     source: visible ? editor.masterUrl(cell.modelData.id) : ""
                                     fillMode: Image.PreserveAspectCrop
                                     asynchronous: true
@@ -808,9 +851,14 @@ Item {
                                 }
                                 Label {
                                     anchors.centerIn: parent
-                                    visible: !cell.modelData.mediaType.startsWith("image/")
-                                    text: editor.mediaLabel(cell.modelData.mediaType)
-                                    color: editor.accentColor
+                                    width: parent.width - 8
+                                    horizontalAlignment: Text.AlignHCenter
+                                    wrapMode: Text.WordWrap
+                                    visible: cell.issue !== "" || !cell.modelData.mediaType.startsWith("image/")
+                                    text: cell.issue === "changed" ? qsTr("Original alterado")
+                                        : cell.issue === "missing" ? qsTr("Original ausente")
+                                        : editor.mediaLabel(cell.modelData.mediaType)
+                                    color: cell.issue === "" ? editor.accentColor : editor.errorColor
                                     font.bold: true
                                 }
                                 Text {
@@ -821,17 +869,16 @@ Item {
                                     elide: Text.ElideRight
                                     color: editor.textColor
                                     font.pixelSize: Math.round(12 * editor.visualScale)
-                                    text: cell.modelData.name + (editor.mediaStatus[cell.modelData.id] !== "available"
-                                        ? qsTr(" · indisponível") : "")
+                                    text: cell.modelData.name
                                 }
                                 MouseArea {
                                     id: tileDrag
                                     anchors.fill: parent
-                                    drag.target: tile
-                                    cursorShape: Qt.OpenHandCursor
+                                    drag.target: cell.issue === "" ? tile : null
+                                    cursorShape: cell.issue === "" ? Qt.OpenHandCursor : Qt.PointingHandCursor
                                     onClicked: {
                                         libraryGrid.currentIndex = cell.index
-                                        libraryGrid.insertMedia(cell.index)
+                                        libraryGrid.activateMedia(cell.index)
                                     }
                                     onReleased: {
                                         tile.Drag.drop()
@@ -847,7 +894,7 @@ Item {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         text: qsTr("Criar wheel com estes logos")
-                        enabled: !!editor.snapshot && editor.filteredLogos.length >= 2
+                        enabled: !!editor.snapshot && !editor.libraryUnavailableOnly && editor.filteredLogos.length >= 2
                             && editor.filteredLogos.length <= 12
                         ToolTip.visible: hovered
                         ToolTip.text: qsTr("Uma wheel usa cada logo uma vez; laterais e centro são receitas sobre o mesmo original (2 a 12 logos).")
@@ -859,7 +906,9 @@ Item {
                         wrapMode: Text.WordWrap
                         color: editor.mutedColor
                         font.pixelSize: Math.round(12 * editor.visualScale)
-                        text: editor.masters.length === 0
+                        text: editor.libraryUnavailableOnly && editor.filteredMasters.length > 0
+                            ? qsTr("Selecione uma mídia indisponível para restaurar o original.")
+                            : editor.masters.length === 0
                             ? qsTr("Traga mídia da biblioteca ou arraste arquivos para cá.")
                             : editor.filteredMasters.length === 0
                             ? qsTr("Nenhuma mídia corresponde aos filtros.")
@@ -1502,6 +1551,16 @@ Item {
                             wrapMode: Text.WordWrap
                             color: editor.mutedColor
                             text: qsTr("%1 camadas na seleção. Arraste uma delas para mover o grupo.").arg(editor.selection.length)
+                        }
+                        Button {
+                            objectName: "sceneRestoreSelectedMedia"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.minimumHeight: editor.minimumInteractiveTarget
+                            visible: editor.mediaIssue(editor.selectedLayer?.mediaId || "") !== ""
+                            enabled: !editor.busy
+                            text: qsTr("Restaurar original…")
+                            onClicked: editor.openMediaRecovery(editor.selectedLayer.mediaId)
                         }
 
                         // Geometria
@@ -2496,6 +2555,70 @@ Item {
                     onClicked: { closeGuard.close(); editor.save(function() { editor.closeRequested() }) }
                 }
             }
+        }
+    }
+
+    ThemedDialog {
+        id: mediaRecovery
+        objectName: "sceneMediaRecovery"
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(editor.width - 48, 460)
+        padding: 18
+        title: qsTr("Restaurar original")
+        surfaceColor: editor.surfaceColor
+        raisedColor: editor.raisedColor
+        borderColor: editor.borderColor
+        textColor: editor.textColor
+        mutedColor: editor.mutedColor
+        accentColor: editor.accentColor
+        visualScale: editor.visualScale
+        property string sessionId: ""
+        property var master: null
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                textFormat: Text.PlainText
+                text: mediaRecovery.master?.name || ""
+                color: editor.textColor
+                font.bold: true
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: editor.mutedColor
+                text: qsTr("Escolha uma cópia exata do arquivo original. O Studio confere o conteúdo e recupera todas as camadas que usam essa mídia.")
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                    Layout.minimumHeight: editor.minimumInteractiveTarget
+                    text: qsTr("Cancelar")
+                    onClicked: mediaRecovery.close()
+                }
+                Button {
+                    objectName: "sceneChooseMediaRecoveryFile"
+                    Layout.minimumHeight: editor.minimumInteractiveTarget
+                    text: qsTr("Escolher arquivo…")
+                    highlighted: true
+                    onClicked: recoveryFile.open()
+                }
+            }
+        }
+    }
+    FileDialog {
+        id: recoveryFile
+        objectName: "sceneMediaRecoveryFile"
+        title: qsTr("Localizar o arquivo original")
+        fileMode: FileDialog.OpenFile
+        onAccepted: {
+            const session = mediaRecovery.sessionId
+            const mediaId = mediaRecovery.master?.id || ""
+            mediaRecovery.close()
+            if (mediaId !== "") editor.restoreMedia(session, mediaId, selectedFile)
         }
     }
 
