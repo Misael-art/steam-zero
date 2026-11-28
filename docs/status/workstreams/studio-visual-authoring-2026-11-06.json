@@ -21,7 +21,10 @@
     "docs/01-product/STUDIO-AUTORIA-VISUAL.md",
     "docs/status/items/studio-visual-authoring.json",
     "docs/status/workstreams/studio-visual-authoring-2026-11-06.json",
-    "docs/09-operations/evidence/2026-11-06-studio-autoria-visual"
+    "docs/09-operations/evidence/2026-11-06-studio-autoria-visual",
+    "tests/integration/test_launcher_authored_scene.py",
+    "tests/qml/check_studio_scene_renderer_parity.qml",
+    "docs/09-operations/evidence/2026-11-28-studio-scene-renderer-parity"
   ],
   "sharedPaths": [
     "src/steamzero/domain/experience_journey.py",
@@ -34,8 +37,10 @@
     "src/steamzero/adapters/launcher_ui.py",
     "src/steamzero/ui/qml/launcher/LauncherMain.qml",
     "src/steamzero/ui/qml/launcher/LauncherJourney.qml",
-    "tests/unit/test_launcher_journey_runtime.py"
+    "tests/unit/test_launcher_journey_runtime.py",
+    "src/steamzero/ui/qml/SceneEsdeView.qml",
+    "src/steamzero/launcher/app.py"
   ],
-  "nextAction": "Executor central único (claude-central-executor), branch codex/product-recovery-2026-10-16. Lote 1 da Cena com focados verdes; integral local pendente de margem do Fôlego (RAM). Digests de SZ-THEME-ENGINE, SZ-THEME-IMPORT-RETROFE, SZ-THEME-IMPORT-SURFACE, SZ-THEME-STUDIO e SZ-UI-DESKTOP-AUDIT renovados por escopo amplo de diretório (StudioSceneEditor.qml, ThemeEditorPanel.qml, scene_authoring.py); sem promoção de eixos. Retomar pela seção 'Próximo lote' de docs/01-product/STUDIO-AUTORIA-VISUAL.md.",
+  "nextAction": "Executor central único, branch codex/product-recovery-2026-10-16. Cessão serial RETROSPECTIVA de 2026-11-28, registrada depois das edições e não antes: src/steamzero/ui/qml/SceneEsdeView.qml (fit/ponto focal/receita/tipografia nativos do IR, sem mudar o IR importado) e src/steamzero/launcher/app.py (ramo authored-scene em resolve_journey_theme), das frentes WS-2026-10-JOURNEY-LAUNCHER-SESSION/WS-2026-10-STUDIO-DRAFT-HISTORY, sem executor concorrente; devolução após o merge. Lote 2 com focados e 120 regressões verdes; integral local aguardando margem do Fôlego.",
   "updatedAt": "2026-11-28"
 }

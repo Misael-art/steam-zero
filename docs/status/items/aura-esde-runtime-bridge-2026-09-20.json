@@ -18,7 +18,7 @@
     "tests/unit/test_desktop_dashboard.py",
     "docs/09-operations/evidence/2026-09-21-aura-harmonization"
   ],
-  "scopeDigest": "8a27f12d7b7a1fa976dd117a585f1818e8ef253fc9024d364a5ec85c73e44221",
+  "scopeDigest": "5e7f477780ca5f3a0e71e911208be121410618e2adff586b0b5eaf0ff030f000",
   "dependsOn": [
     "SZ-THEME-ENGINE",
     "SZ-AURA-LAUNCHER"

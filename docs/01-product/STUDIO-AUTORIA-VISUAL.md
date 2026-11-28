@@ -64,28 +64,25 @@ O teste Qt exige `qmltestrunner` do Qt 6 (`--ui` no bootstrap do Arch/Manjaro).
 No Manjaro o binário Qt 6 é `/usr/lib/qt6/bin/qmltestrunner`; o `qmltestrunner`
 do `PATH` pode ser de outra versão.
 
-### Próximo lote: a cena de autoria no Launcher
+### Cena de autoria no Launcher (lote 2, 2026-11-28)
 
-A cena criada pelo Studio ainda não é escolhida por uma etapa da Jornada nem
-desenhada pelo Launcher. O compilador e a leitura da revisão salva já existem
-(`compile_scene`, `SceneStudioService.compiled`). Faltam, nesta ordem:
+A etapa de menu aceita a aparência `{"mode": "authored-scene", "projectId",
+"sceneId"}` (v3; usar esse modo migra um v2). O inspetor da Jornada lista as
+cenas **salvas** (`authoredScenes`) e aplica "Usar cena do Studio". A prévia
+(`desktop_ui`, engine-preview) e o Launcher (`resolve_journey_theme`) chamam o
+mesmo `resolve_journey_authored_scene`: `compiledScene` da revisão salva, hash
+(`sceneRevision`) e perdas. A cobertura usa a chave
+`authored:<projectId>/<sceneId>` (`scene_reference_key`), separada das cenas
+RetroFE. O `SceneEsdeView` executa os campos nativos do IR: `fit` com `cover`
+exato pelo ponto focal (mesmo cálculo no editor), efeitos da receita pelo
+`MediaMultiEffectRenderer` e tipografia (peso, família, alinhamento, quebra).
+No renderer de software o elemento é observado como `partial`. Provas e
+capturas: [paridade Studio × renderer](../09-operations/evidence/2026-11-28-studio-scene-renderer-parity/README.md).
 
-1. `experience-journey-v3`: aparência de menu `{"mode": "authored-scene",
-   "projectId", "sceneId"}` ao lado de `imported-scene`, com diagnóstico de
-   referência ausente em `experience_journey` (mesmo padrão de
-   `imported-scene-unavailable`).
-2. Resolver do Launcher (`launcher/app.py`, `resolve_journey_theme`) e da
-   prévia (`desktop_ui.py`, engine-preview) publicam `compiledScene` a partir de
-   `SceneStudioService.compiled`, com `sceneFidelity` e a revisão (hash).
-   O `LauncherCinema`/`SceneEsdeView` já desenham esse IR.
-3. Seletor "Composição visual" no inspetor da Jornada lista projetos/cenas de
-   autoria; "Editar aparência na Cena" abre o editor no projeto escolhido.
-4. Fechar as perdas no renderer comum (receita de cor pelo
-   `MediaMultiEffectRenderer`, `cover` e ponto focal, alinhamento/família/peso
-   de texto) e provar pela mesma captura no Studio e no Launcher.
-
-`launcher/app.py`, `SceneEsdeView.qml` e `LauncherCinema.qml` pertencem a outras
-frentes: registre a cessão serial antes de editar.
+Próximos critérios do Studio, em ordem: receitas/efeitos e timeline com
+keyframes expostos no inspetor da Cena; a wheel da seção 22.5 montada pela
+Cena; recorte e máscara; breakpoints e variantes por proporção; ações e dados
+tipados dos serviços em camadas (slots).
 
 Próxima ação de instalação: candidata governada e prova instalada dos critérios
 2–4 quando o proprietário liberar a autenticação.
