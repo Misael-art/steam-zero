@@ -16499,3 +16499,18 @@ e status também passaram. O código do Launcher foi preservado em
 checkpoints locais. A admissão da integral recusou a carga por
 paginação ativa e RAM insuficiente após o pico estimado. O PR #269
 segue em `c78acaad` até a execução integral e o checkpoint de envio.
+
+## 2026-11-29 — Gate integral do Studio e do Launcher
+
+A árvore `a153c8d5` passou na integral com Qt 6.11.2 e 85,98% de
+cobertura de ramos. Foram 7.445 testes aprovados, 48 pulados e 24 avisos
+em 48min44s, com um job sob o Fôlego. Ruff, formatação, mypy, fronteiras,
+independência, lock de componentes, matriz de capacidades e status
+também passaram.
+
+O executável QML coincidiu com o SHA-256 do lock visual do CI. A execução
+em namespace manteve o UID do usuário, montou temporários privados em
+disco e usou os módulos multimídia da mesma versão. Os vinte testes do
+daemon passaram após corrigir o dono visível do temporário. O estado
+XDG foi preservado na integral. O checkpoint de envio reutiliza o PR
+#269. Instalação e boot ficam para o aceite final.

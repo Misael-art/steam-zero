@@ -73,6 +73,6 @@
     "tests/qml/golden/import-dialogs/esde",
     "tests/qml/golden/import-dialogs/retrofe"
   ],
-  "nextAction": "Assunção serial em 55c92806. Categorias, plataformas e índice verificados em fonte. Referências ES-DE e RetroFE atualizadas só no rótulo ZIP e verificadas no Qt 6.11.2. Fechar a integral e o PR #269. Instalação e boot no aceite final.",
+  "nextAction": "Acompanhar o CI do PR #269 no SHA enviado. Integral de a153c8d5 verde no Qt 6.11.2: 7.445 aprovados, 48 pulados e 85,98% de cobertura. Instalação e boot no aceite final.",
   "updatedAt": "2026-11-29"
 }
