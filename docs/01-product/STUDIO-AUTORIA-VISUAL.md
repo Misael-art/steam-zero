@@ -248,6 +248,15 @@ Se a mídia estiver ausente ou a decodificação falhar, o renderer mostra o
 master. O recorte manual pertence ao master. Cores, enquadramento e máscara
 continuam definidos pela receita da camada.
 
+Para montar um carrossel, selecione **Capa do jogo** como fonte e escolha a
+posição de cada camada em relação ao foco. Monte a capa central e as laterais
+nas dimensões de cada proporção. **Prévia com a biblioteca** usa a seleção
+publicada de jogos e permite trocar de item por clique, teclado ou pelos
+botões **Anterior** e **Próximo**. Uma posição sem capa usa a imagem de
+reserva da camada. Um catálogo curto ocupa os slots sem repetir jogos.
+O ZIP leva as posições e os masters da cena. As capas dos jogos são lidas
+da biblioteca quando o tema é aberto.
+
 As camadas de texto também podem voltar, pedir nova tentativa ou abrir partidas
 salvas. Voltar exige histórico, nova tentativa exige evento publicado e
 seleção vigente, e abrir partidas salvas exige a capacidade da sessão. Os
@@ -332,6 +341,15 @@ O vídeo pode acompanhar o clipe publicado pelo jogo selecionado. Nesse caso,
 o master do projeto volta a ser usado se a publicação estiver ausente ou
 falhar na decodificação. Uma Cena aceita até quatro camadas audiovisuais e
 mídias de até 8 MiB cada, dentro do orçamento existente do projeto.
+
+Use **Vídeo da biblioteca** para inserir um quadro ligado ao jogo em foco.
+Coloque abaixo dele uma camada de captura ou capa para servir de reserva.
+A captura continua visível até o primeiro quadro do clipe e volta a aparecer
+se o jogo estiver sem vídeo ou o clipe falhar. A prévia abre com o som
+desativado e libera o vídeo quando você a fecha. O backend Qt Quick por
+software mantém a imagem de reserva e informa essa limitação. Para conferir
+os quadros de vídeo em fonte, o atalho de desenvolvimento pode iniciar a
+Central com `STEAMZERO_DESKTOP_QT_QUICK_BACKEND=opengl`.
 
 **Prévia audiovisual** reproduz a revisão em edição. Use **Simular mudança
 de seleção** para conferir as camadas disparadas por esse evento. O som

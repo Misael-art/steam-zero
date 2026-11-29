@@ -16380,3 +16380,21 @@ privadas. Permanecem abertas as variantes por coleção, os estados de
 vídeo, as fontes externas, os eventos do layout e o carrossel contextual
 de capas. A nova integral ficou pendente por uma carga concorrente medida
 pelo Fôlego. Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Aeon Nox: carrossel de capas e vídeo da biblioteca
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Editar posições das capas e criar o quadro de vídeo | `5c638978` | Inspetor da Cena, persistência, cópia de camada e ZIP com vínculo contextual |
+| Navegar pelas capas da biblioteca e acompanhar a seleção com vídeo | `94043da7` | Qt pela ponte real, 144 testes focados, troca por clique e botões, reabertura e fallback |
+| Exibir vídeo na prévia e diagnosticar o modo software | `94043da7` | Preferência de backend testada na ponte. A prova offscreen com OpenGL confirmou pixels desenhados e dois clipes diferentes |
+
+O projeto Aeon Nox local conserva as duas cenas editáveis, com cinco slots
+de capa e o vídeo contextual em Jogos. O ZIP reabriu em perfil descartável
+com cinco capas e dois clipes da coleção local publicados no catálogo de prova.
+O terceiro jogo voltou à imagem de reserva. As capturas e o ZIP ficaram
+locais. O atalho de desenvolvimento passou a iniciar a Central em OpenGL.
+Ruff, formatação, mypy, independência, fronteiras, matriz de capacidades e
+catálogo passaram. O Fôlego adiou a integral por paginação ativa. O PR #269
+permanece em `c78acaad` até o checkpoint de envio. Instalação e boot ficam
+para o aceite físico final.

@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "packaged",
-  "scopeDigest": "b5ac0d87f04434928758f7fd769c3265620ddf6f5a557c78ea046e0bd464c7df",
+  "scopeDigest": "5a82339c01125e5a6ff7548e0fac2bc33e9c16f0f0fe7827a5050c6131f28931",
   "scopePaths": [
     "docs/01-product/THEME-ENGINE-AND-STUDIO.md",
     "src/steamzero/domain/asset_recipes.py",

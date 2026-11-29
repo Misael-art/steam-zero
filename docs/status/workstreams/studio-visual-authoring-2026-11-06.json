@@ -45,6 +45,7 @@
     "src/steamzero/domain/experience_journey.py",
     "src/steamzero/adapters/journey_studio.py",
     "src/steamzero/adapters/desktop_ui.py",
+    "tests/integration/test_desktop_ui_bridge.py",
     "src/steamzero/adapters/desktop_contracts.py",
     "src/steamzero/ui/qml/ExperienceJourneyPanel.qml",
     "src/steamzero/ui/qml/ThemeEditorPanel.qml",
@@ -66,6 +67,6 @@
     "src/steamzero/ui/qml/StudioSceneTimeline.qml",
     "src/steamzero/ui/qml/SceneMediaPlayer.qml"
   ],
-  "nextAction": "Sobre 753f3810, o checkpoint 390a27bd entrega abertura de projetos salvos e opacidade. 95 testes em fonte, abertura do Aeon Nox pela ponte e ZIP reimportado em perfil vazio. Avançar na paridade dos dois menus com overlays, mídia e estados do layout original. Retomar a integral quando o Fôlego admitir a carga. Instalação e boot no aceite final.",
+  "nextAction": "Assunção serial sobre 5c0d4b30, com a ponte e seu teste partilhados na integração. Carrossel editável e vídeo contextual do Aeon Nox verificados em 5c638978 e 94043da7. Retomar a integral quando o Fôlego admitir, inclusive os goldens compactos no Qt canônico. Avançar tipografia externa, variantes por coleção e eventos de layout. Instalação e boot no aceite final.",
   "updatedAt": "2026-11-28"
 }
