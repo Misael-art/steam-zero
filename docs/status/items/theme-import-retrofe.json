@@ -9,7 +9,7 @@
   "verification": "hw",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "89bbb110920e5ea32c6899258c0b47d1261c5e2a515a4783dd1399b0d18a0a04",
+  "scopeDigest": "e0f095f4ee248b598f6a090a6263f69b897829d728cdfebf294c5ff55f6e8aa8",
   "scopePaths": [
     "src/steamzero/adapters/desktop_contracts.py",
     "src/steamzero/adapters/desktop_dashboard.py",

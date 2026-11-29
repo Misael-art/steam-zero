@@ -16432,3 +16432,18 @@ Passaram 124 testes em fonte, os gates estáticos e o catálogo. A integral
 foi adiada por paginação ativa medida pelo Fôlego. O PR #269 permanece em
 `c78acaad` até o checkpoint de envio. Instalação e boot ficam para o
 aceite físico final.
+
+## 2026-11-28 — Aeon Nox: menus de categorias e plataformas e índice
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Autoria dos menus e das camadas do índice | `ac492392` | Menus ordenados pela coleção, referência tipada, prévia de opções e ZIP reaberto em perfil vazio |
+| Abrir submenu ou plataforma, voltar ao foco e saltar por letra | `109b4baf` | Atalho real e Qt offscreen. Main → Coleções → Explorar plataformas → Marcas → Nintendo → Jogos NES. Entrada no índice, salto entre páginas, Esc e retorno |
+
+O ZIP privado conserva 71 cenas em quatro projetos, incluindo as 59
+variantes de categorias e o menu principal. As opções de configuração
+RetroFE têm rótulos na prévia. WiiWare ficou sem destino porque não há
+registro dessa plataforma no catálogo local. Passaram 139 testes focados
+em fonte, os gates estáticos e o catálogo. A integral fica pendente de
+admissão pelo Fôlego. O PR #269 permanece em `c78acaad` até o checkpoint
+de envio. Instalação e boot ficam para o aceite físico final.

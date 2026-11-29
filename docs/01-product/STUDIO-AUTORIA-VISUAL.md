@@ -283,6 +283,20 @@ a **Título** podem ocupar posições acima e abaixo do jogo em foco. Cada
 coleção pode ter sua própria cena editável. Para usá-la na Jornada, selecione
 a cena como aparência do menu e configure a fonte desse menu.
 
+Para coleções com `menu.txt`, a prévia mantém a ordem das entradas desse
+arquivo. **Abrir** e **Enter** seguem a cena que a Jornada salva associa
+à coleção ou abrem a lista de jogos da plataforma. **Voltar** recupera
+a seleção anterior. Listas de opções do RetroFE aparecem como rótulos.
+A navegação por esse catálogo local funciona na prévia do Studio.
+
+No inspetor, marque uma camada de texto ou imagem com **Mostrar durante o
+salto de letra** para compor o índice. Uma camada de texto pode usar
+**Letra do índice** como conteúdo. **Mostrar índice** exibe as camadas
+no canvas. Na prévia, **PgUp** avança para a próxima inicial e **PgDn**
+volta para a anterior. O índice aparece durante o salto, some sozinho
+e também pode ser fechado com **Esc**. O atalho entre iniciais atravessa
+as páginas quando a prévia da biblioteca local oferece paginação.
+
 As camadas de texto também podem voltar, pedir nova tentativa ou abrir partidas
 salvas. Voltar exige histórico, nova tentativa exige evento publicado e
 seleção vigente, e abrir partidas salvas exige a capacidade da sessão. Os
