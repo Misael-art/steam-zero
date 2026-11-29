@@ -7,7 +7,7 @@ from pathlib import Path
 from steamzero.adapters.journey_public import journey_public_field_types, project_game_row
 from steamzero.adapters.launcher_catalog import CatalogGame
 from steamzero.core.errors import SteamZeroError
-from steamzero.domain.experience_journey import JourneyDocument, JourneyStore
+from steamzero.domain.experience_journey import JOURNEY_ROUTE_MODEL, JourneyDocument, JourneyStore
 from steamzero.launcher.app import _search_catalog_records
 from steamzero.launcher.journey_runtime import JourneyRuntime, _facet_field_ids
 
@@ -181,7 +181,11 @@ def _runtime() -> JourneyRuntime:
 
 
 def _event(
-    runtime: JourneyRuntime, event: str, *, record_id: str | None = None
+    runtime: JourneyRuntime,
+    event: str,
+    *,
+    record_id: str | None = None,
+    connection_id: str | None = None,
 ) -> dict[str, object]:
     view = runtime.current()
     request: dict[str, object] = {
@@ -194,7 +198,45 @@ def _event(
     }
     if record_id is not None:
         request["recordId"] = record_id
+    if connection_id is not None:
+        request["connectionId"] = connection_id
     return runtime.handle(request)
+
+
+def test_route_menu_projects_saved_edges_and_restores_selection() -> None:
+    data = _journey().data
+    data["menus"][0]["source"] = {"readModelId": JOURNEY_ROUTE_MODEL}
+    data["connections"] = [
+        edge for edge in data["connections"] if edge["id"] != "platforms-to-genres"
+    ]
+    data["connections"].extend(
+        {
+            "id": edge_id,
+            "from": {"kind": "menu", "id": "platforms"},
+            "to": {"kind": "menu", "id": "games"},
+            "event": "route",
+            "action": "navigate",
+            "when": "user-input",
+            "label": label,
+        }
+        for edge_id, label in (("systems", "Plataformas"), ("categories", "Categorias"))
+    )
+    runtime = JourneyRuntime(
+        JourneyDocument.parse(data),
+        read_models={"library.games": []},
+        published_read_models={"library.games": journey_public_field_types()},
+    )
+    home = runtime.current()
+    assert [row["title"] for row in home["items"]] == ["Plataformas", "Categorias"]
+    assert home["facets"] == []
+    mismatch = _event(runtime, "route", record_id="systems", connection_id="categories")
+    assert mismatch["diagnosticCode"] == "JOURNEY-ROUTE-SELECTION-MISMATCH"
+    assert runtime.current()["generation"] == home["generation"]
+    result = _event(runtime, "route", record_id="categories", connection_id="categories")
+    assert result["state"] == "navigated"
+    assert runtime.current()["menuId"] == "games"
+    assert _event(runtime, "back")["state"] == "navigated"
+    assert runtime.current()["selectedItemId"] == "categories"
 
 
 def test_saved_runtime_executes_shared_menu_routes_and_restores_origin_context() -> None:

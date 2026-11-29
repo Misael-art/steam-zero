@@ -247,6 +247,7 @@ Item {
     // próprias de catálogo. O IR continua sendo a fonte da geometria; esta
     // camada só percorre os elementos que o IR marcou como dados de interação.
     property bool interactive: false
+    property bool activateTitleOnTap: false
     property var sceneActions: ({})
     property bool authoredActionNavigation: false
     property color focusColor: "#13bdf2"
@@ -1459,8 +1460,9 @@ Item {
                         onTapped: {
                             if (textElement.available)
                                 view.runSceneAction(modelData.sceneAction)
-                            else
-                                view.selectRuntimeItem(textElement.titleSlotIndex)
+                            else if (view.selectRuntimeItem(textElement.titleSlotIndex)
+                                     && view.activateTitleOnTap)
+                                view.itemActivated(String(view.selectedItem.id))
                         }
                     }
                 }

@@ -233,6 +233,64 @@ Item {
         name: "LauncherJourneyKeyboardAndTheme"
         when: windowShown
 
+        function test_authored_route_rows_and_letter_index_receive_keyboard_input() {
+            const saved = harness.nextView
+            const request = journey.requestFunction
+            let routeBody = null
+            try {
+                journey.requestFunction = function(_method, _path, body, done) {
+                    routeBody = body
+                    done(200, JSON.stringify({requestId: body.requestId}))
+                }
+                journey.applyView(Object.assign({}, saved, {
+                    readModelId: "journey.routes",
+                    selectedItemId: "first",
+                    canGoBack: true,
+                    items: [{id: "first", title: "Arcade"}, {id: "next", title: "Consoles"}],
+                    appearance: {mode: "authored-scene"},
+                    theme: {reducedMotion: true, compiledScene: {views: [{
+                        id: "categories", elements: [{
+                            id: "current", kind: "text", binding: {source: "item", field: "title", titleOffset: 0},
+                            layout: {x: 0.1, y: 0.2, width: 0.4, height: 0.08}, appearance: {}
+                        }, {
+                            id: "index", kind: "text", binding: {source: "scene", field: "indexLetter"},
+                            layout: {x: 0.6, y: 0.2, width: 0.2, height: 0.08}, appearance: {indexOverlay: true}
+                        }]
+                    }]}}
+                }))
+                const scene = findChild(journey, "launcherJourneyAuthoredScene")
+                verify(scene !== null)
+                tryCompare(scene, "activeFocus", true)
+                keyClick(Qt.Key_PageUp)
+                compare(journey.activeItem.id, "next")
+                compare(scene.indexLetter, "C")
+                keyClick(Qt.Key_Escape)
+                compare(scene.indexLetter, "")
+                compare(routeBody, null)
+                keyClick(Qt.Key_Return)
+                verify(routeBody !== null)
+                compare(routeBody.event, "route")
+                compare(routeBody.connectionId, "next")
+                compare(routeBody.recordId, "next")
+                routeBody = null
+                const titleBox = scene.geometryFor(scene.focusableElements[0])
+                mouseClick(scene, titleBox.x + titleBox.width / 2, titleBox.y + titleBox.height / 2)
+                verify(routeBody !== null)
+                compare(routeBody.connectionId, "next")
+                const showList = findChild(journey, "journeyAuthoredList")
+                verify(showList.visible && showList.width >= journey.minimumInteractiveTarget)
+                mouseClick(showList)
+                tryCompare(journey, "showAuthoredScene", false)
+                compare(journey.activeItem.id, "next")
+                const showScene = findChild(journey, "journeyCinemaToggle")
+                mouseClick(showScene)
+                tryCompare(journey, "showAuthoredScene", true)
+            } finally {
+                journey.requestFunction = request
+                journey.applyView(saved)
+            }
+        }
+
         function test_selection_audio_waits_for_the_confirmed_record() {
             const savedCinema = harness.cinemaScene
             const savedFocus = cinema.currentFocus

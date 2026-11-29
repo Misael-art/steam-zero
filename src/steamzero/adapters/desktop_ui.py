@@ -62,6 +62,7 @@ from steamzero.domain.desktop import (
     automatic_profile,
     profile_for,
 )
+from steamzero.domain.experience_journey import JOURNEY_ROUTE_FIELDS, JOURNEY_ROUTE_MODEL
 from steamzero.domain.scene_authoring import SceneAuthoringError
 from steamzero.domain.theme_scene import resolve_journey_esde_scene
 from steamzero.ports import CaptureConsent
@@ -650,6 +651,7 @@ class DesktopControlServer(ThreadingHTTPServer):
         media_stamp = _media_assignment_stamp()
         snapshot = _snapshot_with_launcher_catalog(dashboard_snapshot)
         projected = _project_journey_read_models(snapshot)
+        projected[JOURNEY_ROUTE_MODEL] = {"fields": JOURNEY_ROUTE_FIELDS, "state": "ready"}
         with self._journey_read_models_lock:
             self._journey_read_models = projected
             self._journey_media_stamp = media_stamp
@@ -2296,7 +2298,8 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             },
             context_filters=context_filters,
         )
-        result["sourceState"] = str(model.get("state") or "unavailable")
+        if read_model_id != JOURNEY_ROUTE_MODEL:
+            result["sourceState"] = str(model.get("state") or "unavailable")
         return result, session, menu, model
 
     def _journey_imported_scene_states(self, scene_ids: set[str]) -> dict[str, str]:
@@ -2325,8 +2328,9 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
         labels = {
             "library.games": "Jogos publicados",
             "library.platforms": "Plataformas publicadas",
+            JOURNEY_ROUTE_MODEL: "Conexões deste menu",
         }
-        for model_id in ("library.games", "library.platforms"):
+        for model_id, label in labels.items():
             model = models.get(model_id, {})
             rows = model.get("rows")
             fields = model.get("fields", {})
@@ -2335,7 +2339,7 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             read_models.append(
                 {
                     "id": model_id,
-                    "name": labels[model_id],
+                    "name": label,
                     "state": str(model.get("state") or "unavailable"),
                     "recordCount": (
                         len(rows)

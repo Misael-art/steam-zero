@@ -62,8 +62,22 @@ SESSION_STAGES = frozenset(
     }
 )
 _INPUT_ONLY = "user-input"
+JOURNEY_ROUTE_MODEL = "journey.routes"
+JOURNEY_ROUTE_FIELDS = {"id": "string", "title": "string", "name": "string"}
 JsonScalar: TypeAlias = str | int | float | bool | None
 _UNSET = object()
+
+
+def journey_route_rows(document: JourneyDocument, menu_id: str) -> list[dict[str, str]]:
+    """Project the current menu's explicit navigation edges in authored order."""
+    return [
+        {"id": edge["id"], "title": edge["label"], "name": edge["label"]}
+        for edge in document.data["connections"]
+        if edge["from"] == {"kind": "menu", "id": menu_id}
+        and edge["event"] == "route"
+        and edge["action"] == "navigate"
+        and edge["when"] == _INPUT_ONLY
+    ]
 
 
 def migrate_journey_v1_to_v2(raw: Mapping[str, Any]) -> dict[str, Any]:

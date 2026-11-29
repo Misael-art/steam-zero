@@ -11,11 +11,14 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from steamzero.domain.experience_journey import (
+    JOURNEY_ROUTE_FIELDS,
+    JOURNEY_ROUTE_MODEL,
     SESSION_STAGES,
     JourneyDocument,
     JourneyExecutor,
     JourneyNavigator,
     JourneyStore,
+    journey_route_rows,
     query_public_records,
 )
 
@@ -161,6 +164,7 @@ class JourneyRuntime:
             }
             for key, value in published_read_models.items()
         }
+        self._published[JOURNEY_ROUTE_MODEL] = JOURNEY_ROUTE_FIELDS
         # Query helpers preserve input rows for ordering/grouping. Project at
         # the consumer boundary first so an accidentally rich adapter record
         # can never leak paths, process identity, or undeclared fields to QML.
@@ -538,6 +542,17 @@ class JourneyRuntime:
                         "O item selecionado não pertence aos resultados atuais.",
                         "refresh-menu",
                     )
+                if (
+                    event == "route"
+                    and view["readModelId"] == JOURNEY_ROUTE_MODEL
+                    and record_id != route_connection_id
+                ):
+                    return self._failure(
+                        request_id,
+                        "JOURNEY-ROUTE-SELECTION-MISMATCH",
+                        "A conexão solicitada não corresponde ao item selecionado.",
+                        "select-item",
+                    )
 
             try:
                 execution = self.executor.execute(
@@ -753,7 +768,11 @@ class JourneyRuntime:
         menu = self._menus[context.menu_id]
         source_id = str(menu["source"]["readModelId"])
         fields = self._published.get(source_id, {})
-        rows = self._read_models.get(source_id)
+        rows = (
+            journey_route_rows(self.document, context.menu_id)
+            if source_id == JOURNEY_ROUTE_MODEL
+            else self._read_models.get(source_id)
+        )
         context_filters = [
             {
                 "fieldId": field_id,
@@ -788,6 +807,7 @@ class JourneyRuntime:
             "journeyName": str(self.document.data["name"]),
             "menuId": context.menu_id,
             "menuName": str(menu["name"]),
+            "readModelId": source_id,
             "entryMenuId": self.document.entry_menu_id,
             "availableEvents": [
                 {

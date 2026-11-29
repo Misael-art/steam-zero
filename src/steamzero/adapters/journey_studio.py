@@ -20,6 +20,8 @@ from jsonschema.exceptions import ValidationError
 from steamzero.adapters.scene_studio import SceneStudioService, read_portable_file
 from steamzero.adapters.studio_package import MAX_STUDIO_PACKAGE_BYTES, export_bundle, import_bundle
 from steamzero.domain.experience_journey import (
+    JOURNEY_ROUTE_FIELDS,
+    JOURNEY_ROUTE_MODEL,
     MAX_CONNECTIONS,
     MAX_DOCUMENT_BYTES,
     MAX_FILTERS_PER_MENU,
@@ -30,6 +32,7 @@ from steamzero.domain.experience_journey import (
     JourneyBudgetError,
     JourneyDocument,
     JourneyStore,
+    journey_route_rows,
     migrate_journey_v2_to_v3,
     query_public_records,
     resolve_theme_coverage,
@@ -445,6 +448,9 @@ class JourneyStudioService:
         document = self._document(session_id)
         document.ensure_activatable(published_read_models)
         menu = self._menu(dict(document.data), menu_id)
+        if menu["source"]["readModelId"] == JOURNEY_ROUTE_MODEL:
+            rows = [dict(row) for row in journey_route_rows(document, menu_id)]
+            published_fields = JOURNEY_ROUTE_FIELDS
         derived_filters = [
             {"fieldId": field_id, "operator": "equals", "value": value}
             for field_id, value in (context_filters or {}).items()
