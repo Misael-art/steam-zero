@@ -21,6 +21,7 @@ from tests.integration.test_experience_journey_bridge_e2e import (  # noqa: F401
 )
 from tests.integration.test_native_wheel_audio import _fixture_clip
 from tests.integration.test_ui_shell_retrofe_import_late_response import RUNNER
+from tests.unit.test_studio_preview_library import _catalog, _file
 
 from steamzero.core import fs
 
@@ -47,6 +48,55 @@ def _wav(path: Path) -> Path:
         stream.setparams((1, 2, 8000, 0, "NONE", "not compressed"))
         stream.writeframes(b"\0\0" * 16_000)
     return path
+
+
+def test_scene_preview_reads_opted_in_collection_through_bridge(
+    journey_bridge,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    base, token, _ = journey_bridge
+    collection = tmp_path / "collection"
+    _catalog(collection)
+    _file(collection, "roms/nes/Jogo.zip")
+    cover = _file(collection, "media/nes/cover-front/Jogo.png")
+    video = _file(collection, "media/nes/video/Jogo.mp4")
+    _file(collection, "roms/snes/Jogo 2.zip")
+    screenshot = _file(collection, "media/snes/screenshot/Jogo 2.png")
+    monkeypatch.setenv("STEAMZERO_STUDIO_PREVIEW_LIBRARY", str(collection))
+    monkeypatch.setenv("STEAMZERO_STUDIO_PREVIEW_PLATFORM", "nes")
+    created = _request(
+        base,
+        token,
+        "/studio/scene/create",
+        method="POST",
+        payload={"projectId": "org.test.local-collection", "name": "Coleção"},
+    )
+
+    def preview(changes: dict[str, object]) -> dict:
+        return _request(
+            base,
+            token,
+            "/studio/scene/transact",
+            method="POST",
+            payload={
+                "sessionId": created["sessionId"],
+                "operation": "preview-library",
+                "payload": changes,
+            },
+        )
+
+    initial = preview({})
+    assert initial["library"]["source"] == "retrofe-local"
+    assert initial["library"]["platformId"] == "nes"
+    assert initial["library"]["items"][0]["coverUrl"] == cover.as_uri()
+    assert initial["library"]["items"][0]["videoUrl"] == video.as_uri()
+    switched = preview({"platformId": "snes", "page": 0})
+    assert switched["library"]["items"][0]["screenshotUrl"] == screenshot.as_uri()
+    assert switched["view"] == initial["view"]
+    with pytest.raises(urllib.error.HTTPError) as invalid:
+        preview({"page": True})
+    assert invalid.value.code == 400
 
 
 def test_scene_bridge_roundtrip_and_refusals(journey_bridge, tmp_path: Path) -> None:  # noqa: F811

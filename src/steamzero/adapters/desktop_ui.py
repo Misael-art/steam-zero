@@ -2574,6 +2574,31 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 operation = self._required_string(payload, "operation")
                 changes = self._required_dict(payload, "payload")
                 if operation == "preview-library":
+                    if local_root := os.environ.get("STEAMZERO_STUDIO_PREVIEW_LIBRARY"):
+                        from steamzero.adapters.studio_preview_library import (
+                            preview_retrofe_library,
+                        )
+
+                        platform = changes.get("platformId", "")
+                        page = changes.get("page", 0)
+                        if (
+                            set(changes) - {"platformId", "page"}
+                            or not isinstance(platform, str)
+                            or len(platform) > 96
+                            or type(page) is not int
+                            or not 0 <= page <= MAX_PUBLIC_RECORDS
+                        ):
+                            raise SceneAuthoringError("seleção inválida na prévia da coleção")
+                        preview = service.transact(session, "preview-motion", {})
+                        preview["library"] = preview_retrofe_library(
+                            Path(local_root),
+                            platform=platform,
+                            preferred_platform=os.environ.get(
+                                "STEAMZERO_STUDIO_PREVIEW_PLATFORM", ""
+                            ),
+                            page=page,
+                        )
+                        return preview
                     preview = service.transact(session, "preview-motion", changes)
                     library = self._refresh_journey_read_models().get("library.games", {})
                     rows = library.get("rows")
