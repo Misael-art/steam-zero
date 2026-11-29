@@ -1455,7 +1455,19 @@ Item {
             compare(layer.content.field, "videoUrl")
             verify(!layer.mediaId)
             compare(editor.masters.length, beforeMedia)
-            mouseClick(reveal(find("sceneVideoPreviewLibrary")))
+            const button = find("sceneVideoPreviewLibrary")
+            const viewport = find("sceneInspectorScroll").contentItem
+            tryVerify(() => {
+                if (!button.visible || !button.enabled || button.height < editor.minimumInteractiveTarget)
+                    return false
+                editor.revealInspector(button)
+                const point = button.mapToItem(viewport, button.width / 2, button.height / 2)
+                return point.y >= 0 && point.y < viewport.height
+            }, 3000, "Prévia de vídeo dentro da área clicável do inspetor")
+            waitForRendering(button)
+            const clicked = createTemporaryObject(spyComponent, harness, {target: button, signalName: "clicked"})
+            mouseClick(button)
+            tryCompare(clicked, "count", 1, 1000, "O clique precisa abrir a prévia de vídeo")
             const dialog = find("sceneMediaPreviewDialog")
             tryVerify(() => dialog.opened)
             const view = find("sceneMediaPreviewRenderer")

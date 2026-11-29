@@ -640,16 +640,24 @@ Item {
             edit("set-playback", {layerId: selectedLayer.id, playback: values})
     }
 
-    function openPlaybackPreview(withLibrary) {
+    function openPlaybackPreview(withLibrary, platformId, page) {
         if (!snapshot || busy) return
         const session = snapshot.sessionId
+        const refresh = playbackPreviewDialog.visible
         const operation = withLibrary ? "preview-library" : "preview-motion"
-        call("studio.scene.transact", {sessionId: session, operation: operation, payload: {}},
+        const payload = withLibrary && platformId !== undefined ? {platformId, page} : {}
+        call("studio.scene.transact", {sessionId: session, operation: operation, payload: payload},
              function(result) {
-                 if (!editor.snapshot || editor.snapshot.sessionId !== session) return
-                 editor.playbackPreview = result.view
+                 if (!editor.snapshot || editor.snapshot.sessionId !== session
+                         || (refresh && !playbackPreviewDialog.visible)) return
+                 playbackPreviewDialog.previewSelection = 0
+                 if (!refresh)
+                     editor.playbackPreview = result.view
                  editor.playbackLibrary = result.library || null
-                 playbackPreviewDialog.open()
+                 if (refresh)
+                     Qt.callLater(playbackRenderer.resetFocus)
+                 else
+                     playbackPreviewDialog.open()
              })
     }
 
@@ -1810,6 +1818,7 @@ Item {
 
                 ScrollView {
                     id: inspectorScroll
+                    objectName: "sceneInspectorScroll"
                     anchors.fill: parent
                     anchors.margins: 10
                     contentWidth: availableWidth
@@ -2219,7 +2228,7 @@ Item {
                                 visible: !!editor.selectedLayer?.content?.field
                                 wrapMode: Text.WordWrap
                                 color: editor.mutedColor; font.pixelSize: 12
-                                text: qsTr("O canvas mostra a imagem de reserva. A prévia usa as mídias publicadas pela biblioteca. O recorte manual se aplica à imagem de reserva.")
+                                text: qsTr("O canvas mostra a imagem de reserva. A prévia usa as mídias da biblioteca. O recorte manual se aplica à imagem de reserva.")
                             }
                             Label { text: qsTr("Tratamento da foto"); color: editor.textColor; font.bold: true }
                             Label {
@@ -2715,6 +2724,7 @@ Item {
                                 visible: editor.selectedLayer?.content?.field === "videoUrl"
                                 enabled: !editor.busy
                                 Layout.fillWidth: true
+                                Layout.minimumHeight: editor.minimumInteractiveTarget
                                 onClicked: editor.openPlaybackPreview(true)
                             }
                         }
@@ -3216,6 +3226,39 @@ Item {
             editor.playbackLibrary = null
         }
         contentItem: ColumnLayout {
+            RowLayout {
+                Layout.fillWidth: true
+                visible: localPlatform.model.length > 0
+                ComboBox {
+                    id: localPlatform
+                    objectName: "sceneLocalLibraryPlatform"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    model: editor.playbackLibrary?.platforms || []
+                    textRole: "name"
+                    Accessible.name: qsTr("Plataforma da coleção local")
+                    currentIndex: model.findIndex(option => option.id === editor.playbackLibrary?.platformId)
+                    enabled: !editor.busy
+                    onActivated: index => editor.openPlaybackPreview(true, model[index].id, 0)
+                }
+                Button {
+                    objectName: "sceneLocalLibraryPreviousPage"
+                    text: qsTr("Página anterior")
+                    visible: editor.playbackLibrary?.total > editor.playbackLibrary?.pageSize
+                    enabled: !editor.busy && editor.playbackLibrary?.page > 0
+                    onClicked: editor.openPlaybackPreview(true, editor.playbackLibrary.platformId,
+                                                         editor.playbackLibrary.page - 1)
+                }
+                Button {
+                    objectName: "sceneLocalLibraryNextPage"
+                    text: qsTr("Próxima página")
+                    visible: editor.playbackLibrary?.total > editor.playbackLibrary?.pageSize
+                    enabled: !editor.busy && (editor.playbackLibrary?.page + 1)
+                        * editor.playbackLibrary?.pageSize < editor.playbackLibrary?.total
+                    onClicked: editor.openPlaybackPreview(true, editor.playbackLibrary.platformId,
+                                                         editor.playbackLibrary.page + 1)
+                }
+            }
             Rectangle {
                 id: playbackStage
                 Layout.fillWidth: true
@@ -3251,10 +3294,21 @@ Item {
                 visible: text !== ""
                 text: {
                     if (!editor.playbackLibrary) return ""
+                    const local = editor.playbackLibrary.source === "retrofe-local"
+                    if (local && editor.playbackLibrary.state === "unavailable")
+                        return qsTr("A coleção local está indisponível. A cena mostra as imagens de reserva.")
                     if (editor.playbackLibrary.state === "budget-exceeded")
-                        return qsTr("A biblioteca excede o limite desta prévia. Use um menu filtrado na Jornada.")
+                        return local ? qsTr("Esta plataforma excede o limite da prévia. Escolha outra plataforma.")
+                            : qsTr("A biblioteca excede o limite desta prévia. Use um menu filtrado na Jornada.")
                     const count = playbackRenderer.runtimeItems.length
-                    if (count === 0) return qsTr("Nenhum jogo publicado para a prévia. A cena mostra as imagens de reserva.")
+                    if (count === 0)
+                        return local ? qsTr("Nenhuma capa, captura ou vídeo encontrado para os jogos desta plataforma.")
+                            : qsTr("Nenhum jogo publicado para a prévia. A cena mostra as imagens de reserva.")
+                    if (local)
+                        return qsTr("%1–%2 de %3 jogos com mídia").arg(editor.playbackLibrary.page
+                            * editor.playbackLibrary.pageSize + 1)
+                            .arg(editor.playbackLibrary.page * editor.playbackLibrary.pageSize + count)
+                            .arg(editor.playbackLibrary.total)
                     return editor.playbackLibrary.total > count
                         ? qsTr("%1 de %2 jogos disponíveis nesta prévia").arg(count).arg(editor.playbackLibrary.total) : ""
                 }
