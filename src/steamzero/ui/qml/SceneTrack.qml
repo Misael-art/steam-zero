@@ -7,6 +7,7 @@ Item {
     property string masterSource: ""
     property bool playbackEnabled: true
     property bool audioOnly: false
+    property bool hideUntilReady: false
     property bool muted: true
     property var options: ({})
     property string failedSource: ""
@@ -18,13 +19,14 @@ Item {
     readonly property bool followsSelection: options.event === "highlightEnter"
     readonly property string clip: preferredSource !== "" && preferredSource !== failedSource
         ? preferredSource : masterSource
+    readonly property bool softwareVideoUnavailable: hideUntilReady && GraphicsInfo.api === GraphicsInfo.Software
     readonly property int delayMs: Number(options.delayMs || 0)
     readonly property int durationMs: Number(options.durationMs || 0)
     readonly property bool ready: !!decoder.item && decoder.item.ready
     readonly property bool hasAudio: !!decoder.item && decoder.item.hasAudio
     readonly property bool audioOutputAvailable: !!decoder.item && decoder.item.audioOutputAvailable
     readonly property string playbackState: !playbackEnabled ? "idle"
-        : clip === "" || decoder.status === Loader.Error ? "unavailable"
+        : clip === "" || softwareVideoUnavailable || decoder.status === Loader.Error ? "unavailable"
         : decodeTimedOut ? "failed"
         : durationElapsed ? "finished"
         : audioOnly && hasAudio && !audioOutputAvailable ? "unavailable"
@@ -38,7 +40,8 @@ Item {
         armed = false
         decodeTimedOut = false
         durationElapsed = false
-        if (!playbackEnabled || clip === "" || (followsSelection && !selectionTriggered)) return
+        if (!playbackEnabled || clip === "" || softwareVideoUnavailable
+                || (followsSelection && !selectionTriggered)) return
         if (delayMs === 0) armed = true
         else delay.start()
     }
@@ -65,6 +68,7 @@ Item {
         schedule()
     }
     onClipChanged: schedule()
+    onSoftwareVideoUnavailableChanged: schedule()
     onDelayMsChanged: schedule()
     onPlaybackStateChanged: if (playbackState === "failed") Qt.callLater(track.fallbackToMaster)
     Component.onCompleted: {
@@ -96,7 +100,7 @@ Item {
         id: decoder
         anchors.fill: parent
         active: track.armed && track.playbackEnabled && !track.decodeTimedOut
-        visible: !track.audioOnly
+        visible: !track.audioOnly && (!track.hideUntilReady || track.ready)
         source: "SceneMediaPlayer.qml"
         onLoaded: {
             item.muted = Qt.binding(() => track.muted)

@@ -172,7 +172,11 @@ def test_failed_write_through_bridge_preserves_saved_project_and_session(
 
 
 @pytest.mark.visual
-def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_path: Path) -> None:  # noqa: F811
+def test_scene_authoring_qml_with_mouse_through_real_bridge(
+    journey_bridge,  # noqa: F811
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     assert RUNNER is not None, "qmltestrunner Qt 6 é obrigatório para esta prova"
     base, token, _ = journey_bridge
     root = Path(__file__).resolve().parents[2]
@@ -183,8 +187,42 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     config.parent.mkdir(exist_ok=True)
     assert not config.exists(), "há um arquivo efêmero anterior que precisa ser inspecionado"
     video = tmp_path / "recorte.mp4"
+    second_video = tmp_path / "biblioteca-b.mp4"
     if shutil.which("ffmpeg"):
         _fixture_clip(video, "blue", "330")
+        _fixture_clip(second_video, "red", "440")
+    cover_a = _png(tmp_path / "biblioteca-a.png", 90, 140, (20, 110, 200)).as_uri()
+    cover_b = _png(tmp_path / "biblioteca-b.png", 90, 140, (200, 60, 40)).as_uri()
+    monkeypatch.setattr(
+        "steamzero.adapters.desktop_ui._launcher_journey_catalog",
+        lambda: [
+            {
+                "id": "rom-001",
+                "title": "Synthetic Platformer",
+                "platformId": "nes",
+                "genres": ["Platformer", "Arcade"],
+                "publisher": "Example Publisher",
+                "releaseDate": "1992-06-01",
+            },
+            {
+                "id": "rom-002",
+                "title": "Synthetic Puzzle",
+                "platformId": "nes",
+                "genres": ["Puzzle"],
+            },
+            {"id": "steam-001", "title": "Synthetic Steam Game", "source": "steam"},
+        ],
+    )
+    monkeypatch.setattr(
+        "steamzero.adapters.desktop_ui.launcher_media_metadata",
+        lambda **_kwargs: {
+            "rom-001": {"coverUrl": cover_a, "videoUrl": video.as_uri() if video.is_file() else ""},
+            "rom-002": {
+                "coverUrl": cover_b,
+                "videoUrl": second_video.as_uri() if second_video.is_file() else "",
+            },
+        },
+    )
     recovery_folder = tmp_path / "recover"
     recovery_folder.mkdir()
     recovery_source = _png(recovery_folder / "original.png", 96, 54, (24, 138, 102))
@@ -212,6 +250,11 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     saved_path = master_root.parent / f"{recovery_id}.scene.json"
     saved_bytes = saved_path.read_bytes()
     (master_root / original).unlink()
+    library = recovery_request(
+        "transact", sessionId=recovery_session, operation="preview-library", payload={}
+    )["library"]
+    assert [row["gameId"] for row in library["items"]] == ["rom-001", "rom-002", "steam-001"]
+    assert [row.get("coverUrl") for row in library["items"]] == [cover_a, cover_b, None]
 
     config.write_text(
         json.dumps(
@@ -222,6 +265,10 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
                 "photoB": str(_png(tmp_path / "capa-b.png", 80, 80, (220, 180, 40))),
                 "audio": str(_wav(tmp_path / "trilha.wav")),
                 "video": str(video) if video.is_file() else "",
+                "libraryVideoA": video.as_uri() if video.is_file() else "",
+                "libraryVideoB": second_video.as_uri() if second_video.is_file() else "",
+                "libraryCoverA": cover_a,
+                "libraryCoverB": cover_b,
                 "recoveryProject": recovery_id,
                 "recoverySource": str(recovery_source),
                 "recoveryWrong": str(recovery_wrong),
@@ -282,6 +329,8 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(journey_bridge, tmp_
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_19" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_20" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_21" in output, output[-7000:]
+    assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_22" in output, output[-7000:]
+    assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_23" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_05" in output, output[-7000:]
     assert saved_path.read_bytes() == saved_bytes
     assert (master_root / original).read_bytes() == recovery_source.read_bytes()

@@ -341,11 +341,24 @@ Item {
             next = view.runtimeItems.length - 1
         if (next >= view.runtimeItems.length)
             next = 0
-        view.activeItemIndex = next
-        const item = view.runtimeItems[next]
+        return view.selectRuntimeItem(next)
+    }
+
+    function selectRuntimeItem(index) {
+        const item = view.runtimeItems[index]
+        if (!item) return false
+        view.activeItemIndex = index
         if (item && item.id !== undefined)
             view.itemFocused(String(item.id))
         return true
+    }
+
+    function coverSlotIndex(offset) {
+        const count = view.runtimeItems.length
+        // Keep neighbours unique in a short list, preferring the right slot on a tie.
+        if (!count || offset < -Math.floor((count - 1) / 2) || offset > Math.floor(count / 2))
+            return -1
+        return (view.activeItemIndex + offset + count) % count
     }
 
     function bindingValue(binding, item) {
@@ -394,7 +407,13 @@ Item {
     }
 
     function contextualImageFor(element, item) {
-        const uri = view.bindingValue(element.contextualImage, item)
+        const binding = element.contextualImage
+        if (Number.isInteger(binding?.coverOffset)) {
+            const slot = view.coverSlotIndex(binding.coverOffset)
+            item = slot < 0 ? null : view.runtimeItems[slot]
+            if (!item) return ""
+        }
+        const uri = view.bindingValue(binding, item)
         return typeof uri === "string"
             && (uri.startsWith("file:///") || uri.startsWith("qrc:/") || uri.startsWith("data:image/"))
             ? uri : ""
@@ -520,6 +539,8 @@ Item {
         if (!view.isDrawable(element)) return false
         if (element.selectable === false) return false
         if (element.sceneAction) return view.canRunSceneAction(element.sceneAction)
+        if (element.contextualImage?.coverOffset === 0)
+            return !view.authoredActionNavigation && view.runtimeItems.length > 0
         // São os nós que representam conteúdo navegável do runtime. Imagens e
         // textos decorativos continuam fora da tabulação da cena.
         if (element.interactive === true) return true
@@ -621,8 +642,8 @@ Item {
         // Um carrossel é um foco único com vários itens. Antes de procurar
         // outro nó geométrico, as setas horizontais percorrem a biblioteca;
         // sem isso a cena parecia navegável, mas o catálogo nunca mudava.
-        if (["carousel", "gameSelector", "grid", "textList"].indexOf(
-                view.focusedRuntimeKind()) !== -1
+        if ((["carousel", "gameSelector", "grid", "textList"].includes(view.focusedRuntimeKind())
+                || view.focusableElements[view.currentFocusIndex]?.contextualImage?.coverOffset === 0)
                 && view.moveRuntimeItem(direction))
             return true
         const target = view.focusCandidate(direction)
@@ -939,6 +960,12 @@ Item {
                 Item {
                     id: imageElement
                     readonly property int sourceStatus: artwork.status
+                    readonly property int libraryCoverIndex: Number.isInteger(modelData.contextualImage?.coverOffset)
+                        ? view.coverSlotIndex(modelData.contextualImage.coverOffset) : -1
+                    TapHandler {
+                        enabled: view.interactive && !view.authoredActionNavigation && imageElement.libraryCoverIndex >= 0
+                        onTapped: view.selectRuntimeItem(imageElement.libraryCoverIndex)
+                    }
                     // Receita nativa (cena do Studio): efeitos allowlisted pelo
                     // renderer compartilhado. O renderer de software do Qt Quick
                     // não executa MultiEffect; a foto original continua visível e
@@ -1116,6 +1143,7 @@ Item {
                     preferredSource: modelData.kind === "video" ? view.contextualVideoFor(modelData) : ""
                     masterSource: String(modelData.source || "")
                     audioOnly: modelData.kind === "audio"
+                    hideUntilReady: modelData.binding?.field === "videoUrl" && !masterSource
                     muted: view.mediaMuted
                     options: modelData.playback
                     playbackEnabled: view.mediaPlaybackEnabled && visible && !view.exiting
@@ -1127,7 +1155,7 @@ Item {
 
                     Rectangle {
                         anchors.fill: parent
-                        visible: !authoredTrack.audioOnly
+                        visible: !authoredTrack.audioOnly && !authoredTrack.hideUntilReady
                         color: "#101a29"
                         z: -1
                         Text {

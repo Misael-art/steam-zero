@@ -2570,11 +2570,24 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 return service.import_media(token, source, origin=value)
             if route == "transact":
                 self._require_exact_keys(payload, {"sessionId", "operation", "payload"})
-                return service.transact(
-                    self._required_string(payload, "sessionId"),
-                    self._required_string(payload, "operation"),
-                    self._required_dict(payload, "payload"),
-                )
+                session = self._required_string(payload, "sessionId")
+                operation = self._required_string(payload, "operation")
+                changes = self._required_dict(payload, "payload")
+                if operation == "preview-library":
+                    preview = service.transact(session, "preview-motion", changes)
+                    library = self._refresh_journey_read_models().get("library.games", {})
+                    rows = library.get("rows")
+                    preview["library"] = {
+                        "items": rows[:MAX_PREVIEW_ROWS] if isinstance(rows, list) else [],
+                        "total": (
+                            len(rows)
+                            if isinstance(rows, list)
+                            else library.get("totalRecordCount", 0)
+                        ),
+                        "state": library.get("state", "unavailable"),
+                    }
+                    return preview
+                return service.transact(session, operation, changes)
             if route == "save":
                 self._require_exact_keys(payload, {"sessionId"})
                 return service.save(self._required_string(payload, "sessionId"))
@@ -2631,6 +2644,8 @@ def launch_desktop_ui(coordinator: ExperienceCoordinator) -> int:
     server = DesktopControlServer(coordinator, token, dashboard)
     server.timeout = 0.2
     resource = importlib.resources.files("steamzero.ui").joinpath("qml/Main.qml")
+    requested_backend = os.environ.get("STEAMZERO_DESKTOP_QT_QUICK_BACKEND")
+    backend = requested_backend if requested_backend == "opengl" else _QT_QUICK_BACKEND
     try:
         with importlib.resources.as_file(resource) as qml_path:
             capability_arguments = (
@@ -2650,7 +2665,7 @@ def launch_desktop_ui(coordinator: ExperienceCoordinator) -> int:
                 stdin=subprocess.DEVNULL,
                 env={
                     **os.environ,
-                    "QT_QUICK_BACKEND": _QT_QUICK_BACKEND,
+                    "QT_QUICK_BACKEND": backend,
                     "STEAMZERO_CLASS": "ui",
                 },
             )

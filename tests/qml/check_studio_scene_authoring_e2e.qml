@@ -811,9 +811,9 @@ Item {
                 compare(track.armed, false)
                 compare(track.position, 0)
             }
-            renderer.runtimeModel = {items: [{videoUrl: "https://example.invalid/media.mp4"}]}
+            editor.playbackLibrary = {items: [{videoUrl: "https://example.invalid/media.mp4"}]}
             compare(track.clip, master)
-            renderer.runtimeModel = {items: [{videoUrl: "file://" + harness.bridgeConfig.video + ".missing"}]}
+            editor.playbackLibrary = {items: [{videoUrl: "file://" + harness.bridgeConfig.video + ".missing"}]}
             tryVerify(() => track.failedSource !== "" || track.playbackState === "unavailable",
                       5000, "estado do fallback: " + track.playbackState)
             if (track.failedSource !== "") {
@@ -1387,6 +1387,115 @@ Item {
             editor.edit("open-scene", {sceneId: sceneId})
             tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
             compare(editor.layers[0].opacity, 0.55)
+        }
+
+        function test_22_library_carousel_uses_distinct_covers_and_keeps_fallback() {
+            recoveryLoader.active = false
+            loader.visible = true
+            const editor = loader.item
+            editor.edit("add-scene", {name: "Carrossel da biblioteca"})
+            tryVerify(() => !editor.busy && editor.currentScene.name === "Carrossel da biblioteca")
+            const master = editor.masters.find(item => item.mediaType.startsWith("image/"))
+            const fallback = editor.masterUrl(master.id)
+            for (let slot = -1; slot <= 1; slot++) {
+                editor.edit("drop", {mediaId: master.id, x: 0.5 + slot * 0.26, y: 0.5, width: 0.20})
+                tryVerify(() => !editor.busy && editor.layers.length === slot + 2)
+                const id = editor.selectedLayer.id
+                editor.edit("set-content", {layerId: id, content: {field: "coverUrl"}})
+                tryVerify(() => !editor.busy && editor.selectedLayer?.content?.field === "coverUrl")
+                const position = find("sceneCoverOffset")
+                const index = position.positions.indexOf(slot)
+                verify(index >= 0)
+                position.activated(index)
+                tryVerify(() => !editor.busy && editor.selectedLayer?.content?.coverOffset === slot)
+            }
+            mouseClick(reveal(find("scenePreviewLibrary")))
+            const dialog = find("sceneMediaPreviewDialog")
+            tryVerify(() => dialog.opened)
+            const view = find("sceneMediaPreviewRenderer")
+            tryCompare(view, "drawnCount", 3)
+            tryVerify(() => view.runtimeItems.length === 3, 5000,
+                      JSON.stringify({runtime: view.runtimeModel, items: view.runtimeItems}))
+            function cover(index) {
+                const artwork = findChild(view.elementAt(index), "sceneArtwork")
+                return artwork.source.toString()
+            }
+            const first = bridgeConfig.libraryCoverA
+            const second = bridgeConfig.libraryCoverB
+            tryVerify(() => cover(0) === fallback && cover(1) === first && cover(2) === second, 5000)
+            mouseClick(view.elementAt(2))
+            tryVerify(() => cover(0) === first && cover(1) === second && cover(2) === fallback, 5000)
+            mouseClick(find("sceneLibraryNext"))
+            tryVerify(() => cover(1) === fallback && cover(2) === first, 5000)
+            mouseClick(find("sceneLibraryNext"))
+            tryVerify(() => cover(1) === first, 5000)
+            if (bridgeConfig.evidenceDir)
+                grabImage(view).save(bridgeConfig.evidenceDir + "/studio-library-covers.png")
+            dialog.close()
+            tryVerify(() => !dialog.visible)
+            const sceneId = editor.currentScene.id
+            mouseClick(find("sceneSave"))
+            tryVerify(() => !editor.busy && !editor.dirty)
+            const session = editor.snapshot.sessionId
+            editor.open(false)
+            tryVerify(() => editor.snapshot?.sessionId !== session && !editor.busy)
+            editor.edit("open-scene", {sceneId: sceneId})
+            tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
+            compare(editor.layers.map(layer => layer.content.coverOffset), [-1, 0, 1])
+        }
+
+        function test_23_library_video_follows_selection_and_releases_the_frame() {
+            const editor = loader.item
+            const sceneId = editor.currentScene.id
+            const initialLayers = editor.layers.length
+            const beforeMedia = editor.masters.length
+            mouseClick(find("sceneAddLibraryVideo"))
+            tryVerify(() => !editor.busy && editor.layers.length === initialLayers + 1)
+            const layer = editor.selectedLayer
+            compare(layer.content.field, "videoUrl")
+            verify(!layer.mediaId)
+            compare(editor.masters.length, beforeMedia)
+            mouseClick(reveal(find("sceneVideoPreviewLibrary")))
+            const dialog = find("sceneMediaPreviewDialog")
+            tryVerify(() => dialog.opened)
+            const view = find("sceneMediaPreviewRenderer")
+            tryVerify(() => !!view.elementAt(initialLayers))
+            const video = view.elementAt(initialLayers)
+            verify(video.hideUntilReady && video.muted)
+            compare(video.masterSource, "")
+            if (video.softwareVideoUnavailable) {
+                compare(video.playbackState, "unavailable")
+                verify(!video.ready && !video.armed)
+            }
+            const hasClips = !!bridgeConfig.libraryVideoA && !!bridgeConfig.libraryVideoB
+            if (hasClips) {
+                tryCompare(video, "clip", bridgeConfig.libraryVideoA)
+                tryVerify(() => video.ready || video.playbackState === "unavailable", 7000, video.playbackState)
+            }
+            mouseClick(find("sceneLibraryNext"))
+            tryCompare(view, "activeItemIndex", 1)
+            if (hasClips) {
+                tryCompare(video, "clip", bridgeConfig.libraryVideoB)
+                tryVerify(() => video.ready || video.playbackState === "unavailable", 7000, video.playbackState)
+            }
+            mouseClick(find("sceneLibraryNext"))
+            tryCompare(view, "activeItemIndex", 2)
+            tryCompare(video, "clip", "")
+            compare(video.playbackState, "unavailable")
+            verify(!video.ready && !video.armed)
+            const cover = findChild(view.elementAt(1), "sceneArtwork")
+            tryCompare(cover, "status", Image.Ready)
+            dialog.close()
+            tryVerify(() => !dialog.visible && editor.playbackPreview === null)
+            mouseClick(find("sceneSave"))
+            tryVerify(() => !editor.busy && !editor.dirty)
+            const session = editor.snapshot.sessionId
+            editor.open(false)
+            tryVerify(() => editor.snapshot?.sessionId !== session && !editor.busy)
+            editor.edit("open-scene", {sceneId: sceneId})
+            tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
+            compare(editor.layers[initialLayers].content.field, "videoUrl")
+            verify(!editor.layers[initialLayers].mediaId)
         }
     }
 }

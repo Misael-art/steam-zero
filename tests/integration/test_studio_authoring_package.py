@@ -53,7 +53,7 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
         )
 
     image = edit("drop", mediaId=master, x=0.2, y=0.2)["selection"][0]
-    edit("set-content", layerId=image, content={"field": "coverUrl"})
+    edit("set-content", layerId=image, content={"field": "coverUrl", "coverOffset": -2})
     edit("set-anchor", layerId=image, anchor="bottom-left")
     label = edit("add-text", text="Sem publicadora", x=0.1, y=0.1)["selection"][0]
     edit("set-content", layerId=label, content={"field": "publisher", "action": "back"})
@@ -86,6 +86,7 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     aligned = edit("align", layerIds=[audio, caption], mode="top", aspect="21:9", keepGroups=True)
     assert aligned["groupBounds"]["21:9"]["y"] == pytest.approx(0)
     assert aligned["groupBounds"]["21:9"]["h"] == pytest.approx(rotated["groupBounds"]["21:9"]["h"])
+    video = edit("add-library-video")["selection"][0]
     saved = post("/studio/scene/save", sessionId=scene_session)["snapshot"]["document"]
     edit("set-text", layerId=label, text="Rascunho local")
     photo.unlink()
@@ -146,14 +147,17 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
         copied_id, appearance["sceneId"], root=profile / "scenes"
     )["scene"]
     elements = {element["origin"]["layerId"]: element for element in scene["views"][0]["elements"]}
-    assert list(elements) == [image, label, audio, caption]
+    assert list(elements) == [image, label, audio, caption, video]
     assert elements[image]["contextualImage"]["field"] == "coverUrl"
+    assert elements[image]["contextualImage"]["coverOffset"] == -2
     assert elements[image]["anchor"]["y"] == 1.0
     assert elements[label]["binding"]["field"] == "publisher"
     assert elements[label]["sceneAction"] == "back"
     assert elements[label]["fallbackText"] == "Sem publicadora"
     assert elements[audio]["kind"] == "audio"
     assert elements[audio]["playback"] == playback
+    assert elements[video]["binding"]["field"] == "videoUrl"
+    assert "source" not in elements[video]
     assert elements[caption]["variants"]["21:9"]["transform"][1] == pytest.approx(-1)
     caption_variant = next(
         layer for layer in saved["scenes"][0]["layers"] if layer["id"] == caption
