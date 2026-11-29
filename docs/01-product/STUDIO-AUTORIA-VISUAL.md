@@ -257,6 +257,18 @@ reserva da camada. Um catálogo curto ocupa os slots sem repetir jogos.
 O ZIP leva as posições e os masters da cena. As capas dos jogos são lidas
 da biblioteca quando o tema é aberto.
 
+Com o atalho **SteamZero (Desenvolvimento)** configurado para uma coleção
+local, **Prévia com a biblioteca** lê as capas, capturas e vídeos dos jogos
+diretamente da coleção. Escolha a plataforma e use os botões de página
+para percorrer mais de 64 jogos. A associação usa a plataforma e o nome
+exato do arquivo. Jogos que têm capa e vídeo aparecem primeiro. A prévia
+usa os arquivos de origem em modo somente leitura.
+
+O atalho pode indicar a raiz com `STEAMZERO_STUDIO_PREVIEW_LIBRARY` e a
+plataforma inicial com `STEAMZERO_STUDIO_PREVIEW_PLATFORM`. Essa fonte usa
+o catálogo de plataformas do RetroFE e as pastas `roms` e `media` da raiz.
+A seleção alimenta somente a prévia da Cena e fica fora do ZIP.
+
 As camadas de texto também podem voltar, pedir nova tentativa ou abrir partidas
 salvas. Voltar exige histórico, nova tentativa exige evento publicado e
 seleção vigente, e abrir partidas salvas exige a capacidade da sessão. Os

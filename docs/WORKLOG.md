@@ -16398,3 +16398,18 @@ Ruff, formatação, mypy, independência, fronteiras, matriz de capacidades e
 catálogo passaram. O Fôlego adiou a integral por paginação ativa. O PR #269
 permanece em `c78acaad` até o checkpoint de envio. Instalação e boot ficam
 para o aceite físico final.
+
+## 2026-11-28 — Aeon Nox: coleção local pelo atalho de desenvolvimento
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Ler mídias locais e navegar por plataforma e página na Cena | `d19e4453` | Associação por plataforma e nome exato, recusa de referências externas, preservação do fallback e navegação Qt |
+| Ligar a fonte opcional à ponte real da Central | `c0d2ac56` | Atalho de desenvolvimento, projeto Aeon Nox salvo, cinco capas, pixels de vídeo, troca de jogo, paginação e mudança de NES para Super Nintendo |
+
+Os jogos usam os arquivos da coleção em modo somente leitura. As mídias
+e os dados da coleção ficam na origem e fora do ZIP. O atalho de
+desenvolvimento aponta para a raiz local e abre a prévia em OpenGL.
+O hash da revisão salva conferiu após a prova. Passaram 120 testes em fonte,
+mais três rechecagens, e os gates estáticos e de status. A suíte integral
+ficou pendente pela sessão concorrente apontada pelo Fôlego. O PR #269
+permanece em `c78acaad`. Instalação e boot ficam para o aceite físico final.

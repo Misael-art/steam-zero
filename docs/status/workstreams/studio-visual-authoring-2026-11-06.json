@@ -11,12 +11,14 @@
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
     "src/steamzero/adapters/scene_studio.py",
+    "src/steamzero/adapters/studio_preview_library.py",
     "src/steamzero/ui/qml/StudioSceneEditor.qml",
     "src/steamzero/ui/qml/StudioSceneEffects.qml",
     "src/steamzero/ui/qml/StudioSceneTimeline.qml",
     "src/steamzero/ui/qml/JourneyGraphMap.qml",
     "tests/unit/test_scene_authoring.py",
     "tests/unit/test_scene_studio.py",
+    "tests/unit/test_studio_preview_library.py",
     "tests/unit/test_journey_authoring_v3.py",
     "tests/integration/test_studio_scene_authoring_e2e.py",
     "tests/qml/check_studio_scene_authoring_e2e.qml",
@@ -67,6 +69,6 @@
     "src/steamzero/ui/qml/StudioSceneTimeline.qml",
     "src/steamzero/ui/qml/SceneMediaPlayer.qml"
   ],
-  "nextAction": "Assunção serial sobre 5c0d4b30, com a ponte e seu teste partilhados na integração. Carrossel editável e vídeo contextual do Aeon Nox verificados em 5c638978 e 94043da7. Retomar a integral quando o Fôlego admitir, inclusive os goldens compactos no Qt canônico. Avançar tipografia externa, variantes por coleção e eventos de layout. Instalação e boot no aceite final.",
+  "nextAction": "Prévia opcional da coleção local verificada em d19e4453 e c0d2ac56, com plataforma, paginação e vídeo pela ponte real do atalho de desenvolvimento. Retomar a integral quando o Fôlego admitir. No Aeon Nox, avançar tipografia externa, variantes por coleção e eventos de layout. Instalação e boot no aceite final.",
   "updatedAt": "2026-11-28"
 }
