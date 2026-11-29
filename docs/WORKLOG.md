@@ -16342,3 +16342,22 @@ fronteiras e catálogo passaram. A captura Qt ficou em
 A integral ficou pendente pela sessão concorrente detectada pelo Fôlego.
 O PR #269 segue no SHA `c78acaad`, com os oito checks verdes nesse SHA.
 Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Retomada da integral de composição
+
+O Fôlego admitiu um job na árvore `981cea4e`. No Qt local 6.12.0, o
+pytest registrou 7.427 aprovados, 48 pulados e 5 falhas em 45m05s.
+Os cenários de alinhamento em 16:10 e distribuição de subgrupo em 21:9
+passaram. O runner confirmou o estado XDG real e o launcher retornou 143
+depois do resumo e da inspeção de estado.
+
+| Resultado | Verificação |
+| --- | --- |
+| Comparações compactas de ES-DE e RetroFE | Repetiram 5.118 e 6.698 pixels divergentes. A imagem canônica Qt 6.11.2 está ausente no host |
+| Clique na tipografia após criar texto | `133a78e0` espera o layout e exige tanto o clique quanto o estilo persistido |
+| Matriz de capacidades | Regenerada com 171 ações publicadas e validada pelo teste do catálogo |
+| Alvo Restaurar perfil seguro na tela Steam | Na integral, 138×25 em 949×593 com texto 1,5×. A repetição isolada passou |
+
+Passaram os 9 testes da rodada após o ajuste, incluindo Cena, matriz e
+o caso da tela Steam. O E2E Qt da Cena também passou em duas repetições
+adicionais. O envio ao PR #269 continua pendente dos gates.

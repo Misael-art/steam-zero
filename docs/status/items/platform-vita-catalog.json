@@ -16,7 +16,7 @@
     "tests/unit/test_capability_matrix.py",
     "docs/01-product/CAPABILITY-MATRIX.md"
   ],
-  "scopeDigest": "01f31791c74b8f3cb8af34c67c2f809f70393df34516890f5f3b592269c4ebed",
+  "scopeDigest": "6f1f780034e4cc29ab23b9b74ece628798292344173dc6362848d4d10d0b5f8a",
   "dependsOn": [
     "SZ-AGG-PLATFORM-MANIFESTS",
     "SZ-PLATFORM-REQUIREMENT-SCOPE"
