@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import builtins
 import json
-import os
 import re
 import secrets
 import threading
@@ -16,19 +15,29 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
+from jsonschema.exceptions import ValidationError
+
+from steamzero.adapters.scene_studio import SceneStudioService, read_portable_file
+from steamzero.adapters.studio_package import MAX_STUDIO_PACKAGE_BYTES, export_bundle, import_bundle
 from steamzero.domain.experience_journey import (
+    JOURNEY_ROUTE_FIELDS,
+    JOURNEY_ROUTE_MODEL,
     MAX_CONNECTIONS,
     MAX_DOCUMENT_BYTES,
     MAX_FILTERS_PER_MENU,
     MAX_MENUS,
     MAX_NAVIGATION_HISTORY,
     MAX_ORGANIZATION_NODES,
+    NATURE_EVENTS,
     JourneyBudgetError,
     JourneyDocument,
     JourneyStore,
+    journey_route_rows,
+    migrate_journey_v2_to_v3,
     query_public_records,
     resolve_theme_coverage,
     summarize_theme_coverage,
+    uses_v3_features,
 )
 
 _HISTORY_LIMIT = 100
@@ -217,9 +226,10 @@ class JourneyStudioService:
     export/import and runtime validation.
     """
 
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, *, scene_studio: SceneStudioService | None = None) -> None:
         self._store = JourneyStore(root)
         self._root = root
+        self.scene_studio = scene_studio or SceneStudioService(root.with_name("scenes"))
         self._sessions: dict[str, _EditSession] = {}
         self._lock = threading.RLock()
 
@@ -236,6 +246,68 @@ class JourneyStudioService:
                 continue
             journeys.append({"id": document.id, "name": str(document.data["name"])})
         return journeys
+
+    def scene_preview_links(self, project_id: str, scene_id: str) -> dict[str, Any]:
+        """Resolve local preview destinations from a unique saved Journey."""
+        if self._root.is_symlink():
+            return {}
+        found: JourneyDocument | None = None
+        total_bytes = 0
+        for count, path in enumerate(self._root.glob("*.journey.json"), start=1):
+            if count > MAX_THEME_CONSUMER_FILES:
+                return {}
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                total_bytes += path.lstat().st_size
+                if total_bytes > MAX_THEME_CONSUMER_BYTES:
+                    return {}
+                document = JourneyDocument.parse(read_portable_file(path, MAX_DOCUMENT_BYTES))
+            except (OSError, ValueError, ValidationError):
+                continue
+            if any(
+                menu.get("appearance")
+                == {
+                    "mode": "authored-scene",
+                    "projectId": project_id,
+                    "sceneId": scene_id,
+                }
+                for menu in document.menus
+            ):
+                if found is not None:
+                    return {}
+                found = document
+        if found is None:
+            return {}
+        by_name: dict[str, dict[str, str]] = {}
+        by_id: dict[str, dict[str, str]] = {}
+        duplicates: set[str] = set()
+        for menu in found.menus:
+            appearance = menu.get("appearance") or {}
+            if appearance.get("mode") != "authored-scene":
+                continue
+            reference = {key: appearance[key] for key in ("projectId", "sceneId")}
+            by_id[menu["id"]] = reference
+            name = menu["name"]
+            if name in by_name:
+                duplicates.add(name)
+            else:
+                by_name[name] = reference
+        platform_targets = {
+            edge["to"]["id"]
+            for edge in found.data["connections"]
+            if edge.get("action") == "navigate"
+            and edge["to"].get("kind") == "menu"
+            and any(
+                binding.get("targetFieldId") == "platformId" for binding in edge.get("bindings", [])
+            )
+        }
+        return {
+            "collections": {name: ref for name, ref in by_name.items() if name not in duplicates},
+            "platform": by_id.get(next(iter(platform_targets)), {})
+            if len(platform_targets) == 1
+            else {},
+        }
 
     def theme_consumers(self, theme_id: str) -> builtins.list[str]:
         """Read saved and open consumers without truncating an unknown graph."""
@@ -320,44 +392,47 @@ class JourneyStudioService:
 
     def import_copy(self, bundle: bytes, *, copy_name: str) -> dict[str, Any]:
         copy_id = f"org.steamzero.copy-{secrets.token_hex(4)}"
-        document = self._store.import_copy(bundle, copy_id=copy_id, copy_name=copy_name)
+        document, contents, external_projects, dependency_report = import_bundle(
+            bundle, self.scene_studio, copy_id=copy_id, copy_name=copy_name
+        )
         snapshot = self._open(dict(document.data), saved_payload=None)
         snapshot["dependencies"] = self._theme_dependencies(document)
+        if dependency_report:
+            snapshot["packageDependencies"] = dependency_report
+        included_scenes = {
+            item["id"]
+            for item in dependency_report
+            if item["kind"] == "retrofe" and item["state"] == "included"
+        }
         scene_ids = {
             appearance["sceneId"]
             for menu in document.menus
             if (appearance := menu.get("appearance", {})).get("mode") == "imported-scene"
         }
-        if scene_ids:
-            snapshot["sceneDependencies"] = sorted(scene_ids)
-        snapshot["packageContents"] = ["experience.json"]
+        if external_scenes := scene_ids - included_scenes:
+            snapshot["sceneDependencies"] = sorted(external_scenes)
+        if external_projects:
+            snapshot["authoredSceneDependencies"] = external_projects
+        snapshot["packageContents"] = contents
         return snapshot
 
     def import_file(self, source: Path, *, copy_name: str) -> dict[str, Any]:
-        if source.is_symlink():
-            raise ValueError("pacote selecionado não pode ser link simbólico")
         try:
-            descriptor = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+            bundle = read_portable_file(source, MAX_STUDIO_PACKAGE_BYTES)
         except OSError as exc:
             raise ValueError("não foi possível abrir o pacote selecionado") from exc
-        with os.fdopen(descriptor, "rb") as stream:
-            if os.fstat(stream.fileno()).st_size > MAX_DOCUMENT_BYTES + 65536:
-                raise JourneyBudgetError(
-                    "JOURNEY-BUDGET-ARCHIVE",
-                    "pacote de jornada excede o limite compactado publicado",
-                )
-            bundle = stream.read(MAX_DOCUMENT_BYTES + 65537)
-        if len(bundle) > MAX_DOCUMENT_BYTES + 65536:
-            raise JourneyBudgetError(
-                "JOURNEY-BUDGET-ARCHIVE",
-                "pacote de jornada excede o limite compactado publicado",
-            )
         return self.import_copy(bundle, copy_name=copy_name)
 
     def export_copy(self, session_id: str) -> bytes:
+        bundle, _contents, _dependencies = self.export_package(session_id)
+        return bundle
+
+    def export_package(
+        self, session_id: str
+    ) -> tuple[bytes, builtins.list[str], builtins.list[dict[str, Any]]]:
         document = self._document(session_id)
         document.ensure_activatable()
-        return self._store.export_copy(document)
+        return export_bundle(document, self.scene_studio)
 
     def preview_menu(
         self,
@@ -373,6 +448,9 @@ class JourneyStudioService:
         document = self._document(session_id)
         document.ensure_activatable(published_read_models)
         menu = self._menu(dict(document.data), menu_id)
+        if menu["source"]["readModelId"] == JOURNEY_ROUTE_MODEL:
+            rows = [dict(row) for row in journey_route_rows(document, menu_id)]
+            published_fields = JOURNEY_ROUTE_FIELDS
         derived_filters = [
             {"fieldId": field_id, "operator": "equals", "value": value}
             for field_id, value in (context_filters or {}).items()
@@ -494,6 +572,8 @@ class JourneyStudioService:
                 raise ValueError("rascunho mudou; recarregue antes de aplicar esta edição")
             candidate = deepcopy(session.data)
             self._apply_operation(candidate, operation, payload)
+            if candidate.get("schemaVersion") == 2 and uses_v3_features(candidate):
+                candidate = migrate_journey_v2_to_v3(candidate)
             document = JourneyDocument.parse(candidate)
             serialized = document.serialize()
             if serialized != self._serialize(session.data):
@@ -504,6 +584,34 @@ class JourneyStudioService:
                 session.data = dict(document.data)
                 session.generation += 1
             return self.snapshot(session_id)
+
+    def removal_impact(self, session_id: str, menu_id: str) -> dict[str, Any]:
+        """Describe what deleting an instance affects before the author confirms."""
+        with self._lock:
+            data = self._session(session_id).data
+            self._menu(data, menu_id)
+            incoming = [
+                str(item["id"])
+                for item in data["connections"]
+                if item["to"].get("kind") == "menu" and item["to"].get("id") == menu_id
+            ]
+            outgoing = [
+                str(item["id"])
+                for item in data["connections"]
+                if item["from"].get("kind") == "menu" and item["from"].get("id") == menu_id
+            ]
+            return {
+                "menuId": menu_id,
+                "isEntry": data["entryMenuId"] == menu_id,
+                "incomingConnectionIds": incoming,
+                "outgoingConnectionIds": outgoing,
+                "undoable": True,
+            }
+
+    @staticmethod
+    def natures() -> dict[str, builtins.list[str]]:
+        """Natures and the events each publishes, for the Studio selector."""
+        return {nature: sorted(events) for nature, events in NATURE_EVENTS.items()}
 
     def undo(self, session_id: str) -> dict[str, Any]:
         with self._lock:
@@ -748,6 +856,67 @@ class JourneyStudioService:
                 for node in data["organization"]
                 if not (node["kind"] == "menu" and node["menuId"] == menu_id)
             ]
+        elif operation == "delete-instance":
+            # Exclusão com impacto: remove a instância e suas ligações. Desfazer
+            # restaura ambos pelo histórico transacional da sessão.
+            menu_id = str(payload["menuId"])
+            if len(data["menus"]) == 1:
+                raise ValueError("a jornada precisa manter pelo menos uma instância")
+            self._menu(data, menu_id)
+            if data["entryMenuId"] == menu_id:
+                replacement = payload.get("entryMenuId")
+                if replacement is None or str(replacement) == menu_id:
+                    raise ValueError("escolha outra entrada antes de excluir a instância")
+                self._menu(data, str(replacement))
+                data["entryMenuId"] = str(replacement)
+            data["connections"] = [
+                item
+                for item in data["connections"]
+                if not any(
+                    endpoint.get("kind") == "menu" and endpoint.get("id") == menu_id
+                    for endpoint in (item["from"], item["to"])
+                )
+            ]
+            node_ids = {
+                str(node["id"])
+                for node in data["organization"]
+                if node["kind"] == "menu" and node["menuId"] == menu_id
+            }
+            data["organization"] = [
+                node for node in data["organization"] if str(node["id"]) not in node_ids
+            ]
+            for node in data["organization"]:
+                if node.get("parentId") in node_ids:
+                    node["parentId"] = None
+            data["menus"] = [menu for menu in data["menus"] if menu["id"] != menu_id]
+        elif operation == "set-nature":
+            nature = str(payload["nature"])
+            if nature not in NATURE_EVENTS:
+                raise ValueError(f"natureza desconhecida: {nature}")
+            menu = self._menu(data, str(payload["menuId"]))
+            menu["nature"] = nature
+            if nature != "direct-launch":
+                menu.pop("launchRequest", None)
+        elif operation == "set-layout":
+            menu = self._menu(data, str(payload["menuId"]))
+            menu["layout"] = {"x": float(payload["x"]), "y": float(payload["y"])}
+        elif operation == "set-launch-request":
+            menu = self._menu(data, str(payload["menuId"]))
+            request = payload.get("launchRequest")
+            if request is None:
+                menu.pop("launchRequest", None)
+            else:
+                menu["launchRequest"] = deepcopy(request)
+        elif operation == "update-connection":
+            connection_id = str(payload["connectionId"])
+            target = next(
+                (item for item in data["connections"] if item["id"] == connection_id), None
+            )
+            if target is None:
+                raise ValueError(f"conexão não existe: {connection_id}")
+            for key in ("event", "when", "action", "to", "label", "bindings"):
+                if key in payload:
+                    target[key] = deepcopy(payload[key])
         elif operation == "reorder-menus":
             order = [str(value) for value in payload["menuIds"]]
             current = {str(menu["id"]): menu for menu in data["menus"]}

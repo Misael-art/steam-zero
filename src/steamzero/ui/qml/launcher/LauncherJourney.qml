@@ -2,6 +2,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import ".."
 
 FocusScope {
     id: journey
@@ -16,6 +17,7 @@ FocusScope {
     property int cinemaRequestSequence: 0
     property int currentIndex: 0
     property bool cinemaMode: false
+    property bool preferAuthoredScene: true
     property var cinemaScene: null
     property var saveGallery: null
     property var pendingExitRecord: null
@@ -24,6 +26,10 @@ FocusScope {
     // o próximo refresh bem-sucedido o publica em vez de apagar a mensagem.
     property string pendingLaunchError: ""
     property int saveSlot: 0
+    // v3: token of a launch whose destination waits for the outcome observed
+    // by the session service (success, failure or timeout).
+    property string pendingOperationToken: ""
+    property int pendingOperationTimeoutSeconds: 0
     property int minimumInteractiveTarget: 48
     readonly property var items: view && Array.isArray(view.items) ? view.items : []
     readonly property var facets: view && Array.isArray(view.facets) ? view.facets : []
@@ -39,7 +45,17 @@ FocusScope {
         ? view.sessionCapabilities : ({})
     readonly property var activeItem: currentIndex >= 0 && currentIndex < items.length
         ? items[currentIndex] : null
+    readonly property bool routeMenu: view && view.readModelId === "journey.routes"
     readonly property var theme: view && view.theme ? view.theme : ({})
+    readonly property var authoredView: {
+        const views = theme.compiledScene?.views
+        if (view?.appearance?.mode !== "authored-scene" || !views?.length)
+            return null
+        const candidate = views[0]
+        return routeMenu || candidate.elements?.some(element => element.appearance?.indexOverlay === true)
+            ? candidate : null
+    }
+    readonly property bool showAuthoredScene: preferAuthoredScene && !!authoredView && items.length > 0
     readonly property var colors: theme && theme.resolved && theme.resolved.color
         ? theme.resolved.color : ({})
     readonly property color pageColor: theme.highContrast === true ? "#000000"
@@ -52,6 +68,24 @@ FocusScope {
     readonly property string cinemaFocusId: view && activeItem
         ? "journey:" + String(view.menuId || "") + ":" + String(activeItem.id || "") : ""
     signal launchRequested(string gameId, string focusId)
+
+    component SceneControl: Button {
+        id: control
+        implicitHeight: journey.minimumInteractiveTarget
+        leftPadding: 14
+        rightPadding: 14
+        contentItem: Text {
+            text: control.text
+            color: control.enabled ? "#f2f6fb" : "#a9b8c4"
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            color: control.down ? journey.panelColor : "#e619232b"
+            border.color: control.visualFocus || control.hovered ? journey.accentColor : "#526779"
+            radius: 4
+        }
+    }
 
     Dialog {
         id: exitConfirmation
@@ -143,11 +177,27 @@ FocusScope {
     }
 
     function activateCinemaCurrent() {
-        if (supportsEvent("select"))
+        if (routeMenu || supportsEvent("select"))
             return activateCurrent()
         if (supportsEvent("play"))
             return playCurrent()
         return false
+    }
+
+    function sceneActionAvailable(eventId) {
+        if (busy || !cinemaMode || !cinemaScene || cinemaScene.focusId !== cinemaFocusId)
+            return false
+        if (eventId === "back")
+            return view && view.canGoBack === true
+        if (!activeItem || !supportsEvent(eventId))
+            return false
+        switch (eventId) {
+        case "select":
+        case "retry": return true
+        case "play": return !!activeItem.gameId
+        case "open-saves": return sessionEventAvailable(eventId)
+        default: return false
+        }
     }
 
     function applyView(next) {
@@ -172,6 +222,8 @@ FocusScope {
                 resultList.contentY = Math.max(0, Number(next.scrollPosition || 0))
             if (cinemaMode)
                 refreshCinema()
+            if (showAuthoredScene && previousMenuId !== String(next.menuId || ""))
+                authoredScene.item?.resetFocus()
         })
         return true
     }
@@ -235,6 +287,16 @@ FocusScope {
         return true
     }
 
+    function reportOutcome(outcome) {
+        const token = pendingOperationToken
+        if (token === "")
+            return false
+        pendingOperationToken = ""
+        pendingOperationTimeoutSeconds = 0
+        busy = false
+        return sendEvent("operation-outcome", null, {operationToken: token, outcome: String(outcome)})
+    }
+
     function sendEvent(eventId, row, extra) {
         if (busy || typeof requestFunction !== "function" || !view)
             return false
@@ -280,6 +342,8 @@ FocusScope {
                 saveGallery = result.view.saveStates
             if (result.operationRequest && result.operationRequest.action === "launch") {
                 const operation = result.operationRequest
+                journey.pendingOperationToken = String(operation.operationToken || "")
+                journey.pendingOperationTimeoutSeconds = Number(operation.timeoutSeconds || 0)
                 journey.launchRequested(String(operation.gameId || ""), String(operation.focusId || ""))
             }
             if (result.state === "operation-confirmed") {
@@ -316,7 +380,16 @@ FocusScope {
     function activateCurrent() {
         if (!activeItem)
             return false
+        if (routeMenu)
+            return sendEvent("route", activeItem, {connectionId: String(activeItem.id)})
         return sendEvent("select", activeItem)
+    }
+
+    function selectAuthoredItem(itemId) {
+        const index = items.findIndex(item => String(item.id) === itemId)
+        if (index >= 0)
+            currentIndex = index
+        return index >= 0
     }
 
     function playCurrent() {
@@ -357,8 +430,8 @@ FocusScope {
 
     Keys.onUpPressed: currentIndex = Math.max(0, currentIndex - 1)
     Keys.onDownPressed: currentIndex = Math.min(items.length - 1, currentIndex + 1)
-    Keys.onReturnPressed: activateCurrent()
-    Keys.onEnterPressed: activateCurrent()
+    Keys.onReturnPressed: showAuthoredScene ? activateCinemaCurrent() : activateCurrent()
+    Keys.onEnterPressed: showAuthoredScene ? activateCinemaCurrent() : activateCurrent()
     Keys.onPressed: function(event) {
         if (event.key === Qt.Key_P && supportsEvent("play")) {
             playCurrent()
@@ -367,6 +440,8 @@ FocusScope {
     }
 
     Keys.onEscapePressed: {
+        if (showAuthoredScene && authoredScene.item?.dismissLetterIndex())
+            return
         if (saveGallery !== null)
             saveGallery = null
         else
@@ -379,7 +454,79 @@ FocusScope {
         color: journey.pageColor
     }
 
+    Loader {
+        id: authoredScene
+        anchors.fill: parent
+        active: journey.showAuthoredScene
+        focus: active
+        sourceComponent: SceneEsdeView {
+            objectName: "launcherJourneyAuthoredScene"
+            viewData: journey.authoredView
+            runtimeModel: ({items: journey.items, selectedIndex: journey.currentIndex})
+            interactive: true
+            activateTitleOnTap: journey.routeMenu
+            highContrast: journey.theme.highContrast === true
+            reducedMotion: journey.theme.reducedMotion === true
+            sceneActions: ({
+                select: !journey.busy && (journey.routeMenu || journey.supportsEvent("select")),
+                play: !journey.busy && journey.supportsEvent("play") && !!journey.activeItem?.gameId,
+                back: !journey.busy && journey.view?.canGoBack === true
+            })
+            onItemFocused: function(itemId) { journey.selectAuthoredItem(itemId) }
+            onItemActivated: function(itemId) {
+                if (journey.selectAuthoredItem(itemId))
+                    journey.activateCinemaCurrent()
+            }
+            onSceneActionRequested: function(eventId) {
+                if (eventId === "back")
+                    journey.back()
+                else if (eventId === "play")
+                    journey.playCurrent()
+                else if (eventId === "select")
+                    journey.activateCurrent()
+            }
+        }
+    }
+
     ColumnLayout {
+        visible: journey.showAuthoredScene
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.margins: 12
+        RowLayout {
+            visible: journey.message !== ""
+            Label {
+                text: journey.message
+                color: "white"
+                wrapMode: Text.WordWrap
+                Layout.maximumWidth: Math.max(100, journey.width - 24)
+                padding: 8
+                background: Rectangle { color: "#e619232b"; radius: 4 }
+            }
+        }
+        RowLayout {
+            Layout.alignment: Qt.AlignHCenter
+            SceneControl {
+                objectName: "journeyAuthoredBack"
+                text: qsTr("Voltar")
+                visible: journey.view?.canGoBack === true
+                enabled: !journey.busy
+                onClicked: journey.back()
+            }
+            SceneControl {
+                objectName: "journeyAuthoredList"
+                text: qsTr("Lista")
+                onClicked: {
+                    journey.cinemaMode = false
+                    journey.preferAuthoredScene = false
+                    journey.forceActiveFocus()
+                }
+            }
+        }
+    }
+
+    ColumnLayout {
+        visible: !journey.showAuthoredScene
         anchors.fill: parent
         anchors.margins: 28
         spacing: 14
@@ -412,12 +559,17 @@ FocusScope {
             }
             Button {
                 objectName: "journeyCinemaToggle"
-                text: journey.cinemaMode ? qsTr("Lista") : qsTr("Cinema")
+                text: journey.authoredView ? qsTr("Cena") : journey.cinemaMode ? qsTr("Lista") : qsTr("Cinema")
                 Accessible.name: text
                 visible: journey.items.length > 0 || journey.cinemaMode
                 enabled: !journey.busy
                 Layout.minimumHeight: journey.minimumInteractiveTarget
-                onClicked: journey.cinemaMode = !journey.cinemaMode
+                onClicked: {
+                    if (journey.authoredView)
+                        journey.preferAuthoredScene = true
+                    else
+                        journey.cinemaMode = !journey.cinemaMode
+                }
             }
             Button {
                 objectName: "journeyPlay"
@@ -511,10 +663,10 @@ FocusScope {
 
         RowLayout {
             objectName: "journeyRouteChoices"
-            visible: journey.routeEvents.length > 0
+            visible: !journey.routeMenu && journey.routeEvents.length > 0
             Layout.fillWidth: true
             Repeater {
-                model: journey.routeEvents
+                model: journey.routeMenu ? [] : journey.routeEvents
                 delegate: Button {
                     required property var modelData
                     objectName: "journeyRoute_" + String(modelData.connectionId || modelData.event)
@@ -649,6 +801,17 @@ FocusScope {
             visible: journey.cinemaMode && journey.cinemaScene !== null
             scene: journey.cinemaScene
             currentFocus: journey.cinemaFocusId
+            sceneActions: ({
+                select: !!journey.sceneActionAvailable("select"),
+                play: !!journey.sceneActionAvailable("play"),
+                back: !!journey.sceneActionAvailable("back"),
+                retry: !!journey.sceneActionAvailable("retry"),
+                "open-saves": !!journey.sceneActionAvailable("open-saves")
+            })
+            onSceneActionRequested: function(eventId) {
+                if (journey.sceneActionAvailable(eventId))
+                    journey.sendEvent(eventId, eventId === "back" ? null : journey.activeItem)
+            }
             accessibility: ({
                 highContrast: theme.highContrast === true,
                 reducedMotion: theme.reducedMotion === true,

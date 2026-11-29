@@ -233,6 +233,165 @@ Item {
         name: "LauncherJourneyKeyboardAndTheme"
         when: windowShown
 
+        function test_authored_route_rows_and_letter_index_receive_keyboard_input() {
+            const saved = harness.nextView
+            const request = journey.requestFunction
+            let routeBody = null
+            try {
+                journey.requestFunction = function(_method, _path, body, done) {
+                    routeBody = body
+                    done(200, JSON.stringify({requestId: body.requestId}))
+                }
+                journey.applyView(Object.assign({}, saved, {
+                    readModelId: "journey.routes",
+                    selectedItemId: "first",
+                    canGoBack: true,
+                    items: [{id: "first", title: "Arcade"}, {id: "next", title: "Consoles"}],
+                    appearance: {mode: "authored-scene"},
+                    theme: {reducedMotion: true, compiledScene: {views: [{
+                        id: "categories", elements: [{
+                            id: "current", kind: "text", binding: {source: "item", field: "title", titleOffset: 0},
+                            layout: {x: 0.1, y: 0.2, width: 0.4, height: 0.08}, appearance: {}
+                        }, {
+                            id: "index", kind: "text", binding: {source: "scene", field: "indexLetter"},
+                            layout: {x: 0.6, y: 0.2, width: 0.2, height: 0.08}, appearance: {indexOverlay: true}
+                        }]
+                    }]}}
+                }))
+                const scene = findChild(journey, "launcherJourneyAuthoredScene")
+                verify(scene !== null)
+                tryCompare(scene, "activeFocus", true)
+                keyClick(Qt.Key_PageUp)
+                compare(journey.activeItem.id, "next")
+                compare(scene.indexLetter, "C")
+                keyClick(Qt.Key_Escape)
+                compare(scene.indexLetter, "")
+                compare(routeBody, null)
+                keyClick(Qt.Key_Return)
+                verify(routeBody !== null)
+                compare(routeBody.event, "route")
+                compare(routeBody.connectionId, "next")
+                compare(routeBody.recordId, "next")
+                routeBody = null
+                const titleBox = scene.geometryFor(scene.focusableElements[0])
+                mouseClick(scene, titleBox.x + titleBox.width / 2, titleBox.y + titleBox.height / 2)
+                verify(routeBody !== null)
+                compare(routeBody.connectionId, "next")
+                const showList = findChild(journey, "journeyAuthoredList")
+                verify(showList.visible && showList.width >= journey.minimumInteractiveTarget)
+                mouseClick(showList)
+                tryCompare(journey, "showAuthoredScene", false)
+                compare(journey.activeItem.id, "next")
+                const showScene = findChild(journey, "journeyCinemaToggle")
+                mouseClick(showScene)
+                tryCompare(journey, "showAuthoredScene", true)
+            } finally {
+                journey.requestFunction = request
+                journey.applyView(saved)
+            }
+        }
+
+        function test_selection_audio_waits_for_the_confirmed_record() {
+            const savedCinema = harness.cinemaScene
+            const savedFocus = cinema.currentFocus
+            const items = [{id: "first"}, {id: "second"}, {id: "third"}]
+            const theme = Object.assign({}, savedCinema.theme, {compiledScene: {views: [{
+                id: "gamelist", elements: [{id: "cue", kind: "audio",
+                    source: "file:///fixture/launcher-track.wav",
+                    layout: {x: 0.1, y: 0.1, width: 0.4, height: 0.1},
+                    playback: {volume: 0, delayMs: 10000, event: "highlightEnter"}}]
+            }]}})
+            function present(focus, index) {
+                harness.cinemaScene = Object.assign({}, savedCinema, {
+                    focusId: focus, selected: index, items: items, theme: theme
+                })
+            }
+            try {
+                cinema.currentFocus = "first"
+                present("first", 0)
+                cinema.visible = true
+                const shared = findChild(cinema, "launcherCinemaXmlScene")
+                tryVerify(() => shared.elementAt(0) !== null)
+                const track = shared.elementAt(0)
+                tryCompare(shared, "d_lastConfirmedSelection", "first")
+                compare(track.playbackState, "waiting")
+                verify(!track.selectionTriggered)
+
+                cinema.currentFocus = "third"
+                present("second", 1)
+                tryCompare(track, "playbackState", "idle")
+                verify(!track.selectionTriggered)
+                present("third", 2)
+                tryCompare(track, "selectionTriggered", true)
+
+                cinema.visible = false
+                tryCompare(track, "playbackState", "idle")
+                cinema.visible = true
+                present("third", 2)
+                tryCompare(track, "playbackState", "waiting")
+                verify(!track.selectionTriggered)
+            } finally {
+                cinema.visible = false
+                cinema.currentFocus = savedFocus
+                harness.cinemaScene = savedCinema
+            }
+        }
+
+        function test_authored_action_uses_the_journey_request_and_rejects_reentry() {
+            const savedCinema = harness.cinemaScene
+            const item = {id: "game:celeste", gameId: "celeste", title: "Celeste"}
+            try {
+                journey.applyView(Object.assign({}, harness.nextView, {
+                    menuId: "games", generation: 3, items: [item], selectedItemId: item.id,
+                    canGoBack: true,
+                    availableEvents: [{event: "play", action: "launch", label: "Jogar"},
+                                      {event: "open-saves", action: "open-saves", label: "Saves"}],
+                    sessionCapabilities: {"open-saves": {available: false}}
+                }))
+                const theme = Object.assign({}, savedCinema.theme, {compiledScene: {views: [{
+                    id: "gamelist", elements: [{id: "jogar", kind: "boundText", sceneAction: "play",
+                        binding: {source: "item", field: "title", valueType: "string"},
+                        layout: {x: 0.1, y: 0.1, width: 0.4, height: 0.1}, fallbackText: "Jogar"}]
+                }]}})
+                harness.cinemaScene = Object.assign({}, savedCinema, {items: [item], theme: theme})
+                journey.cinemaMode = true
+                const scene = findChild(journey, "launcherCinemaXmlScene")
+                tryVerify(() => scene.visible && !!scene.elementAt(0)?.available)
+                compare(scene.elementAt(0).text, "Celeste")
+                verify(!scene.runSceneAction("open-saves"))
+                verify(!scene.runSceneAction("retry"))
+                tryVerify(() => scene.activeFocus && scene.currentFocusId === "jogar")
+                harness.delayNextPlay = true
+                keyClick(Qt.Key_Return)
+                compare(harness.requests.length, 1)
+                const request = harness.requests[0]
+                compare(request.event, "play")
+                compare(request.recordId, item.id)
+                compare(request.menuId, "games")
+                compare(request.generation, 3)
+                verify(journey.busy)
+                verify(!scene.runSceneAction("play"))
+                scene.sceneActionRequested("play")
+                compare(harness.requests.length, 1)
+                harness.delayedResponse(200, JSON.stringify({requestId: request.requestId,
+                    state: "operation-request", operationRequest: {
+                        action: "launch", gameId: "celeste", focusId: "library:celeste"}}))
+                compare(harness.launchedGameId, "celeste")
+                verify(scene.runSceneAction("back"))
+                compare(harness.requests[1].event, "back")
+                verify(harness.requests[1].recordId === undefined)
+            } finally {
+                journey.cinemaMode = false
+                journey.applyView(harness.nextView)
+                journey.busy = false
+                harness.cinemaScene = savedCinema
+                harness.requests = []
+                harness.delayedResponse = null
+                harness.delayNextPlay = false
+                harness.launchedGameId = ""
+            }
+        }
+
         function test_keyboard_facets_theme_and_stale_response_recovery() {
             journey.forceActiveFocus(Qt.OtherFocusReason)
             tryVerify(function() { return journey.activeFocus }, 2000,

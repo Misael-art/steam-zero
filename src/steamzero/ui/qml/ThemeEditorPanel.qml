@@ -35,6 +35,7 @@ Rectangle {
 
     property bool compactLayout: false
     property bool journeyMode: false
+    property bool sceneMode: false
     // Tema ativo no host (dashboard.theme.activeId). Main.qml deve vincular.
     property string activeThemeId: ""
     // Nome de apresentacao do tema em vigor. Vazio significa "o tema
@@ -154,8 +155,11 @@ Rectangle {
     property var packageImportPreview: null
     property bool packageImportOverwrite: false
     property bool packageImportBusy: false
+    property int packageImportGeneration: 0
+    property string packageImportedThemeId: ""
     property string packageImportNotice: ""
     property bool packageImportNoticeIsError: false
+    onPackageImportSourceChanged: panel.invalidatePackageReview()
     property string retrofeImportSource: ""
     property var retrofeImportLayouts: []
     property int retrofeImportLayoutIndex: -1
@@ -449,8 +453,14 @@ Rectangle {
 
     function resetPackageImport() {
         panel.packageImportSource = ""
+        panel.invalidatePackageReview()
+    }
+
+    function invalidatePackageReview() {
+        ++panel.packageImportGeneration
         panel.packageImportPreview = null
         panel.packageImportOverwrite = false
+        panel.packageImportedThemeId = ""
         panel.packageImportBusy = false
         panel.packageImportNotice = ""
         panel.packageImportNoticeIsError = false
@@ -458,53 +468,71 @@ Rectangle {
 
     function inspectPackageImport() {
         const source = panel.packageImportSource.trim()
-        if (source === "")
+        if (source === "" || packageImportBusy)
             return
+        panel.invalidatePackageReview()
+        const generation = panel.packageImportGeneration
         panel.packageImportBusy = true
         panel.packageImportNotice = ""
         panel.packageImportNoticeIsError = false
-        panel.requestAction("theme.import.package.inspect", {source: source},
+        const dispatched = panel.requestAction("theme.import.package.inspect", {source: source},
             function(response) {
+                if (generation !== panel.packageImportGeneration)
+                    return
                 panel.packageImportBusy = false
                 panel.packageImportPreview = response || null
                 panel.packageImportOverwrite = false
                 panel.packageImportNotice = response && response.alreadyInstalled
-                    ? qsTr("Este tema já está instalado. Marque substituir somente se deseja trocar a versão atual.")
+                    ? qsTr("Este tema já está no catálogo. Importe como cópia ou confirme a substituição.")
                     : response && response.hasPreservedData
                         ? qsTr("Há dados preservados deste tema. Confirme a substituição para restaurar o pacote; o tema ativo não será alterado.")
                         : qsTr("Pacote validado. Confirme para instalar; o tema ativo não será alterado.")
                 panel.packageImportNoticeIsError = false
             },
             function(message) {
+                if (generation !== panel.packageImportGeneration)
+                    return
                 panel.packageImportBusy = false
                 panel.packageImportPreview = null
                 panel.packageImportNotice = String(message || qsTr("Não foi possível examinar o pacote."))
                 panel.packageImportNoticeIsError = true
             })
+        if (dispatched === false)
+            panel.packageImportBusy = false
     }
 
-    function applyPackageImport() {
-        if (!panel.packageImportPreview || panel.packageImportSource.trim() === "")
+    function applyPackageImport(asCopy) {
+        if (panel.packageImportBusy || !panel.packageImportPreview || panel.packageImportSource.trim() === "")
             return
         if ((panel.packageImportPreview.alreadyInstalled
-                || panel.packageImportPreview.hasPreservedData) && !panel.packageImportOverwrite)
+                || panel.packageImportPreview.hasPreservedData) && !panel.packageImportOverwrite && !asCopy)
             return
+        const generation = ++panel.packageImportGeneration
         panel.packageImportBusy = true
         panel.packageImportNotice = ""
         panel.packageImportNoticeIsError = false
-        panel.requestAction("theme.import.package.apply", {
+        const dispatched = panel.requestAction("theme.import.package.apply", {
             source: panel.packageImportSource.trim(),
-            overwrite: panel.packageImportOverwrite
-        }, function(_response) {
+            overwrite: !asCopy && panel.packageImportOverwrite,
+            asCopy: asCopy === true
+        }, function(response) {
+            if (generation !== panel.packageImportGeneration)
+                return
             panel.packageImportBusy = false
+            panel.packageImportPreview = null
+            panel.packageImportedThemeId = String(response && response.themeId || "")
             panel.refreshThemeList()
-            panel.packageImportNotice = qsTr("Pacote importado. O tema ativo não foi alterado.")
+            panel.packageImportNotice = asCopy ? qsTr("Cópia adicionada ao catálogo.") : qsTr("Tema adicionado ao catálogo.")
             panel.packageImportNoticeIsError = false
         }, function(message) {
+            if (generation !== panel.packageImportGeneration)
+                return
             panel.packageImportBusy = false
             panel.packageImportNotice = String(message || qsTr("Não foi possível importar o pacote."))
             panel.packageImportNoticeIsError = true
         })
+        if (dispatched === false)
+            panel.packageImportBusy = false
     }
 
     function resetRetrofeImport() {
@@ -1648,11 +1676,11 @@ Rectangle {
 
             Button {
                 objectName: "themeImportPackageButton"
-                text: qsTr("Importar pacote")
+                text: qsTr("Importar tema ZIP")
                 Layout.minimumHeight: 48
                 Layout.preferredWidth: 220
                 Accessible.name: text
-                Accessible.description: qsTr("Examina e instala um pacote de tema SteamZero")
+                Accessible.description: qsTr("Examina e adiciona um pacote de tema SteamZero ao catálogo")
                 onClicked: packageImportDialog.open()
                 background: Rectangle {
                     color: parent.hovered ? panel.cyanColor : panel.surfaceColor
@@ -1896,6 +1924,33 @@ Rectangle {
         compactLayout: panel.compactLayout
         reducedMotion: panel.reducedMotion
         onCloseRequested: panel.journeyMode = false
+        onSceneRequested: panel.sceneMode = true
+    }
+
+    Loader {
+        objectName: "studioSceneEditorLoader"
+        anchors.fill: parent
+        active: panel.editorSessionId === "" && panel.sceneMode
+        visible: active
+        sourceComponent: Rectangle {
+            color: panel.backgroundColor
+            StudioSceneEditor {
+                anchors.fill: parent
+                requestAction: panel.requestAction
+                surfaceColor: panel.surfaceColor
+                raisedColor: panel.raisedColor
+                borderColor: panel.borderColor
+                textColor: panel.textColor
+                mutedColor: panel.mutedColor
+                accentColor: panel.cyanColor
+                errorColor: panel.redColor
+                warningColor: panel.amberColor
+                visualScale: panel.visualScale
+                reducedMotion: panel.reducedMotion
+                minimumInteractiveTarget: panel.minimumInteractiveTarget
+                onCloseRequested: panel.sceneMode = false
+            }
+        }
     }
 
     ThemedDialog {
@@ -2489,7 +2544,7 @@ Rectangle {
         visualScale: panel.visualScale
         objectName: "themeImportPackageDialog"
         modal: true
-        closePolicy: Popup.CloseOnEscape
+        closePolicy: panel.packageImportBusy ? Popup.NoAutoClose : Popup.CloseOnEscape
         width: Math.min(panel.width - 24, 640)
         height: Math.min(panel.height - 24, 500)
         x: (panel.width - width) / 2
@@ -2503,7 +2558,7 @@ Rectangle {
             spacing: 10
 
             Label {
-                text: qsTr("Examine o manifesto antes de instalar. O tema ativo só muda por uma ação separada de aplicar.")
+                text: qsTr("Examine o ZIP antes de adicionar o tema ao catálogo. Aplique o tema pela lista quando quiser usá-lo.")
                 color: panel.mutedColor
                 wrapMode: Text.WordWrap
                 Layout.fillWidth: true
@@ -2514,6 +2569,7 @@ Rectangle {
                 TextField {
                     id: packageImportSourceField
                     text: panel.packageImportSource
+                    enabled: !panel.packageImportBusy
                     placeholderText: qsTr("Arquivo .zip do tema")
                     Accessible.name: qsTr("Arquivo do pacote de tema")
                     Layout.fillWidth: true
@@ -2524,6 +2580,7 @@ Rectangle {
                     id: packageImportChoose
                     text: qsTr("Escolher")
                     Accessible.name: text
+                    enabled: !panel.packageImportBusy
                     Layout.minimumHeight: 48
                     onClicked: packageImportFileDialog.open()
                 }
@@ -2584,13 +2641,14 @@ Rectangle {
                 Button {
                     text: qsTr("Cancelar")
                     Accessible.name: text
+                    enabled: !panel.packageImportBusy
                     Layout.fillWidth: true
                     Layout.minimumHeight: 48
                     onClicked: packageImportDialog.close()
                 }
                 Button {
                     text: panel.packageImportBusy
-                        ? qsTr("Instalando…") : qsTr("Instalar pacote")
+                        ? qsTr("Importando…") : qsTr("Importar tema")
                     objectName: "packageImportApplyButton"
                     enabled: !panel.packageImportBusy
                         && panel.packageImportPreview !== null
@@ -2599,11 +2657,31 @@ Rectangle {
                             || panel.packageImportOverwrite)
                     Accessible.name: text
                     Accessible.description: enabled
-                        ? qsTr("Instala o pacote sem aplicar automaticamente o tema")
+                        ? qsTr("Adiciona o tema ao catálogo")
                         : qsTr("Examine o pacote e confirme a substituição, se necessário")
                     Layout.fillWidth: true
                     Layout.minimumHeight: 48
-                    onClicked: panel.applyPackageImport()
+                    visible: panel.packageImportedThemeId === ""
+                    onClicked: panel.applyPackageImport(false)
+                }
+                Button {
+                    objectName: "packageImportCopyButton"
+                    text: qsTr("Importar cópia")
+                    enabled: !panel.packageImportBusy
+                    visible: !!panel.packageImportPreview
+                        && (panel.packageImportPreview.alreadyInstalled || panel.packageImportPreview.hasPreservedData)
+                    Layout.minimumHeight: 48
+                    onClicked: panel.applyPackageImport(true)
+                }
+                Button {
+                    text: qsTr("Abrir no editor")
+                    visible: panel.packageImportedThemeId !== ""
+                    Layout.minimumHeight: 48
+                    onClicked: {
+                        const importedId = panel.packageImportedThemeId
+                        packageImportDialog.close()
+                        panel.loadEditor(importedId)
+                    }
                 }
             }
         }
@@ -2762,7 +2840,7 @@ Rectangle {
 
                     Button {
                         objectName: "themeEditorExport"
-                        text: qsTr("Exportar")
+                        text: qsTr("Exportar ZIP")
                         enabled: panel.editorSessionId !== ""
                         implicitHeight: Math.max(panel.minimumInteractiveTarget, 36)
                         implicitWidth: 90

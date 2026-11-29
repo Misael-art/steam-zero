@@ -16038,3 +16038,479 @@ Estáticos e status verdes. Fonte + Qt offscreen; sem instalação, host ou hard
 Recibo: docs/09-operations/evidence/2026-11-05-retrofe-exit-locale/README.md.
 Próximo: CI do SHA publicado; saída ao trocar coleção/menu; merge do PR268 (fecha
 os alertas) exige autorização do proprietário.
+
+
+## 2026-11-05 — merge do PR268 e lote 2 de movimento RetroFE (Claude Code)
+
+Autorização expressa do proprietário nesta thread para o que dependia dele. PR268
+mergeado em c5819591 (merge commit, head f4617285 verde; push CI da main
+42040231859 verde). Lote 2 na continuidade: 92c79da5 (tetos de espera limitados em
+três testes sob carga), 8331fa87 (saída na troca de coleção sem segurar a
+navegação), a0d5f422 (onHighlightEnter; eventos partem do valor exibido). Integral
+7354/48, cobertura 85,8737%; estáticos e status verdes. Release: prepare exige o
+checkout no commit exato; fetch interno travava em prompt de credencial (passa
+com GIT_TERMINAL_PROMPT=0). Instalação usa pkexec (senha digitada pelo
+proprietário). Recibo: evidence/2026-11-05-retrofe-exit-locale/README.md.
+
+
+## 2026-11-05 — instalação de 2.0.0rc1-c58195919b07 (Claude Code)
+
+Com autorização do proprietário e senha polkit digitada por ele, a release do
+merge do PR268 foi instalada pelo release_host. A ferramenta ativou a release e
+falhou no daemon-reload de usuário porque herdou XDG_RUNTIME_DIR do env.sh;
+convergência concluída pelo `steamzero service refresh` oficial no runtime da
+sessão (ready, sourceDirty false, NeedDaemonReload=no). Doctor 9 pass/0 fail/3
+warn pré-existentes. Causa corrigida em 75ab8ac8 (guarda de runtime antes de
+qualquer passo de host). Rollback: 2.0.0rc1-59ecc2d8f0f6. Pendentes do operador:
+reboot, boot direto, PNG da release instalada e jornadas físicas.
+
+
+## 2026-11-06 — autoria visual de experiências e Jornadas no Studio (Claude Code)
+
+Base aff0f65c. Lote: autoria direta de cena (`scene_authoring.py`,
+`SceneStudioService`, `StudioSceneEditor.qml`, rotas `/studio/scene/*`) e
+autoria visual de Jornada (`experience-journey-v3` aditivo e migrado sob
+demanda; naturezas de instância, layout, `launchRequest`, `set-nature`,
+`set-layout`, `update-connection`, `delete-instance` com impacto e Desfazer;
+`JourneyExecutor.request_operation/resolve_operation` com recusa de pedido
+duplicado e de resposta atrasada; mapa `JourneyGraphMap.qml`). Critérios 1–5
+provados em modelo e Qt offscreen pela bridge real (mouse via qmltestrunner).
+Decisões e tabela de aceite: docs/01-product/STUDIO-AUTORIA-VISUAL.md.
+Pendentes: Launcher instalado encaminhar o resultado observado ao
+`resolve_operation`; render GPU das receitas; instalação/prova física bloqueadas
+pela orientação vigente de não iniciar autenticação (release ativa
+2.0.0rc1-c58195919b07, rollback 2.0.0rc1-59ecc2d8f0f6).
+
+Complemento 2026-11-06: resultado observado do lançamento roteado no Launcher
+(fonte) — `JourneyRuntime` registra pedido com token/prazo e o evento
+`operation-outcome`; `LauncherMain.qml` informa sucesso (emulador visível),
+falha e tempo esgotado. 522 testes Launcher/Jornada verdes. Prova instalada
+segue pendente da liberação de autenticação.
+
+## 2026-11-22 — continuidade antes da formatação
+
+Os seis objetos vazios do Git local foram recuperados pelo remoto. A branch
+`codex/product-recovery-2026-10-16` estava no mesmo SHA do PR #269, `b5e0909c`,
+com oito verificações de produto aprovadas. O plano do bootstrap e a CLI de
+fonte foram conferidos no Linux x86_64. A bateria isolada de bootstrap,
+exportação, Studio e Launcher passou com 47 testes, sem alteração do estado
+pessoal. O catálogo passou com o `AGENTS.md` versionado. O arquivo de trabalho
+continha apenas `@AGENTS.md` e foi preservado localmente.
+
+O guia de retomada aponta para a branch e distingue o código da prova instalada.
+O protótipo aprovado do Studio, suas artes de demonstração e as sete capturas
+foram reunidos na [evidência de design](09-operations/evidence/2026-11-06-studio-autoria-visual/README.md).
+As referências locais e a sintaxe do JavaScript foram conferidas. A release
+consultada era `2.0.0rc1-c58195919b07`. A cópia externa do snapshot privado
+continua sem comprovação. No novo host, seguir o guia e retomar a prova dos
+critérios 2–4 no Launcher instalado quando houver autorização.
+
+## 2026-11-27/28 — Studio: Cena completa e cena do Studio no Launcher
+
+Executor central único no host novo (`/home/deck/Projects/SteamZero`, branch
+`codex/product-recovery-2026-10-16`, PR #269). Ambiente gerenciado criado por
+`bootstrap-dev.sh --apply` sem pacotes de sistema, sob o Fôlego; cargas pesadas
+uma por vez, adiadas enquanto o host não tinha margem.
+
+| Item | Commits | Testes | Evidência |
+| --- | --- | --- | --- |
+| status-check do CI (evidência de design sem dono) | `94fc7c4a` | status-check; CI 46098540635 verde | — |
+| Lote 1 Cena: inspetor com unidades, tipografia, clipboard, atalhos, grade/encaixe/zoom, arquivos externos, rascunho pendente/recuperação, falha de escrita, guarda de fechamento, fallback por backend | `7c69e5d6`, `4c2e9c73`, `adf78a03`, `0e0b62a8` | 44 focados (E2E Qt pela ponte real, 1440×900 e 1024×740); CI 46104449188 Python 3.11/3.12/3.14 verdes, gate visual cancelado por push seguinte | STUDIO-AUTORIA-VISUAL.md |
+| Lote 2: `authored-scene` na Jornada v3, prévia e Launcher pela mesma revisão salva, perdas de cor/cover/ponto focal/tipografia fechadas no `SceneEsdeView` | `4b8b3760` (funcional e documental), `bccbaa3e` | 48 focados, 2 do Launcher pelo `main`, 120 regressões; integral local 7384/10/48 (10 falhas só do Qt 6.12 local, verdes no gate canônico); paridade 105/24453 (software) e 166/24453 (RHI) | evidence/2026-11-28-studio-scene-renderer-parity |
+
+Nenhuma instalação, release, rollback ou prova física. Cessão retrospectiva de
+`SceneEsdeView.qml` e `launcher/app.py` registrada no workstream. Próximo:
+receitas/efeitos e timeline no inspetor da Cena, wheel 22.5 pela Cena,
+recorte/máscara, breakpoints; prova instalada dos critérios 2–4 quando o
+proprietário liberar a autenticação.
+
+## 2026-11-28 — Studio: efeitos e timeline da Cena
+
+Assunção serial por Codex sobre `be9b34c2`, na branch de continuidade do
+PR #269. O lote ficou em fonte, com perfil isolado. Instalação, autenticação
+e prova de boot ficaram para o aceite físico final por direção do proprietário.
+
+| Item | Commit local | Prova |
+| --- | --- | --- |
+| Efeitos, timeline, migração v2 e asserção de foco no inspetor | `7c964531` | 68 focados, mais rodada Qt final e round-trip pela ponte real em 1024×740 |
+| Reprodução e inspeção dos quadros pelo renderer compartilhado | `12019ce6` | prévia em 125 ms, entrada de 0 a 100%, movimento reduzido e paridade em RHI OpenGL offscreen |
+
+Ruff, formatação, mypy, qmllint dos componentes novos, independência,
+fronteiras e catálogo aprovados. A integral local em Qt 6.12.0 registrou
+7.394 aprovados, 2 falhas visuais preexistentes e 48 skips em 44m41s, sem
+mudança no estado real. O comando externo terminou com código 143 após o
+resumo. As duas divergências de pixels são idênticas à integral anterior.
+Capturas, limites e retomada pelo ambiente Qt 6.11.2 estão no
+[recibo do Studio](09-operations/evidence/2026-11-28-studio-scene-renderer-parity/README.md#checkpoint-local-do-lote-3).
+Publicação condicionada ao gate visual canônico. Próximo lote da Cena:
+wheel de master único da seção 22.5 com contorno.
+
+## 2026-11-28 — Studio: retomada e camadas contextuais
+
+Assunção serial em `00b2b3a4`. Wheel `b70964d3`/`fc2de36c`, recorte e
+máscara `2ad9447f`/`bef4ac1c`, e variantes `8718a9c4`/`00b2b3a4` foram
+preservados. O CI da wheel, run 46157000524, terminou verde no SHA `fc2de36c`.
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Camada de texto com campos tipados e configuração de ação | `c1d313bf` | Inspector Qt, alternativa para dado ausente ou incompatível, reabertura real e revisão enviada pelo Launcher |
+| Acionamento pelo contrato da Jornada | `91d5e808` | Seleção corrente, Enter, bloqueio de reentrada e resposta recebida pelo fluxo de lançamento |
+
+Regressão ampla com 116 aprovados. O teste adicional encerrou o percurso pelo
+ponto de entrada real do Launcher isolado. Ruff, formatação, mypy,
+independência, fronteiras e catálogo aprovados. A integral em Qt 6.12.0
+registrou 7.406 aprovados, três falhas e 48 skips em 45m02s. O comando externo
+saiu 143 depois do resumo. Duas falhas eram as divergências visualmente
+idênticas dos diálogos ES-DE/RetroFE. A terceira foi eliminada no harness da
+Cena ao esperar o inspector e usar o seletor por teclado. Três repetições
+do par Studio/Launcher passaram depois desse ajuste. O estado do perfil
+permaneceu idêntico nas rodadas.
+
+Próximo lote em fonte: ampliar as fontes e ações componíveis e fechar o
+round-trip de pacote. Instalação e boot ficam no aceite físico final.
+
+## 2026-11-28 — Studio: fontes de camadas e portabilidade de projetos
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Metadados, mídia contextual e projeto transportável | `f0cc3259` | Tipos públicos, mídia de reserva, revisão salva e original verificado |
+| Jornada e Launcher, ZIP da Cena e cópia de tema nativo | `630cca96` | E2E Qt, ponte HTTP, importação em perfil vazio, reabertura, origem corrompida e substituição explícita |
+
+A regressão focada passou com 128 testes. A confirmação do ZIP e o catálogo
+importado passaram na rodada final pela ponte. Ruff, formatação, mypy,
+independência, fronteiras e catálogo passaram. O ambiente de teste foi isolado
+e o estado real conferiu antes e depois. A exportação de Jornada inclui a
+revisão salva dos projetos e cada master uma vez. Temas nativos e cenas
+RetroFE referenciados usam pacotes separados.
+
+A avaliação do Fôlego para a integral, com um job e pico estimado de 940 MiB,
+registrou falta de RAM e atividade de swap. Checkpoint local na branch de
+continuidade, com integral e envio ao PR #269 pendentes. A sessão não acionou
+instalação, release ou boot. Retomar a validação em fonte pelo comando
+`.venv/bin/python tools/run_tests_isolated.py tests -q` no launcher
+participante e continuar a portabilidade das dependências.
+
+## 2026-11-28 — Studio: dependências RetroFE e ES-DE no ZIP da Jornada
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Índice e transporte de dependências com recursos por SHA-256 | `ba424e14` | Dependência externa pela licença, recurso compartilhado no ZIP, reuso no destino, recusa por corrupção e conflito sem sobrescrita |
+| Revisão pela Central e prévia ES-DE usada pelo Studio e Launcher | `52257e1e` | Ponte em perfil isolado, includes aninhados, reabertura em perfil vazio e regressão Qt |
+
+A regressão focada passou com 161 testes. Ruff, formatação, mypy,
+independência, fronteiras e catálogo passaram. O Fôlego admitiu a integral
+com um job. O resultado foi 7.409 aprovados, 48 pulados e duas falhas em
+43m54s. As comparações compactas de ES-DE e RetroFE que já falhavam
+em Qt 6.12.0 voltaram a falhar, com 5.118 e 6.698 pixels divergentes nesta
+rodada. O E2E de autoria de Cena passou na integral. O runner conferiu
+o estado XDG real antes e depois.
+
+Os commits permanecem locais e o PR #269 segue no SHA `c78acaad`. A comparação
+no Qt canônico continua pendente. Instalação, boot e prova física ficam
+para o aceite final.
+
+## 2026-11-28 — Studio: camadas de áudio e vídeo da Cena
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Masters audiovisuais e controles persistidos | `07ae5bc5` | WAV PCM no ZIP, revisão salva no Launcher, valores inválidos recusados e master alterado sem URI de reprodução |
+| Prévia e reprodução pelo renderer comum | `9e62fec0` | Entrada com atraso, repetição, volume, vídeo contextual, fallback ao original, parada e reabertura pela interface Qt |
+
+Passaram 60 testes focados, incluindo a ponte HTTP, a abertura do ZIP em
+perfil vazio e a prova de vídeo e saída de áudio em ambiente isolado.
+A última repetição do E2E da Cena passou depois de adicionar o limite
+da espera de decodificação. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram.
+
+O Fôlego admitiu a integral com um job e orçamento de 970 MiB. A rodada
+avançou a 27%. Outra carga levou a RAM disponível para baixo da reserva
+de 4 GiB. Apenas a suíte foi pausada e depois encerrada para devolver
+memória. O runner conferiu o estado XDG real. As novas avaliações ainda
+recusaram a integral por RAM insuficiente. O checkpoint permanece local
+e o avanço em fonte fica disponível pelo atalho de desenvolvimento.
+Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Studio: início e parada da reprodução
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Evento, atraso e limite por camada | `193be765` | Valores fora do contrato recusados, revisão preservada e configurações reabertas a partir do ZIP |
+| Seleção confirmada no renderer comum | `bce3866b` | Simulação no Studio, parada do player, revisão salva no Launcher e destaque RetroFE apenas quando a seleção é confirmada |
+
+A rodada focada passou com 80 testes em fonte, incluindo Qt offscreen,
+ponte HTTP, regressões do renderer importado e prova de áudio isolada.
+Ruff, formatação, mypy, independência, fronteiras e catálogo aprovados.
+O Fôlego adiou a integral porque havia outra suíte ativa no host. O PR
+#269 segue com oito checks verdes em `c78acaad`. O lote fica disponível
+pelo atalho de desenvolvimento. Instalação e boot ficam para o aceite
+físico final.
+
+## 2026-11-28 — Studio: biblioteca de mídia por teclado
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Retorno ao original quando o vídeo contextual falha | `8132a745` | A prévia volta ao master e o E2E reprova se o Qt detectar outra reavaliação recursiva da vinculação |
+| Busca, origem, tipo e inserção pelo teclado | `2906767b` | Cena em 1024×740, filtro sem resultados, foco visível, setas, Enter, desfazer e regressão da wheel |
+
+A regressão em fonte passou com 65 testes. A rodada final da Cena, wheel e
+variantes passou com 6 testes. A captura da biblioteca foi conferida em
+`build/visual-evidence/studio-scene/studio-media-library.png`. Ruff, mypy,
+independência, fronteiras e catálogo passaram. A suíte integral permanece
+pendente enquanto o Fôlego mede outra suíte ativa. Instalação e boot ficam
+para o aceite físico final.
+
+## 2026-11-28 — Studio: recuperação do original da Cena
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Restaurar original ausente ou alterado | `883da0ad` | Identidade verificada, reabertura, exportação deduplicada e preservação de revisão, rascunho e vínculos, inclusive em falha de escrita ou troca concorrente |
+| Acionar recuperação pela interface e pela ponte | `a5492e70` | Qt offscreen em 1024×740, arquivo diferente recusado e duas camadas renderizadas de novo após a escolha da cópia exata |
+
+Passaram 86 testes focados no ambiente de desenvolvimento isolado.
+A seleção de arquivo da interface do sistema foi simulada no E2E. A
+ponte HTTP, a publicação do original e a decodificação das duas imagens
+foram exercitadas. A captura `studio-original-restored.png` ficou em
+`build/visual-evidence/studio-scene/`. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A última admissão da integral aguardava
+outra carga ativa no Fôlego. O PR #269 mantém os oito checks verdes no
+SHA remoto `c78acaad`. Instalação e boot ficam no aceite físico final.
+
+## 2026-11-28 — Studio: âncoras e espaçamento da composição
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Âncoras no inspetor e espaços uniformes entre camadas | `c0b02104` | Teclado e ponte Qt em 1024×740, variante explícita, desfazer em uma operação e recusa de seleção bloqueada ou sem espaço |
+| Renderer responsivo e timeline | `812995dc` | Posição ao vivo em 2:1, reprodução da timeline a partir da âncora e revisão salva partilhada com o Launcher e com o ZIP da Jornada |
+
+A suíte focada passou com 80 testes. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A captura Qt ficou em
+`build/visual-evidence/studio-scene/studio-anchored-composition.png`.
+A integral foi adiada pela carga concorrente detectada pelo Fôlego.
+Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Studio: grupos persistentes de camadas
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Agrupar, renomear, recolher e desagrupar sem alterar a ordem de desenho | `bd27dcf1` | Árvore e palco Qt em 1024×740 pela ponte real, reabertura e ZIP da Jornada |
+| Selecionar e arrastar os membros juntos | `bd27dcf1` | Prévia do arraste dos membros, variante 21:9 e desfazer/refazer em uma operação |
+
+Passaram 109 testes focados. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A captura Qt ficou em
+`build/visual-evidence/studio-scene/studio-layer-group.png`.
+A primeira consulta ao Fôlego liberou a margem, mas o launcher recusou
+a partida da integral na revalidação por paginação ativa. O perfil
+de desenvolvimento foi preservado. Instalação e boot ficam no aceite final.
+
+## 2026-11-28 — Studio: aninhamento e ordem na árvore de camadas
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Aninhar, mover para o nível acima e rejeitar ciclos | `7a1497c5` | Modelo, cópia, histórico, Qt pela ponte real, reabertura e ZIP da Jornada |
+| Reordenar por arraste ou comando e manter a ordem interna do bloco | `7a1497c5` | Posição acima e abaixo com a mesma revisão salva, arraste sobre grupo e acima de camada em janela de 1024×740 |
+
+Passaram 111 testes em fonte e a repetição final do E2E Qt. Ruff,
+formatação, mypy, independência, fronteiras e catálogo passaram. A captura
+ficou em `build/visual-evidence/studio-scene/studio-nested-layer-tree.png`.
+A integral ficou pendente porque o Fôlego mediu outra carga ativa.
+Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Studio: transformação de grupos aninhados
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Posicionar, redimensionar e girar o conjunto | `1f655981` | Alças e inspetor, escala proporcional e por eixo, encaixe pelo contorno, desfazer de uma vez, variantes manuais e recusa de camada bloqueada |
+| Renderizar a transformação na prévia e preservar o projeto no ZIP | `195bcb0a` | Qt em 1024×740 pela ponte real, giro de subgrupo em 21:9, comparação de limites com o renderer e reabertura da revisão salva |
+
+Passaram 115 testes focados. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A captura Qt ficou em
+`build/visual-evidence/studio-scene/studio-group-transform.png`. O
+Fôlego identificou outra sessão pesada em execução e adiou a integral.
+O PR #269 permanece no SHA `c78acaad` até o checkpoint de envio. Instalação
+e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Studio: alinhamento e espaçamento de grupos
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Alinhar e distribuir camadas, grupos e subgrupos | `10a198d5` | Um subgrupo girado e duas camadas com vãos iguais pelo contorno desenhado, seleção mista por mouse e teclado em Qt 1024×740, desfazer, reabertura e ZIP da Jornada |
+| Alinhar na proporção em edição | `10a198d5` | Clique em Alinhar após editar X em 16:10, sem reenvio do valor já salvo nem alteração da base 16:9 |
+
+Passaram 117 testes focados. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A captura Qt ficou em
+`build/visual-evidence/studio-scene/studio-group-alignment.png`.
+A integral ficou pendente pela sessão concorrente detectada pelo Fôlego.
+O PR #269 segue no SHA `c78acaad`, com os oito checks verdes nesse SHA.
+Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Retomada da integral de composição
+
+O Fôlego admitiu um job na árvore `981cea4e`. No Qt local 6.12.0, o
+pytest registrou 7.427 aprovados, 48 pulados e 5 falhas em 45m05s.
+Os cenários de alinhamento em 16:10 e distribuição de subgrupo em 21:9
+passaram. O runner confirmou o estado XDG real e o launcher retornou 143
+depois do resumo e da inspeção de estado.
+
+| Resultado | Verificação |
+| --- | --- |
+| Comparações compactas de ES-DE e RetroFE | Repetiram 5.118 e 6.698 pixels divergentes. A imagem canônica Qt 6.11.2 está ausente no host |
+| Clique na tipografia após criar texto | `133a78e0` espera o layout e exige tanto o clique quanto o estilo persistido |
+| Matriz de capacidades | Regenerada com 171 ações publicadas e validada pelo teste do catálogo |
+| Alvo Restaurar perfil seguro na tela Steam | Na integral, 138×25 em 949×593 com texto 1,5×. A repetição isolada passou |
+
+Passaram os 9 testes da rodada após o ajuste, incluindo Cena, matriz e
+o caso da tela Steam. O E2E Qt da Cena também passou em duas repetições
+adicionais. O envio ao PR #269 continua pendente dos gates.
+
+## 2026-11-28 — Aeon Nox local e abertura de projetos no Studio
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Abrir outro projeto e recuperar o rascunho após a troca | `390a27bd` | Qt pela ponte real em 1024×740 e abertura do Aeon Nox no perfil de desenvolvimento |
+| Opacidade por camada | `390a27bd` | Mesmo valor no canvas e no renderer, preservado pela revisão compilada e pela reabertura |
+
+Passaram 95 testes focados, Ruff, formatação, mypy, independência,
+fronteiras, matriz de capacidades e catálogo. O Aeon Nox local do RetroFE
+ficou disponível em duas cenas editáveis com 100 camadas e 17 originais.
+O ZIP abriu em perfil vazio com todos os hashes conferidos. O renderer
+gerou capturas com mídia carregada em 16:9, 16:10 e 21:9. As seis variantes
+raiz foram importadas como referências locais. Os arquivos originais e
+os derivados do tema ficam no perfil de desenvolvimento e nas evidências
+privadas. Permanecem abertas as variantes por coleção, os estados de
+vídeo, as fontes externas, os eventos do layout e o carrossel contextual
+de capas. A nova integral ficou pendente por uma carga concorrente medida
+pelo Fôlego. Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Aeon Nox: carrossel de capas e vídeo da biblioteca
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Editar posições das capas e criar o quadro de vídeo | `5c638978` | Inspetor da Cena, persistência, cópia de camada e ZIP com vínculo contextual |
+| Navegar pelas capas da biblioteca e acompanhar a seleção com vídeo | `94043da7` | Qt pela ponte real, 144 testes focados, troca por clique e botões, reabertura e fallback |
+| Exibir vídeo na prévia e diagnosticar o modo software | `94043da7` | Preferência de backend testada na ponte. A prova offscreen com OpenGL confirmou pixels desenhados e dois clipes diferentes |
+
+O projeto Aeon Nox local conserva as duas cenas editáveis, com cinco slots
+de capa e o vídeo contextual em Jogos. O ZIP reabriu em perfil descartável
+com cinco capas e dois clipes da coleção local publicados no catálogo de prova.
+O terceiro jogo voltou à imagem de reserva. As capturas e o ZIP ficaram
+locais. O atalho de desenvolvimento passou a iniciar a Central em OpenGL.
+Ruff, formatação, mypy, independência, fronteiras, matriz de capacidades e
+catálogo passaram. O Fôlego adiou a integral por paginação ativa. O PR #269
+permanece em `c78acaad` até o checkpoint de envio. Instalação e boot ficam
+para o aceite físico final.
+
+## 2026-11-28 — Aeon Nox: coleção local pelo atalho de desenvolvimento
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Ler mídias locais e navegar por plataforma e página na Cena | `d19e4453` | Associação por plataforma e nome exato, recusa de referências externas, preservação do fallback e navegação Qt |
+| Ligar a fonte opcional à ponte real da Central | `c0d2ac56` | Atalho de desenvolvimento, projeto Aeon Nox salvo, cinco capas, pixels de vídeo, troca de jogo, paginação e mudança de NES para Super Nintendo |
+
+Os jogos usam os arquivos da coleção em modo somente leitura. As mídias
+e os dados da coleção ficam na origem e fora do ZIP. O atalho de
+desenvolvimento aponta para a raiz local e abre a prévia em OpenGL.
+O hash da revisão salva conferiu após a prova. Passaram 120 testes em fonte,
+mais três rechecagens, e os gates estáticos e de status. A suíte integral
+ficou pendente pela sessão concorrente apontada pelo Fôlego. O PR #269
+permanece em `c78acaad`. Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Aeon Nox: fontes externas e variantes de coleções de jogos
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Importar, aplicar e preservar fontes externas da Cena | `128182e0` | Inspetor Qt pela ponte real, família e peso no canvas, falta controlada com fallback e ZIP |
+| Associar cenas às listas RetroFE e renderizar os títulos em foco | `e66dec59` | Atalho de desenvolvimento em Qt offscreen, Contra em 16:9 e Fatal Fury em 16:10, troca de jogo por seta e clique |
+
+O Aeon Nox local conserva as cenas base e ganhou nove cenas de coleções
+de jogos com geometria em 16:9, 16:10 e 21:9. Os cinco originais Red Hat
+Display e Roboto foram preservados e deduplicados. O ZIP privado reabriu
+em perfil vazio com 11 cenas e 24 entradas. As camadas do índice estão
+editáveis com o estado inicial oculto. Seus eventos e os menus de
+categorias e plataformas ainda aguardam autoria. Os arquivos originais
+do RetroFE permaneceram na origem.
+Passaram 124 testes em fonte, os gates estáticos e o catálogo. A integral
+foi adiada por paginação ativa medida pelo Fôlego. O PR #269 permanece em
+`c78acaad` até o checkpoint de envio. Instalação e boot ficam para o
+aceite físico final.
+
+## 2026-11-28 — Aeon Nox: menus de categorias e plataformas e índice
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Autoria dos menus e das camadas do índice | `ac492392` | Menus ordenados pela coleção, referência tipada, prévia de opções e ZIP reaberto em perfil vazio |
+| Abrir submenu ou plataforma, voltar ao foco e saltar por letra | `109b4baf` | Atalho real e Qt offscreen. Main → Coleções → Explorar plataformas → Marcas → Nintendo → Jogos NES. Entrada no índice, salto entre páginas, Esc e retorno |
+
+O ZIP privado conserva 71 cenas em quatro projetos, incluindo as 59
+variantes de categorias e o menu principal. As opções de configuração
+RetroFE têm rótulos na prévia. WiiWare ficou sem destino porque não há
+registro dessa plataforma no catálogo local. Passaram 139 testes focados
+em fonte, os gates estáticos e o catálogo. A integral fica pendente de
+admissão pelo Fôlego. O PR #269 permanece em `c78acaad` até o checkpoint
+de envio. Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-29 — Menus e índice do Aeon Nox no Launcher
+
+| Item | Prova em fonte |
+| --- | --- |
+| Rota por linha da Jornada salva | Testes do runtime e de Qt cobrem projeção em ordem, clique, Enter, rejeição de conexão incompatível e retorno ao item de origem |
+| Categorias, plataformas e índice do Aeon Nox | Atalho do Launcher, ponte real e Qt 6.12 offscreen em 1024×576. Main → Coleções → Explorar plataformas → Marcas → Nintendo → NES. PgUp e PgDn atravessam a posição 64. Esc fecha a letra e depois volta ao item de origem |
+| Catálogo e pacote local | 1.588 registros no catálogo de desenvolvimento. O NES apresenta 130 jogos e a composição renderiza capas e quadro de vídeo. O ZIP privado reabre em perfil vazio com 71 cenas, 136 menus e 476 conexões |
+
+A rodada focada ampliada teve 146 aprovações e uma falha de clique no
+inspetor de recorte. A repetição isolada passou nesse teste e nos cinco
+testes da Jornada do Launcher. A biblioteca do atalho é somente leitura e o
+acervo permanece fora do ZIP. WiiWare segue sem destino publicado. A suíte
+integral e o checkpoint de envio ao PR #269 seguem pendentes. Instalação
+e boot ficam para o aceite final.
+
+A inspeção da captura revelou contraste insuficiente nos controles de
+navegação do Launcher. A posição dos controles também cobria o contador
+do tema. A primeira execução integral foi interrompida para corrigir a UI.
+Após a correção, os cinco testes da Jornada do Launcher passaram novamente,
+incluindo a troca entre cena e lista sem perder a seleção.
+
+A nova integral, iniciada pelo launcher participante com um job, foi
+interrompida a 19% por RAM disponível abaixo da reserva e paginação ativa.
+O resultado parcial foi de 1.415 aprovações, 46 testes pulados e uma falha
+visual conhecida no importador ES-DE compacto. A comparação repetiu os
+mesmos 5.118 pixels divergentes do Qt local. O estado XDG passou na
+verificação antes e depois. O lote permanece local e o PR segue aguardando
+os gates de fechamento.
+
+## 2026-11-29 — Referências visuais dos diálogos ES-DE e RetroFE
+
+O Qt 6.12.0 do host reproduziu as diferenças conhecidas de 5.118 pixels
+no ES-DE e 6.698 no RetroFE. Rodei os mesmos testes em um namespace de
+montagem local com Qt 6.11.2, FreeType 2.14.3 e HarfBuzz 14.4.0 extraídos
+de pacotes assinados. O SHA-256 de `qml` coincidiu com o lock do CI.
+O Fontconfig 2:2.18.3-2 do host também coincide com o lock.
+
+A diferença restante fica exclusivamente no rótulo do botão de ZIP
+(`Importar pacote` → `Importar tema ZIP`, de `630cca96`). Renderizar
+temporariamente o texto anterior dentro do namespace fez os dois
+testes passarem com as referências antigas. As cinco referências do
+ES-DE e quatro do RetroFE agora registram o rótulo atual. Gestos,
+geometria e comparação exata continuam cobertos pelo mesmo teste.
+
+No Qt 6.11.2, passaram 35 testes focados dos diálogos e da Jornada do
+Launcher, com verificação de estado XDG antes e depois. Gates estáticos
+e status também passaram. O código do Launcher foi preservado em
+`7d54415a` e as nove referências de captura em `e3ffbf41`, como
+checkpoints locais. A admissão da integral recusou a carga por
+paginação ativa e RAM insuficiente após o pico estimado. O PR #269
+segue em `c78acaad` até a execução integral e o checkpoint de envio.
+
+## 2026-11-29 — Gate integral do Studio e do Launcher
+
+A árvore `a153c8d5` passou na integral com Qt 6.11.2 e 85,98% de
+cobertura de ramos. Foram 7.445 testes aprovados, 48 pulados e 24 avisos
+em 48min44s, com um job sob o Fôlego. Ruff, formatação, mypy, fronteiras,
+independência, lock de componentes, matriz de capacidades e status
+também passaram.
+
+O executável QML coincidiu com o SHA-256 do lock visual do CI. A execução
+em namespace manteve o UID do usuário, montou temporários privados em
+disco e usou os módulos multimídia da mesma versão. Os vinte testes do
+daemon passaram após corrigir o dono visível do temporário. O estado
+XDG foi preservado na integral. O checkpoint de envio reutiliza o PR
+#269. Instalação e boot ficam para o aceite final.

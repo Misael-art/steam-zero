@@ -30,7 +30,7 @@ Item {
         && Array.isArray(externalViewData.elements)
         && (!activeTheme.requestedSceneId || externalScene.drawnCount > 0)
     readonly property bool importedSceneWithoutContent: Boolean(activeTheme.requestedSceneId)
-        && externalViewData !== null && externalScene.drawnCount === 0
+        && externalViewData !== null && externalScene.drawnCount === 0 && !externalScene.hasPlayableTracks
     readonly property var themeTokens: activeTheme && activeTheme.resolved
         ? activeTheme.resolved : ({})
     readonly property var themeColors: themeTokens.color || ({})
@@ -77,6 +77,7 @@ Item {
     readonly property var peripheralCoverEffectStack: highContrast ? []
         : (Array.isArray(themeEffects.peripheralCover) ? themeEffects.peripheralCover : [])
     readonly property string videoSource: visible && selectionReady && performanceTier === "cinematic"
+        && !externalScene.hasPlayableTracks
         ? String(selectedGame.videoUrl || "") : ""
     readonly property string connectionState: scene && scene.connectionState
         ? String(scene.connectionState) : "connected"
@@ -112,6 +113,8 @@ Item {
         return parts;
     }
     signal activated
+    property var sceneActions: ({})
+    signal sceneActionRequested(string eventId)
     // A cena só apresenta o carousel. O mapa de foco continua sendo
     // autoridade da LauncherHome; estes sinais transportam a intenção de
     // controle sem duplicar a resolução de vizinhos no tema.
@@ -245,15 +248,73 @@ Item {
         objectName: "launcherCinemaXmlScene"
         anchors.fill: parent
         z: 50
-        visible: cinema.externalSceneAvailable
+        visible: cinema.externalSceneAvailable || (cinema.selectionReady && hasPlayableTracks)
+        mediaPlaybackEnabled: cinema.selectionReady
+        confirmedSelectionKey: cinema.selectionReady && (cinema.selectedGame.journeyRecordId || cinema.selectedGame.id)
+            ? cinema.currentFocus : ""
         viewData: cinema.externalViewData || ({"id": "", "elements": []})
         runtimeModel: ({
             "items": cinema.scene && Array.isArray(cinema.scene.items) ? cinema.scene.items : [],
             "selectedIndex": Number(cinema.scene && cinema.scene.selected || 0)
         })
+        sceneActions: cinema.sceneActions
+        authoredActionNavigation: visible && elements.some(element => !!element.sceneAction)
+        interactive: authoredActionNavigation
+        onSceneActionRequested: function(eventId) { cinema.sceneActionRequested(eventId) }
         highContrast: cinema.highContrast
         reducedMotion: cinema.reducedMotion
         Accessible.name: qsTr("Cena XML do tema")
+    }
+
+    // Troca de coleção: a coleção nova já está ativa e navegável embaixo; uma
+    // cópia da cena anterior toca a saída do tema por cima, sem receber entrada,
+    // e some ao assentar ou no teto da saída. Nunca segura a navegação.
+    readonly property string currentCollection: String(cinema.scene && cinema.scene.collection || "")
+    property string d_lastCollection: ""
+    property var d_lastRuntime: ({})
+    onCurrentCollectionChanged: {
+        const previous = cinema.d_lastCollection
+        const previousRuntime = cinema.d_lastRuntime
+        cinema.d_lastCollection = cinema.currentCollection
+        cinema.d_lastRuntime = externalScene.runtimeModel
+        if (previous === "" || !externalScene.visible || cinema.reducedMotion)
+            return
+        collectionExit.viewData = externalScene.viewData
+        collectionExit.runtimeModel = previousRuntime
+        collectionExit.active = true
+        Qt.callLater(collectionExit.playExit)
+    }
+    Component.onCompleted: {
+        cinema.d_lastCollection = cinema.currentCollection
+        cinema.d_lastRuntime = externalScene.runtimeModel
+    }
+    // Guarda os itens da coleção corrente qualquer que seja a ordem dos sinais:
+    // se os itens novos chegarem antes do nome novo, a cópia ainda é a anterior.
+    Connections {
+        target: externalScene
+        function onRuntimeModelChanged() {
+            if (cinema.currentCollection === cinema.d_lastCollection)
+                cinema.d_lastRuntime = externalScene.runtimeModel
+        }
+    }
+
+    SceneEsdeView {
+        id: collectionExit
+        objectName: "launcherCollectionExitScene"
+        property bool active: false
+        anchors.fill: parent
+        z: 51
+        visible: active
+        enabled: false
+        startSettled: true
+        viewData: ({"id": "", "elements": []})
+        highContrast: cinema.highContrast
+        reducedMotion: cinema.reducedMotion
+        Accessible.ignored: true
+        onExitFinished: function(completed) {
+            active = false
+            viewData = {"id": "", "elements": []}
+        }
     }
 
     Rectangle {

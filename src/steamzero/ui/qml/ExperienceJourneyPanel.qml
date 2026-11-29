@@ -76,6 +76,7 @@ Rectangle {
     property string pendingReplacementMenuId: ""
     property string compactPane: "tree"
     signal closeRequested()
+    signal sceneRequested()
     property alias importControl: importDialog
     property alias importNameControl: importNameField
     property alias deleteMenuDialogControl: deleteMenuDialog
@@ -262,7 +263,7 @@ Rectangle {
             })
     }
 
-    function refreshListAfterSave() {
+    function refreshListAfterSave(refreshSceneCatalog) {
         invoke("journey.studio.list", {}, function(result) {
             panel.journeyList = result.journeys || []
             panel.activeJourneyId = String(result.activeJourneyId || panel.activeJourneyId)
@@ -273,6 +274,10 @@ Rectangle {
                     break
                 }
             }
+            if (refreshSceneCatalog)
+                invoke("journey.studio.catalog", {}, function(catalogResult) {
+                    panel.catalog = catalogResult || ({readModels: [], themes: []})
+                })
         })
     }
 
@@ -625,6 +630,69 @@ Rectangle {
         return affected
     }
 
+    // --- Autoria visual (v3): natureza, mapa e exclusão com impacto ----------
+    readonly property var natureIds: ["free", "platforms", "games", "categories",
+        "direct-launch", "transition", "session", "recovery"]
+    property string pendingImpactText: ""
+    readonly property var invalidConnectionIds: {
+        const ids = []
+        const issues = session && session.diagnostics ? session.diagnostics : []
+        for (let i = 0; i < issues.length; ++i)
+            if (issues[i].severity === "error" && issues[i].subjectId)
+                ids.push(String(issues[i].subjectId))
+        return ids
+    }
+
+    function setNature(nature) {
+        if (!currentMenu || !nature || currentMenu.nature === nature)
+            return
+        transact("set-nature", {menuId: String(currentMenu.id), nature: nature})
+    }
+
+    function defaultLinkFor(fromMenu) {
+        const nature = fromMenu && fromMenu.nature ? fromMenu.nature : "free"
+        if (nature === "transition")
+            return {event: "complete", when: "operation-success", action: "navigate"}
+        if (nature === "recovery")
+            return {event: "retry", when: "user-input", action: "retry"}
+        if (nature === "direct-launch")
+            return {event: "context-missing", when: "operation-failure", action: "navigate"}
+        return {event: "select", when: "user-input", action: "navigate"}
+    }
+
+    function linkInstances(fromId, toId) {
+        const fromMenu = menus.find(function(menu) { return menu.id === fromId })
+        const link = defaultLinkFor(fromMenu)
+        transact("add-connection", {connection: {
+            id: "link-" + String(Date.now()).slice(-8),
+            from: {kind: "menu", id: fromId},
+            event: link.event, when: link.when, action: link.action,
+            to: {kind: "menu", id: toId},
+            label: qsTr("%1 → %2").arg(menuDisplayName(fromId)).arg(menuDisplayName(toId)),
+            bindings: []
+        }})
+    }
+
+    function deleteSelectedInstance() {
+        if (!currentMenu || !session)
+            return
+        const menuId = String(currentMenu.id)
+        invoke("journey.studio.removal-impact", {sessionId: session.sessionId, menuId: menuId}, function(impact) {
+            if (impact.isEntry) {
+                panel.notice = qsTr("Defina outra entrada antes de excluir esta instância.")
+                panel.noticeIsError = true
+                return
+            }
+            const links = (impact.incomingConnectionIds || []).length + (impact.outgoingConnectionIds || []).length
+            const next = (menus.find(function(menu) { return menu.id !== menuId }) || {}).id || ""
+            panel.transact("delete-instance", {menuId: menuId}, function() {
+                panel.selectedMenuId = next
+                panel.notice = qsTr("Instância excluída com %1 ligação(ões). Use Desfazer para restaurar.").arg(links)
+                panel.noticeIsError = false
+            })
+        })
+    }
+
     function beginRemoveSelectedMenu() {
         if (!currentMenu)
             return
@@ -896,6 +964,28 @@ Rectangle {
         return themeId + " (dependência: " + state + ")"
     }
 
+    function packageDependencyDescription(item) {
+        const format = item.kind === "retrofe" ? qsTr("RetroFE") : qsTr("ES-DE")
+        const identity = format + " · " + String(item.id)
+        if (item.state === "included")
+            return qsTr("%1 incluído no ZIP").arg(identity)
+        switch (item.reason) {
+        case "license": return qsTr("%1 requer o pacote de origem pela licença declarada").arg(identity)
+        case "budget": return qsTr("%1 requer um pacote separado pelo tamanho").arg(identity)
+        case "incomplete": return qsTr("%1 tem arquivos ausentes ou inválidos").arg(identity)
+        default: return qsTr("%1 precisa ser obtido no destino").arg(identity)
+        }
+    }
+
+    function packageDescription(contents) {
+        const entries = contents || []
+        const scenes = entries.filter(name => name.startsWith("scenes/")).length
+        const masters = entries.filter(name => name.startsWith("masters/")).length
+        return scenes > 0
+            ? qsTr("Jornada, %1 projeto(s) de cena e %2 imagem(ns) original(is)").arg(scenes).arg(masters)
+            : qsTr("Documento da Jornada")
+    }
+
     function beginImport() {
         if (!selectedImportUrl) {
             importFileDialog.open()
@@ -906,14 +996,23 @@ Rectangle {
             copyName: importNameField.text || qsTr("Cópia da jornada")
         }, function(result) {
             panel.applySnapshot(result)
+            const packaged = result.packageDependencies || []
             panel.importDependencies = result.dependencies || []
-            const unresolved = panel.importDependencies.map(panel.dependencyDescription)
-                .concat((result.sceneDependencies || []).map(function(sceneId) {
+            const details = packaged.map(panel.packageDependencyDescription)
+                .concat(panel.importDependencies.filter(item =>
+                    !packaged.some(dep => dep.kind === "es-de" && dep.id === item.themeId))
+                    .map(panel.dependencyDescription))
+                .concat((result.sceneDependencies || []).filter(sceneId =>
+                    !packaged.some(dep => dep.kind === "retrofe" && dep.id === sceneId)).map(function(sceneId) {
                     return qsTr("Cena RetroFE %1 (arquivo separado)").arg(sceneId)
+                })).concat((result.authoredSceneDependencies || []).map(function(projectId) {
+                    return qsTr("Projeto de cena %1 (arquivo separado)").arg(projectId)
                 }))
-            panel.notice = qsTr("Cópia importada; o ZIP contém somente experience.json. Dependências: %1")
-                .arg(unresolved.length ? unresolved.join(", ") : qsTr("nenhuma referência personalizada"))
-            panel.refreshListAfterSave()
+            panel.notice = qsTr("Cópia importada. Conteúdo: %1.").arg(panel.packageDescription(result.packageContents))
+            if (details.length)
+                panel.notice += qsTr(" Dependências: %1.").arg(details.join(", "))
+            panel.refreshListAfterSave((result.packageContents || []).some(name => name.startsWith("scenes/"))
+                || packaged.some(item => item.state === "included"))
             importDialog.close()
         })
     }
@@ -938,7 +1037,7 @@ Rectangle {
             confirmToken: exportPlan.confirmToken
         }, function() {
             exportConfirmDialog.close()
-            panel.notice = qsTr("Pacote exportado. O ZIP contém apenas experience.json.")
+            panel.notice = qsTr("Pacote exportado. Conteúdo: %1.").arg(panel.packageDescription(panel.exportPlan.packageContents))
             panel.exportPlan = null
         })
     }
@@ -1025,6 +1124,21 @@ Rectangle {
                 font.pixelSize: Math.round(22 * panel.visualScale)
                 font.weight: Font.Bold
                 Layout.fillWidth: true
+            }
+            Button {
+                objectName: "journeyOpenScene"
+                text: qsTr("Compor cena")
+                Accessible.name: qsTr("Abrir autoria direta de cena")
+                Layout.minimumHeight: panel.minimumInteractiveTarget
+                onClicked: panel.sceneRequested()
+            }
+            Button {
+                objectName: "journeyOpenMap"
+                text: qsTr("Mapa")
+                Accessible.name: qsTr("Abrir mapa e naturezas das instâncias")
+                enabled: panel.session !== null
+                Layout.minimumHeight: panel.minimumInteractiveTarget
+                onClicked: journeyMapPopup.open()
             }
             Button {
                 objectName: "journeyClose"
@@ -1627,6 +1741,57 @@ Rectangle {
                                 color: panel.textColor
                                 Layout.fillWidth: true
                             }
+                            Label {
+                                visible: !!panel.currentMenu && !!panel.currentMenu.appearance
+                                    && panel.currentMenu.appearance.mode === "authored-scene"
+                                text: visible ? qsTr("Cena do Studio deste menu: %1 · %2")
+                                    .arg(panel.currentMenu.appearance.projectId)
+                                    .arg(panel.currentMenu.appearance.sceneId) : ""
+                                textFormat: Text.PlainText
+                                wrapMode: Text.WordWrap
+                                color: panel.textColor
+                                Layout.fillWidth: true
+                            }
+                            Label {
+                                visible: (panel.catalog.authoredScenes || []).length === 0
+                                text: qsTr("Salve uma cena no editor de Cena para usá-la como composição deste menu.")
+                                wrapMode: Text.WordWrap
+                                color: panel.mutedColor
+                                Layout.fillWidth: true
+                            }
+                            RowLayout {
+                                visible: authoredScenePicker.count > 0
+                                Layout.fillWidth: true
+                                ComboBox {
+                                    id: authoredScenePicker
+                                    objectName: "journeyAuthoredScenePicker"
+                                    Layout.fillWidth: true
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    model: (panel.catalog.authoredScenes || []).map(function(row) {
+                                        return {label: row.projectName + " · " + row.name, key: row.key,
+                                                projectId: row.projectId, sceneId: row.sceneId}
+                                    })
+                                    textRole: "label"
+                                    valueRole: "key"
+                                    Accessible.name: qsTr("Cena do Studio para este menu")
+                                }
+                                Button {
+                                    objectName: "journeyApplyAuthoredScene"
+                                    text: qsTr("Usar cena do Studio")
+                                    Accessible.name: text
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    enabled: !panel.busy && panel.currentMenu !== null
+                                        && authoredScenePicker.currentIndex >= 0
+                                    onClicked: {
+                                        const row = authoredScenePicker.model[authoredScenePicker.currentIndex]
+                                        panel.transact("set-menu-appearance", {
+                                            menuId: panel.currentMenu.id,
+                                            appearance: {mode: "authored-scene", projectId: row.projectId,
+                                                         sceneId: row.sceneId}
+                                        })
+                                    }
+                                }
+                            }
                             RowLayout {
                                 visible: scenePicker.count > 0
                                 Layout.fillWidth: true
@@ -2071,7 +2236,7 @@ Rectangle {
                                 text: panel.currentMenu
                                     ? qsTr("Prévia de %1 · %2").arg(panel.currentMenu.name)
                                         .arg(panel.themePreviewMode === "imported"
-                                            ? panel.currentMenu.appearance.sceneId
+                                            ? panel.importedScenePreview.scene.id
                                             : panel.themePreviewThemeId || panel.currentThemeId)
                                     : qsTr("Prévia da jornada")
                                 textFormat: Text.PlainText
@@ -2274,6 +2439,98 @@ Rectangle {
         }
     }
 
+    Popup {
+        id: journeyMapPopup
+        objectName: "journeyMapPopup"
+        parent: panel
+        x: Math.round(panel.width * 0.05)
+        y: Math.round(panel.height * 0.08)
+        width: Math.round(panel.width * 0.9)
+        height: Math.round(panel.height * 0.84)
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        background: Rectangle { color: panel.surfaceColor; border.color: panel.borderColor; radius: 10 }
+        contentItem: ColumnLayout {
+            spacing: 8
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    text: qsTr("Mapa da Jornada")
+                    color: panel.textColor
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
+                Button {
+                    objectName: "journeyMapUndo"
+                    text: qsTr("Desfazer")
+                    enabled: !!panel.session && !!panel.session.history && panel.session.history.canUndo === true
+                    onClicked: panel.historyAction("journey.studio.undo")
+                }
+                Button { text: qsTr("Fechar"); onClicked: journeyMapPopup.close() }
+            }
+            Label {
+                text: panel.notice
+                visible: panel.notice !== ""
+                color: panel.noticeIsError ? panel.errorColor : panel.amberColor
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+                RowLayout {
+                    objectName: "journeyInstanceAuthoring"
+                    visible: panel.session !== null && panel.currentMenu !== null
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Label { text: qsTr("Natureza"); color: panel.textColor }
+                    ComboBox {
+                        objectName: "journeyNaturePicker"
+                        model: panel.natureIds
+                        currentIndex: panel.currentMenu ? panel.natureIds.indexOf(panel.currentMenu.nature || "") : -1
+                        displayText: currentIndex >= 0 ? journeyMap.natureLabels[panel.natureIds[currentIndex]] : qsTr("Escolher")
+                        Accessible.name: qsTr("Natureza da instância")
+                        Layout.minimumHeight: panel.minimumInteractiveTarget
+                        onActivated: function(index) { panel.setNature(panel.natureIds[index]) }
+                    }
+                    Button {
+                        objectName: "journeyDeleteInstance"
+                        text: qsTr("Excluir instância")
+                        Accessible.name: text
+                        Layout.minimumHeight: panel.minimumInteractiveTarget
+                        onClicked: panel.deleteSelectedInstance()
+                    }
+                    Label {
+                        text: journeyMap.linkSourceId !== ""
+                            ? qsTr("Escolha o cartão de destino para ligar a saída.") : ""
+                        color: panel.accentColor
+                        Layout.fillWidth: true
+                    }
+                }
+
+                JourneyGraphMap {
+                    id: journeyMap
+                    visible: panel.session !== null
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    menus: panel.menus
+                    connections: panel.connections
+                    entryMenuId: panel.journeyDocument.entryMenuId || ""
+                    selectedMenuId: panel.selectedMenuId
+                    invalidConnectionIds: panel.invalidConnectionIds
+                    cardColor: panel.raisedColor
+                    borderColor: panel.borderColor
+                    accentColor: panel.accentColor
+                    textColor: panel.textColor
+                    mutedColor: panel.mutedColor
+                    errorColor: panel.errorColor
+                    onMenuSelected: function(menuId) { panel.selectedMenuId = menuId }
+                    onLayoutRequested: function(menuId, x, y) {
+                        panel.transact("set-layout", {menuId: menuId, x: Math.round(x), y: Math.round(y)})
+                    }
+                    onConnectRequested: function(fromId, toId) { panel.linkInstances(fromId, toId) }
+                }
+        }
+    }
+
     Dialog {
         id: deleteMenuDialog
         objectName: "journeyDeleteMenuDialog"
@@ -2407,16 +2664,28 @@ Rectangle {
         objectName: "journeyExportConfirmDialog"
         title: qsTr("Confirmar exportação")
         modal: true
+        width: Math.min(580, panel.width - 24)
         standardButtons: Dialog.Cancel | Dialog.Save
         onAccepted: panel.confirmExport()
-        contentItem: Label {
-            text: panel.exportPlan
-                ? qsTr("Exportar %1 (%2 bytes)? O ZIP inclui experience.json e referências não incorporadas aos temas.")
-                    .arg(panel.exportPlan.filename || qsTr("jornada.zip"))
-                    .arg(panel.exportPlan.size || 0)
-                : ""
-            color: panel.textColor
-            wrapMode: Text.WordWrap
+        contentItem: ScrollView {
+            id: exportDetails
+            implicitHeight: Math.min(exportSummary.implicitHeight, 260)
+            contentWidth: availableWidth
+            Label {
+                id: exportSummary
+                width: exportDetails.availableWidth
+                text: panel.exportPlan
+                    ? qsTr("Exportar %1 (%2 bytes)? Conteúdo: %3. Temas nativos usam seus próprios pacotes.%4")
+                        .arg(panel.exportPlan.filename || qsTr("jornada.zip"))
+                        .arg(panel.exportPlan.size || 0)
+                        .arg(panel.packageDescription(panel.exportPlan.packageContents))
+                        .arg((panel.exportPlan.packageDependencies || []).length
+                            ? "\n" + panel.exportPlan.packageDependencies.map(panel.packageDependencyDescription).join("\n") : "")
+                    : ""
+                textFormat: Text.PlainText
+                color: panel.textColor
+                wrapMode: Text.Wrap
+            }
         }
     }
 }

@@ -44,6 +44,55 @@ def _connection(
     }
 
 
+def test_scene_preview_links_use_unique_saved_journey_and_typed_platform_target(
+    tmp_path: Path,
+) -> None:
+    root = tmp_path / "journeys"
+    service = JourneyStudioService(root)
+    store = JourneyStore(root)
+    project = "org.test.menus"
+    refs = {
+        key: {"mode": "authored-scene", "projectId": project, "sceneId": key}
+        for key in ("categories", "games")
+    }
+    data = {
+        "id": "org.test.aeon",
+        "name": "Categorias",
+        "schemaVersion": 3,
+        "kind": "steamzero-experience-journey-v3",
+        "entryMenuId": "categories",
+        "menus": [
+            {
+                **_menu("categories", "Categorias", "library.platforms"),
+                "appearance": refs["categories"],
+            },
+            {**_menu("games", "Jogos", "library.games"), "appearance": refs["games"]},
+        ],
+        "connections": [
+            {
+                **_connection(
+                    "choose-platform",
+                    "categories",
+                    "select",
+                    "navigate",
+                    {"kind": "menu", "id": "games"},
+                ),
+                "bindings": [{"sourceFieldId": "id", "targetFieldId": "platformId"}],
+            }
+        ],
+        "organization": [],
+        "sessionStages": [],
+    }
+    store.save(JourneyDocument.parse(data))
+    (root / "org.test.invalid.journey.json").write_text('{"schemaVersion":3}', encoding="utf-8")
+    links = service.scene_preview_links(project, "categories")
+    assert links["platform"] == {"projectId": project, "sceneId": "games"}
+    assert links["collections"]["Categorias"]["sceneId"] == "categories"
+    assert service.scene_preview_links("org.test.other", "categories") == {}
+    store.save(JourneyDocument.parse({**data, "id": "org.test.duplicate"}))
+    assert service.scene_preview_links(project, "categories") == {}
+
+
 def test_authoring_transactions_history_save_reopen_and_preview(tmp_path: Path) -> None:
     service = JourneyStudioService(tmp_path / "journeys")
     created = service.create(name="Rota retro", journey_id="org.steamzero.retro")

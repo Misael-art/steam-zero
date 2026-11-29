@@ -48,6 +48,7 @@ from steamzero.adapters.journey_studio import (
     JourneyStudioService,
 )
 from steamzero.adapters.launcher_media import launcher_media_metadata
+from steamzero.adapters.scene_studio import SceneStudioService
 from steamzero.adapters.steam_session import readiness as session_readiness
 from steamzero.adapters.steam_session import request_target
 from steamzero.adapters.theme_catalog import list_bezel_resources
@@ -61,6 +62,9 @@ from steamzero.domain.desktop import (
     automatic_profile,
     profile_for,
 )
+from steamzero.domain.experience_journey import JOURNEY_ROUTE_FIELDS, JOURNEY_ROUTE_MODEL
+from steamzero.domain.scene_authoring import SceneAuthoringError
+from steamzero.domain.theme_scene import resolve_journey_esde_scene
 from steamzero.ports import CaptureConsent
 
 _MAX_BODY = 64 * 1024
@@ -140,6 +144,14 @@ _JOURNEY_OPERATION_FIELDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "set-menu-appearance": (frozenset({"menuId", "appearance"}), frozenset()),
     "set-stage-appearance": (frozenset({"stageId", "appearance"}), frozenset()),
     "set-stage-bezel": (frozenset({"stageId", "bezelResource"}), frozenset()),
+    "delete-instance": (frozenset({"menuId"}), frozenset({"entryMenuId"})),
+    "set-nature": (frozenset({"menuId", "nature"}), frozenset()),
+    "set-layout": (frozenset({"menuId", "x", "y"}), frozenset()),
+    "set-launch-request": (frozenset({"menuId", "launchRequest"}), frozenset()),
+    "update-connection": (
+        frozenset({"connectionId"}),
+        frozenset({"event", "when", "action", "to", "label", "bindings"}),
+    ),
 }
 
 
@@ -608,6 +620,7 @@ class DesktopControlServer(ThreadingHTTPServer):
     bios_source_handles: dict[str, str]
     bios_source_lock: threading.Lock
     journey_studio: JourneyStudioService
+    scene_studio: SceneStudioService
 
     def __init__(
         self,
@@ -621,6 +634,7 @@ class DesktopControlServer(ThreadingHTTPServer):
         self.token = token
         self.dashboard = dashboard
         self.journey_studio = journey_studio or JourneyStudioService(paths.data_home() / "journeys")
+        self.scene_studio = self.journey_studio.scene_studio
         self._journey_read_models: dict[str, dict[str, Any]] | None = None
         self._journey_media_stamp: tuple[str, int, int, int] | None = None
         self._journey_read_models_lock = threading.RLock()
@@ -637,6 +651,7 @@ class DesktopControlServer(ThreadingHTTPServer):
         media_stamp = _media_assignment_stamp()
         snapshot = _snapshot_with_launcher_catalog(dashboard_snapshot)
         projected = _project_journey_read_models(snapshot)
+        projected[JOURNEY_ROUTE_MODEL] = {"fields": JOURNEY_ROUTE_FIELDS, "state": "ready"}
         with self._journey_read_models_lock:
             self._journey_read_models = projected
             self._journey_media_stamp = media_stamp
@@ -1534,6 +1549,32 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 raise SteamZeroError(
                     "E-API-SCHEMA", detail=f"{exc}; nenhuma mudança foi feita"
                 ) from exc
+        if path == "/studio/scene/create":
+            return self._scene_studio_route("create", payload)
+        if path == "/studio/scene/load":
+            return self._scene_studio_route("load", payload)
+        if path == "/studio/scene/list":
+            return self._scene_studio_route("list", payload)
+        if path == "/studio/scene/import-media":
+            return self._scene_studio_route("import-media", payload)
+        if path == "/studio/scene/restore-media":
+            return self._scene_studio_route("restore-media", payload)
+        if path == "/studio/scene/transact":
+            return self._scene_studio_route("transact", payload)
+        if path == "/studio/scene/save":
+            return self._scene_studio_route("save", payload)
+        if path == "/journey/studio/removal-impact":
+            self._require_exact_keys(payload, {"sessionId", "menuId"})
+            try:
+                return self._control_server.journey_studio.removal_impact(
+                    self._required_string(payload, "sessionId"),
+                    self._required_string(payload, "menuId"),
+                )
+            except ValueError as exc:
+                raise SteamZeroError("E-API-SCHEMA", detail=str(exc)) from exc
+        if path == "/journey/studio/natures":
+            self._require_exact_keys(payload, set())
+            return {"natures": self._control_server.journey_studio.natures()}
         if path == "/journey/studio/save":
             self._require_exact_keys(payload, {"sessionId", "overwrite"})
             overwrite = payload.get("overwrite")
@@ -1635,6 +1676,19 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 scene_id = str(appearance["sceneId"])
                 imported_preview = resolve_journey_imported_scene(scene_id)
                 imported_states[scene_id] = imported_preview["state"]
+            elif isinstance(appearance, Mapping) and appearance.get("mode") == "authored-scene":
+                # Same key and same preview contract as imported scenes: the
+                # panel draws it with the shared scene renderer, from the
+                # saved revision the Launcher also reads.
+                from steamzero.adapters.scene_studio import resolve_journey_authored_scene
+                from steamzero.domain.experience_journey import scene_reference_key
+
+                imported_preview = resolve_journey_authored_scene(
+                    str(appearance["projectId"]),
+                    str(appearance["sceneId"]),
+                    root=self._control_server.scene_studio.root,
+                )
+                imported_states[str(scene_reference_key(appearance))] = imported_preview["state"]
             declared_theme_id = (
                 str(appearance.get("themeId"))
                 if isinstance(appearance, Mapping)
@@ -1642,6 +1696,12 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 and isinstance(appearance.get("themeId"), str)
                 else ""
             )
+            xml_preview = (
+                resolve_journey_esde_scene(declared_theme_id) if declared_theme_id else None
+            )
+            has_xml_scene = xml_preview is not None and xml_preview["scene"] is not None
+            if has_xml_scene:
+                imported_preview = xml_preview
             # O resolver só produz sourceThemeId "org.steamzero.aura" quando a
             # etapa usada declara o modo "inherit-aura"; é exatamente essa a
             # condição para abrir o AURA empacotado abaixo.
@@ -1714,12 +1774,19 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                         and declared_theme_id != aura_id
                         and declared_theme_id not in loaded_by_theme
                     ):
-                        try:
-                            loaded_custom = dashboard.editor_load(declared_theme_id)
-                        except SteamZeroError as exc:
-                            if exc.code != "E-THEME-NOT-FOUND":
-                                raise
+                        loaded_custom = None
+                        if has_xml_scene and xml_preview is not None:
+                            # XML assets are digest records. The fallback native
+                            # canvas uses AURA while the XML scene uses the renderer.
+                            loaded_by_theme[declared_theme_id] = loaded_aura
+                            manifests[declared_theme_id] = {"version": xml_preview["version"]}
                         else:
+                            try:
+                                loaded_custom = dashboard.editor_load(declared_theme_id)
+                            except SteamZeroError as exc:
+                                if exc.code != "E-THEME-NOT-FOUND":
+                                    raise
+                        if loaded_custom is not None:
                             if not isinstance(loaded_custom, Mapping):
                                 raise SteamZeroError(
                                     "E-COMPONENT-DEGRADED",
@@ -1832,10 +1899,12 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                     appearance.get("themeId"), str
                 ):
                     theme_ids.add(appearance["themeId"])
-                elif appearance.get("mode") == "imported-scene" and (
+                elif appearance.get("mode") in ("imported-scene", "authored-scene") and (
                     f"menu:{menu['id']}" in requested_stages
                 ):
-                    scene_ids.add(appearance["sceneId"])
+                    from steamzero.domain.experience_journey import scene_reference_key
+
+                    scene_ids.add(str(scene_reference_key(appearance)))
             for stage in document.get("sessionStages", []):
                 appearance = stage.get("appearance", {})
                 if appearance.get("mode") == "custom" and isinstance(
@@ -1937,9 +2006,15 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 raise SteamZeroError(
                     "E-CONTENT-UNSAFE-PATH", detail="destino não é arquivo regular"
                 )
-            bundle = self._control_server.journey_studio.export_copy(
-                self._required_string(payload, "sessionId")
-            )
+            try:
+                bundle, contents, dependencies = self._control_server.journey_studio.export_package(
+                    self._required_string(payload, "sessionId")
+                )
+            except FileNotFoundError as exc:
+                raise SteamZeroError(
+                    "E-API-SCHEMA",
+                    detail="salve os projetos e reconecte os originais antes de exportar",
+                ) from exc
             plan = transaction.plan_write_files(
                 {destination: bundle}, root=destination.parent, kind="journey.studio.export"
             )
@@ -1947,8 +2022,9 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 **plan.to_dict(),
                 "filename": destination.name,
                 "size": len(bundle),
-                "packageContents": ["experience.json"],
-                "dependenciesIncluded": False,
+                "packageContents": contents,
+                "packageDependencies": dependencies,
+                "dependenciesIncluded": any(item["state"] == "included" for item in dependencies),
             }
         if path == "/journey/studio/export/apply":
             self._require_exact_keys(payload, {"planId", "confirmToken"})
@@ -2222,19 +2298,28 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             },
             context_filters=context_filters,
         )
-        result["sourceState"] = str(model.get("state") or "unavailable")
+        if read_model_id != JOURNEY_ROUTE_MODEL:
+            result["sourceState"] = str(model.get("state") or "unavailable")
         return result, session, menu, model
 
-    @staticmethod
-    def _journey_imported_scene_states(scene_ids: set[str]) -> dict[str, str]:
+    def _journey_imported_scene_states(self, scene_ids: set[str]) -> dict[str, str]:
+        from steamzero.adapters.scene_studio import resolve_journey_authored_scene
         from steamzero.domain.theme_scene import resolve_journey_imported_scene
 
         if len(scene_ids) > 32:
-            raise SteamZeroError("E-THEME-LIMIT", detail="consulte até 32 cenas RetroFE por vez")
-        return {
-            scene_id: str(resolve_journey_imported_scene(scene_id)["state"])
-            for scene_id in sorted(scene_ids)
-        }
+            raise SteamZeroError("E-THEME-LIMIT", detail="consulte até 32 cenas por vez")
+        states: dict[str, str] = {}
+        for key in sorted(scene_ids):
+            if key.startswith("authored:"):
+                project_id, _, scene_id = key.removeprefix("authored:").partition("/")
+                states[key] = str(
+                    resolve_journey_authored_scene(
+                        project_id, scene_id, root=self._control_server.scene_studio.root
+                    )["state"]
+                )
+            else:
+                states[key] = str(resolve_journey_imported_scene(key)["state"])
+        return states
 
     def _journey_catalog(self, models: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
         from steamzero.domain.theme_scene import list_imported_scene_ids
@@ -2243,8 +2328,9 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
         labels = {
             "library.games": "Jogos publicados",
             "library.platforms": "Plataformas publicadas",
+            JOURNEY_ROUTE_MODEL: "Conexões deste menu",
         }
-        for model_id in ("library.games", "library.platforms"):
+        for model_id, label in labels.items():
             model = models.get(model_id, {})
             rows = model.get("rows")
             fields = model.get("fields", {})
@@ -2253,7 +2339,7 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             read_models.append(
                 {
                     "id": model_id,
-                    "name": labels[model_id],
+                    "name": label,
                     "state": str(model.get("state") or "unavailable"),
                     "recordCount": (
                         len(rows)
@@ -2283,6 +2369,7 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             "readModels": read_models,
             "themes": themes,
             "importedScenes": [{"id": scene_id} for scene_id in list_imported_scene_ids()],
+            "authoredScenes": self._control_server.scene_studio.catalog(),
             "bezels": list_bezel_resources(),
             "limits": {
                 "maxRecords": MAX_PUBLIC_RECORDS,
@@ -2329,7 +2416,14 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             "readModelId",
             "connectionId",
             "stageId",
+            "nature",
+            "entryMenuId",
         }
+        if operation == "set-layout" and not all(
+            isinstance(payload.get(axis), (int, float)) and not isinstance(payload.get(axis), bool)
+            for axis in ("x", "y")
+        ):
+            raise SteamZeroError("E-API-SCHEMA", detail="posição do cartão precisa ser numérica")
         for field_id in string_fields.intersection(payload):
             value = payload[field_id]
             if value is None and field_id in {"parentId", "replacementMenuId"}:
@@ -2450,6 +2544,130 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             raise SteamZeroError("E-API-SCHEMA", detail="selection de BIOS contém duplicatas")
         return scan_id, selection
 
+    def _scene_studio_route(self, route: str, payload: dict[str, Any]) -> dict[str, Any]:
+        service = self._control_server.scene_studio
+        try:
+            if route == "create":
+                self._require_exact_keys(payload, {"projectId", "name"})
+                return service.create(
+                    self._required_string(payload, "projectId"),
+                    self._required_string(payload, "name")[:80],
+                )
+            if route == "load":
+                self._require_exact_keys(payload, {"projectId"})
+                return service.load(self._required_string(payload, "projectId"))
+            if route == "list":
+                self._require_exact_keys(payload, set())
+                return {"projects": service.list()}
+            if route in {"import-media", "restore-media"}:
+                field = "mediaId" if route == "restore-media" else "origin"
+                self._require_exact_keys(payload, {"sessionId", "path", field})
+                source = Path(self._required_string(payload, "path")).expanduser()
+                if not source.is_absolute():
+                    raise SteamZeroError(
+                        "E-API-SCHEMA", detail="caminho da mídia precisa ser absoluto"
+                    )
+                token = self._required_string(payload, "sessionId")
+                value = self._required_string(payload, field)
+                if route == "restore-media":
+                    return service.restore_media(token, value, source)
+                return service.import_media(token, source, origin=value)
+            if route == "transact":
+                self._require_exact_keys(payload, {"sessionId", "operation", "payload"})
+                session = self._required_string(payload, "sessionId")
+                operation = self._required_string(payload, "operation")
+                changes = self._required_dict(payload, "payload")
+                if operation == "preview-library":
+                    if local_root := os.environ.get("STEAMZERO_STUDIO_PREVIEW_LIBRARY"):
+                        from steamzero.adapters.studio_preview_library import (
+                            preview_retrofe_library,
+                        )
+
+                        platform = changes.get("platformId", "")
+                        page = changes.get("page", 0)
+                        reference = changes.get("reference")
+                        if (
+                            set(changes) - {"platformId", "page", "reference"}
+                            or not isinstance(platform, str)
+                            or len(platform) > 96
+                            or type(page) is not int
+                            or not 0 <= page <= MAX_PUBLIC_RECORDS
+                            or (
+                                "reference" in changes
+                                and (
+                                    not isinstance(reference, dict)
+                                    or set(reference) != {"projectId", "sceneId"}
+                                    or not all(
+                                        isinstance(field, str) and len(field) <= 160
+                                        for field in reference.values()
+                                    )
+                                )
+                            )
+                        ):
+                            raise SceneAuthoringError("seleção inválida na prévia da coleção")
+                        preview = service.transact(session, "preview-motion", {})
+                        if reference is not None:
+                            saved = service.compiled(reference["projectId"], reference["sceneId"])
+                            scene = saved["scene"]
+                            preview = {
+                                "view": scene["views"][0],
+                                "collection": scene.get("collection", ""),
+                                "projectId": reference["projectId"],
+                                "sceneId": reference["sceneId"],
+                                "revision": saved["revision"],
+                                "draft": False,
+                            }
+                        preview["library"] = preview_retrofe_library(
+                            Path(local_root),
+                            platform=platform,
+                            preferred_platform=os.environ.get(
+                                "STEAMZERO_STUDIO_PREVIEW_PLATFORM", ""
+                            ),
+                            page=page,
+                            collection=preview.get("collection", ""),
+                        )
+                        if reference is None and preview["library"].get("menu") and not page:
+                            preview["library"]["links"] = (
+                                self._control_server.journey_studio.scene_preview_links(
+                                    preview["projectId"], preview["sceneId"]
+                                )
+                            )
+                        return preview
+                    preview = service.transact(session, "preview-motion", changes)
+                    if collection := preview.get("collection"):
+                        preview["library"] = {
+                            "items": [],
+                            "total": 0,
+                            "state": "unavailable",
+                            "collection": collection,
+                        }
+                        return preview
+                    library = self._refresh_journey_read_models().get("library.games", {})
+                    rows = library.get("rows")
+                    preview["library"] = {
+                        "items": rows[:MAX_PREVIEW_ROWS] if isinstance(rows, list) else [],
+                        "total": (
+                            len(rows)
+                            if isinstance(rows, list)
+                            else library.get("totalRecordCount", 0)
+                        ),
+                        "state": library.get("state", "unavailable"),
+                    }
+                    return preview
+                return service.transact(session, operation, changes)
+            if route == "save":
+                self._require_exact_keys(payload, {"sessionId"})
+                return service.save(self._required_string(payload, "sessionId"))
+        except (SceneAuthoringError, KeyError, TypeError, ValueError) as exc:
+            raise SteamZeroError(
+                "E-API-SCHEMA", detail=f"{exc}; nenhuma mudança foi feita"
+            ) from exc
+        except OSError as exc:
+            raise SteamZeroError(
+                "E-API-SCHEMA", detail="gravação da cena falhou; o arquivo anterior foi preservado"
+            ) from exc
+        raise SteamZeroError("E-API-SCHEMA", detail="rota de cena não allowlisted")
+
     def _required_dict(self, payload: dict[str, Any], key: str) -> dict[str, Any]:
         value = payload.get(key)
         if not isinstance(value, dict):
@@ -2493,6 +2711,8 @@ def launch_desktop_ui(coordinator: ExperienceCoordinator) -> int:
     server = DesktopControlServer(coordinator, token, dashboard)
     server.timeout = 0.2
     resource = importlib.resources.files("steamzero.ui").joinpath("qml/Main.qml")
+    requested_backend = os.environ.get("STEAMZERO_DESKTOP_QT_QUICK_BACKEND")
+    backend = requested_backend if requested_backend == "opengl" else _QT_QUICK_BACKEND
     try:
         with importlib.resources.as_file(resource) as qml_path:
             capability_arguments = (
@@ -2512,7 +2732,7 @@ def launch_desktop_ui(coordinator: ExperienceCoordinator) -> int:
                 stdin=subprocess.DEVNULL,
                 env={
                     **os.environ,
-                    "QT_QUICK_BACKEND": _QT_QUICK_BACKEND,
+                    "QT_QUICK_BACKEND": backend,
                     "STEAMZERO_CLASS": "ui",
                 },
             )

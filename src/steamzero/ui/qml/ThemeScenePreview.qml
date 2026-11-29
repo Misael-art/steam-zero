@@ -271,6 +271,7 @@ Item {
                 visible: preview.currentView !== null
                 viewData: preview.currentView ? preview.currentView : ({"id": "", "elements": []})
                 runtimeModel: preview.runtimeModel
+                mediaMuted: true
                 interactive: true
                 focusColor: preview.focusColor
                 reducedMotion: preview.reducedMotion
