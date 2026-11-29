@@ -46,6 +46,13 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     audio_master = post(
         "/studio/scene/import-media", sessionId=scene_session, path=str(track), origin="folder"
     )["mediaId"]
+    font = (
+        Path(__file__).resolve().parents[1]
+        / "fixtures/fonts/liberation-sans-2.1.5/LiberationSans-Bold.ttf"
+    )
+    font_master = post(
+        "/studio/scene/import-media", sessionId=scene_session, path=str(font), origin="folder"
+    )["mediaId"]
 
     def edit(operation: str, **payload: Any) -> dict[str, Any]:
         return post(
@@ -57,6 +64,8 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     edit("set-anchor", layerId=image, anchor="bottom-left")
     label = edit("add-text", text="Sem publicadora", x=0.1, y=0.1)["selection"][0]
     edit("set-content", layerId=label, content={"field": "publisher", "action": "back"})
+    edit("set-text", layerId=label, style={"fontId": font_master})
+    edit("set-collection", name="Coleção portátil")
     outer = edit("group-layers", layerIds=[image, label], name="Composição")["layerTree"][
         "selectedGroupId"
     ]
@@ -113,7 +122,7 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     entries = [
         "experience.json",
         f"scenes/{project_id}.scene.json",
-        *(f"masters/{identity}" for identity in sorted([master, audio_master])),
+        *(f"masters/{identity}" for identity in sorted([master, audio_master, font_master])),
     ]
     assert plan["packageContents"] == entries
     assert not path.exists()
@@ -142,7 +151,8 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     assert saved["scenes"][0]["groups"] == grouped["document"]["scenes"][0]["groups"]
     assert receiver.scene_studio.master_path(master).read_bytes() == data
     assert receiver.scene_studio.master_path(audio_master).read_bytes() == audio_bytes
-    assert len(list((profile / "scenes" / "masters").iterdir())) == 2
+    assert receiver.scene_studio.master_path(font_master).read_bytes() == font.read_bytes()
+    assert len(list((profile / "scenes" / "masters").iterdir())) == 3
     scene = resolve_journey_authored_scene(
         copied_id, appearance["sceneId"], root=profile / "scenes"
     )["scene"]
@@ -154,6 +164,11 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     assert elements[label]["binding"]["field"] == "publisher"
     assert elements[label]["sceneAction"] == "back"
     assert elements[label]["fallbackText"] == "Sem publicadora"
+    assert (
+        elements[label]["appearance"]["fontSource"]
+        == receiver.scene_studio.master_path(font_master).as_uri()
+    )
+    assert scene["collection"] == "Coleção portátil"
     assert elements[audio]["kind"] == "audio"
     assert elements[audio]["playback"] == playback
     assert elements[video]["binding"]["field"] == "videoUrl"
@@ -167,7 +182,7 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
         receiver.import_file(path, copy_name="Outra cópia")["document"]["id"]
         != copied["document"]["id"]
     )
-    assert len(list((profile / "scenes" / "masters").iterdir())) == 2
+    assert len(list((profile / "scenes" / "masters").iterdir())) == 3
 
     broken = BytesIO()
     with ZipFile(BytesIO(exported)) as original, ZipFile(broken, "w") as archive:

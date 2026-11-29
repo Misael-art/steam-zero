@@ -94,6 +94,23 @@ def test_scene_preview_reads_opted_in_collection_through_bridge(
     switched = preview({"platformId": "snes", "page": 0})
     assert switched["library"]["items"][0]["screenshotUrl"] == screenshot.as_uri()
     assert switched["view"] == initial["view"]
+    members = _file(collection, "frontend/RetroFE/collections/Franquia/Super Nintendo.sub")
+    members.write_text("Jogo 2\n", encoding="utf-8")
+    _request(
+        base,
+        token,
+        "/studio/scene/transact",
+        method="POST",
+        payload={
+            "sessionId": created["sessionId"],
+            "operation": "set-collection",
+            "payload": {"name": "Franquia"},
+        },
+    )
+    scoped = preview({})["library"]
+    assert scoped["collection"] == "Franquia"
+    assert {option["id"] for option in scoped["platforms"]} == {"snes"}
+    assert [row["title"] for row in scoped["items"]] == ["Jogo 2"]
     with pytest.raises(urllib.error.HTTPError) as invalid:
         preview({"page": True})
     assert invalid.value.code == 400
@@ -314,6 +331,9 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(
                 "photoA": str(_png(tmp_path / "capa-a.png", 160, 90, (30, 120, 200))),
                 "photoB": str(_png(tmp_path / "capa-b.png", 80, 80, (220, 180, 40))),
                 "audio": str(_wav(tmp_path / "trilha.wav")),
+                "font": str(
+                    root / "tests/fixtures/fonts/liberation-sans-2.1.5/LiberationSans-Bold.ttf"
+                ),
                 "video": str(video) if video.is_file() else "",
                 "libraryVideoA": video.as_uri() if video.is_file() else "",
                 "libraryVideoB": second_video.as_uri() if second_video.is_file() else "",

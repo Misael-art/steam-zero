@@ -840,8 +840,9 @@ Item {
             compare(grid.currentIndex, 1)
             mouseClick(type)
             tryVerify(() => type.popup.opened)
-            keyClick(Qt.Key_End)
-            keyClick(Qt.Key_Up)
+            keyClick(Qt.Key_Home)
+            for (let index = 0; index < type.values.indexOf("audio"); index++)
+                keyClick(Qt.Key_Down)
             keyClick(Qt.Key_Return)
             tryCompare(editor, "libraryType", "audio")
             tryCompare(grid, "count", 1)
@@ -1508,6 +1509,61 @@ Item {
             tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
             compare(editor.layers[initialLayers].content.field, "videoUrl")
             verify(!editor.layers[initialLayers].mediaId)
+        }
+
+        function test_24_external_font_and_collection_survive_save_reopen_and_render() {
+            const editor = loader.item
+            editor.edit("add-scene", {name: "Coleção de teste"})
+            tryVerify(() => !editor.busy && editor.currentScene.name === "Coleção de teste")
+            const sceneId = editor.currentScene.id
+            editor.importFile("file://" + bridgeConfig.font, "folder")
+            tryVerify(() => !editor.busy && editor.fontMasters.length === 1)
+            const font = editor.fontMasters[0]
+            compare(font.mediaType, "font/ttf")
+            editor.edit("add-text", {text: "Escolha um jogo", x: 0.1, y: 0.35})
+            tryVerify(() => !editor.busy && editor.selectedLayer?.kind === "text")
+            const id = editor.selectedLayer.id
+            editor.edit("set-content", {layerId: id, content: {field: "title", titleOffset: 0}})
+            tryVerify(() => !editor.busy && editor.selectedLayer?.content?.titleOffset === 0)
+            const fontPicker = reveal(find("sceneTextFont"))
+            waitForRendering(fontPicker)
+            mouseClick(fontPicker)
+            tryVerify(() => fontPicker.popup.opened)
+            const choice = fontPicker.ids.indexOf(font.id)
+            const options = fontPicker.popup.contentItem
+            tryVerify(() => !!options.itemAtIndex(choice))
+            mouseClick(options.itemAtIndex(choice))
+            tryVerify(() => !editor.busy && editor.selectedLayer?.style?.fontId === font.id)
+            const canvas = find("sceneLayerText")
+            tryVerify(() => canvas.externalFontReady)
+            compare(canvas.font.family, "Liberation Sans")
+            compare(canvas.font.weight, Font.Bold)
+
+            mouseClick(find("sceneCollectionSettings"))
+            const collection = find("sceneCollectionDialog")
+            tryVerify(() => collection.opened)
+            find("sceneCollectionName").text = "Franquia"
+            collection.accept()
+            tryVerify(() => !editor.busy && editor.currentScene.collection === "Franquia")
+            mouseClick(find("scenePreviewCollection"))
+            const dialog = find("sceneMediaPreviewDialog")
+            tryVerify(() => dialog.opened)
+            const view = find("sceneMediaPreviewRenderer")
+            tryVerify(() => view.elementAt(0)?.externalFontReady)
+            compare(view.elementAt(0).font.family, canvas.font.family)
+            compare(view.elementAt(0).font.styleName, canvas.font.styleName)
+            dialog.close()
+            tryVerify(() => !dialog.visible)
+            mouseClick(find("sceneSave"))
+            tryVerify(() => !editor.busy && !editor.dirty)
+            const session = editor.snapshot.sessionId
+            editor.open(false)
+            tryVerify(() => editor.snapshot?.sessionId !== session && !editor.busy)
+            editor.edit("open-scene", {sceneId})
+            tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
+            compare(editor.currentScene.collection, "Franquia")
+            compare(editor.layers[0].content.titleOffset, 0)
+            compare(editor.layers[0].style.fontId, font.id)
         }
     }
 }

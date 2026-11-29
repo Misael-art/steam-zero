@@ -2597,9 +2597,18 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                                 "STEAMZERO_STUDIO_PREVIEW_PLATFORM", ""
                             ),
                             page=page,
+                            collection=preview.get("collection", ""),
                         )
                         return preview
                     preview = service.transact(session, "preview-motion", changes)
+                    if collection := preview.get("collection"):
+                        preview["library"] = {
+                            "items": [],
+                            "total": 0,
+                            "state": "unavailable",
+                            "collection": collection,
+                        }
+                        return preview
                     library = self._refresh_journey_read_models().get("library.games", {})
                     rows = library.get("rows")
                     preview["library"] = {

@@ -220,6 +220,8 @@ Item {
                     : item.sourceStatus === Image.Error ? "decodeFailed" : "loading"
             if (state === "rendered" && loader.modelData.playback)
                 state = loader.modelData.kind === "video" && item.ready ? "rendered" : item.playbackState
+            if (state === "rendered" && loader.modelData.appearance?.fontId && !item.externalFontReady)
+                state = "partial"
             out.push({id: loader.modelData.id, kind: loader.modelData.kind, state: state})
         }
         return out
@@ -384,6 +386,12 @@ Item {
     function textFor(element, item, fallback) {
         if (!element) return fallback || ""
         if (element.text) return String(element.text)
+        if (Number.isInteger(element.binding?.titleOffset)) {
+            const index = view.coverSlotIndex(element.binding.titleOffset)
+            if (index < 0)
+                return element.binding.titleOffset === 0 ? String(element.fallbackText || fallback || "") : ""
+            item = view.runtimeItems[index]
+        }
         const value = view.valueFor(element, item)
         return value === "" || value === undefined
             ? String(element.fallbackText || fallback || "") : String(value)
@@ -539,7 +547,7 @@ Item {
         if (!view.isDrawable(element)) return false
         if (element.selectable === false) return false
         if (element.sceneAction) return view.canRunSceneAction(element.sceneAction)
-        if (element.contextualImage?.coverOffset === 0)
+        if (element.contextualImage?.coverOffset === 0 || element.binding?.titleOffset === 0)
             return !view.authoredActionNavigation && view.runtimeItems.length > 0
         // São os nós que representam conteúdo navegável do runtime. Imagens e
         // textos decorativos continuam fora da tabulação da cena.
@@ -642,8 +650,12 @@ Item {
         // Um carrossel é um foco único com vários itens. Antes de procurar
         // outro nó geométrico, as setas horizontais percorrem a biblioteca;
         // sem isso a cena parecia navegável, mas o catálogo nunca mudava.
+        const focused = view.focusableElements[view.currentFocusIndex]
+        if (focused?.binding?.titleOffset === 0 && view.moveRuntimeItem(
+                direction === "up" ? "left" : direction === "down" ? "right" : direction))
+            return true
         if ((["carousel", "gameSelector", "grid", "textList"].includes(view.focusedRuntimeKind())
-                || view.focusableElements[view.currentFocusIndex]?.contextualImage?.coverOffset === 0)
+                || focused?.contextualImage?.coverOffset === 0)
                 && view.moveRuntimeItem(direction))
             return true
         const target = view.focusCandidate(direction)
@@ -1297,6 +1309,10 @@ Item {
                 id: textComponent
                 Text {
                     id: textElement
+                    objectName: "sceneRuntimeText"
+                    readonly property bool externalFontReady: runtimeFont.ready
+                    readonly property int titleSlotIndex: Number.isInteger(modelData?.binding?.titleOffset)
+                        ? view.coverSlotIndex(modelData.binding.titleOffset) : -1
                     readonly property bool action: !!modelData.sceneAction
                     readonly property bool available: action && view.canRunSceneAction(modelData.sceneAction)
                     readonly property string actionLabel: view.sceneActionLabel(modelData.sceneAction)
@@ -1306,11 +1322,16 @@ Item {
                     color: view.highContrast ? "#ffffff" : view.esdeColor(app.color, "#e8eef6")
                     font.pixelSize: Math.max(10, view.numberOr(lay, "fontSize", 0.035)
                                                  * view.height)
-                    // Tipografia nativa (cena do Studio); ausente no IR importado.
-                    font.bold: app.weight === "bold"
-                    font.family: app.family === "serif" ? "serif"
-                        : app.family === "mono" ? "monospace"
-                        : app.family === "sans" ? "sans-serif" : font.family
+                    SceneFont {
+                        id: runtimeFont
+                        masterSource: node.authoredMotion ? String(app.fontSource || "") : ""
+                        fallbackBold: app.weight === "bold"
+                        fallbackFamily: app.family === "serif" ? "serif" : app.family === "mono" ? "monospace"
+                            : app.family === "sans" ? "sans-serif" : ""
+                    }
+                    font.family: runtimeFont.resolvedFamily
+                    font.styleName: runtimeFont.resolvedStyle
+                    font.weight: runtimeFont.resolvedWeight
                     horizontalAlignment: app.align === "center" ? Text.AlignHCenter
                         : app.align === "right" ? Text.AlignRight : Text.AlignLeft
                     wrapMode: app.wrap === true ? Text.WordWrap : Text.NoWrap
@@ -1331,8 +1352,14 @@ Item {
                         radius: 4
                     }
                     TapHandler {
-                        enabled: textElement.available
-                        onTapped: view.runSceneAction(modelData.sceneAction)
+                        enabled: textElement.available || (view.interactive && !view.authoredActionNavigation
+                            && textElement.titleSlotIndex >= 0)
+                        onTapped: {
+                            if (textElement.available)
+                                view.runSceneAction(modelData.sceneAction)
+                            else
+                                view.selectRuntimeItem(textElement.titleSlotIndex)
+                        }
                     }
                 }
             }
