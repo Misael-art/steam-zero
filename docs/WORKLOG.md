@@ -16413,3 +16413,22 @@ O hash da revisão salva conferiu após a prova. Passaram 120 testes em fonte,
 mais três rechecagens, e os gates estáticos e de status. A suíte integral
 ficou pendente pela sessão concorrente apontada pelo Fôlego. O PR #269
 permanece em `c78acaad`. Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Aeon Nox: fontes externas e variantes de coleções de jogos
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Importar, aplicar e preservar fontes externas da Cena | `128182e0` | Inspetor Qt pela ponte real, família e peso no canvas, falta controlada com fallback e ZIP |
+| Associar cenas às listas RetroFE e renderizar os títulos em foco | `e66dec59` | Atalho de desenvolvimento em Qt offscreen, Contra em 16:9 e Fatal Fury em 16:10, troca de jogo por seta e clique |
+
+O Aeon Nox local conserva as cenas base e ganhou nove cenas de coleções
+de jogos com geometria em 16:9, 16:10 e 21:9. Os cinco originais Red Hat
+Display e Roboto foram preservados e deduplicados. O ZIP privado reabriu
+em perfil vazio com 11 cenas e 24 entradas. As camadas do índice estão
+editáveis com o estado inicial oculto. Seus eventos e os menus de
+categorias e plataformas ainda aguardam autoria. Os arquivos originais
+do RetroFE permaneceram na origem.
+Passaram 124 testes em fonte, os gates estáticos e o catálogo. A integral
+foi adiada por paginação ativa medida pelo Fôlego. O PR #269 permanece em
+`c78acaad` até o checkpoint de envio. Instalação e boot ficam para o
+aceite físico final.

@@ -248,6 +248,13 @@ Se a mídia estiver ausente ou a decodificação falhar, o renderer mostra o
 master. O recorte manual pertence ao master. Cores, enquadramento e máscara
 continuam definidos pela receita da camada.
 
+Traga fontes TTF ou OTF pela biblioteca da Cena e escolha o arquivo no
+inspetor da camada de texto. O projeto guarda o SHA-256 e inclui uma cópia do
+original no ZIP, mesmo quando várias camadas compartilham a face. O editor e
+o renderer usam o estilo da face carregada. Se o arquivo faltar, o texto
+volta para a família e o peso escolhidos no inspetor. A recuperação da
+biblioteca aceita somente o original com o mesmo SHA-256.
+
 Para montar um carrossel, selecione **Capa do jogo** como fonte e escolha a
 posição de cada camada em relação ao foco. Monte a capa central e as laterais
 nas dimensões de cada proporção. **Prévia com a biblioteca** usa a seleção
@@ -268,6 +275,13 @@ O atalho pode indicar a raiz com `STEAMZERO_STUDIO_PREVIEW_LIBRARY` e a
 plataforma inicial com `STEAMZERO_STUDIO_PREVIEW_PLATFORM`. Essa fonte usa
 o catálogo de plataformas do RetroFE e as pastas `roms` e `media` da raiz.
 A seleção alimenta somente a prévia da Cena e fica fora do ZIP.
+
+Use **Coleção…** na barra de cenas para indicar o nome de uma coleção RetroFE.
+No atalho de desenvolvimento, **Prévia da coleção** usa os títulos das listas
+`.sub` e oferece as plataformas que elas indicam. As camadas de texto ligadas
+a **Título** podem ocupar posições acima e abaixo do jogo em foco. Cada
+coleção pode ter sua própria cena editável. Para usá-la na Jornada, selecione
+a cena como aparência do menu e configure a fonte desse menu.
 
 As camadas de texto também podem voltar, pedir nova tentativa ou abrir partidas
 salvas. Voltar exige histórico, nova tentativa exige evento publicado e
