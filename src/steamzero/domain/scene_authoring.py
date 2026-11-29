@@ -91,6 +91,7 @@ SCENE_TEXT_FIELDS = {
     "releaseDate": "string",
     "players": "integer",
 }
+SCENE_CONTEXT_TEXT = ("indexLetter", "selectionPosition")
 SCENE_ACTIONS = ("select", "play", "back", "retry", "open-saves")
 _COLOR = re.compile(r"^#[0-9a-f]{6}$")
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
@@ -198,13 +199,15 @@ def authoring_controls() -> dict[str, Any]:
     return {
         "effects": {effect.value: schema[effect.value]["parameters"] for effect in SCENE_EFFECTS},
         "content": {
-            "fields": list(SCENE_TEXT_FIELDS),
+            "fields": [*SCENE_TEXT_FIELDS, *SCENE_CONTEXT_TEXT],
             "imageFields": sorted(IMAGE_MEDIA_FIELDS),
             "coverOffsets": list(range(-MAX_COVER_OFFSET, MAX_COVER_OFFSET + 1)),
             "titleOffsets": list(range(-MAX_COVER_OFFSET, MAX_COVER_OFFSET + 1)),
             "actions": list(SCENE_ACTIONS),
             "example": {
                 "title": "Meridiano Boreal",
+                "indexLetter": "M",
+                "selectionPosition": "3 / 12",
                 "platformName": "Amiga",
                 "year": 1991,
                 "genre": "Aventura",
@@ -234,7 +237,7 @@ def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
     if not isinstance(raw, Mapping) or set(raw) - {"field", "action", "coverOffset", "titleOffset"}:
         raise SceneAuthoringError("conteúdo da camada inválido")
     fields = {
-        "text": tuple(SCENE_TEXT_FIELDS),
+        "text": (*SCENE_TEXT_FIELDS, *SCENE_CONTEXT_TEXT),
         "image": IMAGE_MEDIA_FIELDS,
         "video": ("videoUrl",),
     }.get(kind, ())
@@ -714,6 +717,16 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
                 )
             if kind not in {"image", "text", "wheel", "audio", "video"}:
                 raise SceneAuthoringError("natureza de camada desconhecida")
+            if "indexOverlay" in layer:
+                enabled = layer.pop("indexOverlay")
+                if (
+                    type(enabled) is not bool
+                    or kind not in {"text", "image"}
+                    or version == SCHEMA_VERSION
+                ):
+                    raise SceneAuthoringError("o índice exige uma camada de texto ou imagem v2")
+                if enabled:
+                    layer["indexOverlay"] = True
             if kind in PLAYBACK_KINDS:
                 layer["playback"] = validate_playback(layer.get("playback", {}), kind)
             elif "playback" in layer:
@@ -1723,12 +1736,16 @@ class SceneAuthoringSession:
         self._commit(mutate)
 
     def set_flag(self, layer_id: str, flag: str, value: bool) -> None:
-        if flag not in {"visible", "locked"}:
+        if flag not in {"visible", "locked", "indexOverlay"}:
             raise SceneAuthoringError(f"propriedade não editável: {flag}")
 
         def mutate(data: dict[str, Any]) -> None:
             for layer in self._scene_layers(data):
                 if layer["id"] == layer_id:
+                    if flag == "indexOverlay":
+                        if layer.get("locked"):
+                            raise SceneAuthoringError(f"camada bloqueada: {layer_id}")
+                        data.update(schemaVersion=EFFECTS_SCHEMA_VERSION, kind=EFFECTS_KIND)
                     layer[flag] = bool(value)
                     return
             raise SceneAuthoringError(f"camada não existe: {layer_id}")
@@ -2396,6 +2413,8 @@ def compile_scene(
             "appearance": {"layer": index, "visible": bool(layer["visible"])},
             "origin": {"kind": data["kind"], "sceneId": scene_id, "layerId": str(layer["id"])},
         }
+        if layer.get("indexOverlay"):
+            element["appearance"]["indexOverlay"] = True
         if "opacity" in layer:
             element["appearance"]["opacity"] = layer["opacity"]
         if layer.get("variants"):
@@ -2461,9 +2480,9 @@ def compile_scene(
             if field := content.get("field"):
                 element["kind"] = "boundText"
                 element["binding"] = {
-                    "source": "item",
+                    "source": "scene" if field in SCENE_CONTEXT_TEXT else "item",
                     "field": field,
-                    "valueType": SCENE_TEXT_FIELDS[field],
+                    "valueType": SCENE_TEXT_FIELDS.get(field, "string"),
                 }
                 element["fallbackText"] = element.pop("text")
                 if "titleOffset" in content:

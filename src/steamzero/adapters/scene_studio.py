@@ -533,6 +533,8 @@ class SceneStudioService:
                 )
                 return {
                     "view": preview["scene"]["views"][0],
+                    "projectId": project_id,
+                    "sceneId": session.scene_id,
                     **(
                         {"collection": preview["scene"]["collection"]}
                         if "collection" in preview["scene"]
@@ -728,7 +730,7 @@ class SceneStudioService:
             path = self._project_path(project_id)
             if not path.exists():
                 raise sa.SceneAuthoringError("projeto ainda não foi salvo")
-            revision = path.read_bytes()
+            revision = read_portable_file(path, sa.MAX_DOCUMENT_BYTES)
             document = sa.parse(revision)
             media = [sa.resolve_master(master, self._locate) for master in document["masters"]]
             sources = self._verified_sources(media)

@@ -112,3 +112,40 @@ def test_collection_uses_retrofe_membership_and_order_instead_of_title_search(
     assert [row["title"] for row in data["items"]] == ["Segundo", "Primeiro"]
     assert "coverUrl" not in data["items"][0]
     assert preview_retrofe_library(tmp_path, collection="Outra")["state"] == "empty"
+
+
+def test_retrofe_category_keeps_menu_order_and_only_exposes_typed_routes(tmp_path: Path) -> None:
+    _catalog(tmp_path)
+    collections = tmp_path / "frontend/RetroFE/collections"
+    menu = _file(collections, "Principal/menu.txt")
+    menu.write_text("Explorar\nConsole NES\nConfiguração\nAusente\n../../Fora\n", encoding="utf-8")
+    _file(collections, "Explorar/menu.txt").write_text("Console NES\n", encoding="utf-8")
+    _file(collections, "Console NES/Extra.sub")
+    _file(collections, "Console NES/settings.conf").write_text(
+        "list.path = %BASE_ITEM_PATH%/nes\n", encoding="utf-8"
+    )
+    _file(collections, "Configuração/include.txt").write_text("Tema A\n", encoding="utf-8")
+    view = preview_retrofe_library(tmp_path, collection="Principal")
+    assert view["menu"] and view["platforms"] == []
+    assert [item["title"] for item in view["items"]] == [
+        "Explorar",
+        "Console NES",
+        "Configuração",
+        "Ausente",
+        "../../Fora",
+    ]
+    assert [item.get("previewRoute") for item in view["items"]] == [
+        {"kind": "collection", "name": "Explorar"},
+        {"kind": "platform", "name": "nes"},
+        {"kind": "collection", "name": "Configuração"},
+        None,
+        None,
+    ]
+    assert view["indexGroups"] == [
+        {"index": 0, "letter": "E"},
+        {"index": 1, "letter": "C"},
+        {"index": 3, "letter": "A"},
+        {"index": 4, "letter": "#"},
+    ]
+    options = preview_retrofe_library(tmp_path, collection="Configuração")
+    assert "previewRoute" not in options["items"][0]

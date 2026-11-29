@@ -8,6 +8,7 @@ import json
 import os
 import re
 import stat
+import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
@@ -167,16 +168,7 @@ def _collection_members(
             raise _PreviewBudgetExceeded
         if entry.name.startswith(".") or entry.is_symlink():
             continue
-        try:
-            alias = _contained(collections / entry.stem / "settings.conf", collections)
-            setting = (
-                _PLATFORM_SETTING.search(read_portable_file(alias, 64 * 1024).decode("utf-8-sig"))
-                if alias is not None
-                else None
-            )
-        except (OSError, UnicodeError, SceneAuthoringError):
-            setting = None
-        platform_id = setting[1] if setting else id_by_name.get(entry.stem, "")
+        platform_id = _platform_for_alias(collections, entry.stem, id_by_name)
         if platform_id not in platforms:
             continue
         try:
@@ -194,6 +186,104 @@ def _collection_members(
                     raise _PreviewBudgetExceeded
                 selected[title] = len(selected)
     return members
+
+
+def _platform_for_alias(collections: Path, name: str, id_by_name: dict[str, str]) -> str:
+    try:
+        alias = _contained(collections / name / "settings.conf", collections)
+        setting = (
+            _PLATFORM_SETTING.search(read_portable_file(alias, 64 * 1024).decode("utf-8-sig"))
+            if alias is not None
+            else None
+        )
+    except (OSError, UnicodeError, SceneAuthoringError):
+        setting = None
+    return setting[1] if setting else id_by_name.get(name, "")
+
+
+def _menu_file(directory: Path, name: str) -> list[str] | None:
+    path = directory / name
+    try:
+        text = read_portable_file(path, 256 * 1024).decode("utf-8-sig")
+    except (OSError, UnicodeError, SceneAuthoringError):
+        return None
+    labels = {
+        label: None
+        for line in text.splitlines()
+        if (label := line.strip())
+        and label.isprintable()
+        and not label.startswith("#")
+        and len(label) <= 160
+    }
+    if len(labels) > MAX_PUBLIC_RECORDS:
+        raise _PreviewBudgetExceeded
+    return list(labels)
+
+
+def _menu_rows(
+    root: Path, collection: str, platforms: dict[str, tuple[str, tuple[str, ...]]]
+) -> list[dict[str, Any]] | None:
+    collections = root / "frontend/RetroFE/collections"
+    directory = _contained(collections / collection, collections / collection)
+    if directory is None or not directory.is_dir():
+        return None
+    names = Counter(name for name, _ in platforms.values())
+    id_by_name = {name: key for key, (name, _) in platforms.items() if names[name] == 1}
+    entries = _menu_file(directory, "menu.txt")
+    can_navigate = entries is not None
+    if entries is None:
+        # Include lists for options are labels. Settings and their launchers
+        # stay outside the scene; a collection of games uses the .sub adapter.
+        if next(directory.glob("*.sub"), None) is not None:
+            return None
+        entries = _menu_file(directory, "include.txt")
+    if entries is None:
+        return None
+    rows: list[dict[str, Any]] = []
+    for name in entries:
+        identity = hashlib.sha256(os.fsencode(name)).hexdigest()[:24]
+        row: dict[str, Any] = {"id": f"retrofe-menu:{identity}", "name": name, "title": name}
+        if can_navigate:
+            try:
+                label = validate_collection(name)
+            except SceneAuthoringError:
+                label = ""
+            target = _contained(collections / label, collections / label) if label else None
+            if target is not None and target.is_dir():
+                platform = _platform_for_alias(collections, label, id_by_name)
+                has_collection = (target / "menu.txt").is_file() or (
+                    platform not in platforms
+                    and (
+                        next(target.glob("*.sub"), None) is not None
+                        or (target / "include.txt").is_file()
+                    )
+                )
+                if has_collection:
+                    row["previewRoute"] = {"kind": "collection", "name": label}
+                elif platform in platforms:
+                    row["previewRoute"] = {"kind": "platform", "name": platform}
+                    row["platformId"] = platform
+        rows.append(row)
+    return rows
+
+
+def _page(rows: list[dict[str, Any]], page: int, answer: dict[str, Any]) -> dict[str, Any]:
+    page = min(max(0, page), max(0, len(rows) - 1) // MAX_PREVIEW_ROWS)
+    start = page * MAX_PREVIEW_ROWS
+    groups: list[dict[str, Any]] = []
+    for index, row in enumerate(rows):
+        initial = unicodedata.normalize("NFD", row["title"].strip())[:1].upper()[:1]
+        letter = initial if initial.isalnum() else "#"
+        if not groups or groups[-1]["letter"] != letter:
+            groups.append({"letter": letter, "index": index})
+    answer.update(
+        items=rows[start : start + MAX_PREVIEW_ROWS],
+        total=len(rows),
+        indexGroups=groups,
+        state="ready" if rows else "empty",
+        page=page,
+    )
+    return answer
 
 
 def _rows(
@@ -280,15 +370,18 @@ def preview_retrofe_library(
         resolved = root.resolve(strict=True)
     except (OSError, RuntimeError, ValueError):
         return answer
-    roms = _contained(resolved / "roms", resolved / "roms")
-    media = _contained(resolved / "media", resolved / "media")
-    if roms is None or (media is None and not collection):
-        return answer
     platforms = _platforms(resolved)
     try:
+        if collection and (entries := _menu_rows(resolved, collection, platforms)) is not None:
+            answer["menu"] = True
+            return _page(entries, page, answer)
         members = _collection_members(resolved, collection, platforms) if collection else {}
     except _PreviewBudgetExceeded:
         answer["state"] = "budget-exceeded"
+        return answer
+    roms = _contained(resolved / "roms", resolved / "roms")
+    media = _contained(resolved / "media", resolved / "media")
+    if roms is None or (media is None and not collection):
         return answer
     available: dict[str, tuple[Path, Path | None, tuple[str, ...], str]] = {}
     for key, (name, extensions) in platforms.items():
@@ -318,13 +411,4 @@ def preview_retrofe_library(
     except _PreviewBudgetExceeded:
         answer["state"] = "budget-exceeded"
         return answer
-    last_page = (max(0, len(rows) - 1)) // MAX_PREVIEW_ROWS
-    page = min(max(0, page), last_page)
-    start = page * MAX_PREVIEW_ROWS
-    answer.update(
-        items=rows[start : start + MAX_PREVIEW_ROWS],
-        total=len(rows),
-        state="ready" if rows else "empty",
-        page=page,
-    )
-    return answer
+    return _page(rows, page, answer)

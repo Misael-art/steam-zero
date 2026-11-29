@@ -284,6 +284,7 @@ Item {
     readonly property bool selectedPlayback: !!selectedLayer && !!selectedLayer.playback
     property var playbackPreview: null
     property var playbackLibrary: null
+    property bool showIndexOnCanvas: false
     readonly property string statusText: {
         if (!snapshot)
             return qsTr("Abrindo…")
@@ -593,6 +594,8 @@ Item {
     function contentLabel(key) {
         switch (key) {
         case "title": return qsTr("Título selecionado")
+        case "indexLetter": return qsTr("Letra do índice")
+        case "selectionPosition": return qsTr("Posição na lista")
         case "platformName": return qsTr("Plataforma selecionada")
         case "year": return qsTr("Ano do jogo")
         case "genre": return qsTr("Gênero do jogo")
@@ -650,25 +653,67 @@ Item {
             edit("set-playback", {layerId: selectedLayer.id, playback: values})
     }
 
-    function openPlaybackPreview(withLibrary, platformId, page) {
+    function openPlaybackPreview(withLibrary, platformId, page, route, jump) {
         if (!snapshot || busy) return
         const session = snapshot.sessionId
         const refresh = playbackPreviewDialog.visible
         const operation = withLibrary ? "preview-library" : "preview-motion"
         const payload = withLibrary && platformId !== undefined ? {platformId, page} : {}
+        const reference = route || (refresh ? playbackPreviewDialog.reference : null)
+        if (reference)
+            payload.reference = reference
         call("studio.scene.transact", {sessionId: session, operation: operation, payload: payload},
              function(result) {
                  if (!editor.snapshot || editor.snapshot.sessionId !== session
                          || (refresh && !playbackPreviewDialog.visible)) return
-                 playbackPreviewDialog.previewSelection = 0
-                 if (!refresh)
+                 if (route) {
+                     playbackPreviewDialog.history = playbackPreviewDialog.history.concat([{
+                         view: editor.playbackPreview, library: editor.playbackLibrary,
+                         reference: playbackPreviewDialog.reference,
+                         selection: playbackPreviewDialog.previewSelection
+                     }])
+                     playbackPreviewDialog.reference = route
+                 }
+                 playbackPreviewDialog.previewSelection = jump
+                     ? jump.index - (result.library.page * result.library.pageSize) : 0
+                 if (!refresh || route)
                      editor.playbackPreview = result.view
                  editor.playbackLibrary = result.library || null
-                 if (refresh)
-                     Qt.callLater(playbackRenderer.resetFocus)
-                 else
+                 if (refresh) {
+                     Qt.callLater(() => {
+                         playbackRenderer.resetFocus()
+                         if (jump) playbackRenderer.presentLetterIndex(jump.letter)
+                     })
+                 } else {
+                     playbackPreviewDialog.links = result.library?.links || ({})
                      playbackPreviewDialog.open()
+                 }
              })
+    }
+
+    function previewDestination(row) {
+        const target = row?.previewRoute
+        const links = playbackPreviewDialog.links
+        return target?.kind === "platform" ? links.platform : links.collections?.[target?.name]
+    }
+
+    function openPreviewSelection() {
+        const row = playbackRenderer.selectedItem
+        const reference = previewDestination(row)
+        if (!reference?.sceneId || playbackPreviewDialog.history.length >= 24) return
+        openPlaybackPreview(true, row.platformId || "", 0, reference)
+    }
+
+    function restorePreviewMenu() {
+        if (busy || !playbackPreviewDialog.history.length) return
+        const history = playbackPreviewDialog.history
+        const previous = history[history.length - 1]
+        playbackPreviewDialog.history = history.slice(0, -1)
+        playbackPreviewDialog.reference = previous.reference
+        playbackPreviewDialog.previewSelection = previous.selection
+        editor.playbackLibrary = previous.library
+        editor.playbackPreview = previous.view
+        Qt.callLater(playbackRenderer.resetFocus)
     }
 
     function cropRect(layer) {
@@ -1334,7 +1379,8 @@ Item {
                                                 matrix: SceneTransform.centered(layerItem.resizing?.basis || layerItem.basis,
                                                     layerItem.width, layerItem.height)
                                             }
-                                            visible: modelData.visible
+                                            visible: modelData.visible && (!modelData.indexOverlay
+                                                || editor.showIndexOnCanvas || selected)
                                             z: index
 
                                             // Recorte de `cover` só na foto: as alças ficam fora do clip
@@ -1774,6 +1820,14 @@ Item {
                             Layout.fillWidth: true
                             Label { text: qsTr("Cenas"); color: editor.textColor; font.bold: true; Layout.fillWidth: true }
                             Button {
+                                objectName: "sceneCanvasIndex"
+                                text: qsTr("Mostrar índice")
+                                checkable: true
+                                checked: editor.showIndexOnCanvas
+                                visible: editor.layers.some(layer => !!layer.indexOverlay)
+                                onToggled: editor.showIndexOnCanvas = checked
+                            }
+                            Button {
                                 objectName: "scenePreviewCollection"
                                 text: qsTr("Prévia da coleção")
                                 visible: !!editor.currentScene?.collection
@@ -1896,6 +1950,16 @@ Item {
                             wrapMode: Text.WordWrap
                             color: editor.mutedColor
                             text: qsTr("Nada selecionado. Clique numa camada; Shift+clique adiciona à seleção.")
+                        }
+                        CheckBox {
+                            objectName: "sceneLayerIndexOverlay"
+                            text: qsTr("Mostrar durante o salto de letra")
+                            visible: ["text", "image"].includes(editor.selectedLayer?.kind)
+                            checked: !!editor.selectedLayer?.indexOverlay
+                            enabled: !editor.busy && !editor.selectedLayer?.locked
+                            onToggled: editor.edit("set-flag", {
+                                layerId: editor.selectedLayer.id, flag: "indexOverlay", value: checked
+                            })
                         }
                         Label {
                             Layout.fillWidth: true
@@ -3294,6 +3358,12 @@ Item {
         standardButtons: Dialog.Close
         property bool playing: true
         property int previewSelection: 0
+        property var history: []
+        property var links: ({})
+        property var reference: null
+        readonly property bool acceptsIndex: playbackRenderer.hasLetterIndex
+            && playbackRenderer.runtimeItems.length > 0
+        closePolicy: history.length ? Popup.NoAutoClose : Popup.CloseOnEscape
         readonly property bool hasTracks: playbackRenderer.elements.some(layer => !!layer.playback)
         onAboutToShow: {
             playing = true
@@ -3302,6 +3372,9 @@ Item {
         }
         onOpened: Qt.callLater(playbackRenderer.resetFocus)
         onClosed: {
+            history = []
+            reference = null
+            links = ({})
             editor.playbackPreview = null
             editor.playbackLibrary = null
         }
@@ -3345,6 +3418,13 @@ Item {
                 Layout.fillHeight: true
                 color: "#101a29"
                 clip: true
+                Keys.onEscapePressed: event => {
+                    if (!playbackPreviewDialog.history.length) {
+                        event.accepted = false
+                        return
+                    }
+                    editor.restorePreviewMenu()
+                }
                 SceneEsdeView {
                     id: playbackRenderer
                     objectName: "sceneMediaPreviewRenderer"
@@ -3355,7 +3435,10 @@ Item {
                     runtimeModel: ({
                         items: editor.playbackLibrary ? editor.playbackLibrary.items
                             : [{id: "studio-preview-1"}, {id: "studio-preview-2"}],
-                        selectedIndex: playbackPreviewDialog.previewSelection
+                        selectedIndex: playbackPreviewDialog.previewSelection,
+                        indexGroups: editor.playbackLibrary?.indexGroups,
+                        indexOffset: (editor.playbackLibrary?.page || 0) * (editor.playbackLibrary?.pageSize || 0),
+                        totalItems: editor.playbackLibrary?.total || 0
                     })
                     interactive: !!editor.playbackLibrary && playbackPreviewDialog.visible
                     mediaPlaybackEnabled: playbackPreviewDialog.visible && playbackPreviewDialog.playing
@@ -3365,6 +3448,13 @@ Item {
                         if (!editor.playbackLibrary) return
                         const index = editor.playbackLibrary.items.findIndex(item => String(item.id) === itemId)
                         if (index >= 0) playbackPreviewDialog.previewSelection = index
+                    }
+                    onItemActivated: editor.openPreviewSelection()
+                    onIndexPageRequested: function(index, letter) {
+                        const library = editor.playbackLibrary
+                        if (library?.pageSize)
+                            editor.openPlaybackPreview(true, library.platformId || "",
+                                Math.floor(index / library.pageSize), null, {index, letter})
                     }
                 }
             }
@@ -3383,6 +3473,8 @@ Item {
                         return local ? qsTr("Esta plataforma excede o limite da prévia. Escolha outra plataforma.")
                             : qsTr("A biblioteca excede o limite desta prévia. Use um menu filtrado na Jornada.")
                     const count = playbackRenderer.runtimeItems.length
+                    if (editor.playbackLibrary.menu)
+                        return count ? "" : qsTr("Nenhum item encontrado neste menu da coleção.")
                     if (count === 0)
                         return editor.playbackLibrary.collection ? qsTr("Nenhum jogo da coleção foi encontrado nesta plataforma.")
                             : local ? qsTr("Nenhuma capa, captura ou vídeo encontrado para os jogos desta plataforma.")
@@ -3423,6 +3515,13 @@ Item {
             RowLayout {
                 Layout.fillWidth: true
                 Button {
+                    objectName: "scenePreviewBack"
+                    text: qsTr("Voltar")
+                    visible: playbackPreviewDialog.history.length > 0
+                    enabled: !editor.busy
+                    onClicked: editor.restorePreviewMenu()
+                }
+                Button {
                     text: playbackPreviewDialog.playing ? qsTr("Parar") : qsTr("Reproduzir")
                     objectName: "sceneMediaTogglePlayback"
                     visible: playbackPreviewDialog.hasTracks
@@ -3448,6 +3547,27 @@ Item {
                     visible: !!editor.playbackLibrary
                     enabled: playbackRenderer.runtimeItems.length > 1
                     onClicked: playbackRenderer.moveRuntimeItem("right")
+                }
+                Button {
+                    objectName: "scenePreviewOpenSelection"
+                    text: qsTr("Abrir")
+                    visible: !!editor.playbackLibrary?.menu
+                    enabled: !editor.busy && !!editor.previewDestination(playbackRenderer.selectedItem)?.sceneId
+                    onClicked: editor.openPreviewSelection()
+                }
+                Button {
+                    objectName: "scenePreviousLetter"
+                    text: qsTr("Letra anterior")
+                    visible: playbackPreviewDialog.acceptsIndex
+                    enabled: !editor.busy
+                    onClicked: playbackRenderer.jumpLetter(-1)
+                }
+                Button {
+                    objectName: "sceneNextLetter"
+                    text: qsTr("Próxima letra")
+                    visible: playbackPreviewDialog.acceptsIndex
+                    enabled: !editor.busy
+                    onClicked: playbackRenderer.jumpLetter(1)
                 }
                 CheckBox {
                     id: previewSound
