@@ -16361,3 +16361,22 @@ depois do resumo e da inspeção de estado.
 Passaram os 9 testes da rodada após o ajuste, incluindo Cena, matriz e
 o caso da tela Steam. O E2E Qt da Cena também passou em duas repetições
 adicionais. O envio ao PR #269 continua pendente dos gates.
+
+## 2026-11-28 — Aeon Nox local e abertura de projetos no Studio
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Abrir outro projeto e recuperar o rascunho após a troca | `390a27bd` | Qt pela ponte real em 1024×740 e abertura do Aeon Nox no perfil de desenvolvimento |
+| Opacidade por camada | `390a27bd` | Mesmo valor no canvas e no renderer, preservado pela revisão compilada e pela reabertura |
+
+Passaram 95 testes focados, Ruff, formatação, mypy, independência,
+fronteiras, matriz de capacidades e catálogo. O Aeon Nox local do RetroFE
+ficou disponível em duas cenas editáveis com 100 camadas e 17 originais.
+O ZIP abriu em perfil vazio com todos os hashes conferidos. O renderer
+gerou capturas com mídia carregada em 16:9, 16:10 e 21:9. As seis variantes
+raiz foram importadas como referências locais. Os arquivos originais e
+os derivados do tema ficam no perfil de desenvolvimento e nas evidências
+privadas. Permanecem abertas as variantes por coleção, os estados de
+vídeo, as fontes externas, os eventos do layout e o carrossel contextual
+de capas. A nova integral ficou pendente por uma carga concorrente medida
+pelo Fôlego. Instalação e boot ficam para o aceite físico final.

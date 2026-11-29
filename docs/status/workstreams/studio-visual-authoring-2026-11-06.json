@@ -66,6 +66,6 @@
     "src/steamzero/ui/qml/StudioSceneTimeline.qml",
     "src/steamzero/ui/qml/SceneMediaPlayer.qml"
   ],
-  "nextAction": "Sobre 981cea4e, a integral do Fôlego terminou com 7.427 aprovados, 48 pulados e 5 falhas. A repetição focada com 133a78e0 e matriz regenerada aprovou o Studio, a matriz e o caso portátil da tela Steam. Confirmar os dois goldens compactos no Qt canônico 6.11.2 e revalidar a integral antes do envio ao PR #269. Instalação e boot no aceite final.",
+  "nextAction": "Sobre 753f3810, o checkpoint 390a27bd entrega abertura de projetos salvos e opacidade. 95 testes em fonte, abertura do Aeon Nox pela ponte e ZIP reimportado em perfil vazio. Avançar na paridade dos dois menus com overlays, mídia e estados do layout original. Retomar a integral quando o Fôlego admitir a carga. Instalação e boot no aceite final.",
   "updatedAt": "2026-11-28"
 }

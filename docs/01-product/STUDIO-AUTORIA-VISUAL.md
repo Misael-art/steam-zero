@@ -157,6 +157,17 @@ O renderer calcula a posição pela proporção real da tela quando a camada
 herda a âncora. A timeline mantém o deslocamento relativo à posição da
 camada, inclusive ao redimensionar a janela.
 
+### Abrir projetos e ajustar opacidade
+
+Use **Projetos** no editor de Cena para trocar para outra composição salva.
+Se houver uma edição pendente, salve antes de trocar ou mantenha a edição
+no rascunho do projeto atual. O Studio oferece esse rascunho quando você
+reabrir o projeto.
+
+Selecione uma camada e ajuste **Opacidade** no inspetor, entre 0% e 100%.
+O palco e o renderer usam o mesmo valor. A árvore continua oferecendo acesso
+à camada transparente. O valor salvo acompanha a cena no ZIP da Jornada.
+
 ### Alinhamento e espaçamento
 
 Na árvore, use **Shift+clique** ou **Shift+Espaço** para acrescentar ou
