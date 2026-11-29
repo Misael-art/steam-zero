@@ -347,8 +347,13 @@ Item {
 
             // Text and typography through the inspector.
             mouseClick(find("sceneAddText"))
-            tryVerify(function() { return editor.selectedLayer !== null && editor.selectedLayer.kind === "text" }, 5000)
-            mouseClick(reveal(find("sceneText-align-center")))
+            tryVerify(() => !editor.busy && editor.selectedLayer?.kind === "text", 5000)
+            const centerText = find("sceneText-align-center")
+            verify(waitForPolish(centerText.parent, 3000), "A seção de tipografia precisa concluir o layout.")
+            const centerClick = spyComponent.createObject(editor, {target: centerText, signalName: "clicked"})
+            mouseClick(reveal(centerText))
+            compare(centerClick.count, 1, "O clique precisa alcançar o alinhamento de texto.")
+            centerClick.destroy()
             tryVerify(function() { return editor.selectedLayer.style.align === "center" }, 5000)
             typeInto(find("sceneTextSize"), "90")
             tryVerify(function() { return Math.abs(editor.selectedLayer.style.fontSize - 90 / 720) < 1e-9 }, 5000)
