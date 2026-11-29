@@ -55,6 +55,8 @@ MEDIA_KINDS = {
     "audio/wav": "audio",
     "video/mp4": "video",
     "video/webm": "video",
+    "font/ttf": "font",
+    "font/otf": "font",
 }
 PLAYBACK_KINDS = frozenset({"audio", "video"})
 MAX_PLAYBACK_LAYERS = 4
@@ -199,6 +201,7 @@ def authoring_controls() -> dict[str, Any]:
             "fields": list(SCENE_TEXT_FIELDS),
             "imageFields": sorted(IMAGE_MEDIA_FIELDS),
             "coverOffsets": list(range(-MAX_COVER_OFFSET, MAX_COVER_OFFSET + 1)),
+            "titleOffsets": list(range(-MAX_COVER_OFFSET, MAX_COVER_OFFSET + 1)),
             "actions": list(SCENE_ACTIONS),
             "example": {
                 "title": "Meridiano Boreal",
@@ -228,7 +231,7 @@ def authoring_controls() -> dict[str, Any]:
 
 
 def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
-    if not isinstance(raw, Mapping) or set(raw) - {"field", "action", "coverOffset"}:
+    if not isinstance(raw, Mapping) or set(raw) - {"field", "action", "coverOffset", "titleOffset"}:
         raise SceneAuthoringError("conteúdo da camada inválido")
     fields = {
         "text": tuple(SCENE_TEXT_FIELDS),
@@ -244,16 +247,25 @@ def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
         if not isinstance(value, str) or value not in allowed:
             raise SceneAuthoringError(f"{key} não publicado para esta camada")
         result[key] = value
-    if "coverOffset" in raw:
-        offset = raw["coverOffset"]
+    for key, binding_kind, field in (
+        ("coverOffset", "image", "coverUrl"),
+        ("titleOffset", "text", "title"),
+    ):
+        if key not in raw:
+            continue
+        offset = raw[key]
         if (
-            kind != "image"
-            or result.get("field") != "coverUrl"
+            kind != binding_kind
+            or result.get("field") != field
             or type(offset) is not int
             or abs(offset) > MAX_COVER_OFFSET
         ):
-            raise SceneAuthoringError("posição inválida no carrossel de capas")
-        result["coverOffset"] = offset
+            raise SceneAuthoringError(
+                "posição inválida no carrossel de capas"
+                if binding_kind == "image"
+                else "posição inválida na lista de jogos"
+            )
+        result[key] = offset
     return result
 
 
@@ -342,8 +354,16 @@ def default_text_style() -> dict[str, Any]:
 
 def validate_text_style(style: Mapping[str, Any]) -> dict[str, Any]:
     merged = {**default_text_style(), **dict(style)}
-    if set(merged) != set(default_text_style()):
+    if set(merged) - {"fontId"} != set(default_text_style()):
         raise SceneAuthoringError("tipografia contém campos não publicados")
+    if "fontId" in merged:
+        font_id = merged.pop("fontId")
+        if font_id != "":
+            if not isinstance(font_id, str) or not _SHA.fullmatch(font_id):
+                raise SceneAuthoringError(
+                    "a fonte do texto precisa identificar um original por SHA-256"
+                )
+            merged["fontId"] = font_id
     merged["fontSize"] = _clamp(
         _number(merged["fontSize"], "tamanho da fonte"), MIN_FONT_SIZE, MAX_FONT_SIZE
     )
@@ -358,6 +378,20 @@ def validate_text_style(style: Mapping[str, Any]) -> dict[str, Any]:
     if merged["family"] not in TEXT_FAMILIES:
         raise SceneAuthoringError(f"família de fonte desconhecida: {merged['family']}")
     return merged
+
+
+def validate_collection(raw: Any) -> str:
+    """A RetroFE collection name is a literal label and a single path component."""
+    if (
+        not isinstance(raw, str)
+        or not raw.isprintable()
+        or len(raw) > 96
+        or raw.strip() in {".", ".."}
+        or "/" in raw
+        or "\\" in raw
+    ):
+        raise SceneAuthoringError("nome de coleção inválido")
+    return raw.strip()
 
 
 @dataclass(frozen=True)
@@ -631,7 +665,9 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
         if not _SHA.match(str(master.get("id", ""))):
             raise SceneAuthoringError("mestre precisa de SHA-256")
         kind = MEDIA_KINDS.get(master.get("mediaType", ""))
-        if kind is None or (kind in PLAYBACK_KINDS and version == SCHEMA_VERSION):
+        if kind is None or (
+            (kind in PLAYBACK_KINDS or kind == "font") and version == SCHEMA_VERSION
+        ):
             raise SceneAuthoringError("tipo de mídia não permitido")
         size = int(master.get("bytes", 0))
         width, height = int(master.get("width", 0)), int(master.get("height", 0))
@@ -641,7 +677,7 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
             if min(width, height) <= 0 or width * height > MAX_MASTER_PIXELS:
                 raise SceneAuthoringError("imagem excede o limite publicado")
         elif width != 0 or height != 0:
-            raise SceneAuthoringError("mídia audiovisual usa as dimensões do decodificador")
+            raise SceneAuthoringError("mídia sem imagem não usa dimensões de pixels")
         if master.get("origin") not in {"library", "folder"}:
             raise SceneAuthoringError("origem do mestre precisa ser biblioteca ou pasta")
         total += size
@@ -656,6 +692,11 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
         if not _ID.match(str(scene.get("id", ""))) or scene["id"] in scene_ids:
             raise SceneAuthoringError("cena com ID inválido ou duplicado")
         scene_ids.add(scene["id"])
+        if "collection" in scene:
+            if version == SCHEMA_VERSION:
+                raise SceneAuthoringError("coleções exigem um documento de cena v2")
+            if collection := validate_collection(scene.pop("collection")):
+                scene["collection"] = collection
         layers = scene.get("layers")
         if not isinstance(layers, list) or len(layers) > MAX_LAYERS_PER_SCENE:
             raise SceneAuthoringError("cena excede o limite de camadas")
@@ -737,6 +778,10 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
                 if len(str(layer.get("text", ""))) > MAX_TEXT_CHARS:
                     raise SceneAuthoringError("texto excede o limite publicado")
                 layer["style"] = validate_text_style(layer.get("style", {}))
+                if (font_id := layer["style"].get("fontId")) and master_kinds.get(
+                    font_id
+                ) != "font":
+                    raise SceneAuthoringError("a camada de texto precisa de uma fonte do projeto")
             elif "style" in layer:
                 raise SceneAuthoringError("tipografia só se aplica a camadas de texto")
             if "content" in layer:
@@ -1109,7 +1154,10 @@ class SceneAuthoringSession:
             return identity
 
         def mutate(data: dict[str, Any]) -> None:
-            if MEDIA_KINDS.get(media_type) in PLAYBACK_KINDS:
+            if (
+                MEDIA_KINDS.get(media_type) in PLAYBACK_KINDS
+                or MEDIA_KINDS.get(media_type) == "font"
+            ):
                 data.update(schemaVersion=EFFECTS_SCHEMA_VERSION, kind=EFFECTS_KIND)
             data["masters"].append(
                 {
@@ -1143,6 +1191,8 @@ class SceneAuthoringSession:
         if master is None:
             raise SceneAuthoringError("mídia não está na biblioteca do projeto")
         kind = MEDIA_KINDS[master["mediaType"]]
+        if kind == "font":
+            raise SceneAuthoringError("aplique a fonte a uma camada de texto no inspetor")
         w = _clamp(width, MIN_SIZE, 1.0)
         h = w
         if kind == "image":
@@ -2074,6 +2124,19 @@ class SceneAuthoringSession:
         self.selection = []
         self._active_group = None
 
+    def set_collection(self, name: Any) -> None:
+        label = validate_collection(name)
+
+        def mutate(data: dict[str, Any]) -> None:
+            scene = self._scene(data)
+            if label:
+                data.update(schemaVersion=EFFECTS_SCHEMA_VERSION, kind=EFFECTS_KIND)
+                scene["collection"] = label
+            else:
+                scene.pop("collection", None)
+
+        self._commit(mutate)
+
     def media_report(
         self, locate: Callable[[Mapping[str, Any]], bytes | None]
     ) -> list[dict[str, str]]:
@@ -2403,6 +2466,8 @@ def compile_scene(
                     "valueType": SCENE_TEXT_FIELDS[field],
                 }
                 element["fallbackText"] = element.pop("text")
+                if "titleOffset" in content:
+                    element["binding"]["titleOffset"] = content["titleOffset"]
             if action := content.get("action"):
                 element["sceneAction"] = action
             element["layout"]["fontSize"] = float(style["fontSize"])
@@ -2413,6 +2478,12 @@ def compile_scene(
                 align=str(style["align"]),
                 wrap=True,
             )
+            if font_id := style.get("fontId"):
+                element["appearance"]["fontId"] = font_id
+                if source := master_source(font_id):
+                    element["appearance"]["fontSource"] = source
+                else:
+                    losses.append({"layerId": str(layer["id"]), "reason": "fonte indisponível"})
         if "timelines" in layer:
             element["on"] = {
                 event: _compile_timeline(layer, frames)
@@ -2425,6 +2496,7 @@ def compile_scene(
             "schemaVersion": 1,
             "source": data["kind"],
             "name": str(scene["name"]),
+            **({"collection": scene["collection"]} if "collection" in scene else {}),
             "views": [{"id": COMPILED_VIEW_ID, "elements": elements}],
         },
         "fidelity": {

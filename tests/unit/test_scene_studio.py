@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from steamzero.adapters.journey_public import journey_public_field_types
-from steamzero.adapters.scene_studio import SceneStudioService, sniff_image
+from steamzero.adapters.scene_studio import SceneStudioService, sniff_image, sniff_master
 from steamzero.core import fs
 from steamzero.domain.scene_authoring import SCENE_TEXT_FIELDS, SceneAuthoringError
 
@@ -20,6 +20,34 @@ def test_scene_content_fields_match_the_public_journey_types() -> None:
     public_fields = journey_public_field_types()
     assert {key: public_fields[key] for key in SCENE_TEXT_FIELDS} == SCENE_TEXT_FIELDS
     assert public_fields["videoUrl"] == "string"
+
+
+def test_external_font_requires_verified_bytes_and_retains_the_fallback(tmp_path: Path) -> None:
+    font = (
+        Path(__file__).resolve().parents[1]
+        / "fixtures/fonts/liberation-sans-2.1.5/LiberationSans-Bold.ttf"
+    )
+    data = font.read_bytes()
+    assert sniff_master(data) == ("font/ttf", 0, 0)
+    with pytest.raises(SceneAuthoringError, match="tabela"):
+        sniff_master(data[:120])
+    service = SceneStudioService(tmp_path / "scenes")
+    project = "org.test.font"
+    session = service.create(project, "Tipografia")["sessionId"]
+    master = service.import_media(session, font, origin="folder")["mediaId"]
+    layer = service.transact(session, "add-text", {"text": "Coleção", "x": 0.2, "y": 0.3})[
+        "selection"
+    ][0]
+    with pytest.raises(SceneAuthoringError, match="fonte do projeto"):
+        service.transact(session, "set-text", {"layerId": layer, "style": {"fontId": "1" * 64}})
+    service.transact(session, "set-text", {"layerId": layer, "style": {"fontId": master}})
+    service.save(session)
+    service.master_path(master).unlink()
+    compiled = service.compiled(project, "scene-1")
+    appearance = compiled["scene"]["views"][0]["elements"][0]["appearance"]
+    assert appearance["fontId"] == master and "fontSource" not in appearance
+    assert appearance["family"] == "sans"
+    assert compiled["fidelity"]["state"] == "partial"
 
 
 def test_changed_audio_is_reported_without_publishing_a_playback_uri(tmp_path: Path) -> None:

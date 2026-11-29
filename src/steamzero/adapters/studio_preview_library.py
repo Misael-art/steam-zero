@@ -14,11 +14,16 @@ from typing import Any
 
 from steamzero.adapters.journey_public import project_game_row, project_public_media
 from steamzero.adapters.journey_studio import MAX_PREVIEW_ROWS, MAX_PUBLIC_RECORDS
+from steamzero.adapters.scene_studio import read_portable_file
+from steamzero.domain.scene_authoring import SceneAuthoringError, validate_collection
 
 _MAX_CATALOG_BYTES = 512 * 1024
 _MAX_WALK_ENTRIES = MAX_PUBLIC_RECORDS
 _MAX_DEPTH = 6
 _PLATFORM_ID = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}")
+_PLATFORM_SETTING = re.compile(
+    r"^\s*list\.path\s*=\s*%BASE_ITEM_PATH%/([a-zA-Z0-9_-]+)\s*$", re.MULTILINE
+)
 _IMAGE_SUFFIXES = (".png", ".webp", ".jpg", ".jpeg", ".avif")
 _VIDEO_SUFFIXES = (".mp4", ".webm", ".m4v", ".mkv")
 _MEDIA_ROLES = {
@@ -146,8 +151,58 @@ def _matched_media(
     return sorted(candidates, key=lambda path: (suffixes.index(path.suffix.casefold()), path))
 
 
+def _collection_members(
+    root: Path, collection: str, platforms: dict[str, tuple[str, tuple[str, ...]]]
+) -> dict[str, dict[str, int]]:
+    collections = root / "frontend/RetroFE/collections"
+    directory = _contained(collections / collection, collections / collection)
+    if directory is None or not directory.is_dir():
+        return {}
+    names = Counter(name for name, _ in platforms.values())
+    id_by_name = {name: key for key, (name, _) in platforms.items() if names[name] == 1}
+    members: dict[str, dict[str, int]] = defaultdict(dict)
+    count = 0
+    for index, entry in enumerate(sorted(directory.glob("*.sub"))):
+        if index >= 512:
+            raise _PreviewBudgetExceeded
+        if entry.name.startswith(".") or entry.is_symlink():
+            continue
+        try:
+            alias = _contained(collections / entry.stem / "settings.conf", collections)
+            setting = (
+                _PLATFORM_SETTING.search(read_portable_file(alias, 64 * 1024).decode("utf-8-sig"))
+                if alias is not None
+                else None
+            )
+        except (OSError, UnicodeError, SceneAuthoringError):
+            setting = None
+        platform_id = setting[1] if setting else id_by_name.get(entry.stem, "")
+        if platform_id not in platforms:
+            continue
+        try:
+            content = read_portable_file(entry, 256 * 1024).decode("utf-8-sig")
+        except (OSError, UnicodeError, SceneAuthoringError):
+            continue
+        selected = members[platform_id]
+        for line in content.splitlines():
+            title = line.strip()
+            if 0 < len(title) <= 512 and not title.startswith("#") and title.isprintable():
+                if title in selected:
+                    continue
+                count += 1
+                if count > MAX_PUBLIC_RECORDS:
+                    raise _PreviewBudgetExceeded
+                selected[title] = len(selected)
+    return members
+
+
 def _rows(
-    rom_root: Path, media_root: Path, platform: str, name: str, suffixes: tuple[str, ...]
+    rom_root: Path,
+    media_root: Path | None,
+    platform: str,
+    name: str,
+    suffixes: tuple[str, ...],
+    members: dict[str, int] | None = None,
 ) -> list[dict[str, Any]]:
     roms = _paths(rom_root, suffixes)
     stems = Counter(path.stem for path in roms)
@@ -155,11 +210,14 @@ def _rows(
         (field, folder, extensions, _media_index(folder, extensions))
         for field, (roles, extensions) in _MEDIA_ROLES.items()
         for role in roles
+        if media_root is not None
         if (folder := _contained(media_root / role, media_root / role)) is not None
         if folder.is_dir()
     ]
     rows: list[dict[str, Any]] = []
     for rom in roms:
+        if members is not None and rom.stem not in members:
+            continue
         artwork: dict[str, str] = {}
         for field, folder, extensions, index in media:
             if field in artwork:
@@ -171,7 +229,7 @@ def _rows(
                 if (asset := _file(folder / candidate, folder, extensions)) is not None:
                     artwork[field] = asset.as_uri()
                     break
-        if not artwork or _file(rom_root / rom, rom_root, suffixes) is None:
+        if (not artwork and members is None) or _file(rom_root / rom, rom_root, suffixes) is None:
             continue
         game_id = hashlib.sha256(os.fsencode(f"{platform}/{rom.as_posix()}")).hexdigest()[:24]
         row = project_game_row(
@@ -184,7 +242,9 @@ def _rows(
     return sorted(
         rows,
         key=lambda row: (
-            not ("coverUrl" in row and "videoUrl" in row),
+            members[row["title"]]
+            if members is not None
+            else not ("coverUrl" in row and "videoUrl" in row),
             row["title"].casefold(),
             row["id"],
         ),
@@ -192,7 +252,12 @@ def _rows(
 
 
 def preview_retrofe_library(
-    root: Path, *, platform: str = "", preferred_platform: str = "", page: int = 0
+    root: Path,
+    *,
+    platform: str = "",
+    preferred_platform: str = "",
+    page: int = 0,
+    collection: str = "",
 ) -> dict[str, Any]:
     """Resolve one page without copying masters or publishing launch entries."""
     options: list[dict[str, str]] = []
@@ -206,6 +271,9 @@ def preview_retrofe_library(
         "pageSize": MAX_PREVIEW_ROWS,
         "source": "retrofe-local",
     }
+    collection = validate_collection(collection)
+    if collection:
+        answer["collection"] = collection
     if not root.is_absolute():
         return answer
     try:
@@ -214,22 +282,29 @@ def preview_retrofe_library(
         return answer
     roms = _contained(resolved / "roms", resolved / "roms")
     media = _contained(resolved / "media", resolved / "media")
-    if roms is None or media is None:
+    if roms is None or (media is None and not collection):
         return answer
-    available: dict[str, tuple[Path, Path, tuple[str, ...], str]] = {}
-    for key, (name, extensions) in _platforms(resolved).items():
+    platforms = _platforms(resolved)
+    try:
+        members = _collection_members(resolved, collection, platforms) if collection else {}
+    except _PreviewBudgetExceeded:
+        answer["state"] = "budget-exceeded"
+        return answer
+    available: dict[str, tuple[Path, Path | None, tuple[str, ...], str]] = {}
+    for key, (name, extensions) in platforms.items():
+        if collection and not members.get(key):
+            continue
         rom_dir = _contained(roms / key, roms / key)
-        media_dir = _contained(media / key, media / key)
-        if (
-            rom_dir is not None
-            and media_dir is not None
-            and rom_dir.is_dir()
-            and media_dir.is_dir()
-        ):
+        media_dir = _contained(media / key, media / key) if media is not None else None
+        if media_dir is not None and not media_dir.is_dir():
+            media_dir = None
+        if rom_dir is not None and rom_dir.is_dir() and (collection or media_dir is not None):
             available[key] = (rom_dir, media_dir, extensions, name)
             options.append({"id": key, "name": name})
     options.sort(key=lambda option: (option["name"].casefold(), option["id"]))
     if not options:
+        if collection and platforms:
+            answer["state"] = "empty"
         return answer
     selected = platform or (
         preferred_platform if preferred_platform in available else options[0]["id"]
@@ -239,7 +314,7 @@ def preview_retrofe_library(
         return answer
     rom_dir, media_dir, extensions, name = available[selected]
     try:
-        rows = _rows(rom_dir, media_dir, selected, name, extensions)
+        rows = _rows(rom_dir, media_dir, selected, name, extensions, members.get(selected))
     except _PreviewBudgetExceeded:
         answer["state"] = "budget-exceeded"
         return answer

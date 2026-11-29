@@ -90,3 +90,25 @@ def test_preview_pages_keep_unique_ids_and_clamp_after_removals(tmp_path: Path) 
     (tmp_path / f"roms/nes/Jogo {MAX_PREVIEW_ROWS:03d}.zip").unlink()
     (tmp_path / f"roms/nes/Jogo {MAX_PREVIEW_ROWS + 1:03d}.zip").unlink()
     assert preview_retrofe_library(tmp_path, page=1)["page"] == 0
+
+
+def test_collection_uses_retrofe_membership_and_order_instead_of_title_search(
+    tmp_path: Path,
+) -> None:
+    _catalog(tmp_path)
+    _file(tmp_path, "roms/nes/Primeiro.zip")
+    _file(tmp_path, "roms/nes/Segundo.zip")
+    _file(tmp_path, "roms/nes/Jogo da franquia.zip")
+    _file(tmp_path, "media/nes/cover-front/Jogo da franquia.png")
+    _file(tmp_path, "media/nes/cover-front/Primeiro.png")
+    root = tmp_path / "frontend/RetroFE/collections"
+    alias = _file(root, "Nome curado/settings.conf")
+    alias.write_text("list.path = %BASE_ITEM_PATH%/nes\n", encoding="utf-8")
+    members = _file(root, "Franquia/Nome curado.sub")
+    members.write_text("Segundo\nPrimeiro\nSegundo\nInexistente\n", encoding="utf-8")
+    data = preview_retrofe_library(tmp_path, collection="Franquia")
+    assert data["collection"] == "Franquia"
+    assert data["platformId"] == "nes"
+    assert [row["title"] for row in data["items"]] == ["Segundo", "Primeiro"]
+    assert "coverUrl" not in data["items"][0]
+    assert preview_retrofe_library(tmp_path, collection="Outra")["state"] == "empty"

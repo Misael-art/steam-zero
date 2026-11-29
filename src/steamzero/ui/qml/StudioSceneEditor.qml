@@ -280,6 +280,7 @@ Item {
     }
     readonly property var filteredLogos: filteredMasters.filter(item => item.mediaType.startsWith("image/"))
     readonly property var imageMasters: masters.filter(item => item.mediaType.startsWith("image/"))
+    readonly property var fontMasters: masters.filter(item => item.mediaType.startsWith("font/"))
     readonly property bool selectedPlayback: !!selectedLayer && !!selectedLayer.playback
     property var playbackPreview: null
     property var playbackLibrary: null
@@ -389,6 +390,11 @@ Item {
         call("studio.scene.import-media", {sessionId: snapshot.sessionId, path: path, origin: origin},
              function(result) {
                  editor.apply(result)
+                 const imported = editor.masters.find(master => master.id === result.mediaId)
+                 if (imported?.mediaType.startsWith("font/")) {
+                     editor.notice = qsTr("Fonte disponível no inspetor das camadas de texto.")
+                     return
+                 }
                  editor.notice = qsTr("Mídia disponível na biblioteca do projeto.")
                  if (dropAt && result.mediaId)
                      editor.edit("drop", {mediaId: result.mediaId, x: dropAt.x, y: dropAt.y})
@@ -615,11 +621,14 @@ Item {
         if (value !== null && value !== "") content[key] = value
         else delete content[key]
         if (key === "field" && value !== "coverUrl") delete content.coverOffset
+        if (key === "field" && value !== "title") delete content.titleOffset
         edit("set-content", {layerId: selectedLayer.id, content: content})
     }
 
     function exampleText(layer) {
         const content = layer.content || {}
+        if (Number.isInteger(content.titleOffset) && layer.text)
+            return layer.text
         const value = contentControls.example[content.field]
         return value === undefined ? (layer.text || contentLabel(content.action || "")) : String(value)
     }
@@ -630,6 +639,7 @@ Item {
     }
 
     function mediaLabel(mediaType) {
+        if (mediaType.startsWith("font/")) return qsTr("Fonte")
         if (mediaType.startsWith("audio/")) return qsTr("Áudio")
         if (mediaType.startsWith("video/")) return qsTr("Vídeo")
         return qsTr("Imagem")
@@ -947,8 +957,8 @@ Item {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
                         Layout.minimumHeight: editor.minimumInteractiveTarget
-                        readonly property var values: ["", "image", "audio", "video"]
-                        model: [qsTr("Todos os tipos"), qsTr("Imagens"), qsTr("Áudio"), qsTr("Vídeos")]
+                        readonly property var values: ["", "image", "audio", "video", "font"]
+                        model: [qsTr("Todos os tipos"), qsTr("Imagens"), qsTr("Áudio"), qsTr("Vídeos"), qsTr("Fontes")]
                         currentIndex: values.indexOf(editor.libraryType)
                         Accessible.name: qsTr("Filtrar por tipo de mídia")
                         onActivated: index => editor.libraryType = values[index]
@@ -1000,6 +1010,14 @@ Item {
                             if (!master) return
                             if (editor.mediaIssue(master.id) !== "")
                                 editor.openMediaRecovery(master.id)
+                            else if (master.mediaType.startsWith("font/")) {
+                                if (editor.selectedLayer?.kind === "text" && !editor.selectedLayer.locked && !editor.busy)
+                                    editor.edit("set-text", {layerId: editor.selectedLayer.id, style: {fontId: master.id}})
+                                else {
+                                    editor.noticeIsError = false
+                                    editor.notice = qsTr("Selecione uma camada de texto editável para aplicar a fonte.")
+                                }
+                            }
                             else
                                 editor.edit("drop", {mediaId: master.id, x: 0.5, y: 0.5})
                         }
@@ -1010,6 +1028,7 @@ Item {
                             required property var modelData
                             required property int index
                             readonly property string issue: editor.mediaIssue(modelData.id)
+                            readonly property bool fontMaster: modelData.mediaType.startsWith("font/")
                             width: libraryGrid.cellWidth
                             height: libraryGrid.cellHeight
                             Rectangle {
@@ -1031,6 +1050,7 @@ Item {
                                 Accessible.role: Accessible.Button
                                 Accessible.focused: keyboardFocus
                                 Accessible.name: cell.issue !== "" ? qsTr("Restaurar o original de %1").arg(cell.modelData.name)
+                                    : cell.fontMaster ? qsTr("Aplicar fonte %1 à camada de texto").arg(cell.modelData.name)
                                     : qsTr("%1 %2. Inserir no centro").arg(editor.mediaLabel(cell.modelData.mediaType)).arg(cell.modelData.name)
                                 Accessible.onPressAction: libraryGrid.activateMedia(cell.index)
                                 Image {
@@ -1069,8 +1089,8 @@ Item {
                                 MouseArea {
                                     id: tileDrag
                                     anchors.fill: parent
-                                    drag.target: cell.issue === "" ? tile : null
-                                    cursorShape: cell.issue === "" ? Qt.OpenHandCursor : Qt.PointingHandCursor
+                                    drag.target: cell.issue === "" && !cell.fontMaster ? tile : null
+                                    cursorShape: cell.issue === "" && !cell.fontMaster ? Qt.OpenHandCursor : Qt.PointingHandCursor
                                     onClicked: {
                                         libraryGrid.currentIndex = cell.index
                                         libraryGrid.activateMedia(cell.index)
@@ -1453,9 +1473,17 @@ Item {
                                                 color: layerItem.style.color || editor.textColor
                                                 font.pixelSize: Math.max(4, (layerItem.style.fontSize || 0.06)
                                                     * stage.height * editor.fontScaleOf(layerItem.modelData))
-                                                font.bold: layerItem.style.weight !== "regular"
-                                                font.family: layerItem.style.family === "serif" ? "serif"
-                                                    : (layerItem.style.family === "mono" ? "monospace" : "sans-serif")
+                                                readonly property bool externalFontReady: canvasFont.ready
+                                                SceneFont {
+                                                    id: canvasFont
+                                                    masterSource: layerItem.style.fontId ? editor.masterUrl(layerItem.style.fontId) : ""
+                                                    fallbackBold: layerItem.style.weight !== "regular"
+                                                    fallbackFamily: layerItem.style.family === "serif" ? "serif"
+                                                        : layerItem.style.family === "mono" ? "monospace" : "sans-serif"
+                                                }
+                                                font.family: canvasFont.resolvedFamily
+                                                font.styleName: canvasFont.resolvedStyle
+                                                font.weight: canvasFont.resolvedWeight
                                                 horizontalAlignment: layerItem.style.align === "center" ? Text.AlignHCenter
                                                     : (layerItem.style.align === "right" ? Text.AlignRight : Text.AlignLeft)
                                                 verticalAlignment: Text.AlignVCenter
@@ -1746,6 +1774,22 @@ Item {
                             Layout.fillWidth: true
                             Label { text: qsTr("Cenas"); color: editor.textColor; font.bold: true; Layout.fillWidth: true }
                             Button {
+                                objectName: "scenePreviewCollection"
+                                text: qsTr("Prévia da coleção")
+                                visible: !!editor.currentScene?.collection
+                                enabled: !editor.busy
+                                onClicked: editor.openPlaybackPreview(true)
+                            }
+                            Button {
+                                objectName: "sceneCollectionSettings"
+                                text: qsTr("Coleção…")
+                                enabled: !!editor.currentScene && !editor.busy
+                                onClicked: {
+                                    collectionName.text = editor.currentScene.collection || ""
+                                    collectionDialog.open()
+                                }
+                            }
+                            Button {
                                 objectName: "sceneRemoveScene"
                                 text: qsTr("Remover cena")
                                 enabled: !!editor.documentData && editor.documentData.scenes.length > 1
@@ -1775,6 +1819,8 @@ Item {
                                 width: 150
                                 highlighted: !!editor.snapshot && modelData.id === editor.snapshot.sceneId
                                 Accessible.name: qsTr("Cena %1: %2").arg(index + 1).arg(modelData.name)
+                                ToolTip.visible: hovered && !!modelData.collection
+                                ToolTip.text: modelData.collection || ""
                                 onClicked: editor.edit("open-scene", {sceneId: modelData.id})
                                 contentItem: RowLayout {
                                     spacing: 6
@@ -1796,7 +1842,7 @@ Item {
                                         spacing: 0
                                         Layout.fillWidth: true
                                         Label { text: String(index + 1).padStart(2, "0"); color: editor.mutedColor; font.pixelSize: 11 }
-                                        Label { text: modelData.name; color: editor.textColor; elide: Text.ElideRight; Layout.fillWidth: true }
+                                        Label { text: modelData.collection || modelData.name; color: editor.textColor; elide: Text.ElideRight; Layout.fillWidth: true }
                                     }
                                 }
                             }
@@ -2760,6 +2806,20 @@ Item {
                                 Accessible.name: qsTr("Fonte do texto")
                                 onActivated: index => editor.setLayerContent("field", values[index])
                             }
+                            ComboBox {
+                                objectName: "sceneTitleOffset"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                readonly property var positions: [null].concat(Array.from(editor.contentControls.titleOffsets || []))
+                                visible: editor.selectedLayer?.content?.field === "title"
+                                enabled: !editor.busy && !editor.selectedLayer?.locked
+                                model: positions.map(offset => offset === null ? qsTr("Título sem posição na lista")
+                                    : offset === 0 ? qsTr("Título no foco")
+                                    : offset < 0 ? qsTr("%1 acima do foco").arg(-offset) : qsTr("%1 abaixo do foco").arg(offset))
+                                currentIndex: positions.indexOf(editor.selectedLayer?.content?.titleOffset ?? null)
+                                Accessible.name: qsTr("Posição do título na lista")
+                                onActivated: index => editor.setLayerContent("titleOffset", positions[index])
+                            }
                             Label { text: qsTr("Ação ao ativar"); color: editor.mutedColor }
                             ComboBox {
                                 objectName: "sceneTextAction"
@@ -2778,6 +2838,20 @@ Item {
                                 color: editor.mutedColor
                                 visible: !!editor.selectedLayer?.content
                                 text: qsTr("O canvas usa dados de exemplo. A Jornada executa as ações disponíveis no Launcher.")
+                            }
+                            ComboBox {
+                                objectName: "sceneTextFont"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                visible: editor.fontMasters.length > 0
+                                enabled: !editor.busy && !editor.selectedLayer?.locked
+                                readonly property var ids: [""].concat(editor.fontMasters.map(master => master.id))
+                                model: [qsTr("Fonte do sistema")].concat(editor.fontMasters.map(master =>
+                                    editor.mediaIssue(master.id) ? qsTr("%1 (indisponível)").arg(master.name) : master.name))
+                                currentIndex: Math.max(0, ids.indexOf(typography.style.fontId || ""))
+                                Accessible.name: qsTr("Arquivo da fonte")
+                                onActivated: index => editor.edit("set-text", {layerId: editor.selectedLayer.id,
+                                                                               style: {fontId: ids[index]}})
                             }
                             GridLayout {
                                 Layout.minimumWidth: 0
@@ -2862,6 +2936,9 @@ Item {
                                         objectName: "sceneText-" + modelData[0] + "-" + modelData[1]
                                         text: modelData[2]
                                         checkable: true
+                                        enabled: !editor.busy && !editor.selectedLayer?.locked
+                                            && (modelData[0] === "align" || !typography.style.fontId
+                                                || !!editor.mediaIssue(typography.style.fontId))
                                         checked: !!editor.selectedLayer && !!editor.selectedLayer.style
                                             && editor.selectedLayer.style[modelData[0]] === modelData[1]
                                         onClicked: {
@@ -3201,7 +3278,8 @@ Item {
     ThemedDialog {
         id: playbackPreviewDialog
         objectName: "sceneMediaPreviewDialog"
-        title: editor.playbackLibrary ? qsTr("Prévia com a biblioteca") : qsTr("Prévia audiovisual")
+        title: editor.playbackLibrary?.collection ? qsTr("Prévia · %1").arg(editor.playbackLibrary.collection)
+            : editor.playbackLibrary ? qsTr("Prévia com a biblioteca") : qsTr("Prévia audiovisual")
         surfaceColor: editor.surfaceColor
         raisedColor: editor.raisedColor
         borderColor: editor.borderColor
@@ -3216,11 +3294,13 @@ Item {
         standardButtons: Dialog.Close
         property bool playing: true
         property int previewSelection: 0
+        readonly property bool hasTracks: playbackRenderer.elements.some(layer => !!layer.playback)
         onAboutToShow: {
             playing = true
             previewSound.checked = false
             previewSelection = 0
         }
+        onOpened: Qt.callLater(playbackRenderer.resetFocus)
         onClosed: {
             editor.playbackPreview = null
             editor.playbackLibrary = null
@@ -3297,13 +3377,24 @@ Item {
                     const local = editor.playbackLibrary.source === "retrofe-local"
                     if (local && editor.playbackLibrary.state === "unavailable")
                         return qsTr("A coleção local está indisponível. A cena mostra as imagens de reserva.")
+                    if (editor.playbackLibrary.collection && editor.playbackLibrary.state === "unavailable")
+                        return qsTr("A coleção precisa da fonte RetroFE configurada no atalho de desenvolvimento.")
                     if (editor.playbackLibrary.state === "budget-exceeded")
                         return local ? qsTr("Esta plataforma excede o limite da prévia. Escolha outra plataforma.")
                             : qsTr("A biblioteca excede o limite desta prévia. Use um menu filtrado na Jornada.")
                     const count = playbackRenderer.runtimeItems.length
                     if (count === 0)
-                        return local ? qsTr("Nenhuma capa, captura ou vídeo encontrado para os jogos desta plataforma.")
+                        return editor.playbackLibrary.collection ? qsTr("Nenhum jogo da coleção foi encontrado nesta plataforma.")
+                            : local ? qsTr("Nenhuma capa, captura ou vídeo encontrado para os jogos desta plataforma.")
                             : qsTr("Nenhum jogo publicado para a prévia. A cena mostra as imagens de reserva.")
+                    if (editor.playbackLibrary.collection) {
+                        if (editor.playbackLibrary.total === 1) return qsTr("1 jogo da coleção")
+                        if (count === editor.playbackLibrary.total) return qsTr("%1 jogos da coleção").arg(count)
+                        return qsTr("%1–%2 de %3 jogos da coleção").arg(editor.playbackLibrary.page
+                            * editor.playbackLibrary.pageSize + 1)
+                            .arg(editor.playbackLibrary.page * editor.playbackLibrary.pageSize + count)
+                            .arg(editor.playbackLibrary.total)
+                    }
                     if (local)
                         return qsTr("%1–%2 de %3 jogos com mídia").arg(editor.playbackLibrary.page
                             * editor.playbackLibrary.pageSize + 1)
@@ -3334,6 +3425,7 @@ Item {
                 Button {
                     text: playbackPreviewDialog.playing ? qsTr("Parar") : qsTr("Reproduzir")
                     objectName: "sceneMediaTogglePlayback"
+                    visible: playbackPreviewDialog.hasTracks
                     onClicked: playbackPreviewDialog.playing = !playbackPreviewDialog.playing
                 }
                 Button {
@@ -3360,7 +3452,33 @@ Item {
                 CheckBox {
                     id: previewSound
                     text: qsTr("Ouvir na prévia")
+                    visible: playbackPreviewDialog.hasTracks
                 }
+            }
+        }
+    }
+
+    Dialog {
+        id: collectionDialog
+        objectName: "sceneCollectionDialog"
+        title: qsTr("Coleção da cena")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(editor.width - 32, 456)
+        standardButtons: Dialog.Ok | Dialog.Cancel
+        onAccepted: editor.edit("set-collection", {name: collectionName.text})
+        contentItem: ColumnLayout {
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Use o nome da coleção no RetroFE para pré-visualizar seus jogos. Deixe vazio para usar a biblioteca geral.")
+            }
+            TextField {
+                id: collectionName
+                objectName: "sceneCollectionName"
+                Layout.fillWidth: true
+                maximumLength: 96
+                Accessible.name: qsTr("Nome da coleção RetroFE")
             }
         }
     }
@@ -3519,14 +3637,14 @@ Item {
         id: photoDialog
         title: qsTr("Trazer mídia")
         fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("Mídias (*.png *.jpg *.jpeg *.webp *.wav *.mp4 *.webm)")]
+        nameFilters: [qsTr("Mídias e fontes (*.png *.jpg *.jpeg *.webp *.wav *.mp4 *.webm *.ttf *.otf)")]
         onAccepted: selectedFiles.forEach(function(url) { editor.importFile(url, "folder") })
     }
     FileDialog {
         id: libraryDialog
         title: qsTr("Escolher da biblioteca canônica")
         fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("Mídias (*.png *.jpg *.jpeg *.webp *.wav *.mp4 *.webm)")]
+        nameFilters: [qsTr("Mídias e fontes (*.png *.jpg *.jpeg *.webp *.wav *.mp4 *.webm *.ttf *.otf)")]
         onAccepted: selectedFiles.forEach(function(url) { editor.importFile(url, "library") })
     }
 }

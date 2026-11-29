@@ -101,6 +101,8 @@ def sniff_image(payload: bytes) -> tuple[str, int, int]:
 
 def sniff_master(payload: bytes) -> tuple[str, int, int]:
     """Identify a supported local source without invoking a decoder or re-encoding it."""
+    if payload[:4] in {b"\x00\x01\x00\x00", b"OTTO"}:
+        return _sniff_font(payload), 0, 0
     if payload.startswith(b"RIFF") and payload[8:12] == b"WAVE":
         try:
             with wave.open(BytesIO(payload), "rb") as stream:
@@ -123,7 +125,47 @@ def sniff_master(payload: bytes) -> tuple[str, int, int]:
     try:
         return sniff_image(payload)
     except sa.SceneAuthoringError as exc:
-        raise sa.SceneAuthoringError("use PNG, JPEG, WebP, WAV PCM, MP4 ou WebM") from exc
+        raise sa.SceneAuthoringError("use PNG, JPEG, WebP, WAV PCM, MP4, WebM, TTF ou OTF") from exc
+
+
+def _sniff_font(payload: bytes) -> str:
+    """Check the single-font SFNT directory before handing bytes to Qt."""
+    if len(payload) < 12:
+        raise sa.SceneAuthoringError("cabeçalho da fonte incompleto")
+    count = int.from_bytes(payload[4:6], "big")
+    end = 12 + 16 * count
+    if not 1 <= count <= 128 or end > len(payload):
+        raise sa.SceneAuthoringError("diretório de tabelas da fonte inválido")
+    tables: dict[bytes, tuple[int, int]] = {}
+    for tag, _, offset, length in struct.iter_unpack(">4sIII", payload[12:end]):
+        if tag in tables or offset < end or offset % 4 or offset + length > len(payload):
+            raise sa.SceneAuthoringError("tabela da fonte inválida ou fora do arquivo")
+        tables[tag] = (offset, length)
+    required = {
+        b"cmap": 4,
+        b"head": 54,
+        b"hhea": 36,
+        b"hmtx": 4,
+        b"maxp": 6,
+        b"name": 6,
+        b"OS/2": 68,
+        b"post": 32,
+    }
+    if any(tag not in tables or tables[tag][1] < limit for tag, limit in required.items()):
+        raise sa.SceneAuthoringError("a fonte não tem as tabelas obrigatórias")
+    start, _ = tables[b"head"]
+    if payload[start + 12 : start + 16] != b"\x5f\x0f\x3c\xf5":
+        raise sa.SceneAuthoringError("assinatura interna da fonte inválida")
+    start, _ = tables[b"maxp"]
+    if payload[start + 4 : start + 6] == b"\x00\x00":
+        raise sa.SceneAuthoringError("fonte sem glifos")
+    if payload[:4] == b"OTTO":
+        if not any(tag in tables and tables[tag][1] >= 4 for tag in (b"CFF ", b"CFF2")):
+            raise sa.SceneAuthoringError("fonte OpenType sem contornos")
+        return "font/otf"
+    if any(tag not in tables or not tables[tag][1] for tag in (b"glyf", b"loca")):
+        raise sa.SceneAuthoringError("fonte TrueType sem contornos")
+    return "font/ttf"
 
 
 class SceneStudioService:
@@ -491,6 +533,11 @@ class SceneStudioService:
                 )
                 return {
                     "view": preview["scene"]["views"][0],
+                    **(
+                        {"collection": preview["scene"]["collection"]}
+                        if "collection" in preview["scene"]
+                        else {}
+                    ),
                     "revision": sa.master_id(sa.serialize(document)),
                     "draft": session.dirty or not self._project_path(project_id).exists(),
                     "durations": {
@@ -517,6 +564,10 @@ class SceneStudioService:
                 session.add_scene(str(payload["name"]))
             elif operation == "open-scene":
                 session.open_scene(str(payload["sceneId"]))
+            elif operation == "set-collection":
+                if set(payload) != {"name"}:
+                    raise sa.SceneAuthoringError("atribua um nome de coleção à cena")
+                session.set_collection(payload["name"])
             elif operation == "clear-variant":
                 session.clear_variant(str(payload["layerId"]), str(payload["aspect"]))
             elif operation == "set-anchor":
