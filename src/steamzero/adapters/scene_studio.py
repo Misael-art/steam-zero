@@ -459,6 +459,10 @@ class SceneStudioService:
                 )
             elif operation == "reorder":
                 session.reorder(str(payload["layerId"]), int(payload["index"]))
+            elif operation == "set-opacity":
+                if set(payload) != {"layerId", "opacity"}:
+                    raise sa.SceneAuthoringError("campos inválidos para opacidade")
+                session.set_opacity(str(payload["layerId"]), payload["opacity"])
             elif operation == "set-flag":
                 session.set_flag(
                     str(payload["layerId"]), str(payload["flag"]), bool(payload["value"])

@@ -964,6 +964,24 @@ def test_rotated_group_snaps_by_its_painted_bounds() -> None:
     assert session.group_bounds(group, "16:9")["x"] == pytest.approx(0, abs=1e-12)
 
 
+def test_layer_opacity_round_trips_and_compiles_without_hiding_the_layer() -> None:
+    session = sa.SceneAuthoringSession()
+    layer = session.add_text("Opacidade", 0.1, 0.2)
+    baseline = session.document
+    session.set_opacity(layer, 0.0)
+    saved = sa.parse(sa.serialize(session.document))
+    element = sa.compile_scene(saved, "scene-1", str)["scene"]["views"][0]["elements"][0]
+    assert element["appearance"]["opacity"] == 0
+    assert element["appearance"]["visible"] is True
+    assert saved["schemaVersion"] == sa.EFFECTS_SCHEMA_VERSION
+    for invalid in (-0.1, 1.1, float("inf"), True):
+        with pytest.raises(sa.SceneAuthoringError):
+            session.set_opacity(layer, invalid)
+    assert session.document == saved
+    session.undo()
+    assert session.document == baseline
+
+
 def test_aligning_a_group_to_the_scene_uses_the_visible_envelope() -> None:
     session = sa.SceneAuthoringSession()
     ids = [session.add_text(str(i), 0.1 + 0.14 * i, 0.23 + 0.08 * i) for i in range(3)]

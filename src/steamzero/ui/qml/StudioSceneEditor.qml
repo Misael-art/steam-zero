@@ -33,6 +33,8 @@ Item {
     property real visualScale: 1.0
     property bool reducedMotion: false
     property string projectId: "org.steamzero.scene-draft"
+    property string initialProjectId: ""
+    property var savedProjects: []
     property var snapshot: null
     property var guides: []
     property string notice: ""
@@ -337,22 +339,35 @@ Item {
 
     // Abre o projeto salvo quando existe; senão cria um novo. Nunca sobrescreve.
     function start() {
+        initialProjectId = projectId
         call("studio.scene.list", {}, function(result) {
-            const projects = result.projects || []
-            editor.open(projects.indexOf(editor.projectId) < 0)
+            editor.savedProjects = result.projects || []
+            editor.open(!editor.savedProjects.includes(editor.projectId))
         })
     }
 
-    function open(newProject) {
+    function open(newProject, targetProject) {
+        const identity = targetProject || projectId
         call(newProject ? "studio.scene.create" : "studio.scene.load",
-             newProject ? {projectId: projectId, name: qsTr("Experiência")} : {projectId: projectId},
+             newProject ? {projectId: identity, name: qsTr("Experiência")} : {projectId: identity},
              function(result) {
                  // Abrir adota a nova sessão; respostas atrasadas da anterior
                  // passam a ser ignoradas por apply().
                  editor.snapshot = null
+                 editor.projectId = identity
                  editor.wheelPreview = ({})
                  editor.apply(result)
              })
+    }
+
+    function chooseProject(target) {
+        if (target === projectId || busy) return
+        if (dirty) {
+            closeGuard.nextProject = target
+            closeGuard.open()
+        } else {
+            editor.open(!editor.savedProjects.includes(target), target)
+        }
     }
 
     function edit(operation, payload, message) {
@@ -417,10 +432,12 @@ Item {
     }
 
     function requestClose() {
-        if (dirty)
+        if (dirty) {
+            closeGuard.nextProject = ""
             closeGuard.open()
-        else
+        } else {
             closeRequested()
+        }
     }
 
     // Mantém visível no inspetor o controle com foco (Tab) ou pedido.
@@ -753,6 +770,15 @@ Item {
                 highlighted: editor.dirty
                 ToolTip.visible: hovered; ToolTip.text: qsTr("Salvar (Ctrl+S)")
                 onClicked: editor.save()
+            }
+            Button {
+                objectName: "sceneProjects"; text: qsTr("Projetos")
+                implicitHeight: editor.minimumInteractiveTarget
+                enabled: !editor.busy
+                onClicked: editor.call("studio.scene.list", {}, function(result) {
+                    editor.savedProjects = result.projects || []
+                    projectPicker.open()
+                })
             }
             Button {
                 objectName: "sceneReopen"; text: qsTr("Reabrir")
@@ -1251,6 +1277,7 @@ Item {
                                             objectName: "sceneLayer-" + modelData.id
                                             readonly property bool selected: editor.selection.indexOf(modelData.id) >= 0
                                             readonly property var style: modelData.style || ({})
+                                            readonly property real layerOpacity: modelData.opacity ?? 1
                                             readonly property var geometry: editor.geometryOf(modelData)
                                             readonly property bool dragging: editor.draggedLayerIds.includes(modelData.id)
                                             readonly property var basis: editor.transformOf(modelData)
@@ -1277,6 +1304,7 @@ Item {
                                                 id: photoContent
                                                 anchors.fill: parent
                                                 clip: layerItem.modelData.kind === "image"
+                                                opacity: photoMask.status === Loader.Ready ? 1 : layerItem.layerOpacity
                                                 // Com máscara, o SceneMaskEffect desenha este conteúdo.
                                                 visible: photoMask.status !== Loader.Ready
                                                 Image {
@@ -1319,6 +1347,7 @@ Item {
                                                 id: photoMask
                                                 objectName: "sceneLayerMask"
                                                 anchors.fill: parent
+                                                opacity: layerItem.layerOpacity
                                                 readonly property var mask: layerItem.modelData.kind === "image" && layerItem.modelData.recipe
                                                     ? layerItem.modelData.recipe.mask : undefined
                                                 active: !!mask && mask.shape !== "none" && editor.recipeEffectsAvailable
@@ -1367,6 +1396,7 @@ Item {
                                             Rectangle {
                                                 anchors.fill: parent
                                                 visible: !!layerItem.modelData.playback
+                                                opacity: layerItem.layerOpacity
                                                 color: editor.raisedColor
                                                 border.color: editor.mediaStatus[layerItem.modelData.mediaId] === "available"
                                                     ? editor.accentColor : editor.errorColor
@@ -1384,6 +1414,7 @@ Item {
                                             SceneWheelView {
                                                 objectName: "sceneLayerWheel"
                                                 anchors.fill: parent
+                                                opacity: layerItem.layerOpacity
                                                 visible: layerItem.modelData.kind === "wheel"
                                                 wheel: layerItem.modelData.kind === "wheel"
                                                     ? (editor.compiledWheels[layerItem.modelData.id] || ({})) : ({})
@@ -1393,6 +1424,7 @@ Item {
                                             Text {
                                                 objectName: "sceneLayerText"
                                                 anchors.fill: parent
+                                                opacity: layerItem.layerOpacity
                                                 visible: layerItem.modelData.kind === "text"
                                                 textFormat: Text.PlainText
                                                 text: editor.exampleText(layerItem.modelData)
@@ -1994,6 +2026,23 @@ Item {
                                 text: qsTr("Manter proporção")
                                 checked: editor.keepAspect
                                 onToggled: editor.keepAspect = checked
+                            }
+                            RowLayout {
+                                Layout.fillWidth: true
+                                Label { text: qsTr("Opacidade"); color: editor.mutedColor }
+                                SyncedField {
+                                    objectName: "sceneLayerOpacity"
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.preferredWidth: 60
+                                    enabled: !!editor.selectedLayer && !editor.selectedLayer.locked
+                                    modelText: String(Math.round((editor.selectedLayer?.opacity ?? 1) * 100))
+                                    validator: IntValidator { bottom: 0; top: 100 }
+                                    Accessible.name: qsTr("Opacidade da camada em porcentagem")
+                                    onEditingFinished: if (acceptableInput && text !== modelText)
+                                        editor.edit("set-opacity", {layerId: editor.selectedLayer.id, opacity: Number(text) / 100})
+                                }
+                                Label { text: "%"; color: editor.mutedColor }
                             }
                             Label {
                                 visible: anchorChoice.visible
@@ -3166,6 +3215,40 @@ Item {
 
     // Fechar com alterações pendentes: salvar, manter no rascunho ou continuar.
     Dialog {
+        id: projectPicker
+        objectName: "sceneProjectPicker"
+        title: qsTr("Abrir projeto de cena")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(460, editor.width - 48)
+        standardButtons: Dialog.Close
+        contentItem: ListView {
+            id: projectList
+            readonly property real rowHeight: Math.max(40, editor.minimumInteractiveTarget)
+            model: editor.savedProjects.includes(editor.initialProjectId) || !editor.initialProjectId
+                ? editor.savedProjects : [editor.initialProjectId].concat(editor.savedProjects)
+            implicitHeight: Math.min(300, rowHeight * count)
+            implicitWidth: 360
+            clip: true
+            currentIndex: -1
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            delegate: Button {
+                required property string modelData
+                objectName: "sceneProject-" + modelData
+                width: projectList.width - 14
+                height: projectList.rowHeight
+                text: modelData === editor.initialProjectId && !editor.savedProjects.includes(modelData)
+                    ? qsTr("Rascunho de trabalho") : modelData.replace(/^org\.steamzero\./, "")
+                highlighted: modelData === editor.projectId
+                onClicked: {
+                    projectPicker.close()
+                    editor.chooseProject(modelData)
+                }
+            }
+        }
+    }
+
+    Dialog {
         id: closeGuard
         objectName: "sceneCloseGuard"
         modal: true
@@ -3173,12 +3256,25 @@ Item {
         width: Math.min(editor.width - 48, 480)
         title: qsTr("Há alterações não salvas")
         closePolicy: Popup.CloseOnEscape
+        property string nextProject: ""
+        function leave(saveFirst) {
+            const target = nextProject
+            const complete = function() {
+                if (target)
+                    editor.open(!editor.savedProjects.includes(target), target)
+                else
+                    editor.closeRequested()
+            }
+            close()
+            if (saveFirst) editor.save(complete)
+            else complete()
+        }
         contentItem: ColumnLayout {
             spacing: 12
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: qsTr("Salve agora ou feche mantendo as alterações no rascunho; ele será oferecido na próxima abertura.")
+                text: qsTr("Salve agora ou mantenha as alterações no rascunho. Ele será oferecido na próxima abertura.")
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -3190,14 +3286,14 @@ Item {
                 }
                 Button {
                     objectName: "sceneCloseKeepDraft"
-                    text: qsTr("Fechar e manter rascunho")
-                    onClicked: { closeGuard.close(); editor.closeRequested() }
+                    text: closeGuard.nextProject ? qsTr("Manter rascunho") : qsTr("Fechar e manter rascunho")
+                    onClicked: closeGuard.leave(false)
                 }
                 Button {
                     objectName: "sceneCloseSave"
-                    text: qsTr("Salvar e fechar")
+                    text: closeGuard.nextProject ? qsTr("Salvar e trocar") : qsTr("Salvar e fechar")
                     highlighted: true
-                    onClicked: { closeGuard.close(); editor.save(function() { editor.closeRequested() }) }
+                    onClicked: closeGuard.leave(true)
                 }
             }
         }

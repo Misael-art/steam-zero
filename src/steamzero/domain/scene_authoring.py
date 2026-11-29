@@ -684,6 +684,11 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
                 if version == SCHEMA_VERSION:
                     raise SceneAuthoringError("transformações exigem um documento de cena v2")
                 layer["transform"] = validate_transform(layer["transform"])
+            if "opacity" in layer:
+                opacity = _number(layer["opacity"], "opacidade")
+                if version == SCHEMA_VERSION or not 0 <= opacity <= 1:
+                    raise SceneAuthoringError("opacidade entre 0 e 1 exige uma cena v2")
+                layer["opacity"] = opacity
             if layer["kind"] == "wheel":
                 if version == SCHEMA_VERSION:
                     raise SceneAuthoringError("wheel exige um documento de cena v2")
@@ -1007,6 +1012,7 @@ class SceneAuthoringSession:
                 or layer.get("variants")
                 or layer.get("anchor")
                 or layer.get("transform")
+                or "opacity" in layer
                 or layer.get("content")
                 for layer in scene["layers"]
             )
@@ -1635,6 +1641,20 @@ class SceneAuthoringSession:
                     layer[flag] = bool(value)
                     return
             raise SceneAuthoringError(f"camada não existe: {layer_id}")
+
+        self._commit(mutate)
+
+    def set_opacity(self, layer_id: str, value: Any) -> None:
+        opacity = _number(value, "opacidade")
+        if not 0 <= opacity <= 1:
+            raise SceneAuthoringError("opacidade precisa estar entre 0 e 1")
+
+        def mutate(data: dict[str, Any]) -> None:
+            layer = self._editable(data, layer_id)
+            if opacity == 1:
+                layer.pop("opacity", None)
+            else:
+                layer["opacity"] = opacity
 
         self._commit(mutate)
 
@@ -2275,6 +2295,8 @@ def compile_scene(
             "appearance": {"layer": index, "visible": bool(layer["visible"])},
             "origin": {"kind": data["kind"], "sceneId": scene_id, "layerId": str(layer["id"])},
         }
+        if "opacity" in layer:
+            element["appearance"]["opacity"] = layer["opacity"]
         if layer.get("variants"):
             element["variants"] = {
                 aspect: {

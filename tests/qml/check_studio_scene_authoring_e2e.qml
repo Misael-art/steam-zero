@@ -874,7 +874,7 @@ Item {
             tryVerify(() => !editor.busy && editor.layers.length === count, 5000, editor.notice)
         }
 
-        function test_20_missing_original_is_restored_without_rebinding_layers() {
+        function test_21_missing_original_is_restored_without_rebinding_layers() {
             loader.visible = false
             recoveryLoader.active = true
             const editor = recoveryLoader.item
@@ -1337,6 +1337,56 @@ Item {
             editor.edit("open-scene", {sceneId: sceneId})
             tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
             compare(canonical(editor.currentScene), distributed)
+        }
+
+        function test_20_projects_switch_with_a_recoverable_opacity_edit() {
+            const editor = loader.item
+            const initial = editor.projectId
+            const other = harness.bridgeConfig.recoveryProject
+            const sceneId = editor.currentScene.id
+            const layerId = editor.layers[0].id
+            editor.edit("select", {layerId: layerId})
+            tryVerify(() => !editor.busy && editor.selectedLayer?.id === layerId)
+            typeInto(find("sceneLayerOpacity"), "55")
+            tryVerify(() => !editor.busy && editor.selectedLayer?.opacity === 0.55)
+            const stage = find("sceneStage")
+            compare(findChild(liveLayer(stage, layerId), "sceneLayerText").opacity, 0.55)
+            let preview = null
+            editor.call("studio.scene.transact", {sessionId: editor.snapshot.sessionId,
+                operation: "preview-motion", payload: {}}, result => { preview = result.view })
+            tryVerify(() => !!preview)
+            const runtime = createTemporaryObject(runtimeRenderer, harness, {
+                width: stage.width, height: stage.height, viewData: preview, motionPreviewTime: 0
+            })
+            tryVerify(() => !!runtime.elementAt(0))
+            compare(runtime.elements[0].appearance.opacity, 0.55)
+            compare(runtime.elementAt(0).parent.opacity, 0.55)
+            runtime.destroy()
+
+            function pick(identity) {
+                mouseClick(find("sceneProjects"))
+                const dialog = find("sceneProjectPicker")
+                tryVerify(() => !editor.busy && dialog.opened)
+                const list = dialog.contentItem
+                const index = list.model.indexOf(identity)
+                verify(index >= 0, "projeto ausente da lista: " + identity)
+                list.positionViewAtIndex(index, ListView.Contain)
+                let choice = null
+                tryVerify(() => !!(choice = list.itemAtIndex(index)), 5000,
+                          "projeto sem controle visível: " + identity)
+                mouseClick(choice)
+            }
+            pick(other)
+            tryVerify(() => find("sceneCloseGuard").opened)
+            mouseClick(find("sceneCloseKeepDraft"))
+            tryVerify(() => !editor.busy && editor.projectId === other)
+            pick(initial)
+            tryVerify(() => !editor.busy && editor.projectId === initial && editor.draftPending)
+            editor.edit("restore-draft", {})
+            tryVerify(() => !editor.busy && !editor.draftPending)
+            editor.edit("open-scene", {sceneId: sceneId})
+            tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
+            compare(editor.layers[0].opacity, 0.55)
         }
     }
 }
