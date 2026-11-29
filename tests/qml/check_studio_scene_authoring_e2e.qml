@@ -1565,5 +1565,46 @@ Item {
             compare(editor.layers[0].content.titleOffset, 0)
             compare(editor.layers[0].style.fontId, font.id)
         }
+
+        function test_25_index_jumps_by_letter_and_closes_without_closing_scene() {
+            const editor = loader.item
+            editor.edit("add-scene", {name: "Índice"})
+            tryVerify(() => !editor.busy && editor.currentScene.name === "Índice")
+            editor.edit("add-text", {text: "Jogo em foco", x: 0.05, y: 0.2})
+            tryVerify(() => !editor.busy && editor.selectedLayer?.kind === "text")
+            const title = editor.selectedLayer.id
+            editor.edit("set-content", {layerId: title, content: {field: "title", titleOffset: 0}})
+            tryVerify(() => !editor.busy && editor.selectedLayer?.content?.titleOffset === 0)
+            editor.edit("add-text", {text: "Letra", x: 0.4, y: 0.4})
+            tryVerify(() => !editor.busy && editor.selectedLayer?.kind === "text")
+            const marker = editor.selectedLayer.id
+            editor.edit("set-content", {layerId: marker, content: {field: "indexLetter"}})
+            tryVerify(() => !editor.busy && editor.selectedLayer?.content?.field === "indexLetter")
+            editor.edit("set-flag", {layerId: marker, flag: "indexOverlay", value: true})
+            tryVerify(() => !editor.busy && editor.selectedLayer?.indexOverlay)
+            editor.openPlaybackPreview(true)
+            const dialog = find("sceneMediaPreviewDialog")
+            tryVerify(() => dialog.opened)
+            const view = find("sceneMediaPreviewRenderer")
+            editor.playbackLibrary = {items: [
+                {id: "a", title: "Árvore"}, {id: "b", title: "Ayrton"},
+                {id: "c", title: "Contra"}, {id: "d", title: "Doom"}
+            ]}
+            tryVerify(() => view.hasLetterIndex && view.runtimeItems.length === 4)
+            tryCompare(view, "indexOpacity", 0)
+            mouseClick(find("sceneNextLetter"))
+            tryCompare(view, "activeItemIndex", 2)
+            tryCompare(view, "indexLetter", "C")
+            tryCompare(view.elementAt(1), "text", "C")
+            tryVerify(() => view.indexOpacity > 0)
+            mouseClick(find("scenePreviousLetter"))
+            tryCompare(view, "activeItemIndex", 0)
+            tryCompare(view, "indexLetter", "A")
+            verify(view.dismissLetterIndex())
+            tryCompare(view, "indexOpacity", 0)
+            verify(dialog.opened)
+            dialog.close()
+            tryVerify(() => !dialog.visible)
+        }
     }
 }

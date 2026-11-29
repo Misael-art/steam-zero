@@ -23,6 +23,12 @@ Item {
     // Elementos que a engine compilou mas este renderizador ainda não desenha.
     property alias unsupportedKinds: view.d_unsupported
     property var d_unsupported: []
+    readonly property bool hasLetterIndex: elements.some(element =>
+        element.appearance?.indexOverlay === true && element.appearance.visible !== false)
+    property string indexLetter: ""
+    property real indexOpacity: 0
+    readonly property int indexOffset: Number(runtimeModel?.indexOffset || 0)
+    signal indexPageRequested(int index, string letter)
 
     readonly property var elements: viewData && viewData.elements ? viewData.elements : []
     readonly property string viewId: viewData && viewData.id ? String(viewData.id) : ""
@@ -346,6 +352,89 @@ Item {
         return view.selectRuntimeItem(next)
     }
 
+    function indexGroups() {
+        if (Array.isArray(view.runtimeModel.indexGroups))
+            return view.runtimeModel.indexGroups
+        const groups = []
+        view.runtimeItems.forEach((item, index) => {
+            const initial = String(item.title || item.name || "").trim().normalize("NFD").charAt(0)
+            const letter = /^[0-9]$/.test(initial) || initial.toUpperCase() !== initial.toLowerCase()
+                ? initial.toUpperCase().charAt(0) : "#"
+            if (!groups.length || groups[groups.length - 1].letter !== letter)
+                groups.push({index: index + view.indexOffset, letter})
+        })
+        return groups
+    }
+
+    function jumpLetter(step) {
+        if (!view.interactive || !view.hasLetterIndex || !view.runtimeItems.length) return false
+        const groups = view.indexGroups()
+        if (!groups.length) return false
+        view.forceActiveFocus()
+        if (groups.length === 1) {
+            view.presentLetterIndex(groups[0].letter)
+            return true
+        }
+        const current = view.indexOffset + view.activeItemIndex
+        const after = groups.findIndex(group => group.index > current)
+        const currentGroup = after < 0 ? groups.length - 1 : Math.max(0, after - 1)
+        const target = groups[(currentGroup + step + groups.length) % groups.length]
+        const local = target.index - view.indexOffset
+        if (local < 0 || local >= view.runtimeItems.length) {
+            view.indexPageRequested(target.index, target.letter)
+        } else {
+            view.selectRuntimeItem(local)
+            view.presentLetterIndex(target.letter)
+        }
+        return true
+    }
+
+    function animateIndex(to, duration) {
+        indexFade.stop()
+        if (view.reducedMotion) {
+            view.indexOpacity = to
+            if (to === 0) view.indexLetter = ""
+            return
+        }
+        indexFade.from = view.indexOpacity
+        indexFade.to = to
+        indexFade.duration = duration
+        indexFade.start()
+    }
+
+    function presentLetterIndex(letter) {
+        view.indexLetter = letter
+        view.animateIndex(1, 60)
+        indexHold.restart()
+    }
+
+    function dismissLetterIndex() {
+        if (!view.indexLetter) return false
+        indexHold.stop()
+        view.animateIndex(0, 10)
+        return true
+    }
+
+    function clearLetterIndex() {
+        indexHold.stop()
+        indexFade.stop()
+        view.indexOpacity = 0
+        view.indexLetter = ""
+    }
+
+    Timer {
+        id: indexHold
+        interval: 650
+        onTriggered: view.animateIndex(0, 280)
+    }
+
+    NumberAnimation {
+        id: indexFade
+        target: view
+        property: "indexOpacity"
+        onFinished: if (to === 0) view.indexLetter = ""
+    }
+
     function selectRuntimeItem(index) {
         const item = view.runtimeItems[index]
         if (!item) return false
@@ -367,6 +456,13 @@ Item {
         if (!binding) return ""
         const source = typeof binding === "string" ? "item" : String(binding.source || "item")
         const field = typeof binding === "string" ? binding : String(binding.field || "")
+        if (source === "scene") {
+            if (field === "indexLetter") return view.indexLetter
+            if (field === "selectionPosition" && view.runtimeItems.length)
+                return qsTr("%1 / %2").arg(view.indexOffset + view.activeItemIndex + 1)
+                    .arg(view.runtimeModel.totalItems || view.runtimeItems.length)
+            return ""
+        }
         const row = source === "system" ? (runtimeModel.system || ({}))
             : source === "status" ? (runtimeModel.status || ({}))
             : source === "actions" ? (runtimeModel.actions || ({}))
@@ -599,6 +695,8 @@ Item {
     function resetFocus() {
         if (!view.interactive || view.focusableElements.length === 0) {
             view.currentFocusIndex = -1
+            if (view.interactive && view.hasLetterIndex)
+                view.forceActiveFocus()
             return
         }
         view.currentFocusIndex = 0
@@ -700,6 +798,7 @@ Item {
     }
 
     onInteractiveChanged: Qt.callLater(view.resetFocus)
+    onViewDataChanged: view.clearLetterIndex()
     onFocusableElementsChanged: if (view.authoredActionNavigation
                                      && (view.currentFocusIndex < 0 || view.currentFocusIndex >= view.focusableElements.length))
         Qt.callLater(view.resetFocus)
@@ -729,6 +828,9 @@ Item {
         case Qt.Key_Right: handled = !view.authoredActionNavigation && view.moveFocus("right"); break
         case Qt.Key_Up: handled = view.moveFocus("up"); break
         case Qt.Key_Down: handled = view.moveFocus("down"); break
+        case Qt.Key_PageUp: handled = view.jumpLetter(1); break
+        case Qt.Key_PageDown: handled = view.jumpLetter(-1); break
+        case Qt.Key_Escape: handled = view.dismissLetterIndex(); break
         case Qt.Key_Return:
         case Qt.Key_Enter:
         case Qt.Key_Space: handled = view.activateCurrentFocus() || view.authoredActionNavigation; break
@@ -942,7 +1044,7 @@ Item {
             width: pw > 0 ? pw : implicitWidth
             height: ph > 0 ? ph : implicitHeight
             z: view.numberOr(app, "layer", 0)
-            opacity: renderedValue("alpha", baseOpacity)
+            opacity: renderedValue("alpha", baseOpacity) * (app.indexOverlay ? view.indexOpacity : 1)
             scale: renderedValue("scale", 1)
             transform: Matrix4x4 { matrix: SceneTransform.centered(node.basis, node.width, node.height) }
             visible: app.visible !== false

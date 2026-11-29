@@ -15,6 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
+from jsonschema.exceptions import ValidationError
+
 from steamzero.adapters.scene_studio import SceneStudioService, read_portable_file
 from steamzero.adapters.studio_package import MAX_STUDIO_PACKAGE_BYTES, export_bundle, import_bundle
 from steamzero.domain.experience_journey import (
@@ -241,6 +243,68 @@ class JourneyStudioService:
                 continue
             journeys.append({"id": document.id, "name": str(document.data["name"])})
         return journeys
+
+    def scene_preview_links(self, project_id: str, scene_id: str) -> dict[str, Any]:
+        """Resolve local preview destinations from a unique saved Journey."""
+        if self._root.is_symlink():
+            return {}
+        found: JourneyDocument | None = None
+        total_bytes = 0
+        for count, path in enumerate(self._root.glob("*.journey.json"), start=1):
+            if count > MAX_THEME_CONSUMER_FILES:
+                return {}
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                total_bytes += path.lstat().st_size
+                if total_bytes > MAX_THEME_CONSUMER_BYTES:
+                    return {}
+                document = JourneyDocument.parse(read_portable_file(path, MAX_DOCUMENT_BYTES))
+            except (OSError, ValueError, ValidationError):
+                continue
+            if any(
+                menu.get("appearance")
+                == {
+                    "mode": "authored-scene",
+                    "projectId": project_id,
+                    "sceneId": scene_id,
+                }
+                for menu in document.menus
+            ):
+                if found is not None:
+                    return {}
+                found = document
+        if found is None:
+            return {}
+        by_name: dict[str, dict[str, str]] = {}
+        by_id: dict[str, dict[str, str]] = {}
+        duplicates: set[str] = set()
+        for menu in found.menus:
+            appearance = menu.get("appearance") or {}
+            if appearance.get("mode") != "authored-scene":
+                continue
+            reference = {key: appearance[key] for key in ("projectId", "sceneId")}
+            by_id[menu["id"]] = reference
+            name = menu["name"]
+            if name in by_name:
+                duplicates.add(name)
+            else:
+                by_name[name] = reference
+        platform_targets = {
+            edge["to"]["id"]
+            for edge in found.data["connections"]
+            if edge.get("action") == "navigate"
+            and edge["to"].get("kind") == "menu"
+            and any(
+                binding.get("targetFieldId") == "platformId" for binding in edge.get("bindings", [])
+            )
+        }
+        return {
+            "collections": {name: ref for name, ref in by_name.items() if name not in duplicates},
+            "platform": by_id.get(next(iter(platform_targets)), {})
+            if len(platform_targets) == 1
+            else {},
+        }
 
     def theme_consumers(self, theme_id: str) -> builtins.list[str]:
         """Read saved and open consumers without truncating an unknown graph."""

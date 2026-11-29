@@ -2581,15 +2581,38 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
 
                         platform = changes.get("platformId", "")
                         page = changes.get("page", 0)
+                        reference = changes.get("reference")
                         if (
-                            set(changes) - {"platformId", "page"}
+                            set(changes) - {"platformId", "page", "reference"}
                             or not isinstance(platform, str)
                             or len(platform) > 96
                             or type(page) is not int
                             or not 0 <= page <= MAX_PUBLIC_RECORDS
+                            or (
+                                "reference" in changes
+                                and (
+                                    not isinstance(reference, dict)
+                                    or set(reference) != {"projectId", "sceneId"}
+                                    or not all(
+                                        isinstance(field, str) and len(field) <= 160
+                                        for field in reference.values()
+                                    )
+                                )
+                            )
                         ):
                             raise SceneAuthoringError("seleção inválida na prévia da coleção")
                         preview = service.transact(session, "preview-motion", {})
+                        if reference is not None:
+                            saved = service.compiled(reference["projectId"], reference["sceneId"])
+                            scene = saved["scene"]
+                            preview = {
+                                "view": scene["views"][0],
+                                "collection": scene.get("collection", ""),
+                                "projectId": reference["projectId"],
+                                "sceneId": reference["sceneId"],
+                                "revision": saved["revision"],
+                                "draft": False,
+                            }
                         preview["library"] = preview_retrofe_library(
                             Path(local_root),
                             platform=platform,
@@ -2599,6 +2622,12 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                             page=page,
                             collection=preview.get("collection", ""),
                         )
+                        if reference is None and preview["library"].get("menu") and not page:
+                            preview["library"]["links"] = (
+                                self._control_server.journey_studio.scene_preview_links(
+                                    preview["projectId"], preview["sceneId"]
+                                )
+                            )
                         return preview
                     preview = service.transact(session, "preview-motion", changes)
                     if collection := preview.get("collection"):
