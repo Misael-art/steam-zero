@@ -282,6 +282,7 @@ Item {
     readonly property var imageMasters: masters.filter(item => item.mediaType.startsWith("image/"))
     readonly property bool selectedPlayback: !!selectedLayer && !!selectedLayer.playback
     property var playbackPreview: null
+    property var playbackLibrary: null
     readonly property string statusText: {
         if (!snapshot)
             return qsTr("Abrindo…")
@@ -611,8 +612,9 @@ Item {
     function setLayerContent(key, value) {
         if (!selectedLayer || busy) return
         const content = Object.assign({}, selectedLayer.content || {})
-        if (value) content[key] = value
+        if (value !== null && value !== "") content[key] = value
         else delete content[key]
+        if (key === "field" && value !== "coverUrl") delete content.coverOffset
         edit("set-content", {layerId: selectedLayer.id, content: content})
     }
 
@@ -638,13 +640,15 @@ Item {
             edit("set-playback", {layerId: selectedLayer.id, playback: values})
     }
 
-    function openPlaybackPreview() {
+    function openPlaybackPreview(withLibrary) {
         if (!snapshot || busy) return
         const session = snapshot.sessionId
-        call("studio.scene.transact", {sessionId: session, operation: "preview-motion", payload: {}},
+        const operation = withLibrary ? "preview-library" : "preview-motion"
+        call("studio.scene.transact", {sessionId: session, operation: operation, payload: {}},
              function(result) {
                  if (!editor.snapshot || editor.snapshot.sessionId !== session) return
                  editor.playbackPreview = result.view
+                 editor.playbackLibrary = result.library || null
                  playbackPreviewDialog.open()
              })
     }
@@ -914,6 +918,13 @@ Item {
                             ToolTip.visible: hovered; ToolTip.text: qsTr("Escolher da biblioteca canônica")
                             onClicked: libraryDialog.open()
                         }
+                    }
+                    Button {
+                        objectName: "sceneAddLibraryVideo"
+                        Layout.fillWidth: true
+                        text: qsTr("＋ Vídeo da biblioteca")
+                        enabled: !!editor.snapshot && !editor.busy
+                        onClicked: editor.edit("add-library-video", {})
                     }
                     TextField {
                         objectName: "sceneLibrarySearch"
@@ -1396,9 +1407,11 @@ Item {
                                             Rectangle {
                                                 anchors.fill: parent
                                                 visible: !!layerItem.modelData.playback
+                                                    && (!!layerItem.modelData.mediaId || layerItem.selected)
                                                 opacity: layerItem.layerOpacity
-                                                color: editor.raisedColor
-                                                border.color: editor.mediaStatus[layerItem.modelData.mediaId] === "available"
+                                                color: layerItem.modelData.mediaId ? editor.raisedColor : "transparent"
+                                                border.color: !layerItem.modelData.mediaId
+                                                    || editor.mediaStatus[layerItem.modelData.mediaId] === "available"
                                                     ? editor.accentColor : editor.errorColor
                                                 Label {
                                                     anchors.centerIn: parent
@@ -1406,8 +1419,9 @@ Item {
                                                     elide: Text.ElideRight
                                                     horizontalAlignment: Text.AlignHCenter
                                                     textFormat: Text.PlainText
-                                                    text: (layerItem.modelData.kind === "audio" ? qsTr("Áudio · %1") : qsTr("Vídeo · %1"))
-                                                        .arg(layerItem.modelData.name)
+                                                    text: !layerItem.modelData.mediaId ? qsTr("Vídeo da biblioteca")
+                                                        : (layerItem.modelData.kind === "audio" ? qsTr("Áudio · %1") : qsTr("Vídeo · %1"))
+                                                            .arg(layerItem.modelData.name)
                                                     color: editor.textColor
                                                 }
                                             }
@@ -2177,12 +2191,35 @@ Item {
                                 Accessible.name: qsTr("Fonte da imagem")
                                 onActivated: index => editor.setLayerContent("field", values[index])
                             }
+                            ComboBox {
+                                objectName: "sceneCoverOffset"
+                                Layout.fillWidth: true
+                                Layout.minimumWidth: 0
+                                readonly property var positions: [null].concat(Array.from(editor.contentControls.coverOffsets || []))
+                                visible: editor.selectedLayer?.content?.field === "coverUrl"
+                                enabled: !editor.busy && !editor.selectedLayer?.locked
+                                model: positions.map(offset => offset === null ? qsTr("Capa sem carrossel")
+                                    : offset === 0 ? qsTr("Capa central")
+                                    : offset < 0 ? qsTr("%1 à esquerda do foco").arg(-offset)
+                                    : qsTr("%1 à direita do foco").arg(offset))
+                                currentIndex: positions.indexOf(editor.selectedLayer?.content?.coverOffset ?? null)
+                                Accessible.name: qsTr("Posição da capa no carrossel")
+                                onActivated: index => editor.setLayerContent("coverOffset", positions[index])
+                            }
+                            Button {
+                                objectName: "scenePreviewLibrary"
+                                text: qsTr("Prévia com a biblioteca")
+                                Layout.fillWidth: true
+                                visible: !!editor.selectedLayer?.content?.field
+                                enabled: !editor.busy
+                                onClicked: editor.openPlaybackPreview(true)
+                            }
                             Label {
                                 Layout.fillWidth: true
                                 visible: !!editor.selectedLayer?.content?.field
                                 wrapMode: Text.WordWrap
                                 color: editor.mutedColor; font.pixelSize: 12
-                                text: qsTr("O canvas mostra a imagem de reserva. Veja a mídia do item atual na prévia da Jornada. O recorte manual se aplica à imagem de reserva.")
+                                text: qsTr("O canvas mostra a imagem de reserva. A prévia usa as mídias publicadas pela biblioteca. O recorte manual se aplica à imagem de reserva.")
                             }
                             Label { text: qsTr("Tratamento da foto"); color: editor.textColor; font.bold: true }
                             Label {
@@ -2602,7 +2639,7 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 visible: editor.selectedLayer?.kind === "video"
-                                enabled: !editor.busy && !editor.selectedLayer?.locked
+                                enabled: !editor.busy && !!editor.selectedLayer?.mediaId && !editor.selectedLayer?.locked
                                 model: [qsTr("Vídeo do projeto"), qsTr("Vídeo do jogo selecionado")]
                                 currentIndex: editor.selectedLayer?.content?.field === "videoUrl" ? 1 : 0
                                 Accessible.name: qsTr("Fonte do vídeo")
@@ -2671,6 +2708,14 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.minimumHeight: editor.minimumInteractiveTarget
                                 onClicked: editor.openPlaybackPreview()
+                            }
+                            Button {
+                                objectName: "sceneVideoPreviewLibrary"
+                                text: qsTr("Prévia com a biblioteca")
+                                visible: editor.selectedLayer?.content?.field === "videoUrl"
+                                enabled: !editor.busy
+                                Layout.fillWidth: true
+                                onClicked: editor.openPlaybackPreview(true)
                             }
                         }
 
@@ -3143,10 +3188,17 @@ Item {
         }
     }
 
-    Dialog {
+    ThemedDialog {
         id: playbackPreviewDialog
         objectName: "sceneMediaPreviewDialog"
-        title: qsTr("Prévia audiovisual")
+        title: editor.playbackLibrary ? qsTr("Prévia com a biblioteca") : qsTr("Prévia audiovisual")
+        surfaceColor: editor.surfaceColor
+        raisedColor: editor.raisedColor
+        borderColor: editor.borderColor
+        textColor: editor.textColor
+        mutedColor: editor.mutedColor
+        accentColor: editor.accentColor
+        visualScale: editor.visualScale
         modal: true
         anchors.centerIn: parent
         width: Math.min(editor.width - 32, 740)
@@ -3159,7 +3211,10 @@ Item {
             previewSound.checked = false
             previewSelection = 0
         }
-        onClosed: editor.playbackPreview = null
+        onClosed: {
+            editor.playbackPreview = null
+            editor.playbackLibrary = null
+        }
         contentItem: ColumnLayout {
             Rectangle {
                 id: playbackStage
@@ -3175,13 +3230,35 @@ Item {
                     height: width / editor.previewRatio
                     viewData: editor.playbackPreview
                     runtimeModel: ({
-                        items: [{id: "studio-preview-1"}, {id: "studio-preview-2"}],
+                        items: editor.playbackLibrary ? editor.playbackLibrary.items
+                            : [{id: "studio-preview-1"}, {id: "studio-preview-2"}],
                         selectedIndex: playbackPreviewDialog.previewSelection
                     })
+                    interactive: !!editor.playbackLibrary && playbackPreviewDialog.visible
                     mediaPlaybackEnabled: playbackPreviewDialog.visible && playbackPreviewDialog.playing
                     mediaMuted: !previewSound.checked
                     reducedMotion: editor.reducedMotion
+                    onItemFocused: function(itemId) {
+                        if (!editor.playbackLibrary) return
+                        const index = editor.playbackLibrary.items.findIndex(item => String(item.id) === itemId)
+                        if (index >= 0) playbackPreviewDialog.previewSelection = index
+                    }
                 }
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                visible: text !== ""
+                text: {
+                    if (!editor.playbackLibrary) return ""
+                    if (editor.playbackLibrary.state === "budget-exceeded")
+                        return qsTr("A biblioteca excede o limite desta prévia. Use um menu filtrado na Jornada.")
+                    const count = playbackRenderer.runtimeItems.length
+                    if (count === 0) return qsTr("Nenhum jogo publicado para a prévia. A cena mostra as imagens de reserva.")
+                    return editor.playbackLibrary.total > count
+                        ? qsTr("%1 de %2 jogos disponíveis nesta prévia").arg(count).arg(editor.playbackLibrary.total) : ""
+                }
+                color: editor.mutedColor
             }
             Label {
                 Layout.fillWidth: true
@@ -3189,7 +3266,14 @@ Item {
                 visible: playbackRenderer.renderObservations.some(row =>
                     ["failed", "unavailable", "partial"].includes(row.state))
                 color: editor.warningColor
-                text: qsTr("Uma camada ficou sem reprodução completa. Confira o arquivo e a saída de áudio.")
+                text: {
+                    if (!editor.playbackLibrary)
+                        return qsTr("Uma camada ficou sem reprodução completa. Confira o arquivo e a saída de áudio.")
+                    if (GraphicsInfo.api === GraphicsInfo.Software && playbackRenderer.elements.some(
+                            layer => layer.kind === "video" && layer.binding?.field === "videoUrl" && !layer.source))
+                        return qsTr("O modo de renderização por software exibe a imagem de reserva do vídeo.")
+                    return qsTr("A mídia da seleção está indisponível ou não reproduziu por completo.")
+                }
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -3201,9 +3285,23 @@ Item {
                 Button {
                     objectName: "sceneMediaChangeSelection"
                     text: qsTr("Simular mudança de seleção")
-                    visible: playbackRenderer.elements.some(layer => layer.playback?.event === "highlightEnter")
+                    visible: !editor.playbackLibrary && playbackRenderer.elements.some(layer => layer.playback?.event === "highlightEnter")
                     enabled: playbackPreviewDialog.playing
                     onClicked: playbackPreviewDialog.previewSelection = 1 - playbackPreviewDialog.previewSelection
+                }
+                Button {
+                    objectName: "sceneLibraryPrevious"
+                    text: qsTr("Anterior")
+                    visible: !!editor.playbackLibrary
+                    enabled: playbackRenderer.runtimeItems.length > 1
+                    onClicked: playbackRenderer.moveRuntimeItem("left")
+                }
+                Button {
+                    objectName: "sceneLibraryNext"
+                    text: qsTr("Próximo")
+                    visible: !!editor.playbackLibrary
+                    enabled: playbackRenderer.runtimeItems.length > 1
+                    onClicked: playbackRenderer.moveRuntimeItem("right")
                 }
                 CheckBox {
                     id: previewSound

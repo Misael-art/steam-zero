@@ -509,6 +509,10 @@ class SceneStudioService:
                 session.remove_layer(str(payload["layerId"]))
             elif operation == "add-text":
                 session.add_text(str(payload["text"]), float(payload["x"]), float(payload["y"]))
+            elif operation == "add-library-video":
+                if payload:
+                    raise sa.SceneAuthoringError("vídeo da biblioteca usa a seleção atual")
+                session.add_library_video()
             elif operation == "add-scene":
                 session.add_scene(str(payload["name"]))
             elif operation == "open-scene":

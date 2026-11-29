@@ -60,6 +60,7 @@ PLAYBACK_KINDS = frozenset({"audio", "video"})
 MAX_PLAYBACK_LAYERS = 4
 MAX_PLAYBACK_DELAY_MS = 15_000
 MAX_PLAYBACK_DURATION_MS = 60_000
+MAX_COVER_OFFSET = 4
 FITS = frozenset({"cover", "contain"})
 PRESETS = frozenset({"none", "mono", "warm", "cool"})
 ALIGN_MODES = frozenset({"left", "hcenter", "right", "top", "vcenter", "bottom"})
@@ -197,6 +198,7 @@ def authoring_controls() -> dict[str, Any]:
         "content": {
             "fields": list(SCENE_TEXT_FIELDS),
             "imageFields": sorted(IMAGE_MEDIA_FIELDS),
+            "coverOffsets": list(range(-MAX_COVER_OFFSET, MAX_COVER_OFFSET + 1)),
             "actions": list(SCENE_ACTIONS),
             "example": {
                 "title": "Meridiano Boreal",
@@ -225,8 +227,8 @@ def authoring_controls() -> dict[str, Any]:
     }
 
 
-def validate_content(raw: Any, kind: str) -> dict[str, str]:
-    if not isinstance(raw, Mapping) or set(raw) - {"field", "action"}:
+def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
+    if not isinstance(raw, Mapping) or set(raw) - {"field", "action", "coverOffset"}:
         raise SceneAuthoringError("conteúdo da camada inválido")
     fields = {
         "text": tuple(SCENE_TEXT_FIELDS),
@@ -234,7 +236,7 @@ def validate_content(raw: Any, kind: str) -> dict[str, str]:
         "video": ("videoUrl",),
     }.get(kind, ())
     actions = SCENE_ACTIONS if kind == "text" else ()
-    result: dict[str, str] = {}
+    result: dict[str, str | int] = {}
     for key, allowed in (("field", fields), ("action", actions)):
         if key not in raw:
             continue
@@ -242,7 +244,24 @@ def validate_content(raw: Any, kind: str) -> dict[str, str]:
         if not isinstance(value, str) or value not in allowed:
             raise SceneAuthoringError(f"{key} não publicado para esta camada")
         result[key] = value
+    if "coverOffset" in raw:
+        offset = raw["coverOffset"]
+        if (
+            kind != "image"
+            or result.get("field") != "coverUrl"
+            or type(offset) is not int
+            or abs(offset) > MAX_COVER_OFFSET
+        ):
+            raise SceneAuthoringError("posição inválida no carrossel de capas")
+        result["coverOffset"] = offset
     return result
+
+
+def _requires_master(layer: Mapping[str, Any]) -> bool:
+    kind = layer.get("kind")
+    if kind == "video" and "mediaId" not in layer and layer.get("content") == {"field": "videoUrl"}:
+        return False
+    return kind in {"image", "audio", "video"}
 
 
 def validate_playback(raw: Any, kind: str) -> dict[str, bool | int | float | str]:
@@ -648,10 +667,7 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
                 raise SceneAuthoringError("camada com ID inválido ou duplicado")
             layer_ids.add(layer["id"])
             kind = layer.get("kind")
-            if (
-                kind in {"image", "audio", "video"}
-                and master_kinds.get(layer.get("mediaId")) != kind
-            ):
+            if _requires_master(layer) and master_kinds.get(layer.get("mediaId")) != kind:
                 raise SceneAuthoringError(
                     f"camada {layer['id']} referencia mestre ausente ou incompatível"
                 )
@@ -1175,6 +1191,31 @@ class SceneAuthoringSession:
                     "locked": False,
                     "recipe": default_recipe(),
                     "style": default_text_style(),
+                }
+            )
+
+        self._commit(mutate)
+        self.selection = [layer_id]
+        return layer_id
+
+    def add_library_video(self) -> str:
+        layer_id = self._new_id("video", (layer["id"] for layer in self._scene()["layers"]))
+
+        def mutate(data: dict[str, Any]) -> None:
+            self._scene_layers(data).append(
+                {
+                    "id": layer_id,
+                    "kind": "video",
+                    "name": "Vídeo da biblioteca",
+                    "x": 0.3,
+                    "y": 0.3,
+                    "w": 0.4,
+                    "h": 0.4,
+                    "visible": True,
+                    "locked": False,
+                    "recipe": default_recipe(),
+                    "content": {"field": "videoUrl"},
+                    "playback": {"volume": 0, "loop": True, "delayMs": 150},
                 }
             )
 
@@ -1898,10 +1939,7 @@ class SceneAuthoringSession:
         remapped: dict[str, str] = {}
         copied_groups: list[dict[str, Any]] = []
         for source in sources:
-            if (
-                source.get("kind") in {"image", "audio", "video"}
-                and source.get("mediaId") not in masters
-            ):
+            if _requires_master(source) and source.get("mediaId") not in masters:
                 raise SceneAuthoringError("a mídia copiada não está mais na biblioteca do projeto")
             clone = deepcopy(dict(source))
             clone["id"] = self._new_id(str(source["kind"]), taken)
@@ -2320,12 +2358,15 @@ def compile_scene(
             }
         if layer["kind"] == "image":
             element["source"] = master_source(str(layer["mediaId"]))
-            if media_field := layer.get("content", {}).get("field"):
+            content = layer.get("content", {})
+            if media_field := content.get("field"):
                 element["contextualImage"] = {
                     "source": "item",
                     "field": media_field,
                     "valueType": "string",
                 }
+                if "coverOffset" in content:
+                    element["contextualImage"]["coverOffset"] = content["coverOffset"]
             recipe = layer["recipe"]
             element["appearance"].update(
                 fit=recipe["fit"],
@@ -2345,7 +2386,8 @@ def compile_scene(
         elif layer["kind"] == "wheel":
             element["wheel"] = compile_wheel(layer, master_source)
         elif layer["kind"] in PLAYBACK_KINDS:
-            element["source"] = master_source(str(layer["mediaId"]))
+            if media_id := layer.get("mediaId"):
+                element["source"] = master_source(str(media_id))
             element["playback"] = dict(layer["playback"])
             if layer["kind"] == "video" and layer.get("content", {}).get("field") == "videoUrl":
                 element["binding"] = {"source": "item", "field": "videoUrl", "valueType": "string"}

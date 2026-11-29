@@ -982,6 +982,37 @@ def test_layer_opacity_round_trips_and_compiles_without_hiding_the_layer() -> No
     assert session.document == baseline
 
 
+def test_carousel_cover_position_requires_a_cover_binding() -> None:
+    assert sa.validate_content({"field": "coverUrl", "coverOffset": 0}, "image") == {
+        "field": "coverUrl",
+        "coverOffset": 0,
+    }
+    for invalid in (True, 1.5, "1", 5, -5):
+        with pytest.raises(sa.SceneAuthoringError, match="carrossel"):
+            sa.validate_content({"field": "coverUrl", "coverOffset": invalid}, "image")
+    with pytest.raises(sa.SceneAuthoringError, match="carrossel"):
+        sa.validate_content({"field": "screenshotUrl", "coverOffset": 1}, "image")
+
+
+def test_library_video_keeps_a_binding_instead_of_a_project_master() -> None:
+    session = sa.SceneAuthoringSession()
+    layer_id = session.add_library_video()
+    layer = session.layer(layer_id)
+    assert layer["content"] == {"field": "videoUrl"}
+    assert layer["playback"]["volume"] == 0
+    assert session.document["masters"] == []
+    session.duplicate([layer_id])
+    saved = sa.parse(sa.serialize(session.document))
+    compiled = sa.compile_scene(saved, "scene-1", str)["scene"]["views"][0]["elements"]
+    assert len(compiled) == 2
+    for element in compiled:
+        assert "source" not in element
+        assert element["binding"] == {"source": "item", "field": "videoUrl", "valueType": "string"}
+    with pytest.raises(sa.SceneAuthoringError, match="mestre"):
+        session.set_content(layer_id, {})
+    assert session.document == saved
+
+
 def test_aligning_a_group_to_the_scene_uses_the_visible_envelope() -> None:
     session = sa.SceneAuthoringSession()
     ids = [session.add_text(str(i), 0.1 + 0.14 * i, 0.23 + 0.08 * i) for i in range(3)]
