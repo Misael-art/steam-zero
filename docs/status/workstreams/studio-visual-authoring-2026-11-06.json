@@ -69,8 +69,10 @@
     "src/steamzero/domain/theme_scene.py",
     "src/steamzero/ui/qml/ThemeScenePreview.qml",
     "src/steamzero/ui/qml/StudioSceneTimeline.qml",
-    "src/steamzero/ui/qml/SceneMediaPlayer.qml"
+    "src/steamzero/ui/qml/SceneMediaPlayer.qml",
+    "tests/qml/golden/import-dialogs/esde",
+    "tests/qml/golden/import-dialogs/retrofe"
   ],
-  "nextAction": "Menus de categorias e plataformas, retorno ao foco e índice de letras verificados em ac492392 e 109b4baf. Retomar a integral quando o Fôlego admitir, incluindo os goldens compactos no Qt canônico. Instalação e boot no aceite final.",
-  "updatedAt": "2026-11-28"
+  "nextAction": "Assunção serial em 55c92806. Categorias, plataformas e índice verificados em fonte. Referências ES-DE e RetroFE atualizadas só no rótulo ZIP e verificadas no Qt 6.11.2. Fechar a integral e o PR #269. Instalação e boot no aceite final.",
+  "updatedAt": "2026-11-29"
 }

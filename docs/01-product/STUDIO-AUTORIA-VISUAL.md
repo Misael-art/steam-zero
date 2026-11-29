@@ -403,3 +403,24 @@ vídeo. QtMultimedia ausente, erro de decodificação ou falta de saída de áud
 aparecem como indisponibilidade na prévia.
 
 Instalação do SteamZero, boot e prova física permanecem no aceite final.
+
+## Menus e índice da Jornada no Launcher
+
+Na Jornada, escolha **Conexões deste menu** como fonte. Cada conexão
+**Navegar** acionada pelo evento de rota vira uma linha, com o rótulo e a
+ordem definidos no mapa. A linha só abre a conexão que a originou.
+Menus de jogos usam a biblioteca pública e os filtros gravados na Jornada.
+
+O Launcher abre diretamente a cena salva de menus com essa fonte e de
+menus com um índice autorado. Clique sobre um título de navegação ou
+selecione-o com as setas e pressione **Enter**. A visualização **Lista**
+continua disponível e abre os mesmos destinos. Nos jogos, **PgUp/PgDn**
+percorrem as iniciais do resultado inteiro. **Esc** fecha a letra quando
+ela está visível. O próximo **Esc** volta ao menu anterior e restaura a
+seleção que abriu a rota.
+
+No atalho de desenvolvimento do Aeon Nox, o Launcher usa as revisões salvas
+no Studio e um catálogo isolado em modo de leitura. Capas e vídeos são
+consultados no acervo local. Os arquivos do acervo não entram no ZIP da
+Jornada. As opções de configuração RetroFE têm rótulos informativos na
+prévia do Studio.

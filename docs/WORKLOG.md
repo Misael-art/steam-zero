@@ -16447,3 +16447,55 @@ registro dessa plataforma no catálogo local. Passaram 139 testes focados
 em fonte, os gates estáticos e o catálogo. A integral fica pendente de
 admissão pelo Fôlego. O PR #269 permanece em `c78acaad` até o checkpoint
 de envio. Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-29 — Menus e índice do Aeon Nox no Launcher
+
+| Item | Prova em fonte |
+| --- | --- |
+| Rota por linha da Jornada salva | Testes do runtime e de Qt cobrem projeção em ordem, clique, Enter, rejeição de conexão incompatível e retorno ao item de origem |
+| Categorias, plataformas e índice do Aeon Nox | Atalho do Launcher, ponte real e Qt 6.12 offscreen em 1024×576. Main → Coleções → Explorar plataformas → Marcas → Nintendo → NES. PgUp e PgDn atravessam a posição 64. Esc fecha a letra e depois volta ao item de origem |
+| Catálogo e pacote local | 1.588 registros no catálogo de desenvolvimento. O NES apresenta 130 jogos e a composição renderiza capas e quadro de vídeo. O ZIP privado reabre em perfil vazio com 71 cenas, 136 menus e 476 conexões |
+
+A rodada focada ampliada teve 146 aprovações e uma falha de clique no
+inspetor de recorte. A repetição isolada passou nesse teste e nos cinco
+testes da Jornada do Launcher. A biblioteca do atalho é somente leitura e o
+acervo permanece fora do ZIP. WiiWare segue sem destino publicado. A suíte
+integral e o checkpoint de envio ao PR #269 seguem pendentes. Instalação
+e boot ficam para o aceite final.
+
+A inspeção da captura revelou contraste insuficiente nos controles de
+navegação do Launcher. A posição dos controles também cobria o contador
+do tema. A primeira execução integral foi interrompida para corrigir a UI.
+Após a correção, os cinco testes da Jornada do Launcher passaram novamente,
+incluindo a troca entre cena e lista sem perder a seleção.
+
+A nova integral, iniciada pelo launcher participante com um job, foi
+interrompida a 19% por RAM disponível abaixo da reserva e paginação ativa.
+O resultado parcial foi de 1.415 aprovações, 46 testes pulados e uma falha
+visual conhecida no importador ES-DE compacto. A comparação repetiu os
+mesmos 5.118 pixels divergentes do Qt local. O estado XDG passou na
+verificação antes e depois. O lote permanece local e o PR segue aguardando
+os gates de fechamento.
+
+## 2026-11-29 — Referências visuais dos diálogos ES-DE e RetroFE
+
+O Qt 6.12.0 do host reproduziu as diferenças conhecidas de 5.118 pixels
+no ES-DE e 6.698 no RetroFE. Rodei os mesmos testes em um namespace de
+montagem local com Qt 6.11.2, FreeType 2.14.3 e HarfBuzz 14.4.0 extraídos
+de pacotes assinados. O SHA-256 de `qml` coincidiu com o lock do CI.
+O Fontconfig 2:2.18.3-2 do host também coincide com o lock.
+
+A diferença restante fica exclusivamente no rótulo do botão de ZIP
+(`Importar pacote` → `Importar tema ZIP`, de `630cca96`). Renderizar
+temporariamente o texto anterior dentro do namespace fez os dois
+testes passarem com as referências antigas. As cinco referências do
+ES-DE e quatro do RetroFE agora registram o rótulo atual. Gestos,
+geometria e comparação exata continuam cobertos pelo mesmo teste.
+
+No Qt 6.11.2, passaram 35 testes focados dos diálogos e da Jornada do
+Launcher, com verificação de estado XDG antes e depois. Gates estáticos
+e status também passaram. O código do Launcher foi preservado em
+`7d54415a` e as nove referências de captura em `e3ffbf41`, como
+checkpoints locais. A admissão da integral recusou a carga por
+paginação ativa e RAM insuficiente após o pico estimado. O PR #269
+segue em `c78acaad` até a execução integral e o checkpoint de envio.

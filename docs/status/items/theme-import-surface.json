@@ -17,7 +17,7 @@
     "tests/integration/test_esde_import_dialog_compact.py",
     "tests/qml/golden/import-dialogs/esde"
   ],
-  "scopeDigest": "90ffb7eb297003932bc7637019c48414fb715b874d24d8d571f4ec15a590deb4",
+  "scopeDigest": "989b9f1308c7ae680a052f2b20236fd0745ecc07f73393e5d6d8f042c330b6e4",
   "dependsOn": [
     "SZ-THEME-STUDIO"
   ],
