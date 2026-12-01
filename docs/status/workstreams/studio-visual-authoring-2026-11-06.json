@@ -45,7 +45,8 @@
     "src/steamzero/ui/qml/sceneTransform.js",
     "src/steamzero/adapters/controller_board.py",
     "src/steamzero/ui/qml/launcher/LauncherControllerBoard.qml",
-    "tests/unit/test_controller_board.py"
+    "tests/unit/test_controller_board.py",
+    "src/steamzero/adapters/save_journal.py"
   ],
   "sharedPaths": [
     "src/steamzero/domain/experience_journey.py",
@@ -84,8 +85,17 @@
     "src/steamzero/ui/qml/launcher/LauncherSessionOverlay.qml",
     "tests/qml/launcher/check_launcher_session_overlay_trigger.qml",
     "docs/status/items/controls-input-profiles.json",
-    "src/steamzero/ui/qml/MediaMultiEffectRenderer.qml"
+    "src/steamzero/ui/qml/MediaMultiEffectRenderer.qml",
+    "src/steamzero/adapters/session_peripherals.py",
+    "src/steamzero/domain/save_states.py",
+    "src/steamzero/ui/qml/launcher/LauncherSaveStateGallery.qml",
+    "tests/qml/launcher/check_launcher_save_state_gallery.qml",
+    "src/steamzero/adapters/session_overlay.py",
+    "src/steamzero/schemas/session-save-state-v1.schema.json",
+    "tests/integration/test_launcher_app.py",
+    "tests/unit/test_session_peripherals.py",
+    "docs/status/items/aura-save-state-gallery.json"
   ],
-  "nextAction": "Suite integral em Qt 6.11.2 e checkpoint no PR #269. A prova de fonte cobre rotação, espelho, ação visual, desfoque de 2 segundos e repetição do logo. Instalação e boot no aceite final.",
+  "nextAction": "Retomar a integral e atualizar o PR #269. Visão padrão e composição de saves provadas em fonte. Confirmar miniaturas, retomada e foco durante emulação na prova física do aceite final.",
   "updatedAt": "2026-12-01"
 }

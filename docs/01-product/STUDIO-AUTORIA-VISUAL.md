@@ -494,3 +494,33 @@ para a reserva USB mantêm suas preferências no painel, com a atribuição
 efetiva a cargo do emulador. A porta ativa no emulador, a troca de porta
 com um jogo já aberto e a sobreposição física sobre o jogo dependem
 de integração e prova próprias.
+
+## Jornada de saves
+
+Com o Launcher em foco durante uma sessão, use **Ctrl+Shift+J** ou abra
+**Salvar estado** ou **Carregar estado** no painel da sessão. A visão
+padrão mostra uma lista à esquerda e a captura do checkpoint selecionado
+à direita, quando o adapter publica a imagem. Favoritos vêm primeiro e
+os demais cartões aparecem do mais recente ao mais antigo. **F** alterna
+o favorito, **F2** grava e **Marcações** permite escolher uma categoria
+e escrever uma nota. As anotações são privadas e vinculadas à versão do
+slot daquele jogo.
+
+No RetroArch Flatpak gerenciado, **Gravar** usa o próximo slot livre
+acima dos checkpoints existentes. **Retomar** preserva o momento atual
+em outro slot antes de pedir que o emulador carregue o checkpoint
+escolhido. A retomada permanece bloqueada se o slot selecionado mudou,
+se a gravação de segurança falhou ou se não há slot livre. Nessa visão,
+os slots existentes não são sobrescritos nem removidos automaticamente.
+O adapter publica a miniatura nativa quando o arquivo é disponibilizado.
+A solicitação de carregamento passa pelo adapter de sessão existente.
+
+No Studio, crie uma Cena e use as fontes **Saves** do inspetor em
+camadas de texto e imagem. Disponha captura, jogo, checkpoint, data,
+tempo observado, marcação e nota nas posições desejadas. As ações da
+camada incluem gravar, retomar, navegar entre checkpoints e alternar
+favorito. **Prévia de saves** usa dados de exemplo e alterna entre
+**Visão do tema** e **Visão padrão**. Salve a Cena e associe-a em
+**Jornada → Etapas → Saves → Usar cena**. O ZIP leva a composição e
+os vínculos. Arquivos de save, miniaturas reais, favoritos e notas
+continuam no perfil de execução.

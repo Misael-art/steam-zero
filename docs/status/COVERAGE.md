@@ -7,7 +7,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 
 | ID | Arquivos no escopo | Evidencias | Aprovadas | Verificacao | Observacao |
 |---|---|---|---|---|---|
-| SZ-AGG-ADAPTERS | 140 | 5 | 0 | none | custodia declarada; nenhuma capacidade provada |
+| SZ-AGG-ADAPTERS | 141 | 5 | 0 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-AGG-ASSETS | 10 | 0 | 0 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-AGG-CORE | 45 | 2 | 1 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-AGG-DOMAIN | 126 | 2 | 0 | none | custodia declarada; nenhuma capacidade provada |
@@ -33,7 +33,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-AURA-PLATFORM-MEDIA-SCOPE | 3 | 2 | 2 | unit |  |
 | SZ-AURA-RETROFE-MEDIA-INGESTION | 9 | 4 | 2 | hw |  |
 | SZ-AURA-RICH-MEDIA-PROJECTION | 9 | 6 | 3 | hw |  |
-| SZ-AURA-SAVE-STATE-GALLERY | 22 | 20 | 12 | dev |  |
+| SZ-AURA-SAVE-STATE-GALLERY | 23 | 21 | 13 | dev |  |
 | SZ-AURA-SEARCH-CONTRACT | 5 | 13 | 5 | dev |  |
 | SZ-AURA-SESSION-OSD | 48 | 28 | 11 | dev |  |
 | SZ-AURA-UI | 16 | 15 | 7 | unit |  |
@@ -105,7 +105,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-RETROARCH-FLATPAK-PRESERVATION | 3 | 5 | 3 | dev |  |
 | SZ-ROADMAP-CONTINUATION | 121 | 43 | 15 | dev |  |
 | SZ-SHARPEMU-COMPONENT-SMOKE-CONTRACT | 3 | 1 | 1 | unit |  |
-| SZ-STUDIO-VISUAL-AUTHORING | 95 | 27 | 27 | dev |  |
+| SZ-STUDIO-VISUAL-AUTHORING | 97 | 28 | 28 | dev |  |
 | SZ-SYSTEM-DIAGNOSTICS-GUIDANCE | 5 | 9 | 4 | dev |  |
 | SZ-TEST-STATE-ISOLATION | 4 | 9 | 8 | dev |  |
 | SZ-THEME-ENGINE | 248 | 94 | 67 | dev |  |
@@ -118,4 +118,4 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-UI-PACKAGED-ICONS | 57 | 4 | 2 | unit |  |
 | SZ-V2-HARMONIZED-FUNCTIONAL-RELEASE | 2 | 1 | 0 | none |  |
 
-Arquivos em `src/`: **661**. Sob agregador apenas, sem item de capacidade: **267** (40%). Esse numero e o tamanho real do runtime que tem dono declarado e nenhuma capacidade provada; ele deve cair conforme recortes viram itens proprios, e subir e sinal de codigo novo entrando sem capacidade declarada.
+Arquivos em `src/`: **662**. Sob agregador apenas, sem item de capacidade: **267** (40%). Esse numero e o tamanho real do runtime que tem dono declarado e nenhuma capacidade provada; ele deve cair conforme recortes viram itens proprios, e subir e sinal de codigo novo entrando sem capacidade declarada.

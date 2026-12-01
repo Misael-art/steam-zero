@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "50356ca3251e6d5aefaa4bd12d64532b85d6d2ef772ac6d3c88bfc33cced6a03",
+  "scopeDigest": "6187f53f9c97438997408d454b767447cc304317e5761253eda6a5fc0381b1dd",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -70,7 +70,9 @@
     "tests/unit/test_journey_studio.py",
     "src/steamzero/ui/qml/launcher/LauncherSessionOverlay.qml",
     "tests/qml/launcher/check_launcher_session_overlay_trigger.qml",
-    "src/steamzero/ui/qml/MediaMultiEffectRenderer.qml"
+    "src/steamzero/ui/qml/MediaMultiEffectRenderer.qml",
+    "src/steamzero/ui/qml/launcher/LauncherSaveStateGallery.qml",
+    "tests/qml/launcher/check_launcher_save_state_gallery.qml"
   ],
   "dependsOn": [
     "SZ-THEME-STUDIO",
@@ -280,9 +282,15 @@
       "reference": "tests/integration/test_launcher_authored_scene.py",
       "command": "Launcher em fonte resolve a revisão salva com espelho, ação tipada e loop. A prova QML da Jornada confirma que o próximo menu aceita entrada enquanto a cena anterior conclui a saída.",
       "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_studio_scene_authoring_e2e.py",
+      "command": "Qt 6.11.2 em fonte. Cena autorada com campo de nota, captura disponível para vínculo, prévia sintética pelo renderer comum, alternância para a visão padrão e remapeamento da etapa Saves no ZIP.",
+      "result": "passed"
     }
   ],
-  "nextAction": "Retomar a integral em Qt 6.11.2 quando houver margem e atualizar o PR #269. Instalação, boot e prova física no aceite final.",
+  "nextAction": "Retomar a integral em Qt 6.11.2 e atualizar o PR #269 quando houver margem. Janelas do emulador, confirmação física da retomada, instalação e boot no aceite final.",
   "activeWorkstreams": [
     "WS-2026-11-STUDIO-VISUAL-AUTHORING"
   ],

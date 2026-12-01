@@ -16,7 +16,7 @@
     "tests/unit/test_session_peripherals.py",
     "docs/09-operations/evidence/2026-09-20-aura-multidisc-physical"
   ],
-  "scopeDigest": "e319d52488f7e9175b88fd36defa0197ada910bd03e6e068ed7fd17fc613e42c",
+  "scopeDigest": "ba4f52b29691213e5d5e47fdc413cfd01349a8532243bacd1b9ca619f5fb53a2",
   "dependsOn": [
     "SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION",
     "SZ-AURA-SESSION-OSD"

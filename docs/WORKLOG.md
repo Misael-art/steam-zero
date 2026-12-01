@@ -16585,3 +16585,17 @@ O renderer de software manteve a imagem e reportou o efeito parcial.
 Gates estáticos e estado XDG preservados. A integral e o envio ao PR #269
 aguardam margem de RAM e fim da paginação ativa. Instalação, boot e
 prova física seguem no aceite final.
+
+## 2026-12-01 — Jornada de saves e visão autorada
+
+| Entrega | Commit | Prova em fonte |
+| --- | --- | --- |
+| Fontes, ações e prévia de saves no Studio | `bde6c63e` | Nota do checkpoint e troca para a visão padrão pelo Qt. Exportação e reimportação preservam a etapa Saves. |
+| Galeria padrão e proteção antes de carregar | `568cf382` | Ponte autenticada guarda favoritos e notas por versão, recusa checkpoint obsoleto e só despacha o load após novo save observado. Repetir o pedido não cria outra gravação. |
+
+Passaram 127 testes focados no Qt 6.11.2 e 89 verificações na rechecagem
+do adaptador, Launcher e galeria após ajuste de estabilização. Ruff,
+formatação, mypy, fronteiras, independência, lock, matriz e status passaram.
+Estado XDG preservado. Nenhum emulador foi instalado ou aberto. A
+retomada em jogo real, a instalação e o boot ficam para o aceite final.
+A integral e o envio ao PR #269 aguardam folga de RAM e fim da paginação.

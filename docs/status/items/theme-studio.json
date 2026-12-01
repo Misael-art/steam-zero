@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "packaged",
-  "scopeDigest": "8c8cfd6232ebaaa472850ba3fd12fc06c9bd168106fb2091754c2096bd7f8fdd",
+  "scopeDigest": "749d604cf65b5dedab32686aeaaf7dbaab4b9aece6678ba6d0eaa66a21baa908",
   "scopePaths": [
     "docs/09-operations/evidence/2026-09-01-ux-release-audit-rerun",
     "docs/09-operations/evidence/2026-09-07-theme-studio-contrast",
