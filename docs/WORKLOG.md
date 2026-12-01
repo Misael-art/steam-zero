@@ -16514,3 +16514,27 @@ disco e usou os módulos multimídia da mesma versão. Os vinte testes do
 daemon passaram após corrigir o dono visível do temporário. O estado
 XDG foi preservado na integral. O checkpoint de envio reutiliza o PR
 #269. Instalação e boot ficam para o aceite final.
+
+## 2026-12-01 — Inspetor compacto e provisão sem cópia Flatpak
+
+No PR #269, sete jobs passaram e o gate visual falhou no primeiro clique
+de alinhamento de texto do Studio. A correção calcula a rolagem pelo
+viewport real e dá aos botões de tipografia largura limitada e altura
+mínima. A prova espera pelo ponto clicável, envia o clique real e
+confere o sinal e o estilo persistido. Passaram 18 testes no Qt 6.11.2
+incluindo o E2E do Studio e o estado dos cards de emulação.
+
+O executor oficial verifica todos os escopos Flatpak antes de criar um
+deployment no perfil do usuário. Recusa um segundo deployment do
+mesmo ID e recusa a instalação quando o inventário falha. Os testes
+com executor simulado também verificam a primeira instalação e o
+escopo das mutações. Passaram 146 testes focados da Central, Flatpak e
+lifecycle. Foi usado inventário somente leitura no host. Nenhum
+emulador foi executado, instalado ou removido. Instalação do SteamZero
+e boot ficam para o aceite final.
+
+Checkpoints locais: `95b04d6e` (inspetor) e `e76a52fd` (Flatpak).
+Ruff, formatação, mypy, fronteiras, independência, lock de componentes,
+matriz e status passaram. A integral deste lote aguarda margem.
+A admissão detectou carga Python concorrente, paginação e RAM abaixo
+da reserva após o pico. O checkpoint do PR continua em `c588cc2b`.

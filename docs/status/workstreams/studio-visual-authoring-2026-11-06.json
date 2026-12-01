@@ -71,8 +71,10 @@
     "src/steamzero/ui/qml/StudioSceneTimeline.qml",
     "src/steamzero/ui/qml/SceneMediaPlayer.qml",
     "tests/qml/golden/import-dialogs/esde",
-    "tests/qml/golden/import-dialogs/retrofe"
+    "tests/qml/golden/import-dialogs/retrofe",
+    "src/steamzero/adapters/flatpak.py",
+    "tests/unit/test_flatpak.py"
   ],
-  "nextAction": "Acompanhar o CI do PR #269 no SHA enviado. Integral de a153c8d5 verde no Qt 6.11.2: 7.445 aprovados, 48 pulados e 85,98% de cobertura. Instalação e boot no aceite final.",
-  "updatedAt": "2026-11-29"
+  "nextAction": "Assunção em c588cc2b. Inspetor compacto e proteção contra duplicação Flatpak verificados em fonte. Gate integral e checkpoint no PR #269 pendentes. Instalação e boot no aceite final.",
+  "updatedAt": "2026-12-01"
 }

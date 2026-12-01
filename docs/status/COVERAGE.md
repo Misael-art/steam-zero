@@ -47,7 +47,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-EMULATION-HIGH-END-RUNTIME-READINESS | 5 | 8 | 3 | unit |  |
 | SZ-EMULATION-KEYS-IMPORT-UNIFICATION | 1 | 1 | 0 | none |  |
 | SZ-EMULATION-LONG-OPERATIONS | 28 | 21 | 14 | dev |  |
-| SZ-EMULATION-M10 | 6 | 3 | 2 | vm |  |
+| SZ-EMULATION-M10 | 6 | 4 | 3 | vm |  |
 | SZ-EMULATION-PLATFORM-CONTEXT | 3 | 5 | 2 | unit |  |
 | SZ-EMULATION-PLATFORM-SCOPE | 2 | 9 | 5 | unit |  |
 | SZ-EMULATION-REAL-DUMP-VALIDATION | 107 | 42 | 18 | hw |  |
@@ -105,7 +105,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-RETROARCH-FLATPAK-PRESERVATION | 3 | 5 | 3 | dev |  |
 | SZ-ROADMAP-CONTINUATION | 121 | 43 | 15 | dev |  |
 | SZ-SHARPEMU-COMPONENT-SMOKE-CONTRACT | 3 | 1 | 1 | unit |  |
-| SZ-STUDIO-VISUAL-AUTHORING | 92 | 22 | 22 | dev |  |
+| SZ-STUDIO-VISUAL-AUTHORING | 92 | 23 | 23 | dev |  |
 | SZ-SYSTEM-DIAGNOSTICS-GUIDANCE | 5 | 9 | 4 | dev |  |
 | SZ-TEST-STATE-ISOLATION | 4 | 9 | 8 | dev |  |
 | SZ-THEME-ENGINE | 248 | 94 | 67 | dev |  |
