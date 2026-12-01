@@ -1116,3 +1116,20 @@ def test_mixed_distribution_counts_a_complete_subtree_once() -> None:
     with pytest.raises(sa.SceneAuthoringError, match="bloqueadas"):
         session.distribute(ids, "x", "21:9", keep_groups=True)
     assert session.document == locked
+
+
+def test_save_stage_bindings_describe_selected_checkpoint_without_private_paths() -> None:
+    studio, master, _ = _session()
+    label = studio.add_text("Nenhuma gravação", 0.1, 0.1)
+    image = studio.drop_master(master, 0.3, 0.4)
+    studio.set_content(label, {"field": "saveNote", "action": "checkpoint-resume"})
+    studio.set_content(image, {"field": "saveThumbnail"})
+    saved = sa.parse(sa.serialize(studio.document))
+    elements = sa.compile_scene(saved, "scene-1", str)["scene"]["views"][0]["elements"]
+    assert elements[0]["binding"] == {"source": "save", "field": "saveNote", "valueType": "string"}
+    assert elements[0]["sceneAction"] == "checkpoint-resume"
+    assert elements[1]["contextualImage"] == {
+        "source": "save",
+        "field": "saveThumbnail",
+        "valueType": "string",
+    }

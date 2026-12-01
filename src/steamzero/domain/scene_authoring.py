@@ -100,7 +100,21 @@ SCENE_TEXT_FIELDS = {
 SCENE_CONTEXT_TEXT = ("indexLetter", "selectionPosition")
 CONTROLLER_NAMES = tuple(f"controllerP{player}Name" for player in range(1, 9))
 CONTROLLER_ICONS = tuple(f"controllerP{player}Icon" for player in range(1, 9))
-SCENE_ACTIONS = ("select", "play", "back", "retry", "open-saves", "open-controllers")
+SAVE_TEXT_FIELDS = ("saveGame", "saveSlot", "saveDate", "savePlaytime", "saveMarker", "saveNote")
+SAVE_IMAGE_FIELD = "saveThumbnail"
+SCENE_ACTIONS = (
+    "select",
+    "play",
+    "back",
+    "retry",
+    "open-saves",
+    "open-controllers",
+    "checkpoint-new",
+    "checkpoint-resume",
+    "checkpoint-previous",
+    "checkpoint-next",
+    "checkpoint-favorite",
+)
 _COLOR = re.compile(r"^#[0-9a-f]{6}$")
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
@@ -230,13 +244,24 @@ def authoring_controls() -> dict[str, Any]:
             for name in (*_IMAGE_CATEGORIES, "audio", "video", "font")
         ],
         "content": {
-            "fields": [*SCENE_TEXT_FIELDS, *SCENE_CONTEXT_TEXT, *CONTROLLER_NAMES],
-            "imageFields": [*sorted(IMAGE_MEDIA_FIELDS), *CONTROLLER_ICONS],
+            "fields": [
+                *SCENE_TEXT_FIELDS,
+                *SCENE_CONTEXT_TEXT,
+                *CONTROLLER_NAMES,
+                *SAVE_TEXT_FIELDS,
+            ],
+            "imageFields": [*sorted(IMAGE_MEDIA_FIELDS), *CONTROLLER_ICONS, SAVE_IMAGE_FIELD],
             "coverOffsets": list(range(-MAX_COVER_OFFSET, MAX_COVER_OFFSET + 1)),
             "titleOffsets": list(range(-MAX_COVER_OFFSET, MAX_COVER_OFFSET + 1)),
             "actions": list(SCENE_ACTIONS),
             "example": {
                 "title": "Meridiano Boreal",
+                "saveGame": "Meridiano Boreal",
+                "saveSlot": "Checkpoint 3",
+                "saveDate": "01/12/2026 18:42",
+                "savePlaytime": "42 min",
+                "saveMarker": "Chefe",
+                "saveNote": "Entrada da fortaleza",
                 "indexLetter": "M",
                 "selectionPosition": "3 / 12",
                 "platformName": "Amiga",
@@ -292,8 +317,8 @@ def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
     if not isinstance(raw, Mapping) or set(raw) - {"field", "action", "coverOffset", "titleOffset"}:
         raise SceneAuthoringError("conteúdo da camada inválido")
     fields = {
-        "text": (*SCENE_TEXT_FIELDS, *SCENE_CONTEXT_TEXT, *CONTROLLER_NAMES),
-        "image": (*IMAGE_MEDIA_FIELDS, *CONTROLLER_ICONS),
+        "text": (*SCENE_TEXT_FIELDS, *SCENE_CONTEXT_TEXT, *CONTROLLER_NAMES, *SAVE_TEXT_FIELDS),
+        "image": (*IMAGE_MEDIA_FIELDS, *CONTROLLER_ICONS, SAVE_IMAGE_FIELD),
         "video": ("videoUrl",),
     }.get(kind, ())
     actions = SCENE_ACTIONS if kind in VISUAL_LAYERS else ()
@@ -2635,7 +2660,13 @@ def compile_scene(
                 }
             if media_field := content.get("field"):
                 element["contextualImage"] = {
-                    "source": "controllers" if media_field in CONTROLLER_ICONS else "item",
+                    "source": (
+                        "controllers"
+                        if media_field in CONTROLLER_ICONS
+                        else "save"
+                        if media_field == SAVE_IMAGE_FIELD
+                        else "item"
+                    ),
                     "field": media_field,
                     "valueType": "string",
                 }
@@ -2677,6 +2708,8 @@ def compile_scene(
                         if field in SCENE_CONTEXT_TEXT
                         else "controllers"
                         if field in CONTROLLER_NAMES
+                        else "save"
+                        if field in SAVE_TEXT_FIELDS
                         else "item"
                     ),
                     "field": field,

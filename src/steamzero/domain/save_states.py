@@ -78,6 +78,8 @@ class SaveStateGallery:
     load_available: bool
     reason: str
     entries: tuple[SaveStateEntry, ...]
+    next_slot: int | None = None
+    checkpoints: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -88,6 +90,8 @@ class SaveStateGallery:
             "loadAvailable": self.load_available,
             "reason": self.reason,
             "entries": [entry.to_dict() for entry in self.entries],
+            **({"nextSlot": self.next_slot} if self.next_slot is not None else {}),
+            **({"checkpoints": True} if self.checkpoints else {}),
         }
 
 
@@ -154,6 +158,7 @@ def resolve_save_state_gallery(
     if raw_state == "empty" and not reason:
         reason = "Nenhum save-state foi criado para esta sessão."
     available = raw_state in {"ready", "degraded"}
+    next_slot = raw.get("nextSlot")
     return SaveStateGallery(
         state=raw_state,
         available=available,
@@ -161,6 +166,15 @@ def resolve_save_state_gallery(
         load_available=load_available and any(entry.available for entry in entries),
         reason=reason,
         entries=tuple(entries),
+        checkpoints="nextSlot" in raw,
+        next_slot=next_slot
+        if (
+            save_available
+            and type(next_slot) is int
+            and 0 <= next_slot <= 999
+            and not any(entry.slot == next_slot for entry in entries)
+        )
+        else None,
     )
 
 

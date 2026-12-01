@@ -1840,6 +1840,33 @@ Item {
             runtime.reducedMotion = true
             tryCompare(runtimeImage, "timelineBlur", 0)
         }
+
+        function test_28_custom_save_presentation_and_default_preview() {
+            const editor = loader.item
+            editor.edit("add-scene", {name: "Minha visão de saves"})
+            tryVerify(() => !editor.busy && editor.currentScene.name === "Minha visão de saves")
+            editor.edit("add-text", {text: "Sem checkpoint", x: 0.1, y: 0.25})
+            tryVerify(() => !editor.busy && editor.selectedLayer?.kind === "text")
+            editor.edit("set-content", {layerId: editor.selectedLayer.id, content: {field: "saveNote"}})
+            tryVerify(() => !editor.busy && editor.selectedLayer?.content?.field === "saveNote")
+            mouseClick(reveal(find("scenePreviewCheckpoints")))
+            const dialog = find("sceneCheckpointPreviewDialog")
+            tryVerify(() => dialog.opened && !!dialog.compiledView)
+            const shelf = findChild(dialog.contentItem, "sceneCheckpointPreviewShelf") || dialog.contentItem
+            let scene = null
+            tryVerify(() => {
+                scene = findChild(shelf, "saveAuthoredScene")
+                return scene?.elementAt(0)?.text === "Entrada da fortaleza"
+            })
+            const toggle = findChild(shelf, "saveTogglePresentation")
+            mouseClick(toggle)
+            tryVerify(() => !shelf.useAuthoredScene && findChild(shelf, "saveCheckpointList").visible)
+            compare(shelf.selectedEntry.slot, 3)
+            mouseClick(findChild(shelf, "saveNewCheckpoint"))
+            tryVerify(() => shelf.message.includes("Gravar"))
+            compare(shelf.entries.length, 2)
+            dialog.close()
+        }
     }
     Component { id: creativeActionSpy; SignalSpy { signalName: "sceneActionRequested" } }
 }

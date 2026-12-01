@@ -15,6 +15,7 @@ import QtQuick.Layouts
 import QtQuick.Dialogs
 import QtQuick.Window
 import "sceneTransform.js" as SceneTransform
+import "launcher" as LauncherUi
 
 Item {
     id: editor
@@ -672,6 +673,7 @@ Item {
         call("studio.scene.transact", {sessionId: snapshot.sessionId,
              operation: "preview-motion", payload: {}}, function(result) {
             if (timeline.visible) timeline.preview = result
+            if (checkpointPreview.visible) checkpointPreview.compiledView = result.view
         })
     }
 
@@ -714,6 +716,18 @@ Item {
         case "retry": return qsTr("Tentar novamente")
         case "open-saves": return qsTr("Abrir partidas salvas")
         case "open-controllers": return qsTr("Abrir painel de controles")
+        case "saveGame": return qsTr("Saves · Nome do jogo")
+        case "saveSlot": return qsTr("Saves · Checkpoint selecionado")
+        case "saveDate": return qsTr("Saves · Data e hora")
+        case "savePlaytime": return qsTr("Saves · Tempo de jogo")
+        case "saveMarker": return qsTr("Saves · Marcação")
+        case "saveNote": return qsTr("Saves · Nota")
+        case "saveThumbnail": return qsTr("Saves · Captura")
+        case "checkpoint-new": return qsTr("Gravar checkpoint")
+        case "checkpoint-resume": return qsTr("Retomar checkpoint")
+        case "checkpoint-previous": return qsTr("Checkpoint anterior")
+        case "checkpoint-next": return qsTr("Próximo checkpoint")
+        case "checkpoint-favorite": return qsTr("Alternar favorito")
         default: return key
         }
     }
@@ -2738,6 +2752,17 @@ Item {
                             onClicked: timeline.open()
                         }
 
+                        Button {
+                            objectName: "scenePreviewCheckpoints"
+                            text: qsTr("Prévia de saves")
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            visible: editor.layers.some(layer => layer.content?.field?.startsWith("save")
+                                || layer.content?.action?.startsWith("checkpoint-"))
+                            enabled: !editor.busy
+                            onClicked: checkpointPreview.open()
+                        }
+
                         Label { text: qsTr("Ação ao ativar"); visible: !!editor.selectedLayer && editor.selectedLayer.kind !== "audio"; color: editor.mutedColor }
                         ComboBox {
                             objectName: editor.selectedLayer?.kind === "text" ? "sceneTextAction" : "sceneVisualAction"
@@ -3568,6 +3593,60 @@ Item {
                     editor.apply(result)
                     if (timeline.visible) editor.previewMotion()
                 })
+        }
+    }
+
+    ThemedDialog {
+        id: checkpointPreview
+        objectName: "sceneCheckpointPreviewDialog"
+        title: qsTr("Prévia de saves · dados de exemplo")
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(editor.width - 32, 980)
+        height: Math.min(editor.height - 32, 670)
+        property var compiledView: null
+        surfaceColor: editor.surfaceColor
+        raisedColor: editor.raisedColor
+        borderColor: editor.borderColor
+        textColor: editor.textColor
+        mutedColor: editor.mutedColor
+        accentColor: editor.accentColor
+        onOpened: {
+            const art = editor.layers.find(layer => layer.kind === "image" && editor.masterUrl(layer.mediaId))
+            const capture = art ? editor.masterUrl(art.mediaId) : ""
+            previewShelf.setModel({
+                state: "ready", checkpoints: true, nextSlot: 4,
+                saveAvailable: true, loadAvailable: true, annotationsEditable: true,
+                entries: [
+                    {slot: 3, checkpointId: "demo-3", timestamp: "2026-12-01T18:42:00",
+                     thumbnailUrl: capture, available: true, favorite: true, marker: "boss",
+                     note: qsTr("Entrada da fortaleza"), playtimeSeconds: 2520, compatibility: "native"},
+                    {slot: 2, checkpointId: "demo-2", timestamp: "2026-12-01T18:19:00",
+                     available: true, marker: "discovery", playtimeSeconds: 1140, compatibility: "native"}
+                ]
+            })
+            previewShelf.openGallery("loadState")
+            previewShelf.message = ""
+            editor.previewMotion()
+        }
+        onClosed: compiledView = null
+        contentItem: LauncherUi.LauncherSaveStateGallery {
+            id: previewShelf
+            objectName: "sceneCheckpointPreviewShelf"
+            gameTitle: qsTr("Meridiano Boreal")
+            theme: checkpointPreview.compiledView ? {compiledScene: {views: [checkpointPreview.compiledView]}} : null
+            authoringEnabled: true
+            accessibility: ({reducedMotion: editor.reducedMotion, visualScale: editor.visualScale})
+            onSlotRequested: (action, slot) => {
+                message = action === "newCheckpoint" ? qsTr("Prévia da ação Gravar")
+                    : qsTr("Prévia da ação Retomar checkpoint %1").arg(slot)
+            }
+            onAnnotationRequested: (identity, changes) => {
+                setModel(Object.assign({}, model, {
+                    entries: entries.map(row => row.checkpointId === identity ? Object.assign({}, row, changes) : row)
+                }))
+            }
+            onCloseRequested: checkpointPreview.close()
         }
     }
 

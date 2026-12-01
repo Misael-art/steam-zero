@@ -118,6 +118,16 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
         },
     )
     assert staged["document"]["schemaVersion"] == 3
+    staged = post(
+        "/journey/studio/transact",
+        operation="set-stage-appearance",
+        payload={
+            "sessionId": session_id,
+            "expectedGeneration": staged["generation"],
+            "stageId": "saves",
+            "appearance": {"mode": "authored-scene", "projectId": project_id, "sceneId": "scene-1"},
+        },
+    )
     post(
         "/journey/studio/transact",
         operation="set-menu-appearance",
@@ -162,7 +172,10 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     appearance = copied["document"]["menus"][0]["appearance"]
     copied_id = appearance["projectId"]
     assert copied_id != project_id
-    assert copied["document"]["sessionStages"] == [{"stageId": "bezel", "appearance": appearance}]
+    assert copied["document"]["sessionStages"] == [
+        {"stageId": "bezel", "appearance": appearance},
+        {"stageId": "saves", "appearance": appearance},
+    ]
     assert receiver.scene_studio.load(copied_id)["document"] == saved
     assert saved["scenes"][0]["groups"] == grouped["document"]["scenes"][0]["groups"]
     assert receiver.scene_studio.master_path(master).read_bytes() == data
