@@ -120,6 +120,15 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     assert staged["document"]["schemaVersion"] == 3
     staged = post(
         "/journey/studio/transact",
+        operation="set-stage-bezel-from-scene",
+        payload={
+            "sessionId": session_id,
+            "expectedGeneration": staged["generation"],
+            "enabled": True,
+        },
+    )
+    staged = post(
+        "/journey/studio/transact",
         operation="set-stage-appearance",
         payload={
             "sessionId": session_id,
@@ -173,7 +182,7 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     copied_id = appearance["projectId"]
     assert copied_id != project_id
     assert copied["document"]["sessionStages"] == [
-        {"stageId": "bezel", "appearance": appearance},
+        {"stageId": "bezel", "appearance": appearance, "bezelFromScene": True},
         {"stageId": "saves", "appearance": appearance},
     ]
     assert receiver.scene_studio.load(copied_id)["document"] == saved

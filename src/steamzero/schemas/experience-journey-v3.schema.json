@@ -569,6 +569,8 @@
           "minLength": 1,
           "maxLength": 80
         },
+        "inheritFilters": {"type": "boolean"},
+        "excludeSelectedGame": {"type": "boolean"},
         "bindings": {
           "type": "array",
           "maxItems": 32,
@@ -681,6 +683,7 @@
             }
           ]
         },
+        "bezelFromScene": {"type": "boolean"},
         "bezelResource": {
           "type": "string",
           "maxLength": 256,

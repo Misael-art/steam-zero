@@ -102,6 +102,7 @@ CONTROLLER_NAMES = tuple(f"controllerP{player}Name" for player in range(1, 9))
 CONTROLLER_ICONS = tuple(f"controllerP{player}Icon" for player in range(1, 9))
 SAVE_TEXT_FIELDS = ("saveGame", "saveSlot", "saveDate", "savePlaytime", "saveMarker", "saveNote")
 SAVE_IMAGE_FIELD = "saveThumbnail"
+STAGE_TEXT_FIELDS = ("stageGameTitle", "stageMessage")
 SCENE_ACTIONS = (
     "select",
     "play",
@@ -249,6 +250,7 @@ def authoring_controls() -> dict[str, Any]:
                 *SCENE_CONTEXT_TEXT,
                 *CONTROLLER_NAMES,
                 *SAVE_TEXT_FIELDS,
+                *STAGE_TEXT_FIELDS,
             ],
             "imageFields": [*sorted(IMAGE_MEDIA_FIELDS), *CONTROLLER_ICONS, SAVE_IMAGE_FIELD],
             "coverOffsets": list(range(-MAX_COVER_OFFSET, MAX_COVER_OFFSET + 1)),
@@ -256,6 +258,8 @@ def authoring_controls() -> dict[str, Any]:
             "actions": list(SCENE_ACTIONS),
             "example": {
                 "title": "Meridiano Boreal",
+                "stageGameTitle": "Meridiano Boreal",
+                "stageMessage": "Aguardando o emulador…",
                 "saveGame": "Meridiano Boreal",
                 "saveSlot": "Checkpoint 3",
                 "saveDate": "01/12/2026 18:42",
@@ -317,7 +321,13 @@ def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
     if not isinstance(raw, Mapping) or set(raw) - {"field", "action", "coverOffset", "titleOffset"}:
         raise SceneAuthoringError("conteúdo da camada inválido")
     fields = {
-        "text": (*SCENE_TEXT_FIELDS, *SCENE_CONTEXT_TEXT, *CONTROLLER_NAMES, *SAVE_TEXT_FIELDS),
+        "text": (
+            *SCENE_TEXT_FIELDS,
+            *SCENE_CONTEXT_TEXT,
+            *CONTROLLER_NAMES,
+            *SAVE_TEXT_FIELDS,
+            *STAGE_TEXT_FIELDS,
+        ),
         "image": (*IMAGE_MEDIA_FIELDS, *CONTROLLER_ICONS, SAVE_IMAGE_FIELD),
         "video": ("videoUrl",),
     }.get(kind, ())
@@ -807,6 +817,10 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
                 raise SceneAuthoringError(
                     f"camada {layer['id']} referencia mestre ausente ou incompatível"
                 )
+            if "progressBar" in layer and (
+                version == SCHEMA_VERSION or kind != "text" or layer["progressBar"] is not True
+            ):
+                raise SceneAuthoringError("barra de progresso exige uma camada de cena v2")
             if kind not in {"image", "text", "wheel", "audio", "video"}:
                 raise SceneAuthoringError("natureza de camada desconhecida")
             if "indexOverlay" in layer:
@@ -1191,6 +1205,7 @@ class SceneAuthoringSession:
             scene.get("groups")
             or any(
                 layer.get("timelines")
+                or layer.get("progressBar")
                 or layer.get("recipe", {}).get("effects")
                 or layer.get("recipe", {}).get("crop")
                 or layer.get("recipe", {}).get("mask")
@@ -1369,7 +1384,7 @@ class SceneAuthoringSession:
         self.selection = [layer_id]
         return layer_id
 
-    def add_text(self, text: str, x: float, y: float) -> str:
+    def add_text(self, text: str, x: float, y: float, *, progress_bar: bool = False) -> str:
         layer_id = self._new_id("text", (layer["id"] for layer in self._scene()["layers"]))
 
         def mutate(data: dict[str, Any]) -> None:
@@ -1381,8 +1396,9 @@ class SceneAuthoringSession:
                     "text": text[:MAX_TEXT_CHARS],
                     "x": x,
                     "y": y,
-                    "w": 0.3,
-                    "h": 0.08,
+                    "w": 0.5 if progress_bar else 0.3,
+                    "h": 0.028 if progress_bar else 0.08,
+                    **({"progressBar": True} if progress_bar else {}),
                     "visible": True,
                     "locked": False,
                     "recipe": default_recipe(),
@@ -2690,6 +2706,9 @@ def compile_scene(
                 element["appearance"]["mask"] = dict(recipe["mask"])
         elif layer["kind"] == "wheel":
             element["wheel"] = compile_wheel(layer, master_source)
+        elif layer.get("progressBar"):
+            element["kind"] = "progress"
+            element["appearance"]["color"] = layer["style"]["color"]
         elif layer["kind"] in PLAYBACK_KINDS:
             if media_id := layer.get("mediaId"):
                 element["source"] = master_source(str(media_id))
@@ -2710,6 +2729,8 @@ def compile_scene(
                         if field in CONTROLLER_NAMES
                         else "save"
                         if field in SAVE_TEXT_FIELDS
+                        else "status"
+                        if field in STAGE_TEXT_FIELDS
                         else "item"
                     ),
                     "field": field,

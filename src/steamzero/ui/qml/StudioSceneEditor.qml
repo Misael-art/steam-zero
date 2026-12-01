@@ -716,6 +716,8 @@ Item {
         case "retry": return qsTr("Tentar novamente")
         case "open-saves": return qsTr("Abrir partidas salvas")
         case "open-controllers": return qsTr("Abrir painel de controles")
+        case "stageGameTitle": return qsTr("Etapa · Nome do jogo")
+        case "stageMessage": return qsTr("Etapa · Estado do carregamento")
         case "saveGame": return qsTr("Saves · Nome do jogo")
         case "saveSlot": return qsTr("Saves · Checkpoint selecionado")
         case "saveDate": return qsTr("Saves · Data e hora")
@@ -1666,11 +1668,17 @@ Item {
                                                 selected: editor.wheelPreviewIndex(layerItem.modelData.id)
                                                 reducedMotion: editor.reducedMotion
                                             }
+                                            ProgressBar {
+                                                anchors.fill: parent
+                                                visible: layerItem.modelData.progressBar === true
+                                                value: 0.55
+                                                palette.highlight: layerItem.style.color || editor.accentColor
+                                            }
                                             Text {
                                                 objectName: "sceneLayerText"
                                                 anchors.fill: parent
                                                 opacity: layerItem.layerOpacity
-                                                visible: layerItem.modelData.kind === "text"
+                                                visible: layerItem.modelData.kind === "text" && !layerItem.modelData.progressBar
                                                 textFormat: Text.PlainText
                                                 text: editor.exampleText(layerItem.modelData)
                                                 color: layerItem.style.color || editor.textColor
@@ -2752,6 +2760,30 @@ Item {
                             onClicked: timeline.open()
                         }
 
+                        Button {
+                            objectName: "sceneAddProgressBar"
+                            text: qsTr("Adicionar barra de carregamento")
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            enabled: !!editor.snapshot && !editor.busy
+                            onClicked: editor.edit("add-progress")
+                        }
+
+                        Button {
+                            objectName: "sceneCheckNativeBezel"
+                            text: qsTr("Verificar bezel para RetroArch")
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            enabled: !!editor.snapshot && !editor.busy && !editor.dirty
+                            visible: editor.layers.some(layer => layer.kind === "image")
+                            onClicked: editor.call("studio.scene.transact", {
+                                sessionId: editor.snapshot.sessionId, operation: "inspect-native-bezel", payload: {}
+                            }, result => {
+                                editor.notice = result.compatible
+                                    ? qsTr("Bezel válido. Associe esta cena à etapa Bezel da Jornada.") : ""
+                                editor.noticeIsError = false
+                            })
+                        }
                         Button {
                             objectName: "scenePreviewCheckpoints"
                             text: qsTr("Prévia de saves")

@@ -232,6 +232,11 @@ class SceneStudioService:
         document = sa.load(path)
         return self._open(project_id, sa.SceneAuthoringSession(document))
 
+    def saved_revision(self, project_id: str) -> bytes:
+        if self.root.is_symlink() or self._masters_dir().is_symlink():
+            raise sa.SceneAuthoringError("armazenamento de cenas indisponível")
+        return read_portable_file(self._project_path(project_id), sa.MAX_DOCUMENT_BYTES)
+
     def _open(self, project_id: str, session: sa.SceneAuthoringSession) -> dict[str, Any]:
         token = secrets.token_urlsafe(18)
         with self._lock:
@@ -600,6 +605,23 @@ class SceneStudioService:
                 session.remove_layer(str(payload["layerId"]))
             elif operation == "add-text":
                 session.add_text(str(payload["text"]), float(payload["x"]), float(payload["y"]))
+            elif operation == "add-progress":
+                if payload:
+                    raise sa.SceneAuthoringError("a barra de carregamento usa a cena atual")
+                session.add_text("Barra de carregamento", 0.25, 0.75, progress_bar=True)
+            elif operation == "inspect-native-bezel":
+                if payload or session.dirty:
+                    raise sa.SceneAuthoringError("salve a cena antes de verificar o bezel")
+                from steamzero.adapters.authored_bezel import (
+                    authored_bezel_reference,
+                    resolve_authored_bezel,
+                )
+
+                resource = authored_bezel_reference(
+                    {"projectId": project_id, "sceneId": session.scene_id}, root=self.root
+                )
+                bezel = resolve_authored_bezel(resource, root=self.root)
+                return {"resourceId": resource, "revision": bezel["revision"], "compatible": True}
             elif operation == "add-library-video":
                 if payload:
                     raise sa.SceneAuthoringError("vídeo da biblioteca usa a seleção atual")

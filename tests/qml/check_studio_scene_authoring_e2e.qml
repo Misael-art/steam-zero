@@ -1867,6 +1867,23 @@ Item {
             compare(shelf.entries.length, 2)
             dialog.close()
         }
+
+        function test_29_add_and_preview_a_loading_bar() {
+            const editor = loader.item
+            editor.edit("add-scene", {name: "Preparar o jogo"})
+            tryVerify(() => !editor.busy && editor.currentScene.name === "Preparar o jogo")
+            mouseClick(reveal(find("sceneAddProgressBar")))
+            tryVerify(() => !editor.busy && editor.selectedLayer?.progressBar === true)
+            let preview = null
+            editor.call("studio.scene.transact", {sessionId: editor.snapshot.sessionId,
+                operation: "preview-motion", payload: {}}, result => { preview = result.view })
+            tryVerify(() => preview?.elements?.[0]?.kind === "progress")
+            const scene = createTemporaryObject(runtimeRenderer, harness, {viewData: preview,
+                runtimeModel: {status: {stageMessage: "Aguardando o emulador"}}})
+            tryVerify(() => scene.elementAt(0)?.indeterminate === true)
+            scene.runtimeModel = {status: {progress: 0.4}}
+            tryCompare(scene.elementAt(0), "value", 0.4)
+        }
     }
     Component { id: creativeActionSpy; SignalSpy { signalName: "sceneActionRequested" } }
 }
