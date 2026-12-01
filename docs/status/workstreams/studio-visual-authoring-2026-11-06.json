@@ -73,8 +73,11 @@
     "tests/qml/golden/import-dialogs/esde",
     "tests/qml/golden/import-dialogs/retrofe",
     "src/steamzero/adapters/flatpak.py",
-    "tests/unit/test_flatpak.py"
+    "tests/unit/test_flatpak.py",
+    "src/steamzero/domain/media_registry.py",
+    "src/steamzero/adapters/launcher_media.py",
+    "tests/unit/test_launcher_media.py"
   ],
-  "nextAction": "Assunção em c588cc2b. Inspetor compacto e proteção contra duplicação Flatpak verificados em fonte. Gate integral e checkpoint no PR #269 pendentes. Instalação e boot no aceite final.",
+  "nextAction": "Assunção em e624ac68. Biblioteca por categoria e escolha ao soltar verificadas em fonte no Qt 6.11.2. Retomar a integral quando houver margem e atualizar o PR #269. Instalação e boot no aceite final.",
   "updatedAt": "2026-12-01"
 }

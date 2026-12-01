@@ -14,7 +14,7 @@
     "tests/unit/test_launcher_media.py",
     "docs/09-operations/evidence/2026-09-20-aura-platform-media"
   ],
-  "scopeDigest": "dcc84b2994079332bf22a64fd3753327055b06f13f054213dd807c844b587b0a",
+  "scopeDigest": "124df887bf340ee901921bb3f6f5f832c0506b13e4914e24ced9b2794cb7f6a0",
   "dependsOn": [
     "SZ-AURA-RICH-MEDIA-PROJECTION",
     "SZ-AURA-SEARCH-CONTRACT"

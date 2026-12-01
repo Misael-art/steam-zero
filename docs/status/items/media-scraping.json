@@ -9,7 +9,7 @@
   "verification": "hw",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "8143736b45b4336b7879e8a6d36aa33d7789c169af910ef5bfac0a3027adbc64",
+  "scopeDigest": "e7c008b4a360c9a1d6176df3d88568259a9c0ab5c6178aad9f78d45c094a5d65",
   "scopePaths": [
     "src/steamzero/adapters/scraping",
     "docs/09-operations/evidence/2026-08-29-media-pipeline-installed",

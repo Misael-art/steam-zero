@@ -424,3 +424,21 @@ no Studio e um catálogo isolado em modo de leitura. Capas e vídeos são
 consultados no acervo local. Os arquivos do acervo não entram no ZIP da
 Jornada. As opções de configuração RetroFE têm rótulos informativos na
 prévia do Studio.
+
+## Biblioteca da cena e mídia vinculada
+
+Use **Categoria de asset** no painel esquerdo para filtrar os originais
+do projeto. A categoria inicial usa a pasta ou o nome do arquivo quando
+estes indicam um tipo conhecido. Use **⋯** no cartão de imagem para
+alterar a categoria. A alteração é salva com o projeto.
+
+Arraste um cartão de imagem ou vídeo para o ponto desejado do palco.
+Escolha **Fixa** para usar o original em todas as exibições. Escolha
+**Dinâmica** para seguir a mídia do jogo em foco ou, em camadas de
+imagem, para alternar entre dois originais conforme a plataforma ou a
+hora local. A regra por horário aceita intervalos que passam da meia-noite.
+A mídia do jogo ausente ou a condição não atendida usa o original.
+
+Depois de inserir a camada, abra a configuração no inspetor para revisar
+o vínculo. A camada continua disponível para ajuste de posição, tamanho
+e tratamento. O vínculo ao jogo usa os papéis publicados pelo catálogo.

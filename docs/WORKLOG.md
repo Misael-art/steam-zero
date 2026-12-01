@@ -16538,3 +16538,16 @@ Ruff, formatação, mypy, fronteiras, independência, lock de componentes,
 matriz e status passaram. A integral deste lote aguarda margem.
 A admissão detectou carga Python concorrente, paginação e RAM abaixo
 da reserva após o pico. O checkpoint do PR continua em `c588cc2b`.
+
+## 2026-12-01 — Biblioteca categorizada e escolha ao soltar mídia
+
+| Entrega | Commit | Prova em fonte |
+| --- | --- | --- |
+| Categorias de assets, camada fixa e vínculos por jogo, plataforma e horário | `c36651e9` | 82 testes focados no Qt 6.11.2, incluindo arraste real no palco, escolha antes de inserir, imagem alternativa carregada e retorno ao original |
+| Persistência e catálogo | `c36651e9` | Reabertura do documento, mestres deduplicados, papéis de flyer, spin e cartucho, e rejeição de imagem alternativa ausente |
+
+Ruff, formatação, tipos, fronteiras, independência, lock de componentes,
+matriz de capacidades e catálogo passaram. Estado XDG preservado na
+prova de fonte. A integral não foi admitida por outra carga ativa no
+host. Checkpoint no PR #269 permanece pendente. Instalação e boot ficam
+para o aceite final.

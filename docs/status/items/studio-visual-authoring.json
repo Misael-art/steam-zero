@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "d7af76a2540c761a50d6dc0448463c2c11db33e3894a092274ddca8f26a9d66c",
+  "scopeDigest": "a5bb4f1127c527ebbd08e686e4747744655861899d1d0a1737b8e7435ee07aed",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -112,7 +112,8 @@
     "Associar uma cena a uma coleção local, usar posições de título relativas ao foco e pré-visualizar os jogos das listas RetroFE por plataforma. Persistir a composição e nome da coleção em perfil vazio.",
     "Prévia da Cena navega entre categorias da coleção RetroFE na ordem de menu.txt, abre a lista de jogos da plataforma e restaura seleção e página ao voltar. Destinos usam cenas salvas da Jornada e listas de opções continuam informativas.",
     "Camadas de imagem e texto do índice são editáveis. PgUp/PgDn percorrem iniciais, inclusive entre páginas. Entrada, saída automática e fechamento por Esc preservam seleção e histórico do menu.",
-    "No Launcher, os menus de conexões leem a Jornada salva; clique e Enter navegam, Esc restaura o item de origem e PgUp/PgDn usam todo o resultado do menu de jogos."
+    "No Launcher, os menus de conexões leem a Jornada salva; clique e Enter navegam, Esc restaura o item de origem e PgUp/PgDn usam todo o resultado do menu de jogos.",
+    "A biblioteca agrupa por categoria e a camada pode ser inserida fixa ou vinculada ao jogo, à plataforma ou à hora local, com original de reserva e edição posterior no inspetor."
   ],
   "evidence": [
     {
@@ -252,9 +253,15 @@
       "reference": "tests/qml/check_studio_scene_authoring_e2e.qml",
       "command": "E2E pela ponte com clique real a 1024×740 e 17 testes adicionais de regressão.",
       "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/qml/check_studio_scene_authoring_e2e.qml",
+      "command": "82 testes em fonte no Qt 6.11.2. Arraste real em coordenadas do palco, diálogo antes da inserção, biblioteca por categoria e troca de imagens no renderer por plataforma e horário.",
+      "result": "passed"
     }
   ],
-  "nextAction": "Rodar os gates integrais do lote para enviar ao PR #269. Instalação e boot no aceite final.",
+  "nextAction": "Retomar a integral quando houver margem e enviar a continuidade no PR #269. Instalação e boot no aceite final.",
   "activeWorkstreams": [
     "WS-2026-11-STUDIO-VISUAL-AUTHORING"
   ],
