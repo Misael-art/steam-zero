@@ -42,7 +42,10 @@
     "src/steamzero/adapters/studio_package.py",
     "src/steamzero/adapters/studio_dependencies.py",
     "src/steamzero/ui/qml/SceneTrack.qml",
-    "src/steamzero/ui/qml/sceneTransform.js"
+    "src/steamzero/ui/qml/sceneTransform.js",
+    "src/steamzero/adapters/controller_board.py",
+    "src/steamzero/ui/qml/launcher/LauncherControllerBoard.qml",
+    "tests/unit/test_controller_board.py"
   ],
   "sharedPaths": [
     "src/steamzero/domain/experience_journey.py",
@@ -76,8 +79,12 @@
     "tests/unit/test_flatpak.py",
     "src/steamzero/domain/media_registry.py",
     "src/steamzero/adapters/launcher_media.py",
-    "tests/unit/test_launcher_media.py"
+    "tests/unit/test_launcher_media.py",
+    "src/steamzero/adapters/input_devices.py",
+    "src/steamzero/ui/qml/launcher/LauncherSessionOverlay.qml",
+    "tests/qml/launcher/check_launcher_session_overlay_trigger.qml",
+    "docs/status/items/controls-input-profiles.json"
   ],
-  "nextAction": "Assunção em e624ac68. Biblioteca por categoria e escolha ao soltar verificadas em fonte no Qt 6.11.2. Retomar a integral quando houver margem e atualizar o PR #269. Instalação e boot no aceite final.",
+  "nextAction": "Validar a integral do painel de controles no Qt 6.11.2 e atualizar o PR #269. Próximas integrações: porta efetiva no emulador e sobreposição sobre o jogo. Instalação e boot no aceite final.",
   "updatedAt": "2026-12-01"
 }

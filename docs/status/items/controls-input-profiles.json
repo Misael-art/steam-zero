@@ -22,9 +22,12 @@
     "docs/09-operations/evidence/2026-08-13-retroarch-autoconfig",
     "docs/09-operations/evidence/2026-08-28-controls-p0-aplicado",
     "src/steamzero/autoconfig/udev/steam-deck.cfg",
-    "docs/adr/0027-autoconfig-base-do-steam-deck.md"
+    "docs/adr/0027-autoconfig-base-do-steam-deck.md",
+    "src/steamzero/adapters/controller_board.py",
+    "src/steamzero/ui/qml/launcher/LauncherControllerBoard.qml",
+    "tests/unit/test_controller_board.py"
   ],
-    "scopeDigest": "f090cfc2218a4d9ba69e59fd8014ba6bfdadf1699b1a634242046d76c8ba2243",
+  "scopeDigest": "a92ebbc87e9e3d4b5075902f2aa6e5fe09a0a4a5bd784fadfcb9e7a46cbd2c4a",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -32,7 +35,8 @@
     "O arquivo publicado carrega marcador de ownership e nunca edita o retroarch.cfg do usuario.",
     "Somente a ausencia comprovada do autoconfig autoriza grava-lo.",
     "O perfil chega ao lancamento real do emulador por --appendconfig.",
-    "A UI separa perfil salvo de perfil valendo e oferece aplicar onde o estado diz que falta."
+    "A UI separa perfil salvo de perfil valendo e oferece aplicar onde o estado diz que falta.",
+    "O Launcher lista os dispositivos conectados e salva a troca de jogador, com reserva em RetroArch quando o par USB é único."
   ],
   "evidence": [
     {
@@ -82,12 +86,18 @@
       "reference": "docs/09-operations/evidence/2026-08-28-controls-p0-aplicado",
       "command": "2026-08-28. GRAVACAO EXECUTADA na release instalada 2.0.0rc1-3b296a949316 (sem as correcoes de main). Precondicoes medidas antes: /dev/input/js0+js1 presentes (28de/1205) e catalog.match = matched com candidato steam-deck.cfg na ARVORE e na RELEASE INSTALADA; cartao em pending-write com applyAction habilitado. O apply saiu pelas DUAS chamadas exatas por tras dos dois cliques do cartao (plan_emulation_action + apply_emulation_action do bridge desktop_dashboard), em processo, com o python da release instalada e env -u XDG_STATE_HOME, contra o estado real: plano 01M142BPD7XVNCER4A39A1SJGF, apply status=ok, operacao 01M142BPHEG4EANPKX2SMZ4G6W, estado do cartao pending-write -> applied e applyAction deixou de ser oferecido. PROVADO NO DISCO: (1) ~/.config/steamzero/retroarch/autoconfig/udev/steamzero.cfg criado, 580 bytes, 16 bindings, input_device='Steam Deck' vendor 10462, primeira linha '# SteamZero-Managed: true'; (2) overlay steamzero.cfg presente; (3) recusa de arquivo de terceiro medida: _probe_target sobre arquivo sem marcador devolve no-marker; (4) retroarch.cfg do usuario byte a byte identico ao baseline a9945f5a...9393 antes e depois; (5) retroarch_launch_arguments() deixa de ser tupla vazia: ('--appendconfig', '~/.config/steamzero/retroarch/steamzero.cfg'); (6) idempotencia: replan apos apply recusado com E-TX-STALE-PLAN 'Perfil aplicado'. Rollback disponivel e NAO acionado (operations rollback-apply da operacao acima). Limitacao registrada: a injecao grafica continua nao confiavel neste host (ydotoold hoje roda como usuario via ACL do grupo input em /dev/uinput e teclado chega, mas clique absoluto nao atravessa a aceleracao do KWin e o foco na grade e inconsistente) — o clique literal do botao segue como verificacao do operador, que tambem confirmara a chegada do perfil no lancamento real (RetroArch abrindo com o autoconfig ativo).",
       "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_controller_board.py",
+      "command": "Runner isolado. Inventário simulado, arte e recorte, troca de jogador persistida, rota autenticada, conflito de revisão e configuração separada do RetroArch.",
+      "result": "passed"
     }
   ],
   "nextAction": "Duas verificacoes finais do operador, ambas com o host na mao: (1) confirmar o cartao em verde com o botao sumido (central > Emulacao > jogo > cartao de controles); (2) abrir um jogo da plataforma e confirmar a chegada do perfil no lancamento real — argv do flatpak run com --appendconfig e o pad funcionando no RetroArch, com o retroarch.cfg do usuario saindo byte a byte identico. Depois disso o item e completo na release instalada; publicar release nova com as correcoes de main (drift/erros/auditoria) segue dependente de autorizacao.",
   "activeWorkstreams": [
     "WS-2026-08-CONTROLS-INPUT-PROFILES"
   ],
-  "updatedAt": "2026-08-28",
-  "notes": "Item criado em 2026-08-24 porque a capacidade chegou pelo porte (72d4553, ec93214, 6024639, 972b8f1, bcda98c, a0f153c, f8d2fe2, 94db78f, 47fc0a8, 2114389, bf9e620, f47ce42) e os arquivos estavam apenas sob os agregadores SZ-AGG-DOMAIN, SZ-AGG-ADAPTERS e SZ-AGG-INPUT-PROFILES, contra a regra do AGENTS.md secao 2 de que toda capacidade tem item proprio. O eixo operacional e 'unknown': as provas existentes sao de unidade e de harness QML, nenhuma contra um controle fisico."
+  "updatedAt": "2026-12-01",
+  "notes": "Item criado em 2026-08-24 porque a capacidade chegou pelo porte (72d4553, ec93214, 6024639, 972b8f1, bcda98c, a0f153c, f8d2fe2, 94db78f, 47fc0a8, 2114389, bf9e620, f47ce42) e os arquivos estavam apenas sob os agregadores SZ-AGG-DOMAIN, SZ-AGG-ADAPTERS e SZ-AGG-INPUT-PROFILES, contra a regra do AGENTS.md secao 2 de que toda capacidade tem item proprio. O eixo operacional e 'unknown': as provas existentes sao de unidade e de harness QML, nenhuma contra um controle fisico. Atualização em fonte em 2026-12-01. Trocas em emulador já aberto e leitura da porta efetiva ainda não foram integradas. A reserva por USB do RetroArch não distingue controles com o mesmo VID/PID. Outros emuladores continuam com seus adaptadores atuais."
 }

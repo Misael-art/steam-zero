@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "a5bb4f1127c527ebbd08e686e4747744655861899d1d0a1737b8e7435ee07aed",
+  "scopeDigest": "67427cdd73b441c0d37c8193a115074bcfe2d8e8210eeaf3e955d11df16e089e",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -67,7 +67,9 @@
     "src/steamzero/adapters/studio_preview_library.py",
     "tests/unit/test_studio_preview_library.py",
     "src/steamzero/ui/qml/SceneFont.qml",
-    "tests/unit/test_journey_studio.py"
+    "tests/unit/test_journey_studio.py",
+    "src/steamzero/ui/qml/launcher/LauncherSessionOverlay.qml",
+    "tests/qml/launcher/check_launcher_session_overlay_trigger.qml"
   ],
   "dependsOn": [
     "SZ-THEME-STUDIO",
@@ -259,9 +261,15 @@
       "reference": "tests/qml/check_studio_scene_authoring_e2e.qml",
       "command": "82 testes em fonte no Qt 6.11.2. Arraste real em coordenadas do palco, diálogo antes da inserção, biblioteca por categoria e troca de imagens no renderer por plataforma e horário.",
       "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_studio_authoring_package.py",
+      "command": "Runner isolado com Qt 6.11.2. A ponte salva aparência autorada do Bezel em Jornada v3 e o ZIP reimportado remapeia o vínculo para o projeto copiado.",
+      "result": "passed"
     }
   ],
-  "nextAction": "Retomar a integral quando houver margem e enviar a continuidade no PR #269. Instalação e boot no aceite final.",
+  "nextAction": "Retomar a integral em Qt 6.11.2 quando houver margem e atualizar o PR #269. Depois, validar portas efetivas dos emuladores e a composição sobre o jogo. Instalação e boot no aceite final.",
   "activeWorkstreams": [
     "WS-2026-11-STUDIO-VISUAL-AUTHORING"
   ],

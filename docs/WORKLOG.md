@@ -16551,3 +16551,20 @@ matriz de capacidades e catálogo passaram. Estado XDG preservado na
 prova de fonte. A integral não foi admitida por outra carga ativa no
 host. Checkpoint no PR #269 permanece pendente. Instalação e boot ficam
 para o aceite final.
+
+## 2026-12-01 — Painel de controles do Launcher e composição no Studio
+
+| Entrega | Commit | Prova em fonte |
+| --- | --- | --- |
+| Inventário, ícones do catálogo local, ordem P1–P8 e vínculos da Cena | `c62fe6d5` | Identidades distintas, retorno após reconexão, recorte do ícone, gravação persistente e reimportação de aparência do Bezel |
+| Ponte do Launcher, painel da sessão e reserva RetroArch | `75304208` | Qt 6.11.2 abriu o painel por F2 e pela sessão, selecionou P2 por clique e emitiu a mudança. A ponte autenticada gravou a ordem e o teste do adaptador preservou a configuração de terceiro. |
+
+Passaram 121 testes focados no Qt 6.11.2, 66 na rechecagem de entrada
+e RetroArch e 56 na rechecagem do Launcher. A sonda em leitura inventariou um controle Steam Deck e
+resolveu seu ícone do catálogo local. Ruff, formatação, mypy, fronteiras,
+independência, matriz e lock de componentes passaram. A consulta de
+admissão da integral apontou RAM abaixo da reserva após o pico,
+paginação ativa e espera de CPU. PR #269 aguarda o gate integral.
+Porta efetiva durante o jogo e composição sobre o emulador ainda são
+pendências. Nenhum emulador foi aberto, instalado ou removido.
+Instalação e boot do SteamZero ficam para o aceite final.

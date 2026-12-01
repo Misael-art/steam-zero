@@ -26,7 +26,7 @@
     "docs/09-operations/evidence/2026-09-20-aura-session-osd-installed",
     "tests/qml/launcher/check_launcher_save_state_gallery.qml"
   ],
-  "scopeDigest": "a031082b85bab2855b961dda5b29b3d07778bce7258a6575bac78f74a6b6bd96",
+  "scopeDigest": "ba3263307aa488027b4e5a0c6839460be2b9c943b420dbb8bf9144dfd7b1d46e",
   "dependsOn": [
     "SZ-AURA-SESSION-OSD",
     "SZ-AURA-LAUNCHER"

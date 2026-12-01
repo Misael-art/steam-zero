@@ -38,7 +38,7 @@
     "docs/status/workstreams/journey-launcher-session-2026-10-04.json",
     "docs/09-operations/evidence/2026-10-04-session-exit-wayland-bezel"
   ],
-  "scopeDigest": "545c97072e332b6f17e76d233fc91d0529ed4e4ebab5f3e66a2e86ff28486da9",
+  "scopeDigest": "781c23f8a8cdb4c624e2e004b35dd278ed24aca2ca25274df60dc416ea360967",
   "dependsOn": [
     "SZ-PROJECT-DESIGN-AUDIT"
   ],

@@ -442,3 +442,35 @@ A mídia do jogo ausente ou a condição não atendida usa o original.
 Depois de inserir a camada, abra a configuração no inspetor para revisar
 o vínculo. A camada continua disponível para ajuste de posição, tamanho
 e tratamento. O vínculo ao jogo usa os papéis publicados pelo catálogo.
+
+## Apresentação dos controles
+
+No Launcher, pressione **F2** para ver os dispositivos conectados e
+as portas de P1 a P8. Durante uma sessão, abra o controle da sessão
+com **F1** e escolha **Controles**. O seletor troca as portas quando
+a porta escolhida já tem outro dispositivo. O SteamZero salva essa
+preferência para as próximas sessões.
+
+No atalho de desenvolvimento com catálogo isolado, o painel lê os
+controles conectados e salva a ordem apenas no perfil de desenvolvimento.
+
+A apresentação padrão usa as artes instaladas localmente para o
+EmuAtlas quando encontra o catálogo de controles. A arte genérica
+mantém a identificação legível quando o catálogo não está disponível.
+
+No Studio, vincule uma camada de texto a **Nome do controle** ou
+uma camada de imagem a **Ícone do controle** e selecione o jogador.
+A posição, o tamanho e o tratamento continuam editáveis. A camada
+usa seu conteúdo de reserva quando a porta não tem o valor vinculado.
+O evento **Abrir painel de controles** pode ser ligado a um elemento
+da cena do Launcher. Na Jornada, escolha uma cena salva para a
+aparência de **Tela da sessão** ou **Bezel**. Essas cenas podem ser
+vistas nas abas de controles do Launcher e seguem com o ZIP da
+Jornada. Os ícones continuam sendo obtidos no host que exibe o tema.
+
+O RetroArch Flatpak recebe as reservas no próximo lançamento pelo
+SteamZero, em configuração separada. Dois dispositivos indistinguíveis
+para a reserva USB mantêm suas preferências no painel, com a atribuição
+efetiva a cargo do emulador. A porta ativa no emulador, a troca de porta
+com um jogo já aberto e a sobreposição física sobre o jogo dependem
+de integração e prova próprias.
