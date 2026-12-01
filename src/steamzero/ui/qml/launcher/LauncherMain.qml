@@ -10,6 +10,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Window
+import ".."
 
 Window {
     id: root
@@ -26,6 +27,17 @@ Window {
     property int cinemaRequest: 0
     property bool journeyOverlayVisible: true
     property bool journeyLaunchActive: false
+    property int launchStagesSerial: 0
+    property var launchStages: ({})
+    property string launchStageName: "entryFade"
+    property string launchStageGameTitle: ""
+    readonly property var launchStageShell: _activeLauncherShell()
+    readonly property var launchStageView: launchStages[launchStageName]?.theme?.compiledScene?.views?.[0]
+    readonly property bool authoredLaunchStageVisible: journeyLaunchActive && !!launchStageView
+        && (launchStageName === "exitFade" ? lastPolledSessionState === "closing"
+            || sessionOverlayModel?.state === "closing"
+            : ["preparing", "launching"].includes(launchStageShell?.launchState))
+
     // A ponte é local; três segundos distinguem indisponibilidade de uma
     // operação normal sem deixar a cena presa se o processo for suspenso.
     readonly property int requestTimeoutMs: 3000
@@ -332,6 +344,7 @@ Window {
                     root.pollSession()
                 } else if (response.state === "closing" && response.confirmed === false) {
                     root.sessionOverlayError = qsTr("AURA-OSD-EXIT-PENDING-014\nPedido enviado; aguardando a confirmação real de closed.")
+                    root.launchStageName = "exitFade"
                     root.refreshSessionOverlay("exitFade")
                 } else {
                     root.sessionOverlayError = qsTr("AURA-OSD-EXIT-STATE-015\nO processo ainda não confirmou o encerramento. Atualize o estado antes de tentar novamente.")
@@ -513,6 +526,9 @@ Window {
     }
 
     function restoreJourneyAfterLaunch(launchError) {
+        ++root.launchStagesSerial
+        launchPresentationClock.stop()
+        launchStages = ({})
         root.journeyLaunchActive = false
         if (root.model && root.model.journey && root.model.journey.active === true) {
             root.journeyOverlayVisible = true
@@ -547,11 +563,41 @@ Window {
         }
         root.journeyLaunchActive = true
         root.journeyOverlayVisible = false
+        prepareJourneyLaunchStages(gameId)
         if (!shell.launchFocused()) {
             root.restoreJourneyAfterLaunch()
             return false
         }
         return true
+    }
+
+    function prepareJourneyLaunchStages(gameId) {
+        const serial = ++launchStagesSerial
+        launchPresentationClock.stop()
+        launchStages = ({})
+        launchStageGameTitle = String(_resolveGamePage(gameId)?.title || "")
+        launchStageName = "entryFade"
+        _request("GET", "/journey/launch-stages", null, (status, text) => {
+            if (serial !== launchStagesSerial || !journeyLaunchActive || status !== 200)
+                return
+            try { launchStages = JSON.parse(text) } catch (error) { return }
+            const entrance = launchStages.entryFade?.theme?.compiledScene?.views?.[0]
+            if (!entrance) {
+                launchStageName = "loading"
+                return
+            }
+            const duration = Math.max(0, ...Array.from(entrance.elements || []).map(element =>
+                Array.from(element.on?.enter || []).reduce((total, block) => total + Number(block.duration || 0), 0)))
+            launchPresentationClock.interval = accessibility?.reducedMotion ? 1
+                : Math.max(250, Math.min(10000, Math.ceil(duration * 1000)))
+            if (launchStages.loading) launchPresentationClock.restart()
+        })
+    }
+
+    Timer {
+        id: launchPresentationClock
+        repeat: false
+        onTriggered: if (root.launchStageName === "entryFade") root.launchStageName = "loading"
     }
 
     Timer {
@@ -1137,6 +1183,28 @@ Window {
                     root.launchJourneyGame(gameId, focusId)
                 }
                 onControllersRequested: controllerBoard.open()
+            }
+        }
+    }
+
+    Loader {
+        objectName: "launcherAuthoredLaunchStage"
+        anchors.fill: parent
+        z: 70
+        active: root.authoredLaunchStageVisible && (!root.sessionOverlayOpen || root.launchStageName === "exitFade")
+        sourceComponent: Rectangle {
+            color: "#071019"
+            SceneEsdeView {
+                anchors.fill: parent
+                viewData: root.launchStageView
+                highContrast: root.accessibility?.highContrast === true
+                reducedMotion: root.accessibility?.reducedMotion === true
+                runtimeModel: ({status: {
+                    stageGameTitle: root.launchStageGameTitle,
+                    stageMessage: root.launchStageName === "exitFade" ? qsTr("Encerrando a sessão…")
+                        : root.launchStageShell?.launchState === "preparing"
+                            ? qsTr("Preparando o jogo…") : qsTr("Aguardando o emulador…")
+                }})
             }
         }
     }

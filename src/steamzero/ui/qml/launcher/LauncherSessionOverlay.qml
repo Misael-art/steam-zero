@@ -7,6 +7,7 @@
 
 import QtQuick
 import QtQuick.Controls
+import ".."
 
 Item {
     id: overlay
@@ -614,6 +615,24 @@ Item {
                     font.pixelSize: 12 * overlay.visualScale
                 }
             }
+        }
+    }
+
+    Loader {
+        anchors.fill: parent
+        z: 0
+        active: overlay.overlayOpen && !overlay.saveGalleryOpen && !overlay.peripheralOpen
+            && overlay.journeyAppearance.appearance?.mode === "authored-scene"
+            && !!overlay.journeyTheme?.compiledScene?.views?.length
+        sourceComponent: SceneEsdeView {
+            viewData: overlay.journeyTheme.compiledScene.views[0]
+            highContrast: overlay.highContrast
+            reducedMotion: overlay.reducedMotion
+            mediaPlaybackEnabled: false
+            runtimeModel: ({status: {
+                stageGameTitle: overlay.gameTitle,
+                stageMessage: overlay.stateLabel(overlay.overlayModel?.state)
+            }})
         }
     }
 

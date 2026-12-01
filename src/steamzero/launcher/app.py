@@ -24,6 +24,8 @@ from pathlib import Path
 from typing import Any, cast
 
 from steamzero.adapters.journey_public import (
+    journey_collection_stamp,
+    journey_library_sources,
     journey_public_field_types,
     project_game_row,
     project_public_media,
@@ -734,6 +736,26 @@ def main(argv: Sequence[str] | None = None) -> int:
         "library.games": "available" if source_available else "unavailable",
         "library.platforms": "available" if source_available else "unavailable",
     }
+    collections_stamp = journey_collection_stamp()
+    for source_id, model in journey_library_sources(
+        journey_rows if source_available else None
+    ).items():
+        journey_read_models[source_id] = model["rows"]
+        published_journey_models[source_id] = model["fields"]
+        journey_states[source_id] = model["state"]
+
+    def refresh_journey_collections() -> Mapping[str, Any]:
+        nonlocal collections_stamp
+        stamp = journey_collection_stamp()
+        if stamp == collections_stamp:
+            return {}
+        collections_stamp = stamp
+        game_rows = journey_rows if source_available else None
+        return {
+            **journey_library_sources(game_rows),
+            "library.games": {"rows": game_rows, "state": journey_states["library.games"]},
+        }
+
     journey_runtime = None
     journey_diagnostic: dict[str, str] = {
         "code": "JOURNEY-NOT-ACTIVE",
@@ -741,6 +763,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "recoveryAction": "activate-in-studio",
     }
     try:
+        from steamzero.adapters.authored_bezel import authored_bezel_reference
         from steamzero.adapters.theme_catalog import ThemeCatalog
         from steamzero.core import paths as core_paths
         from steamzero.domain.experience_journey import JourneyStore
@@ -856,6 +879,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 ),
                 theme_resolver=resolve_journey_theme,
                 bezel_resolver=(None if args.isolated_library else resolve_bezel_resource),
+                authored_bezel_reference=authored_bezel_reference,
+                refresh_sources=refresh_journey_collections,
             )
             journey_diagnostic = {}
     except Exception:

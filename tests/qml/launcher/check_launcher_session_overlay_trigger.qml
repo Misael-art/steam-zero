@@ -44,6 +44,26 @@ Item {
         name: "LauncherSessionOverlayTrigger"
         when: windowShown
 
+        function test_authored_loading_progress_uses_the_observed_launch_state() {
+            const scene = createActiveSessionScene()
+            const shell = scene._activeLauncherShell()
+            shell.launchState = "launching"
+            scene.journeyLaunchActive = true
+            scene.launchStageName = "loading"
+            scene.launchStageGameTitle = "Meridiano"
+            scene.launchStages = {loading: {theme: {compiledScene: {views: [{id: "loading", elements: [
+                {id: "progress", kind: "progress", origin: {kind: "steamzero-scene-authoring-v2"},
+                 layout: {x: 0.2, y: 0.7, width: 0.6, height: 0.05}, appearance: {color: "#88ccff"}}
+            ]}]}}}}
+            const staged = findChild(scene, "launcherAuthoredLaunchStage")
+            verify(staged !== null)
+            tryVerify(() => !!staged.item)
+            const meter = findChild(staged.item, "sceneLoadingProgress")
+            verify(!!meter && meter.indeterminate)
+            shell.launchState = "emulator-visible"
+            tryVerify(() => !staged.active && staged.item === null)
+        }
+
         function createActiveSessionScene() {
             const scene = createTemporaryObject(sceneComponent, harness)
             verify(scene !== null)

@@ -37,7 +37,11 @@ from steamzero.adapters.desktop_kde import (
     toggle_virtual_keyboard,
 )
 from steamzero.adapters.journey_public import (
+    JOURNEY_LIBRARY_SOURCES,
+    JOURNEY_MEMBERSHIP_FIELDS,
     game_record_public_field_types,
+    journey_collection_stamp,
+    journey_library_sources,
     journey_public_field_types,
     project_game_row,
     project_public_media,
@@ -144,6 +148,7 @@ _JOURNEY_OPERATION_FIELDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "set-group-by": (frozenset({"menuId", "values"}), frozenset()),
     "set-menu-appearance": (frozenset({"menuId", "appearance"}), frozenset()),
     "set-stage-appearance": (frozenset({"stageId", "appearance"}), frozenset()),
+    "set-stage-bezel-from-scene": (frozenset({"enabled"}), frozenset()),
     "set-stage-bezel": (frozenset({"stageId", "bezelResource"}), frozenset()),
     "delete-instance": (frozenset({"menuId"}), frozenset({"entryMenuId"})),
     "set-nature": (frozenset({"menuId", "nature"}), frozenset()),
@@ -638,6 +643,7 @@ class DesktopControlServer(ThreadingHTTPServer):
         self.scene_studio = self.journey_studio.scene_studio
         self._journey_read_models: dict[str, dict[str, Any]] | None = None
         self._journey_media_stamp: tuple[str, int, int, int] | None = None
+        self._journey_collection_stamp: tuple[int, int, int] | None = None
         self._journey_read_models_lock = threading.RLock()
         self._journey_theme_lock = threading.RLock()
         self.session_plans = {}
@@ -650,16 +656,24 @@ class DesktopControlServer(ThreadingHTTPServer):
 
     def publish_journey_read_models(self, dashboard_snapshot: Mapping[str, Any]) -> None:
         media_stamp = _media_assignment_stamp()
+        collection_stamp = journey_collection_stamp()
         snapshot = _snapshot_with_launcher_catalog(dashboard_snapshot)
         projected = _project_journey_read_models(snapshot)
+        games = projected["library.games"]
+        games["fields"] = {**games["fields"], **JOURNEY_MEMBERSHIP_FIELDS}
+        projected.update(journey_library_sources(games["rows"]))
         projected[JOURNEY_ROUTE_MODEL] = {"fields": JOURNEY_ROUTE_FIELDS, "state": "ready"}
         with self._journey_read_models_lock:
             self._journey_read_models = projected
             self._journey_media_stamp = media_stamp
+            self._journey_collection_stamp = collection_stamp
 
     def journey_read_models(self) -> dict[str, dict[str, Any]] | None:
         with self._journey_read_models_lock:
-            if self._journey_media_stamp != _media_assignment_stamp():
+            if (
+                self._journey_media_stamp != _media_assignment_stamp()
+                or self._journey_collection_stamp != journey_collection_stamp()
+            ):
                 return None
             return self._journey_read_models
 
@@ -2329,6 +2343,7 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
         labels = {
             "library.games": "Jogos publicados",
             "library.platforms": "Plataformas publicadas",
+            **JOURNEY_LIBRARY_SOURCES,
             JOURNEY_ROUTE_MODEL: "Conexões deste menu",
         }
         for model_id, label in labels.items():

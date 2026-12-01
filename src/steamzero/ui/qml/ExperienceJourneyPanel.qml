@@ -182,6 +182,9 @@ Rectangle {
     }
 
     function publicFieldName(field) {
+        const labels = {primaryGenreId: qsTr("Gênero principal"), genreIds: qsTr("Gêneros do jogo"),
+            collectionIds: qsTr("Coleções do jogo"), favorite: qsTr("É favorito"), gameId: qsTr("Jogo")}
+        if (field && labels[field.id]) return labels[field.id]
         return String(field && (field.name || field.label) || field && field.id
             || qsTr("Campo sem nome"))
     }
@@ -503,18 +506,18 @@ Rectangle {
             panel.compactPane = "inspector"
     }
 
-    function addMenu() {
+    function addMenu(sourceId) {
         if (!catalog.readModels || catalog.readModels.length === 0) {
             panel.notice = qsTr("Nenhum read model público foi publicado para criar um menu.")
             panel.noticeIsError = true
             return
         }
         const menuId = "menu-" + String(Date.now()).slice(-8)
-        const selected = catalog.readModels[0]
+        const selected = catalog.readModels.find(model => model.id === sourceId) || catalog.readModels[0]
         transact("add-menu", {
             menu: {
                 id: menuId,
-                name: qsTr("Novo menu"),
+                name: sourceId ? selected.name : qsTr("Novo menu"),
                 source: {readModelId: String(selected.id)},
                 filters: [],
                 sort: [],
@@ -738,6 +741,17 @@ Rectangle {
         transact("reorder-menus", {menuIds: order})
     }
 
+    function isNavigationRoute(event) {
+        return ["select", "route", "complete", "context-missing"].includes(event)
+    }
+
+    function usesMenuDestination(event) {
+        return isNavigationRoute(event) && (!["complete", "context-missing"].includes(event)
+            || routeDestinationKind.currentIndex === 0)
+            || event === "play" && whenPicker.currentValue !== "user-input"
+                && routeDestinationKind.currentIndex === 0
+    }
+
     function addConnection() {
         if (menus.length < 1)
             return
@@ -751,7 +765,7 @@ Rectangle {
             : {kind: "menu", id: String(currentMenu ? currentMenu.id : menus[0].id)}
         let target
         let action = eventDefinition.action
-        if (event === "select") {
+        if (usesMenuDestination(event)) {
             const targetMenu = routeTargetPicker.currentIndex >= 0
                 ? menus[routeTargetPicker.currentIndex] : null
             if (!targetMenu || (source.kind === "menu" && targetMenu.id === source.id))
@@ -766,10 +780,15 @@ Rectangle {
                 exit: "exitFade", retry: "loading"
             }
             target = {kind: "stage", id: stageTargets[event]}
+            if (event === "complete" || event === "context-missing"
+                    || event === "play" && whenPicker.currentValue !== "user-input")
+                target.id = String(routeDestinationStage.currentValue || "")
+            if (!target.id) return
         }
         const connectionId = "route-" + String(Date.now()).slice(-8)
         const bindings = []
-        if (event === "select" && source.kind === "menu"
+        if ((event === "select" || event === "route") && source.kind === "menu"
+                && addRouteBinding.checked
                 && bindingSourcePicker.currentIndex >= 0
                 && bindingTargetPicker.currentIndex >= 0) {
             bindings.push({
@@ -777,20 +796,24 @@ Rectangle {
                 targetFieldId: String(routeTargetFields[bindingTargetPicker.currentIndex].id)
             })
         }
-        transact("add-connection", {
-            connection: {
+        const connection = {
                 id: connectionId,
                 from: source,
                 event: event,
                 when: String(whenPicker.currentValue),
                 action: action,
                 to: target,
-                label: event === "select"
-                    ? qsTr("Selecionar → %1").arg(target.id)
-                    : eventDefinition.name,
+                label: routeName.text.trim().slice(0, 80) || (target.kind === "menu"
+                    ? qsTr("%1 → %2").arg(eventDefinition.name)
+                        .arg(menus.find(menu => menu.id === target.id)?.name || target.id).slice(0, 80)
+                    : eventDefinition.name),
                 bindings: bindings
-            }
-        })
+        }
+        if (usesMenuDestination(event) && !carryRouteFilters.checked)
+            connection.inheritFilters = false
+        if (excludeOriginGame.visible && excludeOriginGame.checked)
+            connection.excludeSelectedGame = true
+        transact("add-connection", {connection: connection})
     }
 
     function addFilter() {
@@ -919,6 +942,9 @@ Rectangle {
     }
 
     function selectedBezelStatus() {
+        const stage = (panel.journeyDocument.sessionStages || []).find(item => item.stageId === "bezel")
+        if (stage?.bezelFromScene)
+            return qsTr("A composição salva gera a moldura no próximo lançamento do RetroArch. Use imagens estáticas e deixe o centro transparente.")
         const selected = panel.stageBezelResource()
         if (!selected)
             return qsTr("AURA herdado. A alteração só vale no próximo lançamento de RetroArch Flatpak.")
@@ -1323,6 +1349,17 @@ Rectangle {
                     color: panel.mutedColor
                     font.weight: Font.DemiBold
                 }
+                ComboBox {
+                    id: menuCreationSource
+                    objectName: "journeyNewMenuSource"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                    model: [{id: "", name: qsTr("Fonte do novo menu")}].concat(panel.catalog.readModels || [])
+                    textRole: "name"
+                    valueRole: "id"
+                    Accessible.name: qsTr("Fonte do novo menu")
+                }
                 Button {
                     objectName: "journeyAddMenu"
                     text: qsTr("Adicionar menu")
@@ -1331,7 +1368,7 @@ Rectangle {
                     Accessible.name: text
                     Layout.fillWidth: true
                     Layout.minimumHeight: panel.minimumInteractiveTarget
-                    onClicked: panel.addMenu()
+                    onClicked: panel.addMenu(menuCreationSource.currentValue)
                 }
                 ComboBox {
                     id: organizationParentPicker
@@ -1937,6 +1974,9 @@ Rectangle {
                                     Layout.minimumHeight: panel.minimumInteractiveTarget
                                     model: [
                                         {id: "select", action: "navigate", name: qsTr("Selecionar")},
+                                        {id: "route", action: "navigate", name: qsTr("Abrir submenu")},
+                                        {id: "complete", action: "navigate", name: qsTr("Concluir etapa")},
+                                        {id: "context-missing", action: "navigate", name: qsTr("Escolher jogo se faltar contexto")},
                                         {id: "back", action: "back", name: qsTr("Voltar")},
                                         {id: "play", action: "launch", name: qsTr("Jogar")},
                                         {id: "pause", action: "pause", name: qsTr("Pausar")},
@@ -1955,12 +1995,47 @@ Rectangle {
                                     id: whenPicker
                                     objectName: "journeyRouteWhen"
                                     Layout.minimumHeight: panel.minimumInteractiveTarget
-                                    model: ["user-input", "operation-success", "operation-failure", "timeout"]
+                                    textRole: "label"
+                                    valueRole: "id"
+                                    model: [{id: "user-input", label: qsTr("Ao confirmar")},
+                                        {id: "operation-success", label: qsTr("Ao confirmar a sessão")},
+                                        {id: "operation-failure", label: qsTr("Se falhar")},
+                                        {id: "timeout", label: qsTr("Se o tempo esgotar")}]
                                     Accessible.name: qsTr("Quando executar a conexão")
                                 }
                             }
                             RowLayout {
-                                visible: panel.routeEvent === "select"
+                                Layout.fillWidth: true
+                                visible: ["complete", "context-missing"].includes(panel.routeEvent)
+                                    || panel.routeEvent === "play" && whenPicker.currentValue !== "user-input"
+                                ComboBox {
+                                    id: routeDestinationKind
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    model: [qsTr("Para outro menu"), qsTr("Para uma etapa da sessão")]
+                                    Accessible.name: qsTr("Tipo de destino")
+                                }
+                                ComboBox {
+                                    id: routeDestinationStage
+                                    Layout.fillWidth: true
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    visible: routeDestinationKind.currentIndex === 1
+                                    model: panel.sessionStages
+                                    textRole: "label"
+                                    valueRole: "id"
+                                    Accessible.name: qsTr("Etapa de destino")
+                                }
+                            }
+                            TextField {
+                                id: routeName
+                                objectName: "journeyRouteLabel"
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: panel.minimumInteractiveTarget
+                                placeholderText: qsTr("Nome do atalho, como Favoritos ou Jogos do mesmo gênero")
+                                maximumLength: 80
+                                Accessible.name: qsTr("Nome do atalho")
+                            }
+                            RowLayout {
+                                visible: panel.usesMenuDestination(panel.routeEvent)
                                 Layout.fillWidth: true
                                 ComboBox {
                                     id: routeTargetPicker
@@ -1978,6 +2053,16 @@ Rectangle {
                                         return -1
                                     }
                                 }
+                            }
+                            CheckBox {
+                                id: addRouteBinding
+                                text: qsTr("Filtrar o destino pelo item selecionado")
+                                checked: true
+                                visible: panel.routeSourceKind === "menu" && ["select", "route"].includes(panel.routeEvent)
+                            }
+                            RowLayout {
+                                visible: addRouteBinding.visible && addRouteBinding.checked
+                                Layout.fillWidth: true
                                 ComboBox {
                                     id: bindingSourcePicker
                                     objectName: "journeyBindingSourceField"
@@ -2008,6 +2093,52 @@ Rectangle {
                                             + " · " + modelData.type
                                     }
                                 }
+                            }
+                            RowLayout {
+                                visible: addRouteBinding.visible && addRouteBinding.checked
+                                Layout.fillWidth: true
+                                Button {
+                                    text: qsTr("Relacionar pelo gênero")
+                                    visible: panel.currentFields.some(field => field.id === "primaryGenreId")
+                                        && panel.routeTargetFields.some(field => field.id === "genreIds")
+                                    onClicked: {
+                                        bindingSourcePicker.currentIndex = panel.currentFields.findIndex(field => field.id === "primaryGenreId")
+                                        bindingTargetPicker.currentIndex = panel.routeTargetFields.findIndex(field => field.id === "genreIds")
+                                        excludeOriginGame.checked = true
+                                        carryRouteFilters.checked = false
+                                        routeName.text = qsTr("Jogos do mesmo gênero")
+                                    }
+                                }
+                                Button {
+                                    text: qsTr("Usar gênero selecionado")
+                                    visible: panel.currentMenu?.source?.readModelId === "library.genres"
+                                        && panel.routeTargetFields.some(field => field.id === "genreIds")
+                                    onClicked: {
+                                        bindingSourcePicker.currentIndex = panel.currentFields.findIndex(field => field.id === "id")
+                                        bindingTargetPicker.currentIndex = panel.routeTargetFields.findIndex(field => field.id === "genreIds")
+                                    }
+                                }
+                                Button {
+                                    text: qsTr("Usar coleção selecionada")
+                                    visible: panel.currentMenu?.source?.readModelId === "library.collections"
+                                        && panel.routeTargetFields.some(field => field.id === "collectionIds")
+                                    onClicked: {
+                                        bindingSourcePicker.currentIndex = panel.currentFields.findIndex(field => field.id === "id")
+                                        bindingTargetPicker.currentIndex = panel.routeTargetFields.findIndex(field => field.id === "collectionIds")
+                                    }
+                                }
+                            }
+                            CheckBox {
+                                id: carryRouteFilters
+                                text: qsTr("Manter os filtros atuais no destino")
+                                checked: true
+                                visible: panel.usesMenuDestination(panel.routeEvent)
+                            }
+                            CheckBox {
+                                id: excludeOriginGame
+                                text: qsTr("Tirar o jogo selecionado dos resultados")
+                                visible: addRouteBinding.visible && panel.currentFields.some(field => field.id === "gameId")
+                                    && panel.routeTargetFields.some(field => field.id === "gameId")
                             }
                             Button {
                                 objectName: "journeyConnectionAdd"
@@ -2129,8 +2260,7 @@ Rectangle {
                                     }
                                     Button {
                                         text: qsTr("Usar cena")
-                                        visible: (["osd", "bezel", "saves"].includes(modelData.id))
-                                            && stageAuthoredScenePicker.currentIndex >= 0
+                                        visible: stageAuthoredScenePicker.currentIndex >= 0
                                         enabled: !panel.busy
                                         Layout.minimumHeight: panel.minimumInteractiveTarget
                                         Accessible.name: qsTr("Usar cena do Studio em %1").arg(modelData.label)
@@ -2144,6 +2274,16 @@ Rectangle {
                                         }
                                     }
                                 }
+                            }
+                            CheckBox {
+                                objectName: "journeyBezelFromScene"
+                                readonly property var assignment: (panel.journeyDocument.sessionStages || [])
+                                    .find(stage => stage.stageId === "bezel")
+                                visible: assignment?.appearance?.mode === "authored-scene"
+                                enabled: !panel.busy
+                                checked: assignment?.bezelFromScene === true
+                                text: qsTr("Usar imagens da cena como bezel do RetroArch")
+                                onToggled: panel.transact("set-stage-bezel-from-scene", {enabled: checked})
                             }
                             Label {
                                 text: qsTr("Bezel da etapa Jogo + bezel")

@@ -865,3 +865,149 @@ def test_observed_launch_refuses_unlaunchable_game_and_clears_pending() -> None:
     refused = _event(runtime, "play", record_id=blocked)
     assert refused["state"] == "operation-unavailable"
     assert runtime.executor.pending_operation is None
+
+
+def test_free_entry_genre_related_and_favorite_routes_share_catalog(monkeypatch) -> None:
+    from steamzero.adapters.journey_public import journey_library_sources
+    from steamzero.domain.collections import CollectionManager
+
+    monkeypatch.setattr(
+        CollectionManager,
+        "state",
+        lambda self, games: {
+            "favorites": ["emulation:platformer"],
+            "collections": [{"id": "curated", "name": "Seleção", "members": ["emulation:second"]}],
+        },
+    )
+    rows = [
+        {
+            "id": "emulation:origin",
+            "gameId": "origin",
+            "title": "Primeiro",
+            "source": "emulation",
+            "genre": "Aventura",
+            "platformId": "nes",
+        },
+        {
+            "id": "emulation:second",
+            "gameId": "second",
+            "title": "Segundo",
+            "source": "emulation",
+            "genre": "Ação",
+            "genres": ["Ação", "aventura"],
+            "platformId": "snes",
+        },
+        {
+            "id": "emulation:platformer",
+            "gameId": "platformer",
+            "title": "Plataforma",
+            "source": "emulation",
+            "genre": "Plataforma",
+            "platformId": "nes",
+        },
+    ]
+    sources = journey_library_sources(rows)
+
+    def menu(identity, source):
+        return {
+            "id": identity,
+            "name": identity,
+            "source": {"readModelId": source},
+            "filters": [],
+            "sort": [],
+        }
+
+    def edge(identity, source, target, event="route", **extra):
+        return {
+            "id": identity,
+            "from": {"kind": "menu", "id": source},
+            "to": {"kind": "menu", "id": target},
+            "label": identity,
+            "event": event,
+            "when": "user-input",
+            "action": "navigate",
+            **extra,
+        }
+
+    document = JourneyDocument.parse(
+        {
+            "schemaVersion": 3,
+            "kind": "steamzero-experience-journey-v3",
+            "id": "org.test.hierarchy",
+            "name": "Entrada criada pelo artista",
+            "entryMenuId": "welcome",
+            "organization": [],
+            "sessionStages": [],
+            "menus": [
+                menu("welcome", JOURNEY_ROUTE_MODEL),
+                menu("genres", "library.genres"),
+                menu("games", "library.games"),
+                menu("related", "library.games"),
+                menu("favorites", "library.favorites"),
+                menu("collections", "library.collections"),
+            ],
+            "connections": [
+                edge("choose-genre", "welcome", "genres"),
+                edge("choose-collection", "welcome", "collections"),
+                edge(
+                    "genre-games",
+                    "genres",
+                    "games",
+                    "select",
+                    bindings=[{"sourceFieldId": "id", "targetFieldId": "genreIds"}],
+                ),
+                edge(
+                    "related-games",
+                    "games",
+                    "related",
+                    excludeSelectedGame=True,
+                    inheritFilters=False,
+                    bindings=[{"sourceFieldId": "primaryGenreId", "targetFieldId": "genreIds"}],
+                ),
+                edge("favorite-games", "related", "favorites", inheritFilters=False),
+                edge(
+                    "collection-games",
+                    "collections",
+                    "games",
+                    "select",
+                    bindings=[{"sourceFieldId": "id", "targetFieldId": "collectionIds"}],
+                ),
+            ],
+        }
+    )
+    runtime = JourneyRuntime(
+        document,
+        read_models={"library.games": rows, **{k: v["rows"] for k, v in sources.items()}},
+        published_read_models={
+            "library.games": journey_public_field_types(),
+            **{k: v["fields"] for k, v in sources.items()},
+        },
+    )
+
+    def move(event, record=None, route=None):
+        current = runtime.current()
+        request = {
+            "requestId": "manual",
+            "menuId": current["menuId"],
+            "generation": current["generation"],
+            "event": event,
+        }
+        if record is not None:
+            request["recordId"] = record
+        if route is not None:
+            request["connectionId"] = route
+        result = runtime.handle(request)
+        assert result["state"] == "navigated", result
+        return result["view"]
+
+    assert runtime.current()["menuId"] == "welcome"
+    assert move("route", "choose-genre", "choose-genre")["menuId"] == "genres"
+    filtered = move("select", "aventura")
+    assert {item["gameId"] for item in filtered["items"]} == {"origin", "second"}
+    related = move("route", "emulation:origin", "related-games")
+    assert [item["gameId"] for item in related["items"]] == ["second"]
+    favorites = move("route", route="favorite-games")
+    assert [item["gameId"] for item in favorites["items"]] == ["platformer"]
+    back = move("back")
+    assert back["menuId"] == "related" and [item["gameId"] for item in back["items"]] == ["second"]
+    assert sources["library.collections"]["rows"][0]["gameCount"] == 1

@@ -145,6 +145,9 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             self._send(200, result)
             return
+        if self.path == "/journey/launch-stages":
+            self._send(200, self._bridge.journey_launch_stages())
+            return
         if self.path == "/journey/current":
             self._send(200, self._bridge.journey_current())
             return
@@ -577,6 +580,21 @@ class LauncherBridge:
             "recoveryAction": str(
                 self._journey_diagnostic.get("recoveryAction", "activate-in-studio")
             ),
+        }
+
+    def journey_launch_stages(self) -> dict[str, Any]:
+        runtime = self._journey_runtime
+        if runtime is None:
+            return {}
+        declared = {
+            assignment["stageId"]
+            for assignment in runtime.document.data["sessionStages"]
+            if assignment.get("appearance", {}).get("mode") == "authored-scene"
+        }
+        return {
+            stage: runtime.stage_appearance(stage)
+            for stage in ("entryFade", "loading", "exitFade")
+            if stage in declared
         }
 
     def journey_event(self, payload: Mapping[str, Any]) -> dict[str, Any]:

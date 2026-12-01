@@ -976,6 +976,10 @@ class JourneyStudioService:
                 None,
             )
             appearance = payload.get("appearance")
+            if stage is not None and (
+                appearance is None or appearance.get("mode") != "authored-scene"
+            ):
+                stage.pop("bezelFromScene", None)
             if appearance is None:
                 if stage is not None:
                     stage.pop("appearance", None)
@@ -987,6 +991,20 @@ class JourneyStudioService:
                 )
             else:
                 stage["appearance"] = deepcopy(appearance)
+        elif operation == "set-stage-bezel-from-scene":
+            enabled = payload.get("enabled")
+            if type(enabled) is not bool:
+                raise ValueError("escolha se a cena fornece a arte do bezel")
+            stage = next(
+                (item for item in data["sessionStages"] if item["stageId"] == "bezel"), None
+            )
+            if stage is None or stage.get("appearance", {}).get("mode") != "authored-scene":
+                raise ValueError("atribua uma cena salva à etapa Bezel")
+            if enabled:
+                stage["bezelFromScene"] = True
+                stage.pop("bezelResource", None)
+            else:
+                stage.pop("bezelFromScene", None)
         elif operation == "set-stage-bezel":
             stage_id = str(payload["stageId"])
             stage = next(
@@ -994,6 +1012,8 @@ class JourneyStudioService:
                 None,
             )
             resource = payload.get("bezelResource")
+            if stage is not None:
+                stage.pop("bezelFromScene", None)
             if resource is None:
                 if stage is not None:
                     stage.pop("bezelResource", None)

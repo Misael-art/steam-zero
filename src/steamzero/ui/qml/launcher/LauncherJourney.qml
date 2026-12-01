@@ -63,16 +63,9 @@ FocusScope {
         const views = theme.compiledScene?.views
         if (view?.appearance?.mode !== "authored-scene" || !views?.length)
             return null
-        const candidate = views[0]
-        return routeMenu || candidate.elements?.some(element => element.appearance?.indexOverlay === true
-            || !!element.sceneAction || !!element.on
-            || element.binding?.source === "controllers" || element.contextualImage?.source === "controllers")
-            ? candidate : null
+        return views[0]
     }
     readonly property bool showAuthoredScene: preferAuthoredScene && !!authoredView
-        && (items.length > 0 || authoredView.elements?.some(element => element.sceneAction === "open-controllers"
-            || element.sceneAction === "back" || !!element.on
-            || element.binding?.source === "controllers" || element.contextualImage?.source === "controllers"))
     property var authoredExit: null
     readonly property var colors: theme && theme.resolved && theme.resolved.color
         ? theme.resolved.color : ({})
@@ -87,6 +80,33 @@ FocusScope {
         ? "journey:" + String(view.menuId || "") + ":" + String(activeItem.id || "") : ""
     signal launchRequested(string gameId, string focusId)
     signal controllersRequested()
+
+    component RouteChoices: ListView {
+        id: routeStrip
+        property string namePrefix: "journeyRoute_"
+        visible: count > 0
+        Layout.minimumWidth: 0
+        Layout.preferredHeight: journey.minimumInteractiveTarget + 12
+        model: journey.routeMenu ? [] : journey.routeEvents
+        orientation: ListView.Horizontal
+        spacing: 8
+        clip: true
+        activeFocusOnTab: visible
+        keyNavigationEnabled: true
+        Keys.onReturnPressed: if (currentItem && currentItem.enabled) currentItem.clicked()
+        ScrollBar.horizontal: ScrollBar { policy: ScrollBar.AsNeeded }
+        delegate: SceneControl {
+            required property var modelData
+            objectName: routeStrip.namePrefix + String(modelData.connectionId || modelData.event)
+            text: String(modelData.label || modelData.event)
+            Accessible.name: text
+            width: Math.min(Math.max(48, routeStrip.width), implicitWidth)
+            enabled: !journey.busy && (!modelData.requiresSelection || !!journey.activeItem)
+            onClicked: journey.sendEvent("route", journey.activeItem, {
+                connectionId: String(modelData.connectionId || "")
+            })
+        }
+    }
 
     component SceneControl: Button {
         id: control
@@ -196,6 +216,7 @@ FocusScope {
     }
 
     function activateCinemaCurrent() {
+        if (supportsEvent("complete")) return sendEvent("complete", null)
         if (routeMenu || supportsEvent("select"))
             return activateCurrent()
         if (supportsEvent("play"))
@@ -411,6 +432,8 @@ FocusScope {
     }
 
     function activateCurrent() {
+        if (supportsEvent("complete"))
+            return sendEvent("complete", null)
         if (!activeItem)
             return false
         if (routeMenu)
@@ -497,7 +520,11 @@ FocusScope {
         sourceComponent: SceneEsdeView {
             objectName: "launcherJourneyAuthoredScene"
             viewData: journey.authoredView
-            runtimeModel: ({items: journey.items, selectedIndex: journey.currentIndex, controllers: journey.controllerDevices})
+            runtimeModel: ({items: journey.items, selectedIndex: journey.currentIndex,
+                controllers: journey.controllerDevices, status: {
+                    stageMessage: String(journey.view?.diagnosticMessage || ""),
+                    stageGameTitle: String(journey.activeItem?.title || "")
+                }})
             interactive: true
             activateTitleOnTap: journey.routeMenu
             highContrast: journey.theme.highContrast === true
@@ -553,6 +580,11 @@ FocusScope {
         anchors.top: parent.top
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.margins: 12
+        width: Math.max(0, journey.width - 24)
+        RouteChoices {
+            Layout.fillWidth: true
+            namePrefix: "journeyAuthoredRoute_"
+        }
         RowLayout {
             visible: journey.message !== ""
             Label {
@@ -572,6 +604,12 @@ FocusScope {
                 visible: journey.view?.canGoBack === true
                 enabled: !journey.busy
                 onClicked: journey.back()
+            }
+            SceneControl {
+                visible: journey.supportsEvent("complete")
+                text: qsTr("Continuar")
+                enabled: !journey.busy
+                onClicked: journey.sendEvent("complete", null)
             }
             SceneControl {
                 objectName: "journeyAuthoredList"
@@ -723,22 +761,15 @@ FocusScope {
 
         RowLayout {
             objectName: "journeyRouteChoices"
-            visible: !journey.routeMenu && journey.routeEvents.length > 0
+            visible: !journey.routeMenu && journey.routeEvents.length > 0 || journey.supportsEvent("complete")
             Layout.fillWidth: true
-            Repeater {
-                model: journey.routeMenu ? [] : journey.routeEvents
-                delegate: Button {
-                    required property var modelData
-                    objectName: "journeyRoute_" + String(modelData.connectionId || modelData.event)
-                    text: String(modelData.label || modelData.event)
-                    Accessible.name: text
-                    enabled: !journey.busy && journey.activeItem !== null
-                    Layout.minimumHeight: journey.minimumInteractiveTarget
-                    onClicked: journey.sendEvent("route", journey.activeItem,
-                        {connectionId: String(modelData.connectionId || "")})
-                }
+            Button {
+                text: qsTr("Continuar")
+                visible: journey.supportsEvent("complete")
+                enabled: !journey.busy
+                onClicked: journey.sendEvent("complete", null)
             }
-            Item { Layout.fillWidth: true }
+            RouteChoices { Layout.fillWidth: true }
         }
 
         Label {

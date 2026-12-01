@@ -426,3 +426,48 @@ def test_retroarch_refuses_confirmation_if_only_old_state_is_visible(tmp_path: P
         adapter.save_state(0)
     assert current.read_bytes() == b"old"
     assert adapter.list_save_states()["nextSlot"] == 1
+
+
+def test_saved_authored_bezel_is_materialized_for_retroarch_without_covering_game(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PIL import Image
+
+    from steamzero.adapters.authored_bezel import authored_bezel_reference
+    from steamzero.adapters.scene_studio import SceneStudioService
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    root = paths.data_home() / "scenes"
+    service = SceneStudioService(root)
+    project = "org.test.bezel"
+    token = service.create(project, "Moldura")["sessionId"]
+    art = tmp_path / "edge.png"
+    Image.new("RGBA", (32, 32), (220, 90, 30, 255)).save(art)
+    master = service.import_media(token, art, origin="folder")["mediaId"]
+    layer = service.transact(token, "drop", {"mediaId": master, "x": 0.12, "y": 0.5})["selection"][
+        0
+    ]
+    service.transact(
+        token,
+        "set-geometry",
+        {
+            "layerId": layer,
+            "aspect": "16:9",
+            "x": 0,
+            "y": 0,
+            "w": 0.18,
+            "h": 1,
+        },
+    )
+    service.save(token)
+    resource = authored_bezel_reference({"projectId": project, "sceneId": "scene-1"})
+    config = prepare_retroarch_session_config(resource)
+    with Image.open(config.with_name("aura-bezel.png")) as image:
+        assert image.getpixel((40, 360)) == (220, 90, 30, 255)
+        assert image.getpixel((640, 360))[3] == 0
+    assert 'input_overlay_enable = "true"' in config.read_text()
+    service.transact(token, "add-text", {"text": "Não pode rasterizar texto", "x": 0.1, "y": 0.1})
+    service.save(token)
+    with pytest.raises(ValueError, match="imagens estáticas"):
+        authored_bezel_reference({"projectId": project, "sceneId": "scene-1"})

@@ -19,6 +19,7 @@ from steamzero.domain.experience_journey import (
     JourneyNavigator,
     JourneyStore,
     journey_route_rows,
+    navigation_filters,
     query_public_records,
 )
 
@@ -154,6 +155,8 @@ class JourneyRuntime:
         launchable_game_ids: Sequence[str] = (),
         theme_resolver: Any = None,
         bezel_resolver: Any = None,
+        authored_bezel_reference: Any = None,
+        refresh_sources: Any = None,
     ) -> None:
         self.document = document
         self._published = {
@@ -178,6 +181,8 @@ class JourneyRuntime:
         self._launchable_game_ids = frozenset(str(value) for value in launchable_game_ids)
         self._theme_resolver = theme_resolver
         self._bezel_resolver = bezel_resolver
+        self._authored_bezel_reference = authored_bezel_reference
+        self._refresh_sources = refresh_sources
         document.ensure_activatable(self._published)
         self.navigator = JourneyNavigator(document, published_read_models=self._published)
         self.executor = JourneyExecutor(
@@ -247,6 +252,8 @@ class JourneyRuntime:
         launchable_game_ids: Sequence[str] = (),
         theme_resolver: Any = None,
         bezel_resolver: Any = None,
+        authored_bezel_reference: Any = None,
+        refresh_sources: Any = None,
     ) -> JourneyRuntime | None:
         store = JourneyStore(root)
         journey_id = store.active_id()
@@ -261,14 +268,31 @@ class JourneyRuntime:
             launchable_game_ids=launchable_game_ids,
             theme_resolver=theme_resolver,
             bezel_resolver=bezel_resolver,
+            authored_bezel_reference=authored_bezel_reference,
+            refresh_sources=refresh_sources,
         )
 
     @property
     def journey_id(self) -> str:
         return self.document.id
 
+    def _refresh_public_sources(self) -> None:
+        if not callable(self._refresh_sources):
+            return
+        for key, model in self._refresh_sources().items():
+            if key not in self._published:
+                continue
+            rows = model.get("rows")
+            self._read_models[key] = (
+                None
+                if rows is None
+                else tuple(self._project_public_row(row, self._published[key]) for row in rows)
+            )
+            self._source_states[key] = model["state"]
+
     def current(self) -> dict[str, Any]:
         with self._lock:
+            self._refresh_public_sources()
             return self._view()
 
     def stage_appearance(self, stage_id: str) -> dict[str, Any]:
@@ -338,17 +362,42 @@ class JourneyRuntime:
                 "diagnosticMessage": "A etapa pedida não existe no contrato da Jornada.",
                 "applyMode": "next-launch",
             }
-        assignment = next(
+        stage: dict[str, Any] = next(
             (
-                stage.get("bezelResource")
-                for stage in self.document.data["sessionStages"]
-                if str(stage.get("stageId")) == stage_id
+                entry
+                for entry in self.document.data["sessionStages"]
+                if entry["stageId"] == stage_id
             ),
-            None,
+            {},
         )
+        if stage.get("bezelFromScene") is True:
+            result: dict[str, Any] = {
+                "journeyId": self.journey_id,
+                "stageId": stage_id,
+                "applyMode": "next-launch",
+                "resourceId": "aura-default",
+                "state": "incompatible",
+                "origin": "authored-scene",
+                "diagnosticCode": "JOURNEY-BEZEL-SCENE-UNAVAILABLE",
+                "diagnosticMessage": "A composição nativa usa o bezel padrão até resolver a cena.",
+            }
+            if callable(self._authored_bezel_reference):
+                try:
+                    resource = self._authored_bezel_reference(stage["appearance"])
+                except (OSError, ValueError) as exc:
+                    result["diagnosticMessage"] = str(exc)[:240]
+                else:
+                    result.update(
+                        resourceId=resource,
+                        state="selected",
+                        diagnosticCode="",
+                        diagnosticMessage="",
+                    )
+            return result
+        assignment = stage.get("bezelResource")
         selected = isinstance(assignment, str) and assignment != "aura-default"
         resource_id = str(assignment) if isinstance(assignment, str) else "aura-default"
-        result: dict[str, Any] = {
+        result = {
             "journeyId": self.journey_id,
             "stageId": stage_id,
             "resourceId": resource_id,
@@ -425,6 +474,7 @@ class JourneyRuntime:
     def handle(self, request: Mapping[str, Any]) -> dict[str, Any]:
         """Resolve one QML event and reject stale route generations."""
         with self._lock:
+            self._refresh_public_sources()
             request_id = request.get("requestId")
             event = request.get("event")
             menu_id = request.get("menuId")
@@ -508,10 +558,35 @@ class JourneyRuntime:
                 facet_result = self._set_facet(request)
                 return {"requestId": request_id, **facet_result, "view": self._view()}
 
+            if (
+                event == "back"
+                and self.navigator.can_go_back
+                and not any(
+                    edge["from"] == {"kind": "menu", "id": current.menu_id}
+                    and edge["event"] == "back"
+                    and edge["when"] == "user-input"
+                    for edge in self.document.data["connections"]
+                )
+            ):
+                self.navigator.back()
+                return {"requestId": request_id, "state": "navigated", "view": self._view()}
+
             view = self._view()
             record = None
             record_id = request.get("recordId")
-            if event in {
+            unbound_route = (
+                event == "route"
+                and record_id is None
+                and any(
+                    edge["from"] == {"kind": "menu", "id": current.menu_id}
+                    and edge["id"] == route_connection_id
+                    and edge["event"] == "route"
+                    and not edge.get("bindings")
+                    and not edge.get("excludeSelectedGame")
+                    for edge in self.document.data["connections"]
+                )
+            )
+            if not unbound_route and event in {
                 "select",
                 "route",
                 "play",
@@ -747,7 +822,9 @@ class JourneyRuntime:
             filters[field_id] = None
         else:
             value = request.get("value")
-            if not self._matches_field_type(value, fields[field_id]):
+            if not self._matches_field_type(
+                value, "string" if fields[field_id] == "string[]" else fields[field_id]
+            ):
                 return {
                     "state": "invalid-filter",
                     "diagnosticCode": "JOURNEY-FACET-TYPE",
@@ -773,14 +850,7 @@ class JourneyRuntime:
             if source_id == JOURNEY_ROUTE_MODEL
             else self._read_models.get(source_id)
         )
-        context_filters = [
-            {
-                "fieldId": field_id,
-                "operator": "isUnknown" if value is None else "equals",
-                **({} if value is None else {"value": value}),
-            }
-            for field_id, value in context.filters
-        ]
+        context_filters = navigation_filters(context.filters, fields, context.excluded_game_id)
         query = query_public_records(
             rows,
             [*menu.get("filters", []), *context_filters],
@@ -795,10 +865,22 @@ class JourneyRuntime:
             facet_items(group_by, query.groups) if group_by else [dict(row) for row in query.rows]
         )
         filters = dict(context.filters)
-        facets = self._facets(menu, source_id, fields, rows, filters)
+        facets = self._facets(menu, source_id, fields, rows, filters, context.excluded_game_id)
+        appearance = menu.get("appearance", {})
         theme: Mapping[str, Any] | None = None
-        if callable(self._theme_resolver):
-            candidate = self._theme_resolver(context.menu_id, menu.get("appearance"))
+        empty_stage = {
+            "zero-results": "empty",
+            "source-unavailable": "offline",
+            "invalid-filter": "error",
+            "budget-exceeded": "error",
+        }.get(query.result_state)
+        if empty_stage and not appearance and menu.get("nature") != "transition":
+            presentation = self.stage_appearance(empty_stage)
+            if presentation.get("appearanceState") == "authored-scene":
+                appearance = presentation["appearance"]
+                theme = presentation.get("theme")
+        if theme is None and callable(self._theme_resolver):
+            candidate = self._theme_resolver(context.menu_id, appearance or None)
             if isinstance(candidate, Mapping):
                 theme = dict(candidate)
         return {
@@ -815,6 +897,9 @@ class JourneyRuntime:
                     "connectionId": str(connection["id"]),
                     "action": str(connection["action"]),
                     "label": str(connection["label"]),
+                    "requiresSelection": bool(
+                        connection.get("bindings") or connection.get("excludeSelectedGame")
+                    ),
                 }
                 for connection in self.document.data["connections"]
                 if connection["from"] == {"kind": "menu", "id": context.menu_id}
@@ -840,7 +925,7 @@ class JourneyRuntime:
                 {"values": dict(group["values"]), "count": int(group["count"])}
                 for group in query.groups
             ],
-            "appearance": dict(menu.get("appearance", {})),
+            "appearance": dict(appearance),
             "theme": dict(theme) if theme is not None else None,
         }
 
@@ -851,19 +936,16 @@ class JourneyRuntime:
         fields: Mapping[str, str],
         rows: Sequence[Mapping[str, Any]] | None,
         active_filters: Mapping[str, Any],
+        excluded_game_id: str | None = None,
     ) -> list[dict[str, Any]]:
         field_ids = _facet_field_ids(menu, fields)
         facets: list[dict[str, Any]] = []
         for field_id in field_ids:
-            other_context = [
-                {
-                    "fieldId": key,
-                    "operator": "isUnknown" if value is None else "equals",
-                    **({} if value is None else {"value": value}),
-                }
-                for key, value in active_filters.items()
-                if key != field_id
-            ]
+            other_context = navigation_filters(
+                ((key, value) for key, value in active_filters.items() if key != field_id),
+                fields,
+                excluded_game_id,
+            )
             base = query_public_records(
                 rows,
                 [*menu.get("filters", []), *other_context],

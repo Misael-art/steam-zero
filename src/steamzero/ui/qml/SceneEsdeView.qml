@@ -12,6 +12,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import QtQuick.Window
 import "sceneTransform.js" as SceneTransform
 
@@ -618,6 +619,7 @@ Item {
         // posição e outra cor — dois conjuntos de atalhos disputando o rodapé.
         if (element.layout && element.layout.scope === "menu") return false
         if (element.kind === "image") return !!view.sourceFor(element, view.selectedItem, "cover")
+        if (element.kind === "progress") return element.origin?.kind === "steamzero-scene-authoring-v2"
         if (element.kind === "wheel") return !!element.wheel && element.wheel.count > 0
         if (element.kind === "text" || element.kind === "boundText")
             return !!(element.text || element.binding || view.selectedItem)
@@ -1131,6 +1133,7 @@ Item {
                 if (!view.isDrawable(modelData))
                     return null
                 if (modelData.kind === "image") return imageComponent
+                if (modelData.kind === "progress") return progressComponent
                 if (modelData.kind === "wheel") return wheelComponent
                 if (modelData.kind === "text" || modelData.kind === "boundText") return textComponent
                 if (modelData.playback && (modelData.kind === "audio" || modelData.kind === "video"))
@@ -1145,6 +1148,20 @@ Item {
                 if (modelData.kind === "gameListInfo") return gameListInfoComponent
                 if (modelData.kind === "gameSelector") return gameSelectorComponent
                 return helpComponent
+            }
+
+            Component {
+                id: progressComponent
+                ProgressBar {
+                    objectName: "sceneLoadingProgress"
+                    readonly property var fraction: view.runtimeModel?.status?.progress
+                    readonly property bool known: Number.isFinite(fraction) && fraction >= 0 && fraction <= 1
+                    indeterminate: !known && !view.reducedMotion
+                    value: known ? fraction : 0
+                    palette.highlight: view.highContrast ? "#ffffff" : view.esdeColor(app.color, "#64cbec")
+                    Accessible.name: qsTr("Carregamento")
+                    Accessible.description: String(view.runtimeModel?.status?.stageMessage || "")
+                }
             }
 
             Component {

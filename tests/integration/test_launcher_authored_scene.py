@@ -20,7 +20,12 @@ from steamzero.domain.experience_journey import JourneyDocument, JourneyStore
 from steamzero.launcher.app import main as launcher_main
 
 
-def _document(appearance: dict[str, str]) -> JourneyDocument:
+def _document(
+    appearance: dict[str, str],
+    *,
+    with_launch_stage: bool = False,
+    source: str = "library.platforms",
+) -> JourneyDocument:
     return JourneyDocument.parse(
         {
             "schemaVersion": 3,
@@ -33,14 +38,16 @@ def _document(appearance: dict[str, str]) -> JourneyDocument:
                 {
                     "id": "platforms",
                     "name": "Plataformas",
-                    "source": {"readModelId": "library.platforms"},
+                    "source": {"readModelId": source},
                     "filters": [],
                     "sort": [],
                     "appearance": appearance,
                 }
             ],
             "connections": [],
-            "sessionStages": [],
+            "sessionStages": (
+                [{"stageId": "loading", "appearance": appearance}] if with_launch_stage else []
+            ),
         }
     )
 
@@ -53,6 +60,8 @@ def _launch(
     with_wheel: bool = False,
     with_content: bool = False,
     with_logo_motion: bool = False,
+    with_launch_stage: bool = False,
+    source: str = "library.platforms",
 ) -> Any:
     isolated_root = tmp_path / "isolated-root"
     isolated_root.mkdir(mode=0o700)
@@ -62,6 +71,13 @@ def _launch(
     scenes = SceneStudioService(app_data / "scenes")
     sid = scenes.create("org.test.launcher-scene", "Oficina")["sessionId"]
     authored = scenes.transact(sid, "add-text", {"text": "Meridiano", "x": 0.1, "y": 0.1})
+    if with_launch_stage:
+        scenes.transact(
+            sid,
+            "set-content",
+            {"layerId": authored["selection"][0], "content": {"field": "stageGameTitle"}},
+        )
+        scenes.transact(sid, "add-progress", {})
     if with_content:
         scenes.transact(
             sid, "set-anchor", {"layerId": authored["selection"][0], "anchor": "top-right"}
@@ -133,7 +149,7 @@ def _launch(
         )
     scenes.save(sid)
     store = JourneyStore(app_data / "journeys")
-    document = _document(appearance)
+    document = _document(appearance, with_launch_stage=with_launch_stage, source=source)
     store.save(document)
     assert store.set_active(store.load(document.id)) is None
     library = tmp_path / "library.json"
@@ -272,3 +288,55 @@ def test_launcher_cinema_delivers_the_authored_binding_and_current_public_record
     selected = cinema["items"][cinema["selected"]]
     assert selected["journeyRecordId"] == row["id"]
     assert selected[element["binding"]["field"]]
+
+
+def test_loading_resolves_same_persisted_revision_for_the_launcher(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    appearance = {
+        "mode": "authored-scene",
+        "projectId": "org.test.launcher-scene",
+        "sceneId": "scene-1",
+    }
+    captured = _launch(tmp_path, monkeypatch, appearance, with_launch_stage=True)
+    preview = resolve_journey_authored_scene(
+        appearance["projectId"], appearance["sceneId"], root=captured["scenes"]
+    )
+    stage = captured["bridge"].journey_launch_stages()["loading"]
+    theme = stage["theme"]
+    assert theme["sceneRevision"] == preview["revision"]
+    assert theme["compiledScene"] == preview["scene"]
+    label, bar = theme["compiledScene"]["views"][0]["elements"]
+    assert label["binding"]["source"] == "status"
+    assert bar["kind"] == "progress"
+
+
+def test_launcher_can_start_from_favorites_and_updates_canonical_membership(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from steamzero.core.paths import collection_config_path
+
+    appearance = {
+        "mode": "authored-scene",
+        "projectId": "org.test.launcher-scene",
+        "sceneId": "scene-1",
+    }
+    captured = _launch(tmp_path, monkeypatch, appearance, source="library.favorites")
+    bridge = captured["bridge"]
+    assert bridge.journey_current()["items"] == []
+    config = collection_config_path()
+    assert config.is_relative_to(tmp_path)
+    config.parent.mkdir(parents=True, exist_ok=True)
+    config.write_text(
+        json.dumps(
+            {
+                "schemaVersion": 1,
+                "revision": 1,
+                "tags": [],
+                "assignments": [],
+                "collections": [],
+                "favorites": ["emulation:celeste"],
+            }
+        )
+    )
+    assert [row["gameId"] for row in bridge.journey_current()["items"]] == ["celeste"]

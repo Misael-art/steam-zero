@@ -126,7 +126,12 @@ def uses_v3_features(raw: Mapping[str, Any]) -> bool:
         if isinstance(appearance, Mapping) and appearance.get("mode") == "authored-scene":
             return True
     return any(
-        isinstance(item, Mapping) and item.get("event") in {"complete", "context-missing"}
+        isinstance(item, Mapping)
+        and (
+            item.get("event") in {"complete", "context-missing"}
+            or "excludeSelectedGame" in item
+            or "inheritFilters" in item
+        )
         for item in raw.get("connections", [])
     )
 
@@ -818,6 +823,23 @@ def validate_journey(
     issues.extend(_unique_ids(connections, "id", "CONNECTION"))
     issues.extend(_unique_ids(organization, "id", "ORGANIZATION"))
     issues.extend(_unique_ids(session_stages, "stageId", "STAGE"))
+    for stage in session_stages:
+        if (
+            isinstance(stage, Mapping)
+            and stage.get("bezelFromScene") is True
+            and (
+                stage.get("stageId") != "bezel"
+                or stage.get("appearance", {}).get("mode") != "authored-scene"
+                or "bezelResource" in stage
+            )
+        ):
+            issues.append(
+                JourneyDiagnostic(
+                    "JOURNEY-BEZEL-SCENE-INVALID",
+                    "Use uma cena salva como origem exclusiva da etapa Bezel.",
+                    "bezel",
+                )
+            )
     expected_actions = {
         "select": "navigate",
         "route": "navigate",
@@ -1048,6 +1070,32 @@ def validate_journey(
                         )
                     )
     return tuple(issues)
+
+
+def _matches_context_value(value: object, field_type: str) -> bool:
+    if field_type == "string[]" and isinstance(value, str):
+        return True
+    return _value_matches_type(value, field_type)
+
+
+def navigation_filters(
+    values: Iterable[tuple[str, JsonScalar]],
+    fields: Mapping[str, str],
+    excluded_game_id: str | None = None,
+) -> list[dict[str, Any]]:
+    rules = [
+        {
+            "fieldId": field_id,
+            "operator": "isUnknown"
+            if value is None
+            else ("contains" if fields.get(field_id) == "string[]" else "equals"),
+            **({} if value is None else {"value": value}),
+        }
+        for field_id, value in values
+    ]
+    if excluded_game_id is not None:
+        rules.append({"fieldId": "gameId", "operator": "notEquals", "value": excluded_game_id})
+    return rules
 
 
 def _matches_filter(
@@ -1293,6 +1341,7 @@ class JourneyNavigationContext:
     menu_id: str
     selected_item_id: str | None = None
     filters: tuple[tuple[str, JsonScalar], ...] = ()
+    excluded_game_id: str | None = None
     scroll_position: float = 0.0
     focus_id: str | None = None
 
@@ -1392,6 +1441,7 @@ class JourneyNavigator:
             menu_id=self.context.menu_id,
             selected_item_id=next_selected_item_id,
             filters=next_filters,
+            excluded_game_id=previous.excluded_game_id,
             scroll_position=next_scroll_position,
             focus_id=next_focus_id,
         )
@@ -1405,6 +1455,7 @@ class JourneyNavigator:
         target_menu_id: str,
         *,
         filters: Mapping[str, JsonScalar] | None = None,
+        excluded_game_id: str | None = None,
     ) -> JourneyNavigationContext:
         if target_menu_id not in self._menu_ids:
             raise JourneyRouteError(f"menu de destino não existe: {target_menu_id}")
@@ -1416,6 +1467,7 @@ class JourneyNavigator:
         self._history.append(self.context)
         next_context = JourneyNavigationContext(
             menu_id=target_menu_id,
+            excluded_game_id=excluded_game_id,
             filters=tuple(
                 sorted((filters if filters is not None else dict(self.context.filters)).items())
             ),
@@ -1769,9 +1821,10 @@ class JourneyExecutor:
             {
                 field_id: value
                 for field_id, value in self.navigator.context.filters
+                if connection.get("inheritFilters", True) is True
                 if field_id in target_field_types
                 and field_id not in binding_targets
-                and _value_matches_type(value, target_field_types[field_id])
+                and _matches_context_value(value, target_field_types[field_id])
             }
         )
 
@@ -1816,7 +1869,7 @@ class JourneyExecutor:
                 not isinstance(value, str | int | float | bool)
                 or (isinstance(value, float) and not math.isfinite(value))
                 or not _value_matches_type(value, source_fields[source_field])
-                or not _value_matches_type(value, target_type)
+                or not _matches_context_value(value, target_type)
             ):
                 return JourneyExecutionResult(
                     "invalid-binding",
@@ -1833,14 +1886,14 @@ class JourneyExecutor:
 
         read_model_rows = (read_models or {}).get(target_read_model_id)
         field_definitions = target_field_types
-        carried_and_bound_filters = [
-            {
-                "fieldId": field_id,
-                "operator": "isUnknown" if value is None else "equals",
-                **({} if value is None else {"value": value}),
-            }
-            for field_id, value in sorted(context_filters.items())
-        ]
+        excluded = None
+        if connection.get("excludeSelectedGame") is True and selected_record is not None:
+            game_id = selected_record.get("gameId")
+            if isinstance(game_id, str) and "gameId" in target_field_types:
+                excluded = game_id
+        carried_and_bound_filters = navigation_filters(
+            context_filters.items(), field_definitions, excluded
+        )
         query = query_public_records(
             read_model_rows,
             [*target_menu["filters"], *carried_and_bound_filters],
@@ -1848,7 +1901,9 @@ class JourneyExecutor:
             sort=target_menu["sort"],
             group_by=target_menu.get("groupBy", []),
         )
-        context = self.navigator.navigate(target_menu_id, filters=context_filters)
+        context = self.navigator.navigate(
+            target_menu_id, filters=context_filters, excluded_game_id=excluded
+        )
         return JourneyExecutionResult(
             "navigated",
             connection_id=str(connection["id"]),

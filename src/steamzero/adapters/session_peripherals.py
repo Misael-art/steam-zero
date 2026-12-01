@@ -140,6 +140,17 @@ def prepare_retroarch_session_config(
     if bezel_resource == "aura-default":
         if resolved.get("origin") != "aura":
             raise SteamZeroError("E-THEME-UNSAFE", detail="identidade do bezel AURA inválida")
+    elif bezel_resource.startswith("asset://bezel-scenes/"):
+        from steamzero.adapters.authored_bezel import AUTHORED_BEZEL_URI
+
+        authored = AUTHORED_BEZEL_URI.fullmatch(bezel_resource)
+        if (
+            authored is None
+            or resolved.get("origin") != "authored-scene"
+            or resolved.get("revision") != authored["revision"]
+            or resolved.get("sourceDigest") != hashlib.sha256(image).hexdigest()
+        ):
+            raise SteamZeroError("E-THEME-UNSAFE", detail="revisão do bezel do Studio não confere")
     else:
         match = _SESSION_BEZEL_RESOURCE.fullmatch(bezel_resource)
         if match is None:
