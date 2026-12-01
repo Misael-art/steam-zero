@@ -524,3 +524,41 @@ favorito. **Prévia de saves** usa dados de exemplo e alterna entre
 **Jornada → Etapas → Saves → Usar cena**. O ZIP leva a composição e
 os vínculos. Arquivos de save, miniaturas reais, favoritos e notas
 continuam no perfil de execução.
+
+## Hierarquia livre, carregamento e arte do bezel
+
+No mapa da Jornada, crie telas a partir da fonte escolhida em **Adicionar
+menu** e use **Definir como entrada** para escolher o primeiro menu.
+Plataformas, gêneros, jogos, favoritos, coleções inteligentes e **Conexões
+deste menu** podem aparecer em qualquer nível. O mesmo destino pode ter
+várias origens. **Voltar** recupera o menu, a seleção e os filtros da
+origem. Uma tela de transição autorada também pode começar a Jornada
+e oferecer **Continuar** para a próxima tela.
+
+Em **Conexões**, **Abrir submenu** cria um atalho nomeado e independente
+da seleção principal. Desmarque **Filtrar o destino pelo item selecionado**
+quando o atalho for para uma lista independente, como Favoritos.
+**Manter os filtros atuais no destino** controla se os filtros seguem
+com o atalho. Use **Usar gênero selecionado**, **Usar coleção selecionada**
+ou **Relacionar pelo gênero** para preencher os vínculos correspondentes.
+O último usa o gênero principal como referência, inclui jogos com esse
+gênero secundário e exclui o próprio jogo selecionado.
+
+Crie uma Cena para **Fade de entrada** ou **Carregamento**. Use a timeline
+de entrada e **Adicionar barra de carregamento**, posicione a barra e
+ajuste a cor como em uma camada de texto. Camadas de texto podem mostrar
+o nome do jogo e o estado observado. Associe a Cena salva em **Etapas**.
+A barra é indeterminada quando o emulador não publica uma fração real.
+O Launcher executa a cena enquanto aguarda a sessão, e a observação
+do emulador encerra a tela. O tempo da animação não atrasa o lançamento.
+
+Para criar a moldura de jogo no RetroArch Flatpak, componha a cena
+em 16:9 usando até dezesseis imagens, deixe a região central transparente
+e salve. **Verificar bezel para RetroArch** testa a composição. Em
+**Etapas → Bezel**, use a cena e marque **Usar imagens da cena como bezel
+do RetroArch**. A configuração da próxima sessão usa o PNG derivado da
+revisão selecionada e os originais permanecem no Studio. Essa exportação
+nativa aceita enquadramento, recorte, transformação e opacidade. Vídeo,
+texto, máscaras, filtros e animação continuam disponíveis nas cenas do
+Launcher. A composição física e o alinhamento com a janela do jogo
+permanecem sujeitos à prova em hardware.

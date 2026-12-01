@@ -27,7 +27,7 @@
     "tests/qml/launcher/check_launcher_save_state_gallery.qml",
     "src/steamzero/adapters/save_journal.py"
   ],
-  "scopeDigest": "488c3111260094bd1dd0fa300c10acb08bc9f2eb39013dbcd8a598a0cb7fa148",
+  "scopeDigest": "592fe3bc616f76c110de518cdb8afa327d72f076752b2c3c5200fe4494087128",
   "dependsOn": [
     "SZ-AURA-SESSION-OSD",
     "SZ-AURA-LAUNCHER"

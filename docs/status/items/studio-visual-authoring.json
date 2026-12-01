@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "6187f53f9c97438997408d454b767447cc304317e5761253eda6a5fc0381b1dd",
+  "scopeDigest": "aff3aa82115fd8e9e0826cb7c1a22ed08558d0ab5b60a1096ccb61d3820f615a",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -72,7 +72,10 @@
     "tests/qml/launcher/check_launcher_session_overlay_trigger.qml",
     "src/steamzero/ui/qml/MediaMultiEffectRenderer.qml",
     "src/steamzero/ui/qml/launcher/LauncherSaveStateGallery.qml",
-    "tests/qml/launcher/check_launcher_save_state_gallery.qml"
+    "tests/qml/launcher/check_launcher_save_state_gallery.qml",
+    "src/steamzero/adapters/authored_bezel.py",
+    "src/steamzero/adapters/journey_public.py",
+    "tests/unit/test_session_peripherals.py"
   ],
   "dependsOn": [
     "SZ-THEME-STUDIO",
@@ -288,9 +291,27 @@
       "reference": "tests/integration/test_studio_scene_authoring_e2e.py",
       "command": "Qt 6.11.2 em fonte. Cena autorada com campo de nota, captura disponível para vínculo, prévia sintética pelo renderer comum, alternância para a visão padrão e remapeamento da etapa Saves no ZIP.",
       "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_launcher_journey_runtime.py",
+      "command": "Runner isolado. Entrada livre liga gênero, jogos, relacionados com exclusão, favoritos e volta com contexto.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_launcher_authored_scene.py",
+      "command": "Qt 6.11.2 e ponte em fonte. Barra de carga aceita estado real e fração quando publicada, revisão salva e favoritos atualizados no catálogo canônico.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_session_peripherals.py",
+      "command": "Composição de imagens de cena salva materializa PNG 1280×720 com centro transparente e configuração da sessão RetroArch. O teste confirma pixels da moldura, recusa de camada incompatível e a integração com o preparador de sessão.",
+      "result": "passed"
     }
   ],
-  "nextAction": "Retomar a integral em Qt 6.11.2 e atualizar o PR #269 quando houver margem. Janelas do emulador, confirmação física da retomada, instalação e boot no aceite final.",
+  "nextAction": "Retomar a integral e atualizar o PR #269 quando houver margem. Provar no host a transição e o alinhamento do bezel estático sobre o jogo no aceite final.",
   "activeWorkstreams": [
     "WS-2026-11-STUDIO-VISUAL-AUTHORING"
   ],

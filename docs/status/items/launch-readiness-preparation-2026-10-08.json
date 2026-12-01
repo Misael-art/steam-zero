@@ -30,7 +30,7 @@
     "src/steamzero/ui/qml/launcher/LauncherHome.qml",
     "tests/unit/test_emulation_runtime_remediation.py"
   ],
-  "scopeDigest": "2679293fa71e1816f275e265d86a9c791a593d623bb91873a49bf13dd2995dc2",
+  "scopeDigest": "2d9fb60c978197d0f2038a9a6de5d98a671db7d657f5bc28580ecc8a75e6fba1",
   "dependsOn": [],
   "knownGaps": [
     "GAP-LAUNCH-READINESS-INSTALLED-PROOF"

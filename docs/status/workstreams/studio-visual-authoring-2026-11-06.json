@@ -46,7 +46,8 @@
     "src/steamzero/adapters/controller_board.py",
     "src/steamzero/ui/qml/launcher/LauncherControllerBoard.qml",
     "tests/unit/test_controller_board.py",
-    "src/steamzero/adapters/save_journal.py"
+    "src/steamzero/adapters/save_journal.py",
+    "src/steamzero/adapters/authored_bezel.py"
   ],
   "sharedPaths": [
     "src/steamzero/domain/experience_journey.py",
@@ -94,8 +95,10 @@
     "src/steamzero/schemas/session-save-state-v1.schema.json",
     "tests/integration/test_launcher_app.py",
     "tests/unit/test_session_peripherals.py",
-    "docs/status/items/aura-save-state-gallery.json"
+    "docs/status/items/aura-save-state-gallery.json",
+    "src/steamzero/adapters/journey_public.py",
+    "src/steamzero/adapters/theme_catalog.py"
   ],
-  "nextAction": "Retomar a integral e atualizar o PR #269. Visão padrão e composição de saves provadas em fonte. Confirmar miniaturas, retomada e foco durante emulação na prova física do aceite final.",
+  "nextAction": "Atualizar PR #269 após a integral. Fontes da Jornada, rotas independentes, fade, barra e PNG derivado verificados em fonte. Instalação, boot e prova física no aceite final.",
   "updatedAt": "2026-12-01"
 }

@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "2ebffe17d88b8c498d321dc1d7bc884c5495173ce11382e8a9a80c5e11ab37c8",
+  "scopeDigest": "8b4d1d607ab0d4c967f078fa9740fa56cb383bd760345982aecff7134508755e",
   "scopePaths": [
     "src/steamzero/cli/main.py",
     "src/steamzero/adapters/emulation.py",

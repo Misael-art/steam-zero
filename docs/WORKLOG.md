@@ -16599,3 +16599,16 @@ formatação, mypy, fronteiras, independência, lock, matriz e status passaram.
 Estado XDG preservado. Nenhum emulador foi instalado ou aberto. A
 retomada em jogo real, a instalação e o boot ficam para o aceite final.
 A integral e o envio ao PR #269 aguardam folga de RAM e fim da paginação.
+
+## 2026-12-01 — Hierarquia, transições e bezel autorado
+
+| Entrega | Commit | Prova em fonte |
+| --- | --- | --- |
+| Barra de carregamento e composição para bezel | `f1370daf` | Clique para inserir a barra no Studio, amostragem de progresso e exportação da configuração da etapa. |
+| Conexões livres, fontes, transições e sessão | `d8aea658` | Entrada autorada, gênero principal e secundário, exclusão do próprio jogo, favoritos atualizados, volta pelo contexto, barra encerrada por estado observado e PNG com centro transparente no preparador RetroArch. |
+
+Passaram 126 testes focados no Qt 6.11.2 e 68 na rechecagem das rotas,
+Launcher, do recurso de bezel e do ZIP. Gates estáticos e status passaram.
+O estado XDG ficou preservado. Nenhum emulador foi instalado ou aberto.
+A suíte integral e o envio ao PR #269 aguardam o fim da paginação ativa.
+A prova física da moldura, a instalação e o boot ficam no aceite final.

@@ -43,7 +43,7 @@
     "tests/unit/test_theme_import_esde_layout.py",
     "tests/unit/test_theme_sources.py"
   ],
-  "scopeDigest": "77d4141228101ddb74efe55aff36fee286df7713a30bc5de70554bba42f8a49e",
+  "scopeDigest": "d832aae8f9efe2fdc9fad3c6b928c39c210d645430892d6b5d7ed677def950d4",
   "dependsOn": [],
   "knownGaps": [
     "GAP-THEME-ESDE-SCENE-NOT-RENDERED",
