@@ -66,9 +66,10 @@ Item {
         ? String(actions[selectedIndex].id || "") : ""
 
     signal actionRequested(string actionId)
-    signal saveStateRequested(string actionId, int slot)
+    signal saveStateRequested(string actionId, int slot, string checkpointId)
     signal discRequested(string discId)
     signal appearanceStageRequested(string stageId)
+    signal checkpointAnnotationRequested(string identity, var changes)
     signal closeRequested()
     signal controllersRequested()
 
@@ -207,11 +208,7 @@ Item {
                 && overlay.saveStates
                 && (overlay.saveStates.saveAvailable === true
                     || overlay.saveStates.loadAvailable === true)) {
-            overlay.saveGalleryOpen = true
-            saveGallery.setModel(overlay.saveStates)
-            saveGallery.openGallery(String(action.id))
-            overlay.appearanceStageRequested("saves")
-            return true
+            return overlay.openSaveGallery(String(action.id))
         }
         if (String(action.id) === "swapDisc" && overlay.peripherals
                 && overlay.peripherals.available === true) {
@@ -229,11 +226,22 @@ Item {
         // livre padrão da UI (0) — o mesmo que a galeria oferece quando existe.
         if (String(action.id) === "saveState") {
             overlay.localError = ""
-            overlay.saveStateRequested("saveState", 0)
+            overlay.saveStateRequested("saveState", 0, "")
             return true
         }
         overlay.localError = ""
         overlay.actionRequested(String(action.id))
+        return true
+    }
+
+    function openSaveGallery(mode) {
+        if (!overlay.saveStates || !(overlay.saveStates.checkpoints || overlay.saveStates.saveAvailable
+                                     || overlay.saveStates.loadAvailable || overlay.saveStates.available))
+            return false
+        overlay.saveGalleryOpen = true
+        saveGallery.setModel(overlay.saveStates)
+        saveGallery.openGallery(mode)
+        overlay.appearanceStageRequested("saves")
         return true
     }
 
@@ -616,8 +624,14 @@ Item {
         model: overlay.saveStates
         accessibility: overlay.accessibility
         theme: overlay.journeyTheme
-        onSlotRequested: function(actionId, slot) {
-            overlay.saveStateRequested(actionId, slot)
+        authoringEnabled: overlay.journeyAppearance.stageId === "saves"
+            && overlay.journeyAppearance.appearance?.mode === "authored-scene"
+        gameTitle: overlay.gameTitle
+        busy: overlay.requestPending
+        message: overlay.localError || overlay.bridgeError
+        onAnnotationRequested: (identity, changes) => overlay.checkpointAnnotationRequested(identity, changes)
+        onSlotRequested: function(actionId, slot, checkpointId) {
+            overlay.saveStateRequested(actionId, slot, checkpointId)
         }
         onCloseRequested: overlay.closeSaveGallery()
     }

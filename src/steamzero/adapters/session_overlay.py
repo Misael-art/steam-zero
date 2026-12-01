@@ -282,6 +282,14 @@ class SessionOverlayAdapter:
                 capabilities[action_id] = {"available": False, "reason": SUSPENDED_CHANNEL_REASON}
             for action_id in CHANNEL_SUSPENDED_COMMAND_ACTIONS:
                 capabilities[action_id] = {"available": False, "reason": SUSPENDED_COMMAND_REASON}
+            if gallery.checkpoints:
+                gallery = replace(
+                    gallery,
+                    save_available=False,
+                    load_available=False,
+                    next_slot=None,
+                    reason=SUSPENDED_CHANNEL_REASON,
+                )
         result_session = {
             "gameId": game_id,
             "sessionId": session_id or None,

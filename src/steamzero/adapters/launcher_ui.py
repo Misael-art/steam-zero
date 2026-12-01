@@ -28,6 +28,7 @@ from typing import Any, cast
 from steamzero.adapters.controller_board import ControllerBoard
 from steamzero.adapters.launcher_process import supervised_child
 from steamzero.adapters.launcher_receipt import LaunchAttempt
+from steamzero.adapters.save_journal import SaveJournal
 from steamzero.adapters.session_overlay import SessionOverlayAdapter
 from steamzero.core import ids, log, paths
 from steamzero.core.errors import ERROR_CATALOG, SteamZeroError
@@ -209,6 +210,7 @@ class _Handler(BaseHTTPRequestHandler):
             "/session/recover",
             "/journey/event",
             "/controllers",
+            "/session/checkpoint",
         }:
             self._send(404, {"error": "rota desconhecida"})
             return
@@ -233,6 +235,10 @@ class _Handler(BaseHTTPRequestHandler):
             status, result = (
                 board.assign(payload) if board else (503, {"available": False, "devices": []})
             )
+            self._send(status, result)
+            return
+        if self.path == "/session/checkpoint":
+            status, result = self._bridge.annotate_checkpoint(payload)
             self._send(status, result)
             return
         if self.path == "/prepare":
@@ -272,6 +278,7 @@ class _Handler(BaseHTTPRequestHandler):
             session_id = payload.get("sessionId")
             action_id = payload.get("actionId")
             slot = payload.get("slot")
+            checkpoint_id = payload.get("checkpointId")
             disc_id = payload.get("discId")
             confirmed = payload.get("confirmed", False)
             request_id = payload.get("requestId")
@@ -294,6 +301,11 @@ class _Handler(BaseHTTPRequestHandler):
             ):
                 self._send(400, {"error": "AURA-SAVE-STATE-REQUEST-002"})
                 return
+            if action_id == "resumeCheckpoint" and (
+                not isinstance(checkpoint_id, str) or len(checkpoint_id) != 64
+            ):
+                self._send(400, {"error": "AURA-CHECKPOINT-IDENTITY"})
+                return
             if disc_id is not None and (not isinstance(disc_id, str) or not 0 < len(disc_id) <= 64):
                 self._send(400, {"error": "AURA-DISC-REQUEST-003"})
                 return
@@ -303,6 +315,7 @@ class _Handler(BaseHTTPRequestHandler):
                 action_id,
                 request_id=request_id,
                 slot=slot,
+                checkpoint_id=checkpoint_id,
                 disc_id=disc_id,
                 confirmed=confirmed,
             )
@@ -450,6 +463,7 @@ class LauncherBridge:
         controllers: ControllerBoard | None = None,
     ) -> None:
         self.controllers = controllers
+        self._save_journal = SaveJournal(paths.state_home() / "save-journal")
         self._readiness = readiness
         self._readiness_observer = (
             readiness_observer if readiness_observer is not None else readiness
@@ -1009,7 +1023,7 @@ class LauncherBridge:
             }
         model = self._session_overlay.read_model(game_id, visible=True)
         session = model.get("session", {})
-        gallery = model.get("saveStates", {})
+        gallery = self._save_journal.decorate(game_id, model.get("saveStates", {}))
         can_open = isinstance(gallery, Mapping) and any(
             gallery.get(field) is True for field in ("available", "saveAvailable", "loadAvailable")
         )
@@ -1017,6 +1031,10 @@ class LauncherBridge:
             **result,
             "state": "operation-confirmed" if can_open else "operation-unavailable",
             "saveStates": gallery,
+            "saveGameId": game_id,
+            "saveAppearance": self._journey_runtime.stage_appearance("saves")
+            if self._journey_runtime is not None
+            else {},
             "sessionId": session.get("sessionId"),
             "diagnosticCode": "" if can_open else "JOURNEY-SAVES-CAPABILITY-UNAVAILABLE",
             "diagnosticMessage": ""
@@ -1596,6 +1614,7 @@ class LauncherBridge:
         *,
         request_id: str | None = None,
         slot: int | None = None,
+        checkpoint_id: str | None = None,
         disc_id: str | None = None,
         confirmed: bool = False,
     ) -> dict[str, Any]:
@@ -1619,6 +1638,7 @@ class LauncherBridge:
                 "sessionId": session_id,
                 "actionId": action_id,
                 "slot": slot,
+                "checkpointId": checkpoint_id,
                 "discId": disc_id,
                 "confirmed": confirmed,
             }
@@ -1652,6 +1672,10 @@ class LauncherBridge:
                     "diagnostic": "AURA-OSD-ADAPTER-UNAVAILABLE-005",
                     "detail": "O adapter de sessão ainda não está conectado ao runtime.",
                 }
+            elif action_id in {"newCheckpoint", "resumeCheckpoint"}:
+                result = self._checkpoint_action(
+                    self._session_overlay, game_id, session_id, action_id, slot, checkpoint_id
+                )
             else:
                 result = self._session_overlay.dispatch(
                     game_id,
@@ -1666,6 +1690,93 @@ class LauncherBridge:
             if len(self._session_action_results) > 128:
                 self._session_action_results.pop(next(iter(self._session_action_results)))
             return result
+
+    def _checkpoint_action(
+        self,
+        overlay: SessionOverlayAdapter,
+        game_id: str,
+        session_id: str,
+        action_id: str,
+        slot: int | None,
+        checkpoint_id: str | None,
+    ) -> dict[str, Any]:
+        model = overlay.read_model(game_id, visible=True)
+        session = model["session"]
+        gallery = model["saveStates"]
+        next_slot = gallery.get("nextSlot")
+        refusal = {
+            "accepted": False,
+            "gameId": game_id,
+            "sessionId": session_id,
+            "state": session.get("state", "unknown"),
+            "operation": None,
+            "diagnostic": "AURA-CHECKPOINT-UNAVAILABLE",
+        }
+        if session.get("sessionId") != session_id:
+            return {**refusal, "detail": "A sessão mudou. Abra novamente os checkpoints."}
+        if session.get("state") != "running":
+            return {**refusal, "detail": "Retome a sessão para usar o canal de checkpoints."}
+        if type(next_slot) is not int:
+            return {**refusal, "detail": "Não há um slot livre para preservar um novo checkpoint."}
+        if action_id == "resumeCheckpoint" and not (
+            gallery.get("loadAvailable") is True
+            and type(slot) is int
+            and checkpoint_id
+            and any(
+                row.get("slot") == slot
+                and row.get("available") is True
+                and row["checkpointId"] == checkpoint_id
+                for row in self._save_journal.decorate(game_id, gallery)["entries"]
+            )
+        ):
+            return {**refusal, "detail": "Este checkpoint não está mais disponível."}
+        saved = overlay.dispatch(game_id, session_id, "saveState", slot=next_slot).to_dict()
+        if not saved.get("accepted") or action_id == "newCheckpoint":
+            return saved
+        restored = overlay.dispatch(game_id, session_id, "loadState", slot=slot).to_dict()
+        restored["recoverySlot"] = next_slot
+        if restored.get("accepted"):
+            restored["confirmed"] = False
+            restored["detail"] = (
+                "Pedido de carregamento enviado. O momento anterior foi preservado."
+            )
+        return restored
+
+    def annotate_checkpoint(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        game = payload.get("gameId")
+        session = payload.get("sessionId")
+        checkpoint = payload.get("checkpointId")
+        values = payload.get("changes")
+        if set(payload) != {"gameId", "sessionId", "checkpointId", "changes"} or not (
+            isinstance(game, str)
+            and game
+            and len(game) <= 128
+            and isinstance(session, str)
+            and session
+            and len(session) <= 128
+            and isinstance(checkpoint, str)
+            and len(checkpoint) == 64
+            and isinstance(values, Mapping)
+        ):
+            return 400, {"error": "Pedido de anotação inválido."}
+        with self._session_lock:
+            if self._session_overlay is None:
+                return 503, {"error": "Sessão indisponível."}
+            model = self._session_overlay.read_model(game, visible=True)
+            gallery = self._save_journal.decorate(game, model["saveStates"])
+            if model["session"].get("sessionId") != session or not any(
+                row.get("checkpointId") == checkpoint for row in gallery.get("entries", [])
+            ):
+                return 409, {"error": "O checkpoint mudou. Atualize a lista e tente novamente."}
+            try:
+                self._save_journal.update(game, checkpoint, values)
+            except (OSError, SteamZeroError):
+                return 503, {
+                    "error": "Não foi possível guardar a anotação. Atualize e tente novamente."
+                }
+            except ValueError as exc:
+                return 400, {"error": str(exc)}
+            return 200, self._save_journal.decorate(game, model["saveStates"])
 
     def _overlay_locked(
         self,
@@ -1712,6 +1823,7 @@ class LauncherBridge:
         else:
             model = self._session_overlay.read_model(game_id, visible=True)
             result = resolve_session_overlay(model).to_qml_object()
+            result["saveStates"] = self._save_journal.decorate(game_id, model["saveStates"])
         if self._journey_runtime is not None:
             state = str(session.get("state", "unknown"))
             selected_stage = journey_stage or {

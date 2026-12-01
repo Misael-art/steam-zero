@@ -1355,3 +1355,101 @@ def test_failed_preparation_is_reported_once(tmp_path: Path) -> None:
 
     assert body["error"]["code"] == "LAUNCHER-PREPARE-FAILED-001"
     assert "archive corrompido" in body["error"]["detail"]
+
+
+def test_checkpoint_route_preserves_current_game_before_loading_and_keeps_notes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    commands: list[tuple[str, int]] = []
+    rows: list[dict[str, object]] = [
+        {"slot": 4, "timestamp": "2026-09-13T20:00:00Z", "compatibility": "native"}
+    ]
+
+    class Checkpoints(_OverlayControl):
+        refuse_save = False
+
+        def list_save_states(self) -> dict[str, object]:
+            return {"entries": rows, "nextSlot": max(int(str(row["slot"])) for row in rows) + 1}
+
+        def save_state(self, slot: int) -> _OverlaySession:
+            commands.append(("save", slot))
+            if self.refuse_save:
+                raise RuntimeError("Escrita não confirmada")
+            rows.append({"slot": slot, "timestamp": "2026-09-13T20:10:00Z"})
+            return self.current
+
+        def load_state(self, slot: int) -> _OverlaySession:
+            commands.append(("load", slot))
+            return self.current
+
+    control = Checkpoints()
+
+    def observe(game: str) -> dict[str, str]:
+        return {"gameId": game, "sessionId": control.current.id, "state": control.current.state}
+
+    overlay = SessionOverlayAdapter(
+        observe, lambda session, game: control if (session, game) == ("session-1", "game") else None
+    )
+    bridge = LauncherBridge(
+        sections=build_sections([{"id": "game", "title": "Game", "section": "library"}]),
+        context_path=tmp_path / "return.json",
+        on_launch=lambda *_: None,
+        session_observer=observe,
+        session_overlay=overlay,
+    )
+    context = {"gameId": "game", "sessionId": "session-1"}
+    with bridge.serving() as url:
+        read_url = f"{url}/session?gameId=game&overlay=1&stage=saves"
+        original = _get(read_url, bridge.token)["overlay"]["saveStates"]
+        identity = original["entries"][0]["checkpointId"]
+        assert original["nextSlot"] == 5
+        annotations = {
+            **context,
+            "checkpointId": identity,
+            "changes": {"favorite": True, "marker": "boss", "note": "Antes do chefe"},
+        }
+        assert _post(f"{url}/session/checkpoint", bridge.token, annotations) == 200
+        decorated = _get(read_url, bridge.token)["overlay"]["saveStates"]["entries"][0]
+        assert decorated["favorite"] and decorated["marker"] == "boss"
+        assert decorated["note"] == "Antes do chefe"
+
+        request = {**context, "actionId": "resumeCheckpoint", "slot": 4, "checkpointId": identity}
+        with pytest.raises(urllib.error.HTTPError) as stale:
+            _post(
+                f"{url}/session/action",
+                bridge.token,
+                {
+                    **request,
+                    "requestId": "stale",
+                    "checkpointId": "0" * 64,
+                },
+            )
+        assert stale.value.code == 409
+        stale.value.close()
+        assert not commands
+
+        control.refuse_save = True
+        with pytest.raises(urllib.error.HTTPError) as write_failure:
+            _post(f"{url}/session/action", bridge.token, {**request, "requestId": "write-failure"})
+        assert write_failure.value.code == 409
+        write_failure.value.close()
+        assert commands == [("save", 5)]
+
+        control.refuse_save = False
+        assert (
+            _post(f"{url}/session/action", bridge.token, {**request, "requestId": "resume"}) == 200
+        )
+        assert commands == [("save", 5), ("save", 5), ("load", 4)]
+        assert (
+            _post(f"{url}/session/action", bridge.token, {**request, "requestId": "resume"}) == 200
+        )
+        assert commands == [("save", 5), ("save", 5), ("load", 4)]
+        created = {**context, "actionId": "newCheckpoint", "requestId": "create"}
+        assert _post(f"{url}/session/action", bridge.token, created) == 200
+        assert commands[-1] == ("save", 6)
+
+        rows[0]["timestamp"] = "2026-09-13T21:00:00Z"
+        replacement = _get(read_url, bridge.token)["overlay"]["saveStates"]["entries"][0]
+        assert replacement["checkpointId"] != identity
+        assert not replacement["favorite"] and replacement["note"] == ""

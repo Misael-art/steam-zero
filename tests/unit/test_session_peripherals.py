@@ -411,3 +411,18 @@ def test_retroarch_managed_m3u_preserves_stable_disc_identity(tmp_path: Path) ->
     assert [entry["id"] for entry in discs] == ["psx:game:disc-1", "psx:game:disc-2"]
     adapter.swap_disc("psx:game:disc-2")
     assert commands == ["DISK_EJECT_TOGGLE", "DISK_NEXT", "DISK_EJECT_TOGGLE"]
+
+
+def test_retroarch_refuses_confirmation_if_only_old_state_is_visible(tmp_path: Path) -> None:
+    content = tmp_path / "game.zip"
+    states = tmp_path / "states"
+    states.mkdir()
+    current = states / "game.state"
+    current.write_bytes(b"old")
+    adapter = RetroArchSessionPeripheral(
+        content, states, send_command=lambda _: None, sleep=lambda _: None
+    )
+    with pytest.raises(RuntimeError, match="nova gravação"):
+        adapter.save_state(0)
+    assert current.read_bytes() == b"old"
+    assert adapter.list_save_states()["nextSlot"] == 1

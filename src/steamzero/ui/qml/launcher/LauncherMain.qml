@@ -142,6 +142,7 @@ Window {
     property int sessionActionSequence: 0
     property string sessionOverlayGameId: ""
     property string sessionAppearanceStage: "osd"
+    property bool openCheckpointsOnRead: false
     property var sessionOverlayModel: null
     property string sessionOverlayError: ""
     property var controllerModel: null
@@ -190,11 +191,11 @@ Window {
     }
 
     function refreshSessionOverlay(stageId) {
+        if (typeof stageId === "string" && stageId !== "")
+            root.sessionAppearanceStage = stageId
         if (!root.sessionOverlayOpen || root.sessionOverlayPending
                 || root.sessionOverlayGameId === "")
             return false
-        if (typeof stageId === "string" && stageId !== "")
-            root.sessionAppearanceStage = stageId
         const generation = ++root.sessionOverlayGeneration
         root.sessionOverlayPending = true
         root._request("GET", "/session?gameId="
@@ -216,6 +217,10 @@ Window {
                 root.sessionOverlayError = root.sessionOverlayModel === null
                     ? qsTr("AURA-OSD-RESPONSE-003\nA ponte não publicou o modelo do overlay.") : ""
                 sessionOverlay.setModel(root.sessionOverlayModel)
+                if (root.openCheckpointsOnRead && root.sessionOverlayModel) {
+                    root.openCheckpointsOnRead = false
+                    sessionOverlay.openSaveGallery("loadState")
+                }
             } catch (error) {
                 root.sessionOverlayModel = null
                 root.sessionOverlayError = qsTr("AURA-OSD-RESPONSE-004\nA resposta do overlay está ilegível.")
@@ -241,6 +246,7 @@ Window {
     function closeSessionOverlay() {
         ++root.sessionOverlayGeneration
         root.sessionOverlayPending = false
+        root.openCheckpointsOnRead = false
         root.sessionOverlayOpen = false
         root.sessionOverlayError = ""
         root.sessionOverlayModel = null
@@ -270,7 +276,7 @@ Window {
         return root.openSessionOverlay(shell.sessionGameId)
     }
 
-    function dispatchSessionOverlayAction(actionId, slot, discId, confirmed) {
+    function dispatchSessionOverlayAction(actionId, slot, discId, confirmed, checkpointId) {
         if (root.sessionOverlayPending || !root.sessionOverlayModel)
             return false
         const model = root.sessionOverlayModel
@@ -287,6 +293,7 @@ Window {
         }
         if (slot !== undefined && Number(slot) >= 0)
             request.slot = Number(slot)
+        if (checkpointId) request.checkpointId = checkpointId
         if (discId !== undefined && String(discId) !== "")
             request.discId = String(discId)
         if (actionId === "exit" && confirmed === true)
@@ -337,17 +344,28 @@ Window {
                 root.sessionOverlayError = qsTr("AURA-OSD-STATE-009\nA sessão não confirmou a pausa ou retomada pedida.")
                 return
             }
-            const expectedOperation = actionId === "saveState" ? "saveState"
-                : actionId === "loadState" ? "loadState"
-                : actionId
-            const expectedState = actionId === "saveState" || actionId === "loadState"
+            const expectedOperation = actionId === "newCheckpoint" ? "saveState"
+                : actionId === "resumeCheckpoint" ? "loadState" : actionId
+            if (actionId === "newCheckpoint") {
+                if (response.operation !== expectedOperation || !Number.isInteger(response.slot)) {
+                    root.sessionOverlayError = qsTr("A gravação não foi confirmada.")
+                    return
+                }
+                root.refreshSessionOverlay("saves")
+                return
+            }
+            const expectedState = ["saveState", "loadState", "resumeCheckpoint"].includes(actionId)
                 ? String(model.state || "unknown")
                 : response.state
-            if ((actionId === "saveState" || actionId === "loadState")
+            if (["saveState", "loadState", "resumeCheckpoint"].includes(actionId)
                     && (response.operation !== expectedOperation
                         || response.state !== expectedState
                         || Number(response.slot) !== Number(slot))) {
                 root.sessionOverlayError = qsTr("AURA-OSD-STATE-012\nO adapter não confirmou operação, slot e estado da sessão.")
+                return
+            }
+            if (actionId === "resumeCheckpoint") {
+                root.closeSessionOverlay()
                 return
             }
             sessionOverlay.closeSaveGallery()
@@ -355,6 +373,24 @@ Window {
             root.refreshSessionOverlay(response.state === "suspended" ? "pause" : "osd")
         })
         return true
+    }
+
+    function annotateSessionCheckpoint(identity, changes) {
+        const model = root.sessionOverlayModel
+        if (!model?.sessionId || root.sessionOverlayPending) return
+        root.sessionOverlayError = ""
+        root.sessionOverlayPending = true
+        root._request("POST", "/session/checkpoint", {
+            gameId: model.gameId, sessionId: model.sessionId, checkpointId: identity, changes: changes
+        }, function(status, text) {
+            root.sessionOverlayPending = false
+            if (root.sessionOverlayModel?.sessionId !== model.sessionId) return
+            if (status !== 200) {
+                root.sessionOverlayError = qsTr("Não foi possível gravar a anotação.")
+                return
+            }
+            root.refreshSessionOverlay("saves")
+        })
     }
 
     Timer {
@@ -371,8 +407,22 @@ Window {
     }
 
     Shortcut {
+        sequence: "Ctrl+Shift+J"
+        enabled: !root.searching && !controllerBoard.opened
+        onActivated: {
+            if (root.sessionOverlayOpen) sessionOverlay.openSaveGallery("loadState")
+            else {
+                const shell = root._activeLauncherShell()
+                if (!shell?.sessionGameId) return
+                root.openCheckpointsOnRead = true
+                if (!root.openSessionOverlay(shell.sessionGameId)) root.openCheckpointsOnRead = false
+            }
+        }
+    }
+
+    Shortcut {
         sequence: "F2"
-        enabled: root.model !== null && !root.searching && !controllerBoard.opened
+        enabled: root.model !== null && !root.searching && !controllerBoard.opened && !sessionOverlay.saveGalleryOpen && !journeyLoader.item?.saveGallery
         onActivated: controllerBoard.open()
     }
 
@@ -1106,8 +1156,8 @@ Window {
         onActionRequested: function(actionId) {
             root.dispatchSessionOverlayAction(actionId, undefined, undefined, actionId === "exit")
         }
-        onSaveStateRequested: function(actionId, slot) {
-            root.dispatchSessionOverlayAction(actionId, slot)
+        onSaveStateRequested: function(actionId, slot, checkpointId) {
+            root.dispatchSessionOverlayAction(actionId, slot, undefined, undefined, checkpointId)
         }
         onDiscRequested: function(discId) {
             // D-28: o id publicado é o id que o canal aceita (`swapDisc`).
@@ -1115,6 +1165,7 @@ Window {
         }
         onCloseRequested: root.closeSessionOverlay()
         onControllersRequested: controllerBoard.open()
+        onCheckpointAnnotationRequested: (identity, changes) => root.annotateSessionCheckpoint(identity, changes)
         onAppearanceStageRequested: function(stageId) {
             root.refreshSessionOverlay(stageId)
         }

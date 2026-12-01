@@ -1,293 +1,417 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Copyright (C) 2026 SteamZero contributors
-//
-// Galeria declarativa de save-states. O componente só consome o read model;
-// captura, backup e restauração pertencem ao adapter da sessão.
-
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import ".."
 
 Item {
     id: gallery
 
     property var model: null
     property var theme: null
-    property var accessibility: ({"highContrast": false, "visualScale": 1.0,
-        "reducedMotion": false})
+    property var accessibility: ({})
+    property string gameTitle: ""
     property string mode: "loadState"
+    property string message: ""
+    property bool busy: false
+    property bool useAuthoredScene: true
+    property bool authoringEnabled: false
     property int selectedIndex: 0
-    readonly property var entries: model && Array.isArray(model.entries) ? model.entries : []
-    readonly property var themeTokens: theme && theme.resolved ? theme.resolved : ({})
-    readonly property var themeColors: themeTokens.color || ({})
-    readonly property var surfaces: theme && theme.sceneSurfaces ? theme.sceneSurfaces : ({})
-    readonly property var surfaceSlots: surfaces.slots || ({})
-    readonly property var surfaceComponents: surfaces.components || ({})
-    readonly property var gallerySlot: surfaceSlots.saveStates || null
-    readonly property var galleryComponent: gallerySlot
-        ? surfaceComponents[gallerySlot.component] || null : null
-    readonly property var visibleEntries: galleryComponent && Number(galleryComponent.maxItems) > 0
-        ? entries.slice(0, Number(galleryComponent.maxItems)) : entries
-    readonly property bool highContrast: !!(accessibility && accessibility.highContrast)
-        || (theme && theme.highContrast === true)
-    readonly property bool reducedMotion: !!(accessibility && accessibility.reducedMotion)
-        || (theme && theme.reducedMotion === true)
-    readonly property real visualScale: accessibility && Number(accessibility.visualScale) > 0
-        ? Number(accessibility.visualScale) : 1.0
-    readonly property color backgroundColor: highContrast ? "#000000"
-        : _safeColor(themeColors.background, "#071019")
-    readonly property color panelColor: highContrast ? "#000000"
-        : _safeColor(themeColors.surface, "#101c2b")
-    readonly property color accentColor: highContrast ? "#ffffff"
-        : _safeColor(themeColors.accent, "#7dd3fc")
-    readonly property color textColor: highContrast ? "#ffffff"
-        : _safeColor(themeColors.text, "#f8fafc")
-    readonly property color mutedColor: highContrast ? "#e8e8e8"
-        : _safeColor(themeColors.textMuted, "#a8b8ca")
-    readonly property color borderColor: highContrast ? "#ffffff"
-        : _safeColor(themeColors.border, "#2b4963")
-    readonly property var selectedEntry: selectedIndex >= 0 && selectedIndex < visibleEntries.length
-        ? visibleEntries[selectedIndex] : null
+    readonly property var entries: Array.from(model?.entries || [])
+    readonly property var surfaces: theme?.sceneSurfaces || ({})
+    readonly property var component: surfaces.components?.[surfaces.slots?.saveStates?.component]
+    readonly property var visibleEntries: {
+        const rows = model?.checkpoints || model?.annotationsEditable
+            ? entries.slice().sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite)
+                || String(b.timestamp).localeCompare(String(a.timestamp)) || b.slot - a.slot) : entries
+        return component?.maxItems > 0 ? rows.slice(0, component.maxItems) : rows
+    }
+    readonly property var selectedEntry: visibleEntries[selectedIndex] || null
+    readonly property var authoredScene: authoringEnabled ? theme?.compiledScene?.views?.[0] : null
+    readonly property bool highContrast: accessibility?.highContrast === true || theme?.highContrast === true
+    readonly property bool reducedMotion: accessibility?.reducedMotion === true || theme?.reducedMotion === true
+    readonly property real visualScale: Math.min(2, Number(accessibility?.visualScale) || 1)
+    readonly property var colors: theme?.resolved?.color || ({})
+    readonly property color backgroundColor: highContrast ? "#000000" : colors.background || "#111418"
+    readonly property color panelColor: highContrast ? "#000000" : colors.surface || "#1b2026"
+    readonly property color textColor: highContrast ? "#ffffff" : colors.text || "#f5f1e9"
+    readonly property color mutedColor: highContrast ? "#ffffff" : colors.textMuted || "#b6bec7"
+    readonly property color accentColor: highContrast ? "#ffffff" : colors.accent || "#f1c276"
+    readonly property color borderColor: highContrast ? "#ffffff" : colors.border || "#434950"
+    readonly property bool canWrite: !busy && model?.saveAvailable === true
+    readonly property bool canCreate: canWrite && Number.isInteger(model?.nextSlot)
+    readonly property bool canLoad: !busy && selectedEntry?.available === true && model?.loadAvailable === true
+        && (!model?.checkpoints || Number.isInteger(model?.nextSlot))
+    readonly property bool canAnnotate: !busy && model?.annotationsEditable === true && !!selectedEntry?.checkpointId
 
-    signal slotRequested(string actionId, int slot)
+    signal slotRequested(string actionId, int slot, string checkpointId)
+    signal annotationRequested(string identity, var changes)
     signal closeRequested()
 
     function setModel(value) {
-        gallery.model = value
-        gallery.selectedIndex = 0
+        const previous = selectedEntry?.checkpointId || selectedEntry?.slot
+        model = value
+        const current = visibleEntries.findIndex(row => (row.checkpointId || row.slot) === previous)
+        selectedIndex = current >= 0 ? current : 0
+        if (list.count > 0) list.positionViewAtIndex(selectedIndex, ListView.Contain)
     }
 
     function openGallery(actionId) {
-        gallery.mode = String(actionId || "loadState")
-        gallery.selectedIndex = 0
-        gallery.visible = true
-        gallery.forceActiveFocus()
+        mode = String(actionId || "loadState")
+        selectedIndex = 0
+        visible = true
+        forceActiveFocus()
     }
 
     function closeGallery() {
-        if (!gallery.visible)
-            return false
-        gallery.visible = false
-        gallery.closeRequested()
+        if (!visible) return false
+        visible = false
+        closeRequested()
         return true
     }
 
     function move(direction) {
-        if (visibleEntries.length === 0)
-            return false
-        let step = direction === "left" || direction === "up" ? -1 : 1
-        gallery.selectedIndex = (gallery.selectedIndex + step + visibleEntries.length) % visibleEntries.length
+        if (visibleEntries.length < 1) return false
+        const step = direction === "left" || direction === "up" ? -1 : 1
+        selectedIndex = (selectedIndex + step + visibleEntries.length) % visibleEntries.length
+        list.positionViewAtIndex(selectedIndex, ListView.Contain)
         return true
     }
 
     function activateFocused() {
-        if (selectedEntry === null || selectedEntry.available !== true)
-            return false
-        if (mode === "loadState" && model && model.loadAvailable !== true)
-            return false
-        gallery.slotRequested(mode, Number(selectedEntry.slot))
+        if (mode === "saveState") return createCheckpoint()
+        return resumeCheckpoint()
+    }
+
+    function createCheckpoint() {
+        if (canCreate) {
+            slotRequested("newCheckpoint", -1, "")
+            return true
+        }
+        if (!model?.checkpoints && canWrite && selectedEntry?.available === true) {
+            slotRequested("saveState", Number(selectedEntry.slot), "")
+            return true
+        }
+        return false
+    }
+
+    function resumeCheckpoint() {
+        if (!canLoad) return false
+        slotRequested(model?.checkpoints ? "resumeCheckpoint" : "loadState", Number(selectedEntry.slot),
+            String(selectedEntry.checkpointId || ""))
         return true
     }
 
-    // O carimbo chega em ISO 8601; ninguém lê "2026-09-17T23:31:11.913622+00:00".
+    function favorite() {
+        if (!canAnnotate) return
+        annotationRequested(selectedEntry.checkpointId, {favorite: !selectedEntry.favorite})
+    }
+
     function formatTimestamp(value) {
         const parsed = new Date(String(value || ""))
-        if (isNaN(parsed.getTime()))
-            return qsTr("Data indisponível")
-        return Qt.formatDateTime(parsed, "dd/MM/yyyy HH:mm")
+        return isNaN(parsed.getTime()) ? qsTr("Data indisponível") : Qt.formatDateTime(parsed, "dd/MM/yyyy HH:mm")
     }
 
     function compatibilityLabel(value) {
-        const labels = {
-            "native": qsTr("formato nativo"), "compatible": qsTr("compatível"),
-            "incompatible": qsTr("incompatível")
-        }
+        const labels = {"native": qsTr("formato nativo"), "compatible": qsTr("compatível"),
+            "incompatible": qsTr("incompatível")}
         return labels[String(value || "")] || qsTr("compatibilidade desconhecida")
     }
 
-    function _text(value, fallback) {
-        return typeof value === "string" && value.length > 0 ? value : fallback
+    function markerLabel(value) {
+        const markers = {boss: qsTr("Chefe"), final: qsTr("Final"), challenge: qsTr("Hiperdesafio"),
+            discovery: qsTr("Descoberta"), checkpoint: qsTr("Marco"), practice: qsTr("Treino")}
+        return markers[value] || ""
     }
 
-    function _safeColor(value, fallback) {
-        if (typeof value !== "string")
-            return fallback
-        const candidate = value.trim()
-        return /^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$/.test(candidate)
-            ? candidate : fallback
+    function annotationDialog() {
+        if (!canAnnotate) return
+        editor.identity = selectedEntry.checkpointId
+        note.text = String(selectedEntry.note || "")
+        marker.currentIndex = Math.max(0, marker.values.indexOf(selectedEntry.marker))
+        editor.open()
     }
 
     visible: false
     focus: visible
     z: 50
 
-    Rectangle {
+    Rectangle { anchors.fill: parent; color: gallery.backgroundColor }
+
+    ColumnLayout {
         anchors.fill: parent
-        // A galeria é uma superfície modal exclusiva. Deixá-la translúcida
-        // sobre o OSD base duplica títulos, ações e rodapés durante um save.
-        color: gallery.backgroundColor
-    }
+        anchors.margins: Math.min(28, width / 24)
+        spacing: 12
 
-    Rectangle {
-        anchors.centerIn: parent
-        width: Math.min(parent.width - 64, 1080)
-        height: Math.min(parent.height - 64, 560)
-        radius: 18
-        color: gallery.panelColor
-        border.width: gallery.highContrast ? 3 : 1
-        border.color: gallery.borderColor
-
-        Column {
-            anchors.fill: parent
-            anchors.margins: 28
-            spacing: 16
-
-            Row {
-                width: parent.width
-                spacing: 16
-                Text {
-                    width: parent.width - closeButton.width - 16
-                    text: gallery.mode === "saveState"
-                        ? qsTr("SAVE-STATE · ESCOLHER SLOT")
-                        : qsTr("SAVE-STATE · CARREGAR")
+        RowLayout {
+            Layout.fillWidth: true
+            ColumnLayout {
+                Layout.fillWidth: true
+                Label {
+                    text: qsTr("Jornada de saves")
                     color: gallery.accentColor
-                    font.pixelSize: 18 * gallery.visualScale
+                    font.pixelSize: 24 * gallery.visualScale
                     font.bold: true
+                }
+                Label {
+                    Layout.fillWidth: true
+                    text: gallery.gameTitle
+                    visible: text !== ""
                     elide: Text.ElideRight
-                }
-                Rectangle {
-                    id: closeButton
-                    width: 116
-                    height: 44
-                    radius: 8
-                    color: gallery.panelColor
-                    border.width: activeFocus ? 3 : 1
-                    border.color: activeFocus ? gallery.accentColor : gallery.borderColor
-                    Text {
-                        anchors.centerIn: parent
-                        text: qsTr("Fechar")
-                        color: gallery.textColor
-                        font.pixelSize: 14 * gallery.visualScale
-                    }
-                    TapHandler { onTapped: gallery.closeGallery() }
+                    textFormat: Text.PlainText
+                    color: gallery.textColor
                 }
             }
-
-            Text {
-                width: parent.width
-                text: entries.length > 0
-                    ? qsTr("%1 slot(s) · selecione um estado compatível").arg(entries.length)
-                    : _text(model ? model.reason : "", qsTr("Nenhum save-state disponível."))
-                color: entries.length > 0 ? gallery.mutedColor : gallery.accentColor
-                font.pixelSize: 14 * gallery.visualScale
-                wrapMode: Text.Wrap
+            Button {
+                objectName: "saveTogglePresentation"
+                visible: !!gallery.authoredScene
+                text: gallery.useAuthoredScene ? qsTr("Visão padrão") : qsTr("Visão do tema")
+                onClicked: gallery.useAuthoredScene = !gallery.useAuthoredScene
             }
+            Button { text: qsTr("Fechar"); onClicked: gallery.closeGallery() }
+        }
 
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            visible: !gallery.authoredScene || !gallery.useAuthoredScene
+            spacing: 16
             ListView {
-                id: slotList
-                width: parent.width
-                height: 300
-                orientation: ListView.Horizontal
-                spacing: 14
+                id: list
+                objectName: "saveCheckpointList"
+                Layout.preferredWidth: Math.min(360, Math.round(gallery.width * 0.39))
+                Layout.fillHeight: true
                 clip: true
+                spacing: 6
                 model: gallery.visibleEntries
-                delegate: Rectangle {
+                ScrollBar.vertical: ScrollBar {}
+                delegate: ItemDelegate {
+                    id: row
                     required property var modelData
                     required property int index
-                    width: 190
-                    height: 270
-                    radius: 12
-                    color: modelData.available === true
-                        ? (index === gallery.selectedIndex ? gallery.backgroundColor : gallery.panelColor)
-                        : "#111b27"
-                    opacity: modelData.available === true ? 1 : 0.62
-                    border.width: index === gallery.selectedIndex ? 3 : 1
-                    border.color: index === gallery.selectedIndex ? gallery.accentColor : gallery.borderColor
-                    Accessible.name: qsTr("Slot %1").arg(modelData.slot)
-                    Accessible.role: Accessible.Button
-                    Accessible.description: modelData.available === true
-                        ? qsTr("Save-state disponível")
-                        : String(modelData.reason || qsTr("Save-state indisponível"))
-                    Image {
-                        id: thumbnail
-                        anchors.top: parent.top
-                        anchors.topMargin: 12
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 166
-                        height: 132
-                        visible: String(modelData.thumbnailUrl || "") !== ""
-                        source: String(modelData.thumbnailUrl || "")
-                        fillMode: Image.PreserveAspectCrop
-                        asynchronous: true
-                        sourceSize.width: width * 2
-                        sourceSize.height: height * 2
+                    width: ListView.view.width - 12
+                    height: Math.max(54, (ListView.view.height - 4 * ListView.view.spacing) / 5)
+                    highlighted: index === gallery.selectedIndex
+                    Accessible.name: qsTr("Checkpoint %1").arg(modelData.slot)
+                    onClicked: {
+                        gallery.selectedIndex = index
+                        gallery.forceActiveFocus()
                     }
-                    Rectangle {
-                        anchors.top: parent.top
-                        anchors.topMargin: 12
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: 166
-                        height: 132
-                        visible: modelData.thumbnailFallback === true || !thumbnail.visible
+                    onDoubleClicked: gallery.resumeCheckpoint()
+                    background: Rectangle {
+                        radius: 8
                         color: gallery.panelColor
-                        Text {
-                            anchors.centerIn: parent
-                            text: qsTr("SEM CAPTURA")
-                            color: gallery.mutedColor
-                            font.pixelSize: 12 * gallery.visualScale
-                            font.bold: true
-                        }
+                        border.color: row.highlighted ? gallery.accentColor : gallery.borderColor
+                        border.width: row.highlighted ? 2 : 1
                     }
-                    Column {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-                        anchors.margins: 12
-                        spacing: 4
-                        Text {
-                            text: qsTr("Slot %1").arg(modelData.slot)
-                            color: gallery.textColor
-                            font.pixelSize: 15 * gallery.visualScale
-                            font.bold: true
+                    contentItem: RowLayout {
+                        Image {
+                            Layout.preferredWidth: 70
+                            Layout.fillHeight: true
+                            source: row.modelData.thumbnailUrl || ""
+                            fillMode: Image.PreserveAspectFit
+                            asynchronous: true
+                            sourceSize.width: 140
+                            sourceSize.height: 112
                         }
-                        Text {
-                            text: gallery.formatTimestamp(modelData.timestamp)
-                            color: gallery.mutedColor
-                            font.pixelSize: 11 * gallery.visualScale
-                            elide: Text.ElideRight
-                            width: parent.width
-                        }
-                        Text {
-                            text: qsTr("%1 min · %2").arg(Math.floor(Number(modelData.playtimeSeconds || 0) / 60))
-                                .arg(gallery.compatibilityLabel(modelData.compatibility))
-                            color: gallery.mutedColor
-                            font.pixelSize: 11 * gallery.visualScale
-                        }
-                    }
-                    TapHandler {
-                        onTapped: {
-                            gallery.selectedIndex = index
-                            gallery.activateFocused()
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 3
+                            Label {
+                                Layout.fillWidth: true
+                                text: qsTr("%1Checkpoint %2").arg(row.modelData.favorite ? "♥ " : "").arg(row.modelData.slot)
+                                color: gallery.textColor
+                                elide: Text.ElideRight
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                text: gallery.formatTimestamp(row.modelData.timestamp)
+                                color: gallery.mutedColor
+                                elide: Text.ElideRight
+                            }
                         }
                     }
                 }
-                onCurrentIndexChanged: gallery.selectedIndex = currentIndex
             }
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 12
+                color: gallery.panelColor
+                border.color: gallery.borderColor
+                ColumnLayout {
+                    anchors.fill: parent
+                    anchors.margins: 16
+                    Image {
+                        id: preview
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        source: gallery.selectedEntry?.thumbnailUrl || ""
+                        fillMode: Image.PreserveAspectFit
+                        asynchronous: true
+                        visible: status === Image.Ready
+                        sourceSize.width: 960
+                        sourceSize.height: 540
+                    }
+                    Label {
+                        Layout.fillHeight: true
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                        visible: !preview.visible
+                        text: gallery.selectedEntry ? qsTr("Captura indisponível")
+                            : gallery.model?.reason || qsTr("Sua primeira gravação aparece aqui.")
+                        color: gallery.mutedColor
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        visible: !!gallery.selectedEntry
+                        text: [gallery.markerLabel(gallery.selectedEntry?.marker),
+                            gallery.compatibilityLabel(gallery.selectedEntry?.compatibility),
+                            gallery.selectedEntry?.playtimeSeconds > 0
+                                ? qsTr("%1 min").arg(Math.floor(gallery.selectedEntry.playtimeSeconds / 60)) : ""]
+                            .filter(Boolean).join(" · ")
+                        color: gallery.textColor
+                        wrapMode: Text.WordWrap
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: String(gallery.selectedEntry?.note || "")
+                        visible: text !== ""
+                        textFormat: Text.PlainText
+                        color: gallery.mutedColor
+                        wrapMode: Text.WordWrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+        }
 
-            Text {
-                width: parent.width
-                text: qsTr("← → Navegar   Enter Selecionar   Esc Fechar")
-                color: gallery.mutedColor
-                font.pixelSize: 13 * gallery.visualScale
-                horizontalAlignment: Text.AlignHCenter
+        Loader {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            active: !!gallery.authoredScene && gallery.useAuthoredScene
+            visible: active
+            sourceComponent: SceneEsdeView {
+                objectName: "saveAuthoredScene"
+                viewData: gallery.authoredScene
+                runtimeModel: ({save: {
+                    saveGame: gallery.gameTitle,
+                    saveSlot: gallery.selectedEntry ? qsTr("Checkpoint %1").arg(gallery.selectedEntry.slot) : "",
+                    saveDate: gallery.selectedEntry ? gallery.formatTimestamp(gallery.selectedEntry.timestamp) : "",
+                    savePlaytime: gallery.selectedEntry?.playtimeSeconds > 0
+                        ? qsTr("%1 min").arg(Math.floor(gallery.selectedEntry.playtimeSeconds / 60)) : "",
+                    saveMarker: gallery.markerLabel(gallery.selectedEntry?.marker),
+                    saveNote: String(gallery.selectedEntry?.note || ""),
+                    saveThumbnail: String(gallery.selectedEntry?.thumbnailUrl || "")
+                }})
+                interactive: true
+                mediaPlaybackEnabled: false
+                highContrast: gallery.highContrast
+                reducedMotion: gallery.reducedMotion
+                authoredActionNavigation: true
+                sceneActions: ({
+                    "checkpoint-new": gallery.canCreate,
+                    "checkpoint-resume": gallery.canLoad,
+                    "checkpoint-previous": gallery.visibleEntries.length > 1,
+                    "checkpoint-next": gallery.visibleEntries.length > 1,
+                    "checkpoint-favorite": gallery.canAnnotate,
+                    "back": !gallery.busy
+                })
+                onSceneActionRequested: event => {
+                    if (event === "checkpoint-new") gallery.createCheckpoint()
+                    else if (event === "checkpoint-resume") gallery.resumeCheckpoint()
+                    else if (event === "checkpoint-previous") gallery.move("left")
+                    else if (event === "checkpoint-next") gallery.move("right")
+                    else if (event === "checkpoint-favorite") gallery.favorite()
+                    else if (event === "back") gallery.closeGallery()
+                }
+            }
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: text !== ""
+            wrapMode: Text.WordWrap
+            textFormat: Text.PlainText
+            color: gallery.accentColor
+            text: gallery.message || (gallery.model?.checkpoints && !Number.isInteger(gallery.model?.nextSlot)
+                ? gallery.model?.saveAvailable
+                    ? qsTr("Limite de checkpoints atingido. Os slots existentes foram preservados.")
+                    : String(gallery.model?.reason || "") : "")
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Button {
+                objectName: "saveNewCheckpoint"
+                text: qsTr("Gravar")
+                enabled: gallery.canCreate || (!gallery.model?.checkpoints && gallery.canWrite && !!gallery.selectedEntry)
+                onClicked: gallery.createCheckpoint()
+            }
+            Button {
+                objectName: "saveResumeCheckpoint"
+                text: qsTr("Retomar")
+                enabled: gallery.canLoad
+                onClicked: gallery.resumeCheckpoint()
+            }
+            Button {
+                objectName: "saveFavoriteCheckpoint"
+                text: gallery.selectedEntry?.favorite ? qsTr("♥ Favorito") : qsTr("♡ Favoritar")
+                enabled: gallery.canAnnotate
+                onClicked: gallery.favorite()
+            }
+            Button {
+                text: qsTr("Marcações")
+                enabled: gallery.canAnnotate
+                onClicked: gallery.annotationDialog()
+            }
+            Item { Layout.fillWidth: true }
+            Label { visible: gallery.width > 620; text: qsTr("↑↓ Navegar · Enter Confirmar · Esc Voltar"); color: gallery.mutedColor }
+        }
+    }
+
+    Dialog {
+        id: editor
+        property string identity: ""
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(gallery.width - 36, 460)
+        title: qsTr("Marcação e nota")
+        standardButtons: Dialog.Save | Dialog.Cancel
+        onAccepted: gallery.annotationRequested(identity, {marker: marker.values[marker.currentIndex], note: note.text})
+        onClosed: gallery.forceActiveFocus()
+        contentItem: ColumnLayout {
+            ComboBox {
+                id: marker
+                readonly property var values: ["", "boss", "final", "challenge", "discovery", "checkpoint", "practice"]
+                model: values.map(value => gallery.markerLabel(value) || qsTr("Sem marcação"))
+                Layout.fillWidth: true
+            }
+            TextField {
+                id: note
+                Layout.fillWidth: true
+                maximumLength: 500
+                placeholderText: qsTr("Nota pessoal")
+                Accessible.name: qsTr("Nota pessoal")
             }
         }
     }
 
-    Keys.onEscapePressed: gallery.closeGallery()
-    Keys.onLeftPressed: gallery.move("left")
-    Keys.onRightPressed: gallery.move("right")
-    Keys.onUpPressed: gallery.move("left")
-    Keys.onDownPressed: gallery.move("right")
-    Keys.onReturnPressed: gallery.activateFocused()
-    Keys.onEnterPressed: gallery.activateFocused()
-    Keys.onSpacePressed: gallery.activateFocused()
+    Keys.onEscapePressed: closeGallery()
+    Keys.onLeftPressed: move("left")
+    Keys.onRightPressed: move("right")
+    Keys.onUpPressed: move("up")
+    Keys.onDownPressed: move("down")
+    Keys.onReturnPressed: activateFocused()
+    Keys.onEnterPressed: activateFocused()
+    Keys.onSpacePressed: activateFocused()
+    Keys.onPressed: event => {
+        if (event.key === Qt.Key_F2) event.accepted = createCheckpoint()
+        else if (event.key === Qt.Key_F && canAnnotate) {
+            favorite()
+            event.accepted = true
+        }
+    }
 }

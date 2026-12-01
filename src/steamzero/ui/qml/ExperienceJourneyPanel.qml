@@ -2129,7 +2129,7 @@ Rectangle {
                                     }
                                     Button {
                                         text: qsTr("Usar cena")
-                                        visible: (modelData.id === "osd" || modelData.id === "bezel")
+                                        visible: (["osd", "bezel", "saves"].includes(modelData.id))
                                             && stageAuthoredScenePicker.currentIndex >= 0
                                         enabled: !panel.busy
                                         Layout.minimumHeight: panel.minimumInteractiveTarget

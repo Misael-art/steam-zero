@@ -13,6 +13,7 @@ Item {
     property int failures: 0
     property int checks: 0
     property var requested: []
+    property var annotations: []
     property bool closed: false
     property var overlayActionRequests: []
     property var overlaySaveRequests: []
@@ -70,6 +71,7 @@ Item {
             harness.requested.push({"actionId": actionId, "slot": slot})
         }
         onCloseRequested: harness.closed = true
+        onAnnotationRequested: (identity, changes) => harness.annotations.push({identity, changes})
     }
 
     LauncherSessionOverlay {
@@ -122,6 +124,26 @@ Item {
             harness.check(gallery.entries.length === 0, "fallback sem mídia não pode inventar slots")
             harness.check(gallery.closeGallery(), "fechar a galeria deve ser acionável")
             harness.check(harness.closed, "fechar deve avisar o overlay")
+
+            const recent = Object.assign({}, harness.readyModel.entries[1], {checkpointId: "recent", favorite: false})
+            const favorite = Object.assign({}, harness.readyModel.entries[0], {checkpointId: "favorite", favorite: true,
+                marker: "boss", note: "Antes do chefe"})
+            gallery.setModel(Object.assign({}, harness.readyModel, {nextSlot: 3, checkpoints: true,
+                annotationsEditable: true, entries: [recent, favorite]}))
+            gallery.openGallery("loadState")
+            harness.check(gallery.selectedEntry.checkpointId === "favorite", "favorito abre primeiro")
+            gallery.favorite()
+            harness.check(harness.annotations[0].identity === "favorite"
+                && harness.annotations[0].changes.favorite === false, "favorito usa a identidade publicada")
+            gallery.createCheckpoint()
+            harness.check(harness.requested[2].actionId === "newCheckpoint"
+                && harness.requested[2].slot === -1, "a UI deixa o adapter escolher o novo slot")
+            gallery.resumeCheckpoint()
+            harness.check(harness.requested[3].actionId === "resumeCheckpoint"
+                && harness.requested[3].slot === 1, "retomar solicita a cópia de segurança")
+            gallery.setModel(Object.assign({}, gallery.model, {nextSlot: null}))
+            harness.check(!gallery.canCreate && !gallery.canLoad, "lotado não sobrescreve saves")
+            gallery.closeGallery()
 
             // D-20: sem galeria, o toque em Salvar estado ainda precisa chegar ao
             // adapter com um slot inteiro — nunca pelo despacho sem slot, que o

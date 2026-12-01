@@ -8,6 +8,7 @@ import hashlib
 import json
 import re
 import socket
+import stat
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -183,6 +184,7 @@ def prepare_retroarch_session_config(
                 'network_cmd_enable = "true"',
                 f'network_cmd_port = "{DEFAULT_COMMAND_PORT}"',
                 f'savestate_directory = "{state_root}"',
+                'savestate_thumbnail_enable = "true"',
                 f'input_overlay = "{bezel_config}"',
                 'input_overlay_enable = "true"',
                 'config_save_on_exit = "false"',
@@ -277,10 +279,15 @@ class RetroArchSessionPeripheral:
 
     def list_save_states(self) -> Mapping[str, Any]:
         entries: list[dict[str, Any]] = []
+        free_slots = []
         for slot in range(MAX_SLOT + 1):
             path = self.state_path(slot)
             try:
                 stat = path.stat()
+            except FileNotFoundError:
+                if not path.is_symlink():
+                    free_slots.append(slot)
+                continue
             except OSError:
                 continue
             if path.is_symlink() or not path.is_file() or stat.st_size <= 0:
@@ -299,6 +306,9 @@ class RetroArchSessionPeripheral:
         return {
             "state": "ready" if entries else "empty",
             "entries": entries,
+            "nextSlot": next(
+                (slot for slot in free_slots if not entries or slot > entries[-1]["slot"]), None
+            ),
             "reason": "" if entries else "Nenhum save-state foi criado para esta sessão.",
         }
 
@@ -307,15 +317,19 @@ class RetroArchSessionPeripheral:
         self._select_state_slot(slot)
         fs.ensure_dir(self._state_root, mode=0o700)
         current = self.state_path(slot)
+        if current.is_symlink():
+            raise RuntimeError("o slot aponta para um link e foi preservado")
         if current.is_file() and not current.is_symlink() and current.stat().st_size > 0:
             fs.copy_file_atomic(current, self._backup_path(slot))
+        previous_stamp = current.stat().st_mtime_ns if current.is_file() else None
         self._send_command("SAVE_STATE")
-        self._wait_for_state(slot)
+        self._wait_for_state(slot, previous_stamp)
         return self._record()
 
     def load_state(self, slot: int) -> SessionPeripheralRecord:
         self._require_slot(slot)
-        if not self.state_path(slot).is_file():
+        path = self.state_path(slot)
+        if path.is_symlink() or not path.is_file():
             raise RuntimeError("o slot de save-state ainda não existe")
         self._send_command(f"LOAD_STATE_SLOT {slot}")
         self._state_slot = slot
@@ -491,13 +505,28 @@ class RetroArchSessionPeripheral:
         stem = self._content_path.name.rsplit(".", 1)[0]
         return self._state_root / ".backups" / f"{stem}.slot{slot}.state"
 
-    def _wait_for_state(self, slot: int) -> None:
+    def _wait_for_state(self, slot: int, previous_stamp: int | None) -> None:
+        observed: tuple[int, int, int] | None = None
         for _ in range(10):
             path = self.state_path(slot)
-            if path.is_file() and not path.is_symlink() and path.stat().st_size > 0:
-                return
-            self._sleep(0.1)
-        raise RuntimeError("RetroArch não publicou o save-state no diretório gerenciado")
+            try:
+                info = path.lstat()
+            except FileNotFoundError:
+                observed = None
+            else:
+                if (
+                    stat.S_ISREG(info.st_mode)
+                    and info.st_size > 0
+                    and info.st_mtime_ns != previous_stamp
+                ):
+                    signature = (info.st_ino, info.st_size, info.st_mtime_ns)
+                    if signature == observed:
+                        return
+                    observed = signature
+                else:
+                    observed = None
+            self._sleep(STATE_COMMAND_SETTLE_SECONDS if observed else 0.1)
+        raise RuntimeError("RetroArch não publicou uma nova gravação no diretório gerenciado")
 
     def _read_m3u(self) -> tuple[_DiscReference, ...]:
         if self._content_path.suffix.casefold() != ".m3u":

@@ -21,6 +21,17 @@ FocusScope {
     property bool preferAuthoredScene: true
     property var cinemaScene: null
     property var saveGallery: null
+    property var saveAppearance: ({})
+    property string saveGameId: ""
+    property string saveSessionId: ""
+    readonly property bool modernCheckpointGallery: saveGallery !== null
+        && (saveGallery.checkpoints === true || saveAppearance.appearance?.mode === "authored-scene")
+    readonly property var checkpointEvents: ({
+        create: supportsEvent("save") && sessionEventAvailable("save"),
+        resume: supportsEvent("load") && sessionEventAvailable("load")
+    })
+    onSaveGalleryChanged: updateCheckpointGallery()
+    onCheckpointEventsChanged: updateCheckpointGallery()
     property var pendingExitRecord: null
     // D-08: o 409 estruturado do lançamento precisa chegar à sobreposição.
     // Ele nasce no shell (launchErrorText) e é entregue por showLaunchError;
@@ -352,9 +363,15 @@ FocusScope {
                 return
             if (result.view)
                 applyView(result.view)
-            if (result.saveStates)
+            if (result.saveStates) {
                 saveGallery = result.saveStates
-            else if (result.view && result.view.saveStates && saveGallery !== null)
+                if (String(eventId) === "open-saves") {
+                    saveAppearance = result.saveAppearance || ({})
+                    saveGameId = String(result.saveGameId || activeItem?.gameId || "")
+                    saveSessionId = String(result.sessionId || "")
+                    if (modernCheckpointGallery) checkpointGallery.openGallery("loadState")
+                }
+            } else if (result.view && result.view.saveStates && saveGallery !== null)
                 saveGallery = result.view.saveStates
             if (result.operationRequest && result.operationRequest.action === "launch") {
                 const operation = result.operationRequest
@@ -458,7 +475,9 @@ FocusScope {
     Keys.onEscapePressed: {
         if (showAuthoredScene && authoredScene.item?.dismissLetterIndex())
             return
-        if (saveGallery !== null)
+        if (modernCheckpointGallery)
+            checkpointGallery.closeGallery()
+        else if (saveGallery !== null)
             saveGallery = null
         else
             back()
@@ -928,11 +947,87 @@ FocusScope {
         }
     }
 
+    function checkpointRequest(path, payload, refresh) {
+        if (busy || !saveSessionId || !saveGameId) return
+        const sessionId = saveSessionId
+        busy = true
+        message = ""
+        requestFunction("POST", path, Object.assign({
+            gameId: saveGameId, sessionId: sessionId
+        }, payload), (status, text) => {
+            if (sessionId !== saveSessionId) { busy = false; return }
+            let result = ({})
+            try { result = JSON.parse(text) } catch (error) {}
+            if (status !== 200 || (refresh && result.accepted !== true)) {
+                busy = false
+                message = String(result.detail || result.error || qsTr("A operação do checkpoint falhou."))
+                return
+            }
+            if (!refresh) {
+                saveGallery = result
+                busy = false
+                return
+            }
+            if (payload.actionId === "resumeCheckpoint") {
+                busy = false
+                checkpointGallery.closeGallery()
+                return
+            }
+            requestFunction("GET", "/session?gameId=" + encodeURIComponent(saveGameId) + "&overlay=1&stage=saves",
+                null, (readStatus, readText) => {
+                    busy = false
+                    if (sessionId !== saveSessionId || readStatus !== 200) return
+                    try {
+                        const model = JSON.parse(readText).overlay?.saveStates
+                        if (model) saveGallery = model
+                    } catch (error) {}
+                })
+        })
+    }
+
+    function updateCheckpointGallery() {
+        if (!checkpointGallery) return
+        checkpointGallery.setModel(saveGallery ? Object.assign({}, saveGallery, {
+            saveAvailable: saveGallery.saveAvailable && checkpointEvents.create,
+            loadAvailable: saveGallery.loadAvailable && checkpointEvents.resume
+        }) : null)
+    }
+
+    LauncherSaveStateGallery {
+        id: checkpointGallery
+        objectName: "journeyCheckpointGallery"
+        anchors.fill: parent
+        z: 60
+        visible: journey.modernCheckpointGallery
+        theme: journey.saveAppearance.theme || journey.theme
+        authoringEnabled: journey.saveAppearance.appearance?.mode === "authored-scene"
+        gameTitle: String(journey.activeItem?.title || "")
+        message: journey.message
+        busy: journey.busy
+        onCloseRequested: {
+            journey.saveGallery = null
+            journey.forceActiveFocus()
+        }
+        onAnnotationRequested: (identity, changes) => journey.checkpointRequest(
+            "/session/checkpoint", {checkpointId: identity, changes: changes}, false)
+        onSlotRequested: (action, slot, checkpointId) => {
+            if (action === "saveState" || action === "loadState") {
+                journey.sendEvent(action === "saveState" ? "save" : "load", journey.activeItem, {slot: slot})
+                return
+            }
+            const payload = {actionId: action, requestId: "checkpoint-" + Date.now().toString(36)
+                + "-" + (++journey.requestSequence)}
+            if (slot >= 0) payload.slot = slot
+            if (checkpointId) payload.checkpointId = checkpointId
+            journey.checkpointRequest("/session/action", payload, true)
+        }
+    }
+
     Rectangle {
         objectName: "journeySavesDialog"
         anchors.fill: parent
         z: 20
-        visible: journey.saveGallery !== null
+        visible: journey.saveGallery !== null && !journey.modernCheckpointGallery
         color: "#c9000000"
 
         Rectangle {

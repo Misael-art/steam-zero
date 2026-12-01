@@ -485,6 +485,7 @@ Item {
         const row = source === "system" ? (runtimeModel.system || ({}))
             : source === "status" ? (runtimeModel.status || ({}))
             : source === "actions" ? (runtimeModel.actions || ({}))
+            : source === "save" ? (runtimeModel.save || ({}))
             : item || view.selectedItem
         if (!row || !field) return ""
         const value = row[field]
@@ -818,7 +819,9 @@ Item {
     }
 
     function canRunSceneAction(eventId) {
-        return ["select", "play", "back", "retry", "open-saves", "open-controllers"].indexOf(eventId) >= 0
+        return ["select", "play", "back", "retry", "open-saves", "open-controllers",
+            "checkpoint-new", "checkpoint-resume", "checkpoint-previous", "checkpoint-next",
+            "checkpoint-favorite"].includes(eventId)
             && view.interactive && view.sceneActions[eventId] === true
     }
 
@@ -829,6 +832,11 @@ Item {
         case "retry": return qsTr("Tentar novamente")
         case "open-saves": return qsTr("Abrir partidas salvas")
         case "open-controllers": return qsTr("Abrir controles")
+        case "checkpoint-new": return qsTr("Gravar checkpoint")
+        case "checkpoint-resume": return qsTr("Retomar checkpoint")
+        case "checkpoint-previous": return qsTr("Checkpoint anterior")
+        case "checkpoint-next": return qsTr("Próximo checkpoint")
+        case "checkpoint-favorite": return qsTr("Alternar favorito")
         default: return qsTr("Abrir seleção atual")
         }
     }
