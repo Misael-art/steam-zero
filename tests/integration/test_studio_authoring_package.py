@@ -103,12 +103,27 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
 
     journey = post("/journey/studio/create", name="Jornada viajante")
     session_id = journey["sessionId"]
+    staged = post(
+        "/journey/studio/transact",
+        operation="set-stage-appearance",
+        payload={
+            "sessionId": session_id,
+            "expectedGeneration": journey["generation"],
+            "stageId": "bezel",
+            "appearance": {
+                "mode": "authored-scene",
+                "projectId": project_id,
+                "sceneId": "scene-1",
+            },
+        },
+    )
+    assert staged["document"]["schemaVersion"] == 3
     post(
         "/journey/studio/transact",
         operation="set-menu-appearance",
         payload={
             "sessionId": session_id,
-            "expectedGeneration": journey["generation"],
+            "expectedGeneration": staged["generation"],
             "menuId": "home",
             "appearance": {
                 "mode": "authored-scene",
@@ -147,6 +162,7 @@ def test_export_and_reopen_scene_and_masters_on_an_empty_profile(
     appearance = copied["document"]["menus"][0]["appearance"]
     copied_id = appearance["projectId"]
     assert copied_id != project_id
+    assert copied["document"]["sessionStages"] == [{"stageId": "bezel", "appearance": appearance}]
     assert receiver.scene_studio.load(copied_id)["document"] == saved
     assert saved["scenes"][0]["groups"] == grouped["document"]["scenes"][0]["groups"]
     assert receiver.scene_studio.master_path(master).read_bytes() == data

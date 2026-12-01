@@ -290,6 +290,7 @@ Item {
     readonly property bool selectedPlayback: !!selectedLayer && !!selectedLayer.playback
     property var playbackPreview: null
     property var playbackLibrary: null
+    property var playbackControllers: []
     property bool showIndexOnCanvas: false
     readonly property string statusText: {
         if (!snapshot)
@@ -660,6 +661,10 @@ Item {
     }
 
     function contentLabel(key) {
+        const controller = /^controllerP([1-8])(Name|Icon)$/.exec(key)
+        if (controller)
+            return (controller[2] === "Icon" ? qsTr("Ícone do controle · P%1")
+                : qsTr("Nome do controle · P%1")).arg(controller[1])
         switch (key) {
         case "title": return qsTr("Título selecionado")
         case "indexLetter": return qsTr("Letra do índice")
@@ -693,6 +698,7 @@ Item {
         case "back": return qsTr("Voltar na Jornada")
         case "retry": return qsTr("Tentar novamente")
         case "open-saves": return qsTr("Abrir partidas salvas")
+        case "open-controllers": return qsTr("Abrir painel de controles")
         default: return key
         }
     }
@@ -764,6 +770,7 @@ Item {
                  if (!refresh || route)
                      editor.playbackPreview = result.view
                  editor.playbackLibrary = result.library || null
+                 editor.playbackControllers = result.controllers || []
                  if (refresh) {
                      Qt.callLater(() => {
                          playbackRenderer.resetFocus()
@@ -3566,6 +3573,7 @@ Item {
                     height: width / editor.previewRatio
                     viewData: editor.playbackPreview
                     runtimeModel: ({
+                        controllers: editor.playbackControllers,
                         items: editor.playbackLibrary ? editor.playbackLibrary.items
                             : [{id: "studio-preview-1"}, {id: "studio-preview-2"}],
                         selectedIndex: playbackPreviewDialog.previewSelection,

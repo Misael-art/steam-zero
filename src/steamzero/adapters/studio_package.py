@@ -38,8 +38,8 @@ MAX_STUDIO_PACKAGE_BYTES = (
 
 def _references(document: JourneyDocument) -> dict[str, set[str]]:
     references: dict[str, set[str]] = {}
-    for menu in document.menus:
-        appearance = menu.get("appearance", {})
+    for item in [*document.menus, *document.data["sessionStages"]]:
+        appearance = item.get("appearance", {})
         if appearance.get("mode") == "authored-scene":
             references.setdefault(appearance["projectId"], set()).add(appearance["sceneId"])
     return references
@@ -188,8 +188,8 @@ def import_bundle(
 
     raw: dict[str, Any] = dict(original.data)
     raw.update(id=copy_id, name=copy_name)
-    for menu in raw["menus"]:
-        appearance = menu.get("appearance", {})
+    for item in [*raw["menus"], *raw["sessionStages"]]:
+        appearance = item.get("appearance", {})
         if appearance.get("mode") == "authored-scene" and appearance["projectId"] in ids:
             appearance["projectId"] = ids[appearance["projectId"]]
     copied = JourneyDocument.parse(raw)

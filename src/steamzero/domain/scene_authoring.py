@@ -96,7 +96,9 @@ SCENE_TEXT_FIELDS = {
     "players": "integer",
 }
 SCENE_CONTEXT_TEXT = ("indexLetter", "selectionPosition")
-SCENE_ACTIONS = ("select", "play", "back", "retry", "open-saves")
+CONTROLLER_NAMES = tuple(f"controllerP{player}Name" for player in range(1, 9))
+CONTROLLER_ICONS = tuple(f"controllerP{player}Icon" for player in range(1, 9))
+SCENE_ACTIONS = ("select", "play", "back", "retry", "open-saves", "open-controllers")
 _COLOR = re.compile(r"^#[0-9a-f]{6}$")
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 _SHA = re.compile(r"^[0-9a-f]{64}$")
@@ -226,8 +228,8 @@ def authoring_controls() -> dict[str, Any]:
             for name in (*_IMAGE_CATEGORIES, "audio", "video", "font")
         ],
         "content": {
-            "fields": [*SCENE_TEXT_FIELDS, *SCENE_CONTEXT_TEXT],
-            "imageFields": sorted(IMAGE_MEDIA_FIELDS),
+            "fields": [*SCENE_TEXT_FIELDS, *SCENE_CONTEXT_TEXT, *CONTROLLER_NAMES],
+            "imageFields": [*sorted(IMAGE_MEDIA_FIELDS), *CONTROLLER_ICONS],
             "coverOffsets": list(range(-MAX_COVER_OFFSET, MAX_COVER_OFFSET + 1)),
             "titleOffsets": list(range(-MAX_COVER_OFFSET, MAX_COVER_OFFSET + 1)),
             "actions": list(SCENE_ACTIONS),
@@ -285,8 +287,8 @@ def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
     if not isinstance(raw, Mapping) or set(raw) - {"field", "action", "coverOffset", "titleOffset"}:
         raise SceneAuthoringError("conteúdo da camada inválido")
     fields = {
-        "text": (*SCENE_TEXT_FIELDS, *SCENE_CONTEXT_TEXT),
-        "image": IMAGE_MEDIA_FIELDS,
+        "text": (*SCENE_TEXT_FIELDS, *SCENE_CONTEXT_TEXT, *CONTROLLER_NAMES),
+        "image": (*IMAGE_MEDIA_FIELDS, *CONTROLLER_ICONS),
         "video": ("videoUrl",),
     }.get(kind, ())
     actions = SCENE_ACTIONS if kind == "text" else ()
@@ -2528,7 +2530,7 @@ def compile_scene(
                 }
             if media_field := content.get("field"):
                 element["contextualImage"] = {
-                    "source": "item",
+                    "source": "controllers" if media_field in CONTROLLER_ICONS else "item",
                     "field": media_field,
                     "valueType": "string",
                 }
@@ -2565,7 +2567,13 @@ def compile_scene(
             if field := content.get("field"):
                 element["kind"] = "boundText"
                 element["binding"] = {
-                    "source": "scene" if field in SCENE_CONTEXT_TEXT else "item",
+                    "source": (
+                        "scene"
+                        if field in SCENE_CONTEXT_TEXT
+                        else "controllers"
+                        if field in CONTROLLER_NAMES
+                        else "item"
+                    ),
                     "field": field,
                     "valueType": SCENE_TEXT_FIELDS.get(field, "string"),
                 }
