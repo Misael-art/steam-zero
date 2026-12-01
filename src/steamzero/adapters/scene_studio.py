@@ -25,6 +25,7 @@ from typing import Any
 from steamzero.core import fs
 from steamzero.core.errors import SteamZeroError
 from steamzero.domain import scene_authoring as sa
+from steamzero.domain.platforms import PlatformRegistry
 
 _PROJECT_ID = re.compile(r"^[a-z0-9]+(?:[.-][a-z0-9]+)+$")
 PORTABLE_SCENE_BYTES = 36 * 1024 * 1024
@@ -249,6 +250,7 @@ class SceneStudioService:
     def snapshot(self, token: str) -> dict[str, Any]:
         with self._lock:
             project_id, session = self._get(token)
+            document = session.document
             draft = self._read_draft(project_id)
             media = session.media_report(self._locate)
             layers = session.layers()
@@ -267,8 +269,19 @@ class SceneStudioService:
                 }
                 if group_id
                 else {},
-                "document": session.document,
+                "document": document,
                 "authoringControls": sa.authoring_controls(),
+                "assetPlatforms": [
+                    {"id": entry.id, "name": entry.name}
+                    for entry in PlatformRegistry.bundled().list()
+                ],
+                "assetCategoriesById": {
+                    master["id"]: master.get("category")
+                    or sa.media_category(
+                        master["mediaType"], master.get("sourceRef") or master.get("name") or ""
+                    )
+                    for master in document["masters"]
+                },
                 "layerEffects": {
                     layer["id"]: sa.recipe_effects(layer["recipe"])
                     for layer in layers
@@ -351,6 +364,11 @@ class SceneStudioService:
                 height=height,
                 origin=origin,
                 source_ref=source.name,
+                category=sa.media_category(
+                    media_type,
+                    source.name,
+                    tuple(parent.name for parent in source.parents[:4]),
+                ),
                 persist=persist,
             )
             draft_status = self._write_draft(token)
@@ -423,7 +441,12 @@ class SceneStudioService:
                     float(payload["x"]),
                     float(payload["y"]),
                     width=float(payload.get("width", 0.3)),
+                    content=payload.get("content"),
                 )
+            elif operation == "set-media-category":
+                if set(payload) != {"mediaId", "category"}:
+                    raise sa.SceneAuthoringError("selecione uma mídia e uma categoria")
+                session.set_media_category(str(payload["mediaId"]), str(payload["category"]))
             elif operation == "move":
                 result = session.move(
                     ids,

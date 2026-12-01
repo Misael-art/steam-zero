@@ -61,6 +61,34 @@ def _session() -> tuple[sa.SceneAuthoringSession, str, str]:
     return session, a, b
 
 
+def test_asset_category_and_placement_are_saved_with_the_same_masters() -> None:
+    session, original, alternate = _session()
+    assert sa.media_category("image/png", "game.png", ("flyers",)) == "flyer"
+    assert sa.media_category("image/png", "game.png", ("support-texture",)) == "cartridge"
+    assert sa.media_category("image/png", "spin-game.png") == "spin"
+    session.set_media_category(original, "fanart")
+    fixed = session.drop_master(original, 0.3, 0.4)
+    dynamic = session.drop_master(original, 0.7, 0.6, content={"field": "flyerUrl"})
+    session.set_content(dynamic, {"alternateMediaId": alternate, "platformId": "nes-famicom"})
+    saved = session.document
+    with pytest.raises(sa.SceneAuthoringError, match="ausente"):
+        session.set_content(dynamic, {"alternateMediaId": "0" * 64, "hourStart": 18, "hourEnd": 6})
+    assert session.document == saved
+    session.undo()
+    assert session.layer(dynamic)["content"] == {"field": "flyerUrl"}
+    session.redo()
+    parsed = sa.parse(sa.serialize(session.document))
+    assert [item["id"] for item in parsed["masters"]] == [original, alternate]
+    assert parsed["masters"][0]["category"] == "fanart"
+    assert "content" not in session.layer(fixed)
+    elements = sa.compile_scene(parsed, "scene-1", str)["scene"]["views"][0]["elements"]
+    assert elements[1]["source"] == original
+    assert elements[1]["contextualImage"] == {
+        "alternateSource": alternate,
+        "platformId": "nes-famicom",
+    }
+
+
 def test_drop_move_resize_align_recipe_undo_redo_and_reopen(tmp_path: Path) -> None:
     session, a, b = _session()
     assert (

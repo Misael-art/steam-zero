@@ -31,6 +31,14 @@ Item {
     signal indexPageRequested(int index, string letter)
 
     readonly property var elements: viewData && viewData.elements ? viewData.elements : []
+    property int localHour: new Date().getHours()
+    Timer {
+        interval: 15000
+        repeat: true
+        running: view.visible && view.elements.some(element => Number.isInteger(element.contextualImage?.hourStart))
+        onRunningChanged: if (running) view.localHour = new Date().getHours()
+        onTriggered: view.localHour = new Date().getHours()
+    }
     readonly property string viewId: viewData && viewData.id ? String(viewData.id) : ""
     readonly property var unsupportedTimelines: {
         const out = []
@@ -512,13 +520,28 @@ Item {
     }
 
     function contextualImageFor(element, item) {
-        const binding = element.contextualImage
-        if (Number.isInteger(binding?.coverOffset)) {
-            const slot = view.coverSlotIndex(binding.coverOffset)
-            item = slot < 0 ? null : view.runtimeItems[slot]
-            if (!item) return ""
+        const binding = element?.contextualImage
+        let uri
+        if (binding?.alternateSource !== undefined) {
+            if (binding.platformId) {
+                if (binding.platformId !== String(item?.platformId || item?.id || ""))
+                    return ""
+            } else {
+                const start = binding.hourStart
+                const end = binding.hourEnd
+                const inside = start < end ? localHour >= start && localHour < end
+                    : localHour >= start || localHour < end
+                if (!inside) return ""
+            }
+            uri = binding.alternateSource
+        } else {
+            if (Number.isInteger(binding?.coverOffset)) {
+                const slot = view.coverSlotIndex(binding.coverOffset)
+                item = slot < 0 ? null : view.runtimeItems[slot]
+                if (!item) return ""
+            }
+            uri = view.bindingValue(binding, item)
         }
-        const uri = view.bindingValue(binding, item)
         return typeof uri === "string"
             && (uri.startsWith("file:///") || uri.startsWith("qrc:/") || uri.startsWith("data:image/"))
             ? uri : ""

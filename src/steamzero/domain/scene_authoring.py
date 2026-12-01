@@ -23,7 +23,11 @@ from pathlib import Path
 from typing import Any
 
 from steamzero.core import fs
-from steamzero.domain.media_registry import IMAGE_MEDIA_FIELDS
+from steamzero.domain.media_registry import (
+    IMAGE_ASSIGNMENT_KINDS,
+    IMAGE_MEDIA_FIELDS,
+    MEDIA_ROLE_URL_FIELDS,
+)
 from steamzero.domain.theme_effects import (
     EffectSpec,
     EffectType,
@@ -194,10 +198,33 @@ def validate_mask(raw: Any) -> dict[str, Any] | None:
     return {"shape": shape, "radius": radius if shape == "rounded" else 0.5}
 
 
+_IMAGE_CATEGORIES = (*IMAGE_ASSIGNMENT_KINDS, "image")
+
+
+def media_category(media_type: str, filename: str, directories: Sequence[str] = ()) -> str:
+    kind = MEDIA_KINDS[media_type]
+    if kind != "image":
+        return kind
+    name = Path(filename).stem.casefold()
+    for part in (*directories, name):
+        token = re.sub(r"[\s_]+", "-", part.casefold())
+        for category, aliases in IMAGE_ASSIGNMENT_KINDS.items():
+            candidates = (category, *aliases)
+            if token in candidates or (
+                part == name and any(token.startswith(alias + "-") for alias in candidates)
+            ):
+                return category
+    return "image"
+
+
 def authoring_controls() -> dict[str, Any]:
     schema = effect_editor_schema()
     return {
         "effects": {effect.value: schema[effect.value]["parameters"] for effect in SCENE_EFFECTS},
+        "assetCategories": [
+            {"id": name, "field": MEDIA_ROLE_URL_FIELDS.get(name, "")}
+            for name in (*_IMAGE_CATEGORIES, "audio", "video", "font")
+        ],
         "content": {
             "fields": [*SCENE_TEXT_FIELDS, *SCENE_CONTEXT_TEXT],
             "imageFields": sorted(IMAGE_MEDIA_FIELDS),
@@ -234,6 +261,27 @@ def authoring_controls() -> dict[str, Any]:
 
 
 def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
+    if isinstance(raw, Mapping) and "alternateMediaId" in raw:
+        media_id = raw["alternateMediaId"]
+        if kind != "image" or not isinstance(media_id, str) or not _SHA.fullmatch(media_id):
+            raise SceneAuthoringError("a alternativa precisa ser uma imagem do projeto")
+        if set(raw) == {"alternateMediaId", "platformId"}:
+            platform = raw["platformId"]
+            if isinstance(platform, str) and re.fullmatch(
+                r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}", platform
+            ):
+                return {"alternateMediaId": media_id, "platformId": platform}
+        if set(raw) == {"alternateMediaId", "hourStart", "hourEnd"}:
+            start, end = raw["hourStart"], raw["hourEnd"]
+            if (
+                type(start) is int
+                and type(end) is int
+                and 0 <= start < 24
+                and 0 <= end < 24
+                and start != end
+            ):
+                return {"alternateMediaId": media_id, "hourStart": start, "hourEnd": end}
+        raise SceneAuthoringError("selecione plataforma ou um intervalo de horário válido")
     if not isinstance(raw, Mapping) or set(raw) - {"field", "action", "coverOffset", "titleOffset"}:
         raise SceneAuthoringError("conteúdo da camada inválido")
     fields = {
@@ -683,6 +731,10 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
             raise SceneAuthoringError("mídia sem imagem não usa dimensões de pixels")
         if master.get("origin") not in {"library", "folder"}:
             raise SceneAuthoringError("origem do mestre precisa ser biblioteca ou pasta")
+        if "category" in master:
+            allowed = _IMAGE_CATEGORIES if kind == "image" else (kind,)
+            if master["category"] not in allowed:
+                raise SceneAuthoringError("categoria incompatível com o tipo da mídia")
         total += size
         master_kinds[str(master["id"])] = kind
     if len(master_kinds) != len(masters):
@@ -803,6 +855,9 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
                         "conteúdo contextual exige camada de texto, imagem ou vídeo v2"
                     )
                 if content := validate_content(layer.pop("content"), layer["kind"]):
+                    alternate = content.get("alternateMediaId")
+                    if alternate and alternate not in image_ids:
+                        raise SceneAuthoringError("imagem alternativa ausente do projeto")
                     layer["content"] = content
         if "groups" in scene:
             if version == SCHEMA_VERSION:
@@ -1157,6 +1212,7 @@ class SceneAuthoringSession:
         height: int,
         origin: str,
         source_ref: str,
+        category: str | None = None,
         persist: Callable[[], None] | None = None,
     ) -> str:
         """Register a master once; reusing the same bytes returns the same ID."""
@@ -1182,6 +1238,7 @@ class SceneAuthoringSession:
                     "height": int(height),
                     "origin": origin,
                     "sourceRef": source_ref[:512],
+                    **({"category": category} if category else {}),
                 }
             )
 
@@ -1199,13 +1256,31 @@ class SceneAuthoringSession:
         ]
 
     # --- composition ------------------------------------------------------
-    def drop_master(self, media_id: str, x: float, y: float, *, width: float = 0.3) -> str:
+    def set_media_category(self, media_id: str, category: str) -> None:
+        def mutate(data: dict[str, Any]) -> None:
+            master = next((item for item in data["masters"] if item["id"] == media_id), None)
+            if master is None:
+                raise SceneAuthoringError("mídia não está na biblioteca do projeto")
+            master["category"] = category
+
+        self._commit(mutate)
+
+    def drop_master(
+        self,
+        media_id: str,
+        x: float,
+        y: float,
+        *,
+        width: float = 0.3,
+        content: Any = None,
+    ) -> str:
         master = next((m for m in self._data["masters"] if m["id"] == media_id), None)
         if master is None:
             raise SceneAuthoringError("mídia não está na biblioteca do projeto")
         kind = MEDIA_KINDS[master["mediaType"]]
         if kind == "font":
             raise SceneAuthoringError("aplique a fonte a uma camada de texto no inspetor")
+        binding = validate_content(content, kind) if content is not None else {}
         w = _clamp(width, MIN_SIZE, 1.0)
         h = w
         if kind == "image":
@@ -1229,6 +1304,7 @@ class SceneAuthoringSession:
                     "visible": True,
                     "locked": False,
                     "recipe": default_recipe(),
+                    **({"content": binding} if binding else {}),
                 }
             )
 
@@ -2441,6 +2517,15 @@ def compile_scene(
         if layer["kind"] == "image":
             element["source"] = master_source(str(layer["mediaId"]))
             content = layer.get("content", {})
+            if alternate := content.get("alternateMediaId"):
+                element["contextualImage"] = {
+                    "alternateSource": master_source(str(alternate)),
+                    **{
+                        key: content[key]
+                        for key in ("platformId", "hourStart", "hourEnd")
+                        if key in content
+                    },
+                }
             if media_field := content.get("field"):
                 element["contextualImage"] = {
                     "source": "item",

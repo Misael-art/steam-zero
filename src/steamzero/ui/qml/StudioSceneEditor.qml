@@ -43,6 +43,7 @@ Item {
     property string libraryQuery: ""
     property string libraryOrigin: ""
     property string libraryType: ""
+    property string libraryCategory: ""
     property bool libraryUnavailableOnly: false
     property bool gridVisible: false
     property bool snapEnabled: true
@@ -272,12 +273,17 @@ Item {
     onHasUnavailableMediaChanged: if (!hasUnavailableMedia) libraryUnavailableOnly = false
     readonly property var filteredMasters: {
         const query = editor.libraryQuery.trim().toLowerCase()
+        const order = editor.assetCategories.map(row => row.id)
         return masters.filter(item =>
             (editor.libraryOrigin === "" || item.origin === editor.libraryOrigin)
             && (editor.libraryType === "" || item.mediaType.startsWith(editor.libraryType + "/"))
+            && (editor.libraryCategory === "" || editor.categoryOf(item) === editor.libraryCategory)
             && (!editor.libraryUnavailableOnly || editor.mediaIssue(item.id) !== "")
-            && String(item.name).toLowerCase().includes(query))
+            && String(item.name).toLowerCase().includes(query)).sort((a, b) =>
+                order.indexOf(editor.categoryOf(a)) - order.indexOf(editor.categoryOf(b))
+                || a.name.localeCompare(b.name))
     }
+    readonly property var assetCategories: authoringControls.assetCategories || []
     readonly property var filteredLogos: filteredMasters.filter(item => item.mediaType.startsWith("image/"))
     readonly property var imageMasters: masters.filter(item => item.mediaType.startsWith("image/"))
     readonly property var fontMasters: masters.filter(item => item.mediaType.startsWith("font/"))
@@ -400,6 +406,64 @@ Item {
                  if (dropAt && result.mediaId)
                      editor.edit("drop", {mediaId: result.mediaId, x: dropAt.x, y: dropAt.y})
              })
+    }
+
+    function categoryOf(master) {
+        return master.category || editor.snapshot?.assetCategoriesById?.[master.id]
+            || master.mediaType.split("/")[0]
+    }
+
+    function categoryLabel(category) {
+        switch (category) {
+        case "icon": return qsTr("Ícones")
+        case "logo": return qsTr("Logos")
+        case "fanart": return qsTr("Fundos")
+        case "flyer": return qsTr("Flyers")
+        case "cover": return qsTr("Capas")
+        case "cover3d": return qsTr("Capas 3D")
+        case "cover-scan": return qsTr("Capas completas e verso")
+        case "spin": return qsTr("Spins e lombadas")
+        case "cartridge": return qsTr("Cartuchos e discos")
+        case "wheel": return qsTr("Wheels")
+        case "marquee": return qsTr("Letreiros")
+        case "screenshot": return qsTr("Capturas de tela")
+        case "title": return qsTr("Telas de título")
+        case "manual": return qsTr("Manuais em imagem")
+        case "map": return qsTr("Mapas")
+        case "mix": return qsTr("Arte composta")
+        case "audio": return qsTr("Áudio")
+        case "video": return qsTr("Vídeos")
+        case "font": return qsTr("Fontes")
+        default: return qsTr("Outras imagens")
+        }
+    }
+
+    function offerMediaDrop(mediaId, point, layer) {
+        const master = masters.find(item => item.id === mediaId)
+        if (!master || !snapshot || busy || mediaPlacement.opened || mediaIssue(mediaId) !== "")
+            return false
+        const kind = master.mediaType.split("/")[0]
+        if (kind === "font") return false
+        if (kind === "audio") {
+            editor.edit("drop", {mediaId, x: point.x, y: point.y})
+            return true
+        }
+        mediaPlacement.source = master
+        mediaPlacement.point = point
+        mediaPlacement.initialSession = snapshot.sessionId
+        mediaPlacement.initialScene = currentScene.id
+        mediaPlacement.layerId = layer?.id || ""
+        const content = layer?.content || {}
+        placementMode.currentIndex = content.platformId ? 1 : content.hourStart !== undefined ? 2 : 0
+        placementPlatform.currentIndex = Math.max(0, placementPlatform.indexOfValue(content.platformId))
+        placementStart.value = content.hourStart ?? 18
+        placementEnd.value = content.hourEnd ?? 6
+        placementAlternate.currentIndex = content.alternateMediaId
+            ? placementAlternate.ids.indexOf(content.alternateMediaId) : 0
+        const suggested = assetCategories.find(row => row.id === categoryOf(master))?.field
+        placementField.currentIndex = Math.max(0, placementField.fields.indexOf(content.field || suggested))
+        mediaPlacement.open()
+        return true
     }
 
     function mediaIssue(mediaId) {
@@ -613,6 +677,17 @@ Item {
         case "logoUrl": return qsTr("Logo do jogo")
         case "marqueeUrl": return qsTr("Letreiro do jogo")
         case "screenshotUrl": return qsTr("Captura de tela do jogo")
+        case "videoUrl": return qsTr("Vídeo do jogo")
+        case "cover3dUrl": return qsTr("Capa 3D do jogo")
+        case "coverScanUrl": return qsTr("Capa completa do jogo")
+        case "wheelUrl": return qsTr("Wheel do jogo")
+        case "spinUrl": return qsTr("Spin ou lombada do jogo")
+        case "flyerUrl": return qsTr("Flyer do jogo")
+        case "cartridgeUrl": return qsTr("Cartucho ou disco do jogo")
+        case "titleScreenUrl": return qsTr("Tela de título do jogo")
+        case "manualImageUrl": return qsTr("Página de manual do jogo")
+        case "mapImageUrl": return qsTr("Mapa do jogo")
+        case "mixImageUrl": return qsTr("Arte composta do jogo")
         case "select": return qsTr("Selecionar na Jornada")
         case "play": return qsTr("Jogar pela Jornada")
         case "back": return qsTr("Voltar na Jornada")
@@ -629,6 +704,12 @@ Item {
         else delete content[key]
         if (key === "field" && value !== "coverUrl") delete content.coverOffset
         if (key === "field" && value !== "title") delete content.titleOffset
+        if (key === "field" && content.alternateMediaId) {
+            delete content.alternateMediaId
+            delete content.platformId
+            delete content.hourStart
+            delete content.hourEnd
+        }
         edit("set-content", {layerId: selectedLayer.id, content: content})
     }
 
@@ -1002,6 +1083,17 @@ Item {
                         onTextEdited: editor.libraryQuery = text
                     }
                     ComboBox {
+                        objectName: "sceneLibraryCategory"
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        Layout.minimumHeight: editor.minimumInteractiveTarget
+                        readonly property var categories: [""].concat(editor.assetCategories.map(row => row.id))
+                        model: categories.map(category => category ? editor.categoryLabel(category) : qsTr("Todas as categorias"))
+                        currentIndex: Math.max(0, categories.indexOf(editor.libraryCategory))
+                        Accessible.name: qsTr("Categoria de asset")
+                        onActivated: index => editor.libraryCategory = categories[index]
+                    }
+                    ComboBox {
                         objectName: "sceneLibraryType"
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
@@ -1068,7 +1160,7 @@ Item {
                                 }
                             }
                             else
-                                editor.edit("drop", {mediaId: master.id, x: 0.5, y: 0.5})
+                                editor.offerMediaDrop(master.id, Qt.point(0.5, 0.5))
                         }
 
                         ScrollBar.vertical: ScrollBar {}
@@ -1096,6 +1188,7 @@ Item {
                                 Drag.mimeData: ({"text/plain": cell.modelData.id})
                                 Drag.hotSpot.x: width / 2
                                 Drag.hotSpot.y: width / 2
+                                objectName: "sceneLibraryAsset-" + cell.modelData.id
                                 Accessible.role: Accessible.Button
                                 Accessible.focused: keyboardFocus
                                 Accessible.name: cell.issue !== "" ? qsTr("Restaurar o original de %1").arg(cell.modelData.name)
@@ -1133,11 +1226,12 @@ Item {
                                     elide: Text.ElideRight
                                     color: editor.textColor
                                     font.pixelSize: Math.round(12 * editor.visualScale)
-                                    text: cell.modelData.name
+                                    text: editor.categoryLabel(editor.categoryOf(cell.modelData)) + " · " + cell.modelData.name
                                 }
                                 MouseArea {
                                     id: tileDrag
                                     anchors.fill: parent
+                                    acceptedButtons: Qt.LeftButton
                                     drag.target: cell.issue === "" && !cell.fontMaster ? tile : null
                                     cursorShape: cell.issue === "" && !cell.fontMaster ? Qt.OpenHandCursor : Qt.PointingHandCursor
                                     onClicked: {
@@ -1148,6 +1242,23 @@ Item {
                                         tile.Drag.drop()
                                         tile.x = 0
                                         tile.y = 0
+                                    }
+                                }
+                                ToolButton {
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+                                    width: 36
+                                    height: 36
+                                    text: "⋯"
+                                    visible: cell.modelData.mediaType.startsWith("image/")
+                                    enabled: !editor.busy
+                                    Accessible.name: qsTr("Alterar categoria de %1").arg(cell.modelData.name)
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: qsTr("Alterar categoria")
+                                    onClicked: {
+                                        categoryDialog.source = cell.modelData
+                                        categoryPicker.currentIndex = categoryPicker.categories.indexOf(editor.categoryOf(cell.modelData))
+                                        categoryDialog.open()
                                     }
                                 }
                             }
@@ -1327,7 +1438,10 @@ Item {
                                         onDropped: function(drop) {
                                             const p = stage.toStage(drop.x, drop.y)
                                             if (drop.source && drop.source.mediaId) {
-                                                editor.edit("drop", {mediaId: drop.source.mediaId, x: p.x, y: p.y})
+                                                if (!editor.offerMediaDrop(drop.source.mediaId, p)) {
+                                                    drop.accepted = false
+                                                    return
+                                                }
                                             } else if (drop.hasUrls) {
                                                 drop.urls.forEach(function(url, i) {
                                                     editor.importFile(url, "folder", Qt.point(p.x + i * 0.02, p.y + i * 0.02))
@@ -2303,10 +2417,21 @@ Item {
                             visible: editor.selectedLayer !== null && editor.selectedLayer.kind === "image"
                             spacing: 4
                             Label { text: qsTr("Fonte da imagem"); color: editor.textColor; font.bold: true }
+                            Button {
+                                objectName: "sceneEditMediaBinding"
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: editor.minimumInteractiveTarget
+                                enabled: !editor.busy && !editor.selectedLayer?.locked
+                                text: editor.selectedLayer?.content?.platformId ? qsTr("Editar vínculo por plataforma")
+                                    : editor.selectedLayer?.content?.alternateMediaId ? qsTr("Editar vínculo por horário")
+                                    : qsTr("Configurar mídia fixa ou dinâmica")
+                                onClicked: editor.offerMediaDrop(editor.selectedLayer.mediaId, Qt.point(0, 0), editor.selectedLayer)
+                            }
                             ComboBox {
                                 objectName: "sceneImageBinding"
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
+                                visible: !editor.selectedLayer?.content?.alternateMediaId
                                 readonly property var values: [""].concat(Array.from(editor.contentControls.imageFields || []))
                                 model: values.map(key => key ? editor.contentLabel(key) : qsTr("Imagem do projeto"))
                                 currentIndex: Math.max(0, values.indexOf(editor.selectedLayer?.content?.field || ""))
@@ -2333,7 +2458,7 @@ Item {
                                 objectName: "scenePreviewLibrary"
                                 text: qsTr("Prévia com a biblioteca")
                                 Layout.fillWidth: true
-                                visible: !!editor.selectedLayer?.content?.field
+                                visible: !!editor.selectedLayer?.content?.field || !!editor.selectedLayer?.content?.alternateMediaId
                                 enabled: !editor.busy
                                 onClicked: editor.openPlaybackPreview(true)
                             }
@@ -3693,6 +3818,199 @@ Item {
                     highlighted: true
                     onClicked: closeGuard.leave(true)
                 }
+            }
+        }
+    }
+
+    ThemedDialog {
+        id: mediaPlacement
+        objectName: "sceneMediaPlacement"
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(editor.width - 48, 510)
+        padding: 18
+        title: qsTr("Como usar esta mídia?")
+        surfaceColor: editor.surfaceColor
+        raisedColor: editor.raisedColor
+        borderColor: editor.borderColor
+        textColor: editor.textColor
+        mutedColor: editor.mutedColor
+        accentColor: editor.accentColor
+        visualScale: editor.visualScale
+        property var source: null
+        property point point: Qt.point(0.5, 0.5)
+        property string initialSession: ""
+        property string initialScene: ""
+        property string layerId: ""
+        readonly property bool imageSource: source?.mediaType?.startsWith("image/") === true
+        function place(content) {
+            if (!source || editor.busy || editor.snapshot?.sessionId !== initialSession
+                    || editor.currentScene?.id !== initialScene)
+                return
+            if (layerId)
+                editor.edit("set-content", {layerId, content: content || ({})})
+            else {
+                const payload = {mediaId: source.id, x: point.x, y: point.y}
+                if (content) payload.content = content
+                editor.edit("drop", payload)
+            }
+            close()
+        }
+        onClosed: source = null
+        contentItem: ColumnLayout {
+            spacing: 10
+            Label {
+                Layout.fillWidth: true
+                text: mediaPlacement.source?.name || ""
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font.bold: true
+                color: editor.textColor
+            }
+            Button {
+                objectName: "scenePlaceFixedMedia"
+                Layout.fillWidth: true
+                Layout.minimumHeight: editor.minimumInteractiveTarget
+                text: qsTr("Fixa · usar este original")
+                onClicked: mediaPlacement.place(null)
+            }
+            ComboBox {
+                id: placementMode
+                objectName: "scenePlaceMediaMode"
+                visible: mediaPlacement.imageSource
+                Layout.fillWidth: true
+                model: [qsTr("Mídia do jogo em foco"), qsTr("Imagem por plataforma"), qsTr("Imagem por horário")]
+                Accessible.name: qsTr("Contexto da mídia dinâmica")
+            }
+            ComboBox {
+                id: placementField
+                objectName: "scenePlaceMediaField"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                visible: placementMode.currentIndex === 0
+                readonly property var fields: mediaPlacement.source?.mediaType?.startsWith("video/")
+                    ? ["videoUrl"] : Array.from(editor.contentControls.imageFields || [])
+                model: fields.map(editor.contentLabel)
+                Accessible.name: qsTr("Fonte dinâmica")
+            }
+            ComboBox {
+                id: placementAlternate
+                objectName: "scenePlaceAlternateMedia"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                visible: placementMode.currentIndex > 0
+                readonly property var candidates: editor.imageMasters.filter(master =>
+                    master.id !== mediaPlacement.source?.id && editor.mediaIssue(master.id) === "")
+                readonly property var ids: candidates.map(master => master.id)
+                model: candidates.map(master => master.name)
+                Accessible.name: qsTr("Imagem alternativa do projeto")
+            }
+            ComboBox {
+                id: placementPlatform
+                objectName: "scenePlaceMediaPlatform"
+                visible: placementMode.currentIndex === 1
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                model: {
+                    const values = editor.snapshot?.assetPlatforms || []
+                    const saved = editor.selectedLayer?.content?.platformId
+                    return saved && !values.some(row => row.id === saved)
+                        ? values.concat([{id: saved, name: saved}]) : values
+                }
+                textRole: "name"
+                valueRole: "id"
+                Accessible.name: qsTr("Plataforma de exibição")
+            }
+            RowLayout {
+                visible: placementMode.currentIndex === 2
+                Label { text: qsTr("Das"); color: editor.textColor }
+                SpinBox { id: placementStart; from: 0; to: 23; Accessible.name: qsTr("Hora inicial") }
+                Label { text: qsTr("até"); color: editor.textColor }
+                SpinBox { id: placementEnd; from: 0; to: 23; Accessible.name: qsTr("Hora final") }
+                Label { text: qsTr("hora local"); color: editor.mutedColor }
+            }
+            Button {
+                objectName: "scenePlaceDynamicMedia"
+                Layout.fillWidth: true
+                Layout.minimumHeight: editor.minimumInteractiveTarget
+                text: qsTr("Dinâmica · vincular à fonte selecionada")
+                enabled: placementMode.currentIndex === 0 ? placementField.currentIndex >= 0
+                    : placementAlternate.currentIndex >= 0 && (placementMode.currentIndex === 1
+                        ? placementPlatform.currentIndex >= 0 : placementStart.value !== placementEnd.value)
+                highlighted: true
+                onClicked: {
+                    if (placementMode.currentIndex === 0) {
+                        const field = placementField.fields[placementField.currentIndex]
+                        const previous = editor.selectedLayer?.content
+                        const content = {field}
+                        if (mediaPlacement.layerId && field === "coverUrl" && Number.isInteger(previous?.coverOffset))
+                            content.coverOffset = previous.coverOffset
+                        mediaPlacement.place(content)
+                    } else {
+                        const content = {alternateMediaId: placementAlternate.ids[placementAlternate.currentIndex]}
+                        if (placementMode.currentIndex === 1)
+                            content.platformId = placementPlatform.currentValue
+                        else {
+                            content.hourStart = placementStart.value
+                            content.hourEnd = placementEnd.value
+                        }
+                        mediaPlacement.place(content)
+                    }
+                }
+            }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                color: editor.mutedColor
+                text: placementMode.currentIndex === 0
+                    ? qsTr("Quando a fonte dinâmica estiver vazia, a camada mostra o original escolhido.")
+                    : qsTr("A imagem alternativa aparece quando a regra é atendida. Fora dela, a camada mostra o original.")
+            }
+            Button {
+                Layout.alignment: Qt.AlignRight
+                text: qsTr("Cancelar")
+                onClicked: mediaPlacement.close()
+            }
+        }
+    }
+
+    ThemedDialog {
+        id: categoryDialog
+        objectName: "sceneAssetCategoryDialog"
+        modal: true
+        anchors.centerIn: parent
+        width: Math.min(editor.width - 48, 450)
+        padding: 18
+        title: qsTr("Categoria da imagem")
+        surfaceColor: editor.surfaceColor
+        raisedColor: editor.raisedColor
+        borderColor: editor.borderColor
+        textColor: editor.textColor
+        mutedColor: editor.mutedColor
+        accentColor: editor.accentColor
+        visualScale: editor.visualScale
+        property var source: null
+        onClosed: source = null
+        contentItem: ColumnLayout {
+            ComboBox {
+                id: categoryPicker
+                objectName: "sceneAssetCategoryPicker"
+                Layout.fillWidth: true
+                readonly property var categories: editor.assetCategories
+                    .map(row => row.id).filter(id => !["audio", "video", "font"].includes(id))
+                model: categories.map(editor.categoryLabel)
+                Accessible.name: qsTr("Categoria da imagem")
+            }
+            DialogButtonBox {
+                standardButtons: DialogButtonBox.Save | DialogButtonBox.Cancel
+                onAccepted: {
+                    if (categoryDialog.source && categoryPicker.currentIndex >= 0)
+                        editor.edit("set-media-category", {
+                            mediaId: categoryDialog.source.id, category: categoryPicker.categories[categoryPicker.currentIndex]
+                        })
+                    categoryDialog.close()
+                }
+                onRejected: categoryDialog.close()
             }
         }
     }

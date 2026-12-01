@@ -1612,5 +1612,129 @@ Item {
             dialog.close()
             tryVerify(() => !dialog.visible)
         }
+
+        function test_26_asset_category_drag_and_dynamic_placement() {
+            const editor = loader.item
+            editor.edit("add-scene", {name: "Assets"})
+            tryVerify(() => !editor.busy && editor.currentScene.name === "Assets")
+            const photos = editor.imageMasters.filter(master => editor.mediaIssue(master.id) === "")
+            verify(photos.length >= 2)
+            const master = photos[0]
+            editor.edit("set-media-category", {mediaId: master.id, category: "cover"})
+            tryVerify(() => !editor.busy && editor.categoryOf(editor.masters.find(row => row.id === master.id)) === "cover")
+            editor.libraryQuery = ""
+            editor.libraryOrigin = ""
+            editor.libraryType = ""
+            const category = find("sceneLibraryCategory")
+            mouseClick(category)
+            tryVerify(() => category.popup.opened)
+            const choices = category.popup.contentItem
+            const coverIndex = category.categories.indexOf("cover")
+            verify(coverIndex >= 0)
+            choices.positionViewAtIndex(coverIndex, ListView.Contain)
+            tryVerify(() => !!choices.itemAtIndex(coverIndex))
+            mouseClick(choices.itemAtIndex(coverIndex))
+            tryCompare(editor, "libraryCategory", "cover")
+            const grid = find("sceneLibraryList")
+            const index = editor.filteredMasters.findIndex(row => row.id === master.id)
+            verify(index >= 0)
+            grid.positionViewAtIndex(index, GridView.Contain)
+            const tile = find("sceneLibraryAsset-" + master.id)
+            const stage = find("sceneStage")
+            const dialog = find("sceneMediaPlacement")
+            function dragTo(x, y) {
+                const start = tile.mapToItem(editor, tile.width / 2, tile.width / 2)
+                const end = stage.mapToItem(editor, stage.width * x, stage.height * y)
+                mousePress(editor, start.x, start.y)
+                mouseMove(editor, start.x + 24, start.y, 40, Qt.LeftButton)
+                mouseMove(editor, end.x, end.y, 80, Qt.LeftButton)
+                mouseRelease(editor, end.x, end.y)
+                tryVerify(() => dialog.opened, 3000, "Soltar o asset deve abrir a escolha da camada")
+            }
+            dragTo(0.38, 0.46)
+            compare(editor.layers.length, 0)
+            mouseClick(find("scenePlaceFixedMedia"))
+            tryVerify(() => !editor.busy && editor.layers.length === 1)
+            const fixed = editor.selectedLayer
+            verify(!fixed.content)
+            fuzzyCompare(fixed.x + fixed.w / 2, 0.38, 0.05)
+            dragTo(0.63, 0.53)
+            const source = find("scenePlaceMediaField")
+            compare(source.fields[source.currentIndex], "coverUrl")
+            mouseClick(find("scenePlaceDynamicMedia"))
+            tryVerify(() => !editor.busy && editor.selectedLayer?.content?.field === "coverUrl")
+            compare(editor.selectedLayer.mediaId, fixed.mediaId)
+            const dynamicId = editor.selectedLayer.id
+            mouseClick(reveal(find("sceneEditMediaBinding")))
+            tryVerify(() => dialog.opened)
+            const mode = find("scenePlaceMediaMode")
+            mouseClick(mode)
+            tryVerify(() => mode.popup.opened)
+            const modes = mode.popup.contentItem
+            tryVerify(() => !!modes.itemAtIndex(2))
+            mouseClick(modes.itemAtIndex(2))
+            compare(mode.currentIndex, 2)
+            if (bridgeConfig.evidenceDir)
+                grabImage(editor).save(bridgeConfig.evidenceDir + "/studio-asset-placement.png")
+            mouseClick(find("scenePlaceDynamicMedia"))
+            tryVerify(() => !editor.busy && editor.selectedLayer?.content?.hourStart === 18)
+            const dynamic = editor.selectedLayer
+            editor.openPlaybackPreview(true)
+            const preview = find("sceneMediaPreviewDialog")
+            tryVerify(() => preview.opened)
+            const renderer = find("sceneMediaPreviewRenderer")
+            const renderedId = editor.currentScene.id + "-" + dynamicId
+            let artwork = null
+            tryVerify(() => {
+                const index = renderer.elements.findIndex(e => e.id === renderedId)
+                const rendered = index >= 0 ? renderer.elementAt(index) : null
+                artwork = rendered ? findChild(rendered, "sceneArtwork") : null
+                return artwork !== null
+            })
+            renderer.localHour = 23
+            tryVerify(() => artwork.status === Image.Ready
+                && String(artwork.source) === editor.masterUrl(dynamic.content.alternateMediaId))
+            renderer.localHour = 12
+            tryVerify(() => artwork.status === Image.Ready
+                && String(artwork.source) === editor.masterUrl(master.id))
+            preview.close()
+            tryVerify(() => !preview.visible)
+            mouseClick(reveal(find("sceneEditMediaBinding")))
+            tryVerify(() => dialog.opened)
+            mouseClick(mode)
+            tryVerify(() => mode.popup.opened)
+            tryVerify(() => !!modes.itemAtIndex(1))
+            mouseClick(modes.itemAtIndex(1))
+            tryVerify(() => mode.currentIndex === 1 && !mode.popup.visible)
+            const platform = find("scenePlaceMediaPlatform")
+            tryVerify(() => platform.visible && platform.width > 0 && platform.height > 0)
+            waitForRendering(platform)
+            mouseClick(platform)
+            tryVerify(() => platform.popup.opened)
+            const platformOptions = platform.popup.contentItem
+            const nes = platform.indexOfValue("nes-famicom")
+            verify(nes >= 0)
+            platformOptions.positionViewAtIndex(nes, ListView.Contain)
+            tryVerify(() => !!platformOptions.itemAtIndex(nes))
+            mouseClick(platformOptions.itemAtIndex(nes))
+            tryCompare(platform, "currentValue", "nes-famicom")
+            mouseClick(find("scenePlaceDynamicMedia"))
+            tryVerify(() => !editor.busy && editor.selectedLayer?.content?.platformId === "nes-famicom")
+            const alternateId = editor.selectedLayer.content.alternateMediaId
+            editor.openPlaybackPreview(true)
+            tryVerify(() => preview.opened)
+            editor.playbackLibrary = {items: [{id: "game", platformId: "nes-famicom"}, {id: "other", platformId: "snes"}]}
+            const platformRenderer = find("sceneMediaPreviewRenderer")
+            tryVerify(() => {
+                const index = platformRenderer.elements.findIndex(e => e.id === renderedId)
+                const rendered = index >= 0 ? platformRenderer.elementAt(index) : null
+                artwork = rendered ? findChild(rendered, "sceneArtwork") : null
+                return artwork?.status === Image.Ready && String(artwork.source) === editor.masterUrl(alternateId)
+            })
+            verify(platformRenderer.selectRuntimeItem(1))
+            tryVerify(() => artwork.status === Image.Ready
+                && String(artwork.source) === editor.masterUrl(master.id))
+            preview.close()
+        }
     }
 }

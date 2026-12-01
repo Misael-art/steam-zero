@@ -51,6 +51,8 @@ def test_preview_uses_only_exact_local_matches_and_keeps_missing_roles_absent(
     cover = _file(root, "media/nes/cover-front/pt/Um Jogo.png")
     video = _file(root, "media/nes/video/pt/Um Jogo.mp4")
     screenshot = _file(root, "media/nes/screenshot/Outro.png")
+    flyer = _file(root, "media/nes/flyer/Outro.png")
+    cartridge = _file(root, "media/nes/support-texture/Outro.png")
     _file(root, "media/nes/cover-front/Sem ROM.png")
     _file(root, "media/nes/cover-front/Órfão.png")
     outside = _file(tmp_path, "outside.png")
@@ -66,6 +68,8 @@ def test_preview_uses_only_exact_local_matches_and_keeps_missing_roles_absent(
     assert first["coverUrl"] == cover.as_uri() and first["videoUrl"] == video.as_uri()
     assert second["title"] == "Outro"
     assert second["screenshotUrl"] == screenshot.as_uri()
+    assert second["flyerUrl"] == flyer.as_uri()
+    assert second["cartridgeUrl"] == cartridge.as_uri()
     assert "coverUrl" not in second and "videoUrl" not in second
     assert "path" not in first and "romPath" not in first
     assert (

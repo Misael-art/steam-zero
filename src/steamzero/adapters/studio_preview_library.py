@@ -16,6 +16,7 @@ from typing import Any
 from steamzero.adapters.journey_public import project_game_row, project_public_media
 from steamzero.adapters.journey_studio import MAX_PREVIEW_ROWS, MAX_PUBLIC_RECORDS
 from steamzero.adapters.scene_studio import read_portable_file
+from steamzero.domain.media_registry import IMAGE_ASSIGNMENT_KINDS, MEDIA_ROLE_URL_FIELDS
 from steamzero.domain.scene_authoring import SceneAuthoringError, validate_collection
 
 _MAX_CATALOG_BYTES = 512 * 1024
@@ -28,9 +29,13 @@ _PLATFORM_SETTING = re.compile(
 _IMAGE_SUFFIXES = (".png", ".webp", ".jpg", ".jpeg", ".avif")
 _VIDEO_SUFFIXES = (".mp4", ".webm", ".m4v", ".mkv")
 _MEDIA_ROLES = {
-    "coverUrl": (("cover-front", "cover"), _IMAGE_SUFFIXES),
-    "screenshotUrl": (("screenshot",), _IMAGE_SUFFIXES),
-    "videoUrl": (("video",), _VIDEO_SUFFIXES),
+    "coverUrl": (("cover-front", "cover", "covers", "box"), _IMAGE_SUFFIXES),
+    **{
+        MEDIA_ROLE_URL_FIELDS[role]: (aliases, _IMAGE_SUFFIXES)
+        for role, aliases in IMAGE_ASSIGNMENT_KINDS.items()
+        if role != "cover"
+    },
+    "videoUrl": (("video", "videos"), _VIDEO_SUFFIXES),
 }
 _AUXILIARY_DIRS = {"bios", "dlc", "patches", "updates"}
 
