@@ -312,6 +312,18 @@ class FlatpakCLI:
     def install(self, remote: str, ref: str) -> None:
         _require_remote(remote)
         _require_ref(ref)
+        # Inspect all installations before creating a user deployment. Update
+        # and removal still operate only on the managed user deployment.
+        installed = self._runner(
+            ("flatpak", "list", "--app", "--columns=application"),
+            _STATUS_TIMEOUT,
+        )
+        _require_command(installed, "conferir instalações Flatpak existentes")
+        if ref in {line.strip() for line in installed.stdout.splitlines()}:
+            raise SteamZeroError(
+                "E-COMPONENT-DEGRADED",
+                detail=f"{ref} já está instalado. Nenhum segundo deployment foi criado.",
+            )
         result = self._runner(
             (
                 "flatpak",
