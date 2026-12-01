@@ -2081,6 +2081,16 @@ Rectangle {
                                 onActivated: panel.selectedThemeId = String(
                                     panel.catalog.themes[currentIndex].id)
                             }
+                            ComboBox {
+                                id: stageAuthoredScenePicker
+                                objectName: "journeyStageAuthoredScenePicker"
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: panel.minimumInteractiveTarget
+                                model: panel.catalog.authoredScenes || []
+                                textRole: "name"
+                                visible: count > 0
+                                Accessible.name: qsTr("Cena do Studio para a tela da sessão ou o bezel")
+                            }
                             Repeater {
                                 model: panel.sessionStages
                                 delegate: RowLayout {
@@ -2116,6 +2126,22 @@ Rectangle {
                                         implicitHeight: panel.minimumInteractiveTarget
                                         Layout.minimumHeight: panel.minimumInteractiveTarget
                                         onClicked: panel.setStageAppearance(modelData.id)
+                                    }
+                                    Button {
+                                        text: qsTr("Usar cena")
+                                        visible: (modelData.id === "osd" || modelData.id === "bezel")
+                                            && stageAuthoredScenePicker.currentIndex >= 0
+                                        enabled: !panel.busy
+                                        Layout.minimumHeight: panel.minimumInteractiveTarget
+                                        Accessible.name: qsTr("Usar cena do Studio em %1").arg(modelData.label)
+                                        onClicked: {
+                                            const scene = stageAuthoredScenePicker.model[stageAuthoredScenePicker.currentIndex]
+                                            panel.transact("set-stage-appearance", {
+                                                stageId: modelData.id, appearance: {
+                                                    mode: "authored-scene", projectId: scene.projectId, sceneId: scene.sceneId
+                                                }
+                                            })
+                                        }
                                     }
                                 }
                             }

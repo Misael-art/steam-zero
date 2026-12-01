@@ -144,6 +144,34 @@ Window {
     property string sessionAppearanceStage: "osd"
     property var sessionOverlayModel: null
     property string sessionOverlayError: ""
+    property var controllerModel: null
+    property bool controllerPending: false
+
+    function updateControllers(method, payload) {
+        if (controllerPending) return
+        controllerPending = true
+        root._request(method, "/controllers", payload, function(status, text) {
+            controllerPending = false
+            try {
+                const model = JSON.parse(text)
+                if (Array.isArray(model.devices) && JSON.stringify(root.controllerModel) !== JSON.stringify(model))
+                    root.controllerModel = model
+            } catch (error) {}
+            if (method === "POST") {
+                controllerBoard.message = status === 200 ? ""
+                    : status === 409 ? qsTr("Os controles mudaram. Confira a ordem e tente novamente.")
+                    : qsTr("Não foi possível salvar a ordem dos jogadores.")
+            } else if (status !== 200 && !root.controllerModel) {
+                root.controllerModel = {available: false, devices: []}
+            }
+        })
+    }
+
+    function controllerScene(theme) {
+        const views = theme?.compiledScene?.views || []
+        return views.find(view => view.elements?.some(element =>
+            element.binding?.source === "controllers" || element.contextualImage?.source === "controllers")) || null
+    }
 
     function _overlayErrorText(status, text) {
         if (status === 0)
@@ -340,6 +368,20 @@ Window {
         sequence: "F1"
         enabled: root.model !== null && !root.searching
         onActivated: root.toggleSessionOverlay()
+    }
+
+    Shortcut {
+        sequence: "F2"
+        enabled: root.model !== null && !root.searching && !controllerBoard.opened
+        onActivated: controllerBoard.open()
+    }
+
+    Timer {
+        interval: 2000
+        repeat: true
+        running: !controllerBoard.opened && !!root.controllerScene(journeyLoader.item?.view?.theme)
+        onRunningChanged: if (running) root.updateControllers("GET", null)
+        onTriggered: root.updateControllers("GET", null)
     }
 
     Shortcut {
@@ -1036,6 +1078,7 @@ Window {
                 objectName: "launcherJourney"
                 anchors.fill: parent
                 view: root.model ? root.model.journey : null
+                controllerDevices: root.controllerModel?.devices || []
                 requestFunction: function(method, path, body, onDone) {
                     root._request(method, path, body, onDone)
                 }
@@ -1043,6 +1086,7 @@ Window {
                 onLaunchRequested: function(gameId, focusId) {
                     root.launchJourneyGame(gameId, focusId)
                 }
+                onControllersRequested: controllerBoard.open()
             }
         }
     }
@@ -1070,8 +1114,30 @@ Window {
             root.dispatchSessionOverlayAction("swapDisc", undefined, discId)
         }
         onCloseRequested: root.closeSessionOverlay()
+        onControllersRequested: controllerBoard.open()
         onAppearanceStageRequested: function(stageId) {
             root.refreshSessionOverlay(stageId)
         }
+    }
+
+    LauncherControllerBoard {
+        id: controllerBoard
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 760)
+        height: Math.min(root.height - 32, 660)
+        dataModel: root.controllerModel
+        updating: root.controllerPending
+        sessionActive: root.sessionOverlayOpen
+        authoredView: root.sessionOverlayOpen
+            ? root.controllerScene(root.sessionOverlayModel?.journeyAppearance?.theme)
+            : root.controllerScene(journeyLoader.item?.view?.theme)
+        onRefreshRequested: root.updateControllers("GET", null)
+        onStageRequested: stage => {
+            root.sessionAppearanceStage = stage
+            root.refreshSessionOverlay()
+        }
+        onPlayerRequested: (identity, player) => root.updateControllers("POST", {
+            id: identity, player: player, revision: root.controllerModel?.revision
+        })
     }
 }

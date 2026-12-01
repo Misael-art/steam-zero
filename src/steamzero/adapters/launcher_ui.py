@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, cast
 
+from steamzero.adapters.controller_board import ControllerBoard
 from steamzero.adapters.launcher_process import supervised_child
 from steamzero.adapters.launcher_receipt import LaunchAttempt
 from steamzero.adapters.session_overlay import SessionOverlayAdapter
@@ -127,6 +128,10 @@ class _Handler(BaseHTTPRequestHandler):
         if self.path == "/model":
             self._send(200, self._bridge.model())
             return
+        if self.path == "/controllers":
+            board = self._bridge.controllers
+            self._send(200, board.view() if board else {"available": False, "devices": []})
+            return
         if self.path == "/readiness" or self.path.startswith("/readiness?"):
             game_id = self._query_param("gameId")
             if not game_id:
@@ -203,6 +208,7 @@ class _Handler(BaseHTTPRequestHandler):
             "/session/action",
             "/session/recover",
             "/journey/event",
+            "/controllers",
         }:
             self._send(404, {"error": "rota desconhecida"})
             return
@@ -221,6 +227,13 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if not isinstance(payload, dict):
             self._send(400, {"error": "corpo inválido"})
+            return
+        if self.path == "/controllers":
+            board = self._bridge.controllers
+            status, result = (
+                board.assign(payload) if board else (503, {"available": False, "devices": []})
+            )
+            self._send(status, result)
             return
         if self.path == "/prepare":
             game_id = payload.get("gameId")
@@ -434,7 +447,9 @@ class LauncherBridge:
         readiness: Callable[[str], Mapping[str, Any]] | None = None,
         prepare: Callable[[str], Mapping[str, Any]] | None = None,
         readiness_observer: Callable[[str], Mapping[str, Any]] | None = None,
+        controllers: ControllerBoard | None = None,
     ) -> None:
+        self.controllers = controllers
         self._readiness = readiness
         self._readiness_observer = (
             readiness_observer if readiness_observer is not None else readiness

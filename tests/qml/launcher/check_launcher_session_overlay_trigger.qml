@@ -83,6 +83,40 @@ Item {
             compare(scene.sessionOverlayOpen, false)
         }
 
+        function test_controller_board_opens_on_frontend_and_from_session() {
+            const scene = createActiveSessionScene()
+            const board = findChild(scene, "launcherControllerBoard")
+            verify(board !== null)
+            keyClick(Qt.Key_F2)
+            tryVerify(() => board.opened)
+            scene.controllerModel = {available: true, capacity: 8, revision: "fixture",
+                devices: [{id: "pad", name: "Controle de teste", player: 1}]}
+            const list = findChild(board, "launcherControllerDevices")
+            tryCompare(list, "count", 1)
+            const player = findChild(list.contentItem, "launcherAssignPlayer-pad")
+            verify(player !== null)
+            tryCompare(player, "text", "Jogador 1")
+            mouseClick(player)
+            tryCompare(board, "selectedDeviceId", "pad")
+            const request = createTemporaryObject(controllerRequestSpy, harness, {target: board})
+            const ports = findChild(board, "launcherControllerPorts")
+            tryCompare(ports, "count", 8)
+            const port = ports.itemAt(1)
+            tryVerify(() => port?.enabled && port.width > 0 && port.x > ports.itemAt(0).x)
+            mouseClick(port)
+            tryCompare(request, "count", 1)
+            compare(request.signalArguments[0][0], "pad")
+            compare(request.signalArguments[0][1], 2)
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => !board.opened)
+            keyClick(Qt.Key_F1)
+            tryCompare(scene, "sessionOverlayOpen", true)
+            const entry = findChild(scene, "sessionOverlayControllers")
+            tryVerify(() => entry?.visible)
+            mouseClick(entry)
+            tryVerify(() => board.opened && board.sessionActive)
+        }
+
         function test_journey_stage_theme_changes_the_session_consumer() {
             const overlay = createTemporaryObject(overlayComponent, harness,
                 {"width": 1280, "height": 800})
@@ -297,4 +331,6 @@ Item {
             compare(actionSpy.signalArguments[0][0], "exit")
         }
     }
+
+    Component { id: controllerRequestSpy; SignalSpy { signalName: "playerRequested" } }
 }

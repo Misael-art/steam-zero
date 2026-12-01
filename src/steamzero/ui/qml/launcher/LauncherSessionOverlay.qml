@@ -70,6 +70,7 @@ Item {
     signal discRequested(string discId)
     signal appearanceStageRequested(string stageId)
     signal closeRequested()
+    signal controllersRequested()
 
     function _safeColor(value, fallback) {
         if (typeof value !== "string")
@@ -308,7 +309,7 @@ Item {
                 spacing: 18
 
                 Column {
-                    width: parent.width - closeButton.width - 18
+                    width: Math.max(0, parent.width - closeButton.width - controllersButton.width - 2 * parent.spacing)
                     spacing: 4
                     Text {
                         text: qsTr("CONTROLE DA SESSÃO")
@@ -346,6 +347,14 @@ Item {
                     }
                     Accessible.onPressAction: overlay.closeOverlay()
                     TapHandler { onTapped: overlay.closeOverlay() }
+                }
+                Button {
+                    id: controllersButton
+                    objectName: "sessionOverlayControllers"
+                    width: 116
+                    height: 44
+                    text: qsTr("Controles")
+                    onClicked: overlay.controllersRequested()
                 }
             }
 

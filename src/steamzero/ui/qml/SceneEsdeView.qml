@@ -465,6 +465,10 @@ Item {
         if (!binding) return ""
         const source = typeof binding === "string" ? "item" : String(binding.source || "item")
         const field = typeof binding === "string" ? binding : String(binding.field || "")
+        if (source === "controllers") {
+            const controller = view.controllerFor(field)
+            return field.endsWith("Icon") ? controller?.iconUrl || "" : controller?.name || ""
+        }
         if (source === "scene") {
             if (field === "indexLetter") return view.indexLetter
             if (field === "selectionPosition" && view.runtimeItems.length)
@@ -481,6 +485,13 @@ Item {
         if (binding.valueType === "string" && typeof value !== "string") return ""
         if (binding.valueType === "integer" && !Number.isInteger(value)) return ""
         return value === undefined || value === null ? "" : value
+    }
+
+    function controllerFor(field) {
+        const match = /^controllerP([1-8])(Name|Icon)$/.exec(field || "")
+        const controllers = view.runtimeModel?.controllers
+        return match && Array.isArray(controllers)
+            ? controllers.find(row => row.player === Number(match[1])) : null
     }
 
     function valueFor(element, item) {
@@ -801,7 +812,7 @@ Item {
     }
 
     function canRunSceneAction(eventId) {
-        return ["select", "play", "back", "retry", "open-saves"].indexOf(eventId) >= 0
+        return ["select", "play", "back", "retry", "open-saves", "open-controllers"].indexOf(eventId) >= 0
             && view.sceneActions[eventId] === true
     }
 
@@ -811,6 +822,7 @@ Item {
         case "back": return qsTr("Voltar na Jornada")
         case "retry": return qsTr("Tentar novamente")
         case "open-saves": return qsTr("Abrir partidas salvas")
+        case "open-controllers": return qsTr("Abrir controles")
         default: return qsTr("Abrir seleção atual")
         }
     }
@@ -1146,7 +1158,12 @@ Item {
                         onStatusChanged: if (status === Image.Error && usesRuntimeSource)
                             failedRuntimeSource = runtimeSource
                         // Recorte não destrutivo da receita nativa, em coordenadas do master.
-                        sourceClipRect: !usesRuntimeSource && app.crop && app.sourceWidth ? Qt.rect(
+                        readonly property var controllerClip: usesRuntimeSource
+                            && modelData?.contextualImage?.source === "controllers"
+                            ? view.controllerFor(modelData.contextualImage.field)?.clip : null
+                        sourceClipRect: controllerClip ? Qt.rect(controllerClip[0], controllerClip[1],
+                            controllerClip[2], controllerClip[3])
+                            : !usesRuntimeSource && app.crop && app.sourceWidth ? Qt.rect(
                             app.crop.left * app.sourceWidth, app.crop.top * app.sourceHeight,
                             (1 - app.crop.left - app.crop.right) * app.sourceWidth,
                             (1 - app.crop.top - app.crop.bottom) * app.sourceHeight) : Qt.rect(0, 0, 0, 0)

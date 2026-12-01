@@ -578,6 +578,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             if state_root not in resolved_context.parents:
                 parser.error("--context precisa ficar dentro do XDG_STATE_HOME isolado")
 
+    from steamzero.adapters.controller_board import ControllerBoard
     from steamzero.adapters.launcher_process import spawn_detached
     from steamzero.adapters.launcher_ui import LauncherBridge, launch_launcher_ui
 
@@ -892,6 +893,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         catalog_summary=catalog_summary(payload, catalog, library),
         journey_runtime=journey_runtime,
         journey_diagnostic=journey_diagnostic,
+        controllers=ControllerBoard.host(),
     )
     return launch_launcher_ui(bridge)
 

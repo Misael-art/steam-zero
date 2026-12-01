@@ -121,7 +121,8 @@ def uses_v3_features(raw: Mapping[str, Any]) -> bool:
     for menu in raw.get("menus", []):
         if isinstance(menu, Mapping) and any(key in menu for key in V3_MENU_KEYS):
             return True
-        appearance = menu.get("appearance") if isinstance(menu, Mapping) else None
+    for item in [*raw.get("menus", []), *raw.get("sessionStages", [])]:
+        appearance = item.get("appearance") if isinstance(item, Mapping) else None
         if isinstance(appearance, Mapping) and appearance.get("mode") == "authored-scene":
             return True
     return any(

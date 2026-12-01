@@ -25,6 +25,7 @@ from urllib.parse import parse_qs, urlparse
 
 from jsonschema import ValidationError
 
+from steamzero.adapters.controller_board import ControllerBoard
 from steamzero.adapters.desktop_contracts import handheld_ui_contracts
 from steamzero.adapters.desktop_dashboard import DesktopDashboard
 from steamzero.adapters.desktop_kde import (
@@ -2632,7 +2633,7 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                                     preview["projectId"], preview["sceneId"]
                                 )
                             )
-                        return preview
+                        return self._scene_controller_preview(preview)
                     preview = service.transact(session, "preview-motion", changes)
                     if collection := preview.get("collection"):
                         preview["library"] = {
@@ -2641,7 +2642,7 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                             "state": "unavailable",
                             "collection": collection,
                         }
-                        return preview
+                        return self._scene_controller_preview(preview)
                     library = self._refresh_journey_read_models().get("library.games", {})
                     rows = library.get("rows")
                     preview["library"] = {
@@ -2653,8 +2654,13 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                         ),
                         "state": library.get("state", "unavailable"),
                     }
-                    return preview
-                return service.transact(session, operation, changes)
+                    return self._scene_controller_preview(preview)
+                result = service.transact(session, operation, changes)
+                return (
+                    self._scene_controller_preview(result)
+                    if operation == "preview-motion"
+                    else result
+                )
             if route == "save":
                 self._require_exact_keys(payload, {"sessionId"})
                 return service.save(self._required_string(payload, "sessionId"))
@@ -2667,6 +2673,16 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 "E-API-SCHEMA", detail="gravação da cena falhou; o arquivo anterior foi preservado"
             ) from exc
         raise SteamZeroError("E-API-SCHEMA", detail="rota de cena não allowlisted")
+
+    @staticmethod
+    def _scene_controller_preview(preview: dict[str, Any]) -> dict[str, Any]:
+        if any(
+            element.get("binding", {}).get("source") == "controllers"
+            or element.get("contextualImage", {}).get("source") == "controllers"
+            for element in preview.get("view", {}).get("elements", [])
+        ):
+            preview["controllers"] = ControllerBoard.host().view()["devices"]
+        return preview
 
     def _required_dict(self, payload: dict[str, Any], key: str) -> dict[str, Any]:
         value = payload.get(key)

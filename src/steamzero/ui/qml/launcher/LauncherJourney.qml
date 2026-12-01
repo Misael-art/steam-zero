@@ -9,6 +9,7 @@ FocusScope {
     clip: true
 
     property var view: null
+    property var controllerDevices: []
     property var requestFunction: null
     property bool busy: false
     property string message: ""
@@ -52,10 +53,14 @@ FocusScope {
         if (view?.appearance?.mode !== "authored-scene" || !views?.length)
             return null
         const candidate = views[0]
-        return routeMenu || candidate.elements?.some(element => element.appearance?.indexOverlay === true)
+        return routeMenu || candidate.elements?.some(element => element.appearance?.indexOverlay === true
+            || element.sceneAction === "open-controllers"
+            || element.binding?.source === "controllers" || element.contextualImage?.source === "controllers")
             ? candidate : null
     }
-    readonly property bool showAuthoredScene: preferAuthoredScene && !!authoredView && items.length > 0
+    readonly property bool showAuthoredScene: preferAuthoredScene && !!authoredView
+        && (items.length > 0 || authoredView.elements?.some(element => element.sceneAction === "open-controllers"
+            || element.binding?.source === "controllers" || element.contextualImage?.source === "controllers"))
     readonly property var colors: theme && theme.resolved && theme.resolved.color
         ? theme.resolved.color : ({})
     readonly property color pageColor: theme.highContrast === true ? "#000000"
@@ -68,6 +73,7 @@ FocusScope {
     readonly property string cinemaFocusId: view && activeItem
         ? "journey:" + String(view.menuId || "") + ":" + String(activeItem.id || "") : ""
     signal launchRequested(string gameId, string focusId)
+    signal controllersRequested()
 
     component SceneControl: Button {
         id: control
@@ -462,7 +468,7 @@ FocusScope {
         sourceComponent: SceneEsdeView {
             objectName: "launcherJourneyAuthoredScene"
             viewData: journey.authoredView
-            runtimeModel: ({items: journey.items, selectedIndex: journey.currentIndex})
+            runtimeModel: ({items: journey.items, selectedIndex: journey.currentIndex, controllers: journey.controllerDevices})
             interactive: true
             activateTitleOnTap: journey.routeMenu
             highContrast: journey.theme.highContrast === true
@@ -470,7 +476,8 @@ FocusScope {
             sceneActions: ({
                 select: !journey.busy && (journey.routeMenu || journey.supportsEvent("select")),
                 play: !journey.busy && journey.supportsEvent("play") && !!journey.activeItem?.gameId,
-                back: !journey.busy && journey.view?.canGoBack === true
+                back: !journey.busy && journey.view?.canGoBack === true,
+                "open-controllers": !journey.busy
             })
             onItemFocused: function(itemId) { journey.selectAuthoredItem(itemId) }
             onItemActivated: function(itemId) {
@@ -484,6 +491,8 @@ FocusScope {
                     journey.playCurrent()
                 else if (eventId === "select")
                     journey.activateCurrent()
+                else if (eventId === "open-controllers")
+                    journey.controllersRequested()
             }
         }
     }
