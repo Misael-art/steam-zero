@@ -86,12 +86,26 @@ master existente. Os campos usam o catálogo de efeitos permitidos pelo motor.
 O canvas e a revisão publicada usam a mesma projeção da receita. O renderer
 de software mantém a foto disponível e sinaliza o tratamento indisponível.
 
-A timeline edita entrada, saída e mudança de destaque por camada. Cada evento
-aceita até 16 quadros de 0 a 1.500 ms, com deslocamento em pixels de referência,
-opacidade, escala e curva. A régua da prévia permite reproduzir e inspecionar
-quadros no `SceneEsdeView`. Com movimento reduzido, a prévia mostra o estado
-final. A prévia identifica o rascunho. Ao salvar, o Launcher resolve a mesma
-revisão persistida e os mesmos blocos de movimento.
+A timeline edita **Entrada**, **Saída** e **Mudança de destaque** por camada.
+Cada evento aceita até 16 quadros entre 0 e 10.000 ms, com deslocamento,
+opacidade, escala e curva. Em imagens, **Definir desfoque neste quadro**
+controla o raio. Quadros sem raio próprio conservam o último valor explícito
+ou começam pelo valor da receita. Para um logo iniciar desfocado e ganhar
+nitidez entre 1 e 2 segundos, grave o mesmo raio em 0 e 1.000 ms e use 0 px
+em 2.000 ms. A régua permite conferir os estados intermediários.
+
+**Repetir** reinicia a Entrada ou a Mudança de destaque enquanto o evento
+continuar ativo. A Saída executa uma vez. Na troca de menu, a cena seguinte
+já recebe comandos enquanto a saída anterior termina. Com movimento
+reduzido, a cena mostra o estado final do evento. Sem efeitos gráficos, o
+renderer de software conserva a imagem e registra a renderização como parcial.
+A prévia identifica o rascunho. Ao salvar, o Launcher resolve a mesma revisão
+persistida e a mesma configuração de eventos.
+
+Use **Ação ao ativar** em texto, imagem, vídeo ou wheel para ligar uma
+camada a uma ação oferecida pelo menu da Jornada. Um logo, por exemplo,
+pode abrir **Controles** com clique ou confirmação por teclado quando
+esse comando estiver disponível no Launcher.
 
 A primeira edição que usa efeitos adicionais ou timeline migra o documento para
 `steamzero-scene-authoring-v2`. Abertura, edição legada e regravação de v1
@@ -211,6 +225,12 @@ suas camadas no palco. Arraste as alças para redimensionar ou use os campos
 grupo** está ativo por padrão. Durante o arraste, **Shift** inverte essa
 opção. Informe um ângulo e clique em **Girar (°)** para girar em torno do
 centro do contorno. Se houver uma camada bloqueada, desbloqueie-a primeiro.
+
+Selecione uma camada visual ou um grupo e arraste a alça **↻** no palco
+para girar com retorno visual. **Shift** encaixa o ângulo em passos de 15°.
+Use **Girar 90°** no inspetor de uma camada ou **Espelhar ↔** e **Espelhar ↕**
+no inspetor da camada ou grupo. A transformação usa o centro da seleção na
+proporção ativa.
 
 Redimensionar ou girar um grupo transforma cada camada descendente uma vez.
 O gesto inteiro pode ser desfeito de uma vez. Na proporção alternativa, a

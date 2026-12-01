@@ -83,8 +83,9 @@
     "src/steamzero/adapters/input_devices.py",
     "src/steamzero/ui/qml/launcher/LauncherSessionOverlay.qml",
     "tests/qml/launcher/check_launcher_session_overlay_trigger.qml",
-    "docs/status/items/controls-input-profiles.json"
+    "docs/status/items/controls-input-profiles.json",
+    "src/steamzero/ui/qml/MediaMultiEffectRenderer.qml"
   ],
-  "nextAction": "Validar a integral do painel de controles no Qt 6.11.2 e atualizar o PR #269. Próximas integrações: porta efetiva no emulador e sobreposição sobre o jogo. Instalação e boot no aceite final.",
+  "nextAction": "Suite integral em Qt 6.11.2 e checkpoint no PR #269. A prova de fonte cobre rotação, espelho, ação visual, desfoque de 2 segundos e repetição do logo. Instalação e boot no aceite final.",
   "updatedAt": "2026-12-01"
 }

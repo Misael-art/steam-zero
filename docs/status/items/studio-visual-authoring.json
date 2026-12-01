@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "67427cdd73b441c0d37c8193a115074bcfe2d8e8210eeaf3e955d11df16e089e",
+  "scopeDigest": "50356ca3251e6d5aefaa4bd12d64532b85d6d2ef772ac6d3c88bfc33cced6a03",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -69,7 +69,8 @@
     "src/steamzero/ui/qml/SceneFont.qml",
     "tests/unit/test_journey_studio.py",
     "src/steamzero/ui/qml/launcher/LauncherSessionOverlay.qml",
-    "tests/qml/launcher/check_launcher_session_overlay_trigger.qml"
+    "tests/qml/launcher/check_launcher_session_overlay_trigger.qml",
+    "src/steamzero/ui/qml/MediaMultiEffectRenderer.qml"
   ],
   "dependsOn": [
     "SZ-THEME-STUDIO",
@@ -267,9 +268,21 @@
       "reference": "tests/integration/test_studio_authoring_package.py",
       "command": "Runner isolado com Qt 6.11.2. A ponte salva aparência autorada do Bezel em Jornada v3 e o ZIP reimportado remapeia o vínculo para o projeto copiado.",
       "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_studio_scene_authoring_e2e.py",
+      "command": "Qt 6.11.2 no runner isolado. Arraste de rotação, espelhos, ação num logo, quadros 0/1000/2000 ms, interpolação, repetição real, movimento reduzido e persistência. RHI OpenGL offscreen confirmou diferença nos pixels da revisão salva.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_launcher_authored_scene.py",
+      "command": "Launcher em fonte resolve a revisão salva com espelho, ação tipada e loop. A prova QML da Jornada confirma que o próximo menu aceita entrada enquanto a cena anterior conclui a saída.",
+      "result": "passed"
     }
   ],
-  "nextAction": "Retomar a integral em Qt 6.11.2 quando houver margem e atualizar o PR #269. Depois, validar portas efetivas dos emuladores e a composição sobre o jogo. Instalação e boot no aceite final.",
+  "nextAction": "Retomar a integral em Qt 6.11.2 quando houver margem e atualizar o PR #269. Instalação, boot e prova física no aceite final.",
   "activeWorkstreams": [
     "WS-2026-11-STUDIO-VISUAL-AUTHORING"
   ],

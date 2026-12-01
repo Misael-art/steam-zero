@@ -16568,3 +16568,20 @@ paginação ativa e espera de CPU. PR #269 aguarda o gate integral.
 Porta efetiva durante o jogo e composição sobre o emulador ainda são
 pendências. Nenhum emulador foi aberto, instalado ou removido.
 Instalação e boot do SteamZero ficam para o aceite final.
+
+## 2026-12-01 — Transformação direta e eventos criativos da Cena
+
+| Entrega | Commit | Prova em fonte |
+| --- | --- | --- |
+| Alça de rotação, espelhos e timeline ampliada | `f8460849` | Rotação por gesto, espelhos no inspetor, quadros de desfoque de 0 a 2 segundos, repetição, prévia e nova sessão após salvar |
+| Execução e ações visuais no Launcher | `9bd9b661` | Revisão salva chega pela Jornada, o clique no logo aciona o comando e o próximo menu aceita teclado durante a saída anterior |
+
+Passaram cinco testes do Studio no Qt 6.11.2 em software, 69 no lote
+focado com regressões de Launcher e OpenGL offscreen, e cinco na
+rechecagem da Jornada. O quadro de 1.000 ms deixou o azul passar pela
+borda vermelha do logo no RHI. Aos 2.000 ms o pixel voltou ao vermelho.
+O renderer de software manteve a imagem e reportou o efeito parcial.
+
+Gates estáticos e estado XDG preservados. A integral e o envio ao PR #269
+aguardam margem de RAM e fim da paginação ativa. Instalação, boot e
+prova física seguem no aceite final.
