@@ -458,11 +458,15 @@ Item {
             ancestor = ancestor.parent
         if (!ancestor)
             return
-        const p = item.mapToItem(flick.contentItem, 0, 0)
-        if (p.y < flick.contentY)
-            flick.contentY = Math.max(0, p.y - 8)
-        else if (p.y + item.height > flick.contentY + flick.height)
-            flick.contentY = Math.max(0, Math.min(flick.contentHeight - flick.height, p.y + item.height - flick.height + 8))
+        const top = item.mapToItem(flick, 0, 0).y
+        const bottom = item.mapToItem(flick, 0, item.height).y
+        const padding = Math.min(8, Math.max(0, (flick.height - item.height) / 2))
+        const offset = top < padding ? top - padding
+            : Math.max(0, bottom - flick.height + padding)
+        const first = flick.originY - flick.topMargin
+        const last = Math.max(first, flick.originY + flick.contentHeight + flick.bottomMargin - flick.height)
+        if (offset !== 0)
+            flick.contentY = Math.max(first, Math.min(last, flick.contentY + offset))
     }
 
     function px(value, vertical) {
@@ -2996,9 +3000,13 @@ Item {
                                             ["align", "left", qsTr("Esquerda")], ["align", "center", qsTr("Centro")], ["align", "right", qsTr("Direita")],
                                             ["family", "sans", qsTr("Sans")], ["family", "serif", qsTr("Serif")], ["family", "mono", qsTr("Mono")]]
                                     delegate: Button {
+                                        id: typographyButton
                                         required property var modelData
                                         objectName: "sceneText-" + modelData[0] + "-" + modelData[1]
                                         text: modelData[2]
+                                        width: Math.min(implicitWidth, parent.width)
+                                        implicitHeight: Math.max(editor.minimumInteractiveTarget, implicitContentHeight + topPadding + bottomPadding)
+                                        onActiveFocusChanged: if (activeFocus) editor.revealInspector(typographyButton)
                                         checkable: true
                                         enabled: !editor.busy && !editor.selectedLayer?.locked
                                             && (modelData[0] === "align" || !typography.style.fontId

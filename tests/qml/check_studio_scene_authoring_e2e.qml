@@ -299,8 +299,16 @@ Item {
         }
 
         function reveal(item) {
-            loader.item.revealInspector(item)
-            wait(30)
+            const viewport = find("sceneInspectorScroll").contentItem
+            tryVerify(() => {
+                if (!item || !item.visible || !item.enabled || item.width <= 0 || item.height <= 0
+                        || isPolishScheduled(item.parent) || viewport.moving)
+                    return false
+                loader.item.revealInspector(item)
+                const point = item.mapToItem(viewport, item.width / 2, item.height / 2)
+                return point.x >= 0 && point.x < viewport.width
+                    && point.y >= 0 && point.y < viewport.height
+            }, 3000, "Controle fora da área clicável do inspetor: " + item?.objectName)
             return item
         }
 
@@ -349,11 +357,9 @@ Item {
             mouseClick(find("sceneAddText"))
             tryVerify(() => !editor.busy && editor.selectedLayer?.kind === "text", 5000)
             const centerText = find("sceneText-align-center")
-            verify(waitForPolish(centerText.parent, 3000), "A seção de tipografia precisa concluir o layout.")
-            const centerClick = spyComponent.createObject(editor, {target: centerText, signalName: "clicked"})
+            const centerClick = createTemporaryObject(spyComponent, editor, {target: centerText, signalName: "clicked"})
             mouseClick(reveal(centerText))
-            compare(centerClick.count, 1, "O clique precisa alcançar o alinhamento de texto.")
-            centerClick.destroy()
+            tryCompare(centerClick, "count", 1, 1000, "O clique precisa alcançar o alinhamento de texto.")
             tryVerify(function() { return editor.selectedLayer.style.align === "center" }, 5000)
             typeInto(find("sceneTextSize"), "90")
             tryVerify(function() { return Math.abs(editor.selectedLayer.style.fontSize - 90 / 720) < 1e-9 }, 5000)
