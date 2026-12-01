@@ -49,6 +49,11 @@ Item {
         }
     }
 
+    Component {
+        id: motionRenderer
+        SceneEsdeView { width: 640; height: 360; y: 900; motionPreviewTime: 0 }
+    }
+
     TestCase {
         name: "StudioRendererParity"
         when: windowShown
@@ -110,6 +115,33 @@ Item {
             // Text antialiasing may differ on a handful of edge pixels; geometry,
             // framing, focal crop and color must match.
             verify(differing / compared < 0.01, "differing=" + differing + "/" + compared)
+        }
+
+        function test_timed_blur_changes_rendered_pixels() {
+            const config = readConfig()
+            verify(!!config.motionView)
+            const view = createTemporaryObject(motionRenderer, harness, {viewData: config.motionView})
+            tryVerify(() => view.elementAt(0)?.sourceStatus === Image.Ready)
+            const image = view.elementAt(0)
+            const middle = image.mapToItem(view, image.width / 2, image.height / 2)
+            const x = Math.round(middle.x) - 3, y = Math.round(middle.y)
+            const software = GraphicsInfo.api === GraphicsInfo.Software
+            tryCompare(image, "effectsDrawn", !software)
+            view.motionPreviewTime = 1000
+            tryCompare(image, "timelineBlur", 64)
+            waitForRendering(view)
+            const soft = grabImage(view).pixel(x, y)
+            view.motionPreviewTime = 1500
+            tryCompare(image, "timelineBlur", 32)
+            view.motionPreviewTime = 2000
+            tryCompare(image, "timelineBlur", 0)
+            waitForRendering(view)
+            const sharp = grabImage(view).pixel(x, y)
+            verify(sharp.r > 0.8 && sharp.b < 0.2, "the sharp logo edge is red")
+            if (software)
+                compare(soft, sharp)
+            else
+                verify(soft.b > sharp.b + 0.06, "the blue side diffuses into the red edge")
         }
     }
 }

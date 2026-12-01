@@ -47,3 +47,17 @@ function resizedMember(geometry, basis, from, to) {
         basis: [sx * basis[0], sx * basis[1], sy * basis[2], sy * basis[3]]
     }
 }
+
+function rotatedMember(geometry, basis, frame, degrees, ratio) {
+    const radians = degrees * Math.PI / 180
+    const cosine = Math.cos(radians), sine = Math.sin(radians)
+    const cx = frame.x + frame.w / 2, cy = frame.y + frame.h / 2
+    const dx = geometry.x + geometry.w / 2 - cx, dy = geometry.y + geometry.h / 2 - cy
+    const [a, b, c, d] = basis
+    return {
+        x: cx + cosine * dx - sine * dy / ratio - geometry.w / 2,
+        y: cy + sine * dx * ratio + cosine * dy - geometry.h / 2,
+        basis: [cosine * a - sine * c, cosine * b - sine * d,
+                sine * a + cosine * c, sine * b + cosine * d]
+    }
+}

@@ -83,7 +83,9 @@ MOTION_EVENTS = ("enter", "exit", "highlightEnter")
 PLAYBACK_EVENTS = ("enter", "highlightEnter")
 MOTION_EASINGS = ("linear", "easeIn", "easeOut", "easeInOut")
 MAX_KEYFRAMES = 16
-MAX_TIMELINE_MS = 1500
+MAX_TIMELINE_MS = 10_000
+TIMELINE_LOOP_EVENTS = ("enter", "highlightEnter")
+VISUAL_LAYERS = {"text", "image", "video", "wheel"}
 _FRAME_FIELDS = {"timeMs", "offsetX", "offsetY", "opacity", "scale", "easing"}
 SCENE_TEXT_FIELDS = {
     "title": "string",
@@ -258,12 +260,15 @@ def authoring_controls() -> dict[str, Any]:
             "easings": list(MOTION_EASINGS),
             "maxKeyframes": MAX_KEYFRAMES,
             "maxTimeMs": MAX_TIMELINE_MS,
+            "loopEvents": list(TIMELINE_LOOP_EVENTS),
         },
     }
 
 
 def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
     if isinstance(raw, Mapping) and "alternateMediaId" in raw:
+        action = validate_content({"action": raw["action"]}, kind) if "action" in raw else {}
+        raw = {key: value for key, value in raw.items() if key != "action"}
         media_id = raw["alternateMediaId"]
         if kind != "image" or not isinstance(media_id, str) or not _SHA.fullmatch(media_id):
             raise SceneAuthoringError("a alternativa precisa ser uma imagem do projeto")
@@ -272,7 +277,7 @@ def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
             if isinstance(platform, str) and re.fullmatch(
                 r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,95}", platform
             ):
-                return {"alternateMediaId": media_id, "platformId": platform}
+                return {**action, "alternateMediaId": media_id, "platformId": platform}
         if set(raw) == {"alternateMediaId", "hourStart", "hourEnd"}:
             start, end = raw["hourStart"], raw["hourEnd"]
             if (
@@ -282,7 +287,7 @@ def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
                 and 0 <= end < 24
                 and start != end
             ):
-                return {"alternateMediaId": media_id, "hourStart": start, "hourEnd": end}
+                return {**action, "alternateMediaId": media_id, "hourStart": start, "hourEnd": end}
         raise SceneAuthoringError("selecione plataforma ou um intervalo de horário válido")
     if not isinstance(raw, Mapping) or set(raw) - {"field", "action", "coverOffset", "titleOffset"}:
         raise SceneAuthoringError("conteúdo da camada inválido")
@@ -291,7 +296,7 @@ def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
         "image": (*IMAGE_MEDIA_FIELDS, *CONTROLLER_ICONS),
         "video": ("videoUrl",),
     }.get(kind, ())
-    actions = SCENE_ACTIONS if kind == "text" else ()
+    actions = SCENE_ACTIONS if kind in VISUAL_LAYERS else ()
     result: dict[str, str | int] = {}
     for key, allowed in (("field", fields), ("action", actions)):
         if key not in raw:
@@ -362,13 +367,17 @@ def validate_playback(raw: Any, kind: str) -> dict[str, bool | int | float | str
     return result
 
 
-def validate_timeline(frames: Any) -> list[dict[str, Any]]:
+def validate_timeline(frames: Any, kind: str = "image") -> list[dict[str, Any]]:
     if not isinstance(frames, list) or len(frames) > MAX_KEYFRAMES:
         raise SceneAuthoringError(f"a timeline aceita até {MAX_KEYFRAMES} quadros-chave")
     result = []
     previous = -1
     for frame in frames:
-        if not isinstance(frame, Mapping) or set(frame) != _FRAME_FIELDS:
+        if (
+            not isinstance(frame, Mapping)
+            or not set(frame) >= _FRAME_FIELDS
+            or set(frame) - _FRAME_FIELDS - {"blur"}
+        ):
             raise SceneAuthoringError("quadro-chave contém campos inválidos")
         time = frame["timeMs"]
         if (
@@ -390,6 +399,10 @@ def validate_timeline(frames: Any) -> list[dict[str, Any]]:
         ):
             if not lower <= _number(frame[field], field) <= upper:
                 raise SceneAuthoringError(f"{field} fora de {lower:g}..{upper:g}")
+        if "blur" in frame and (
+            kind != "image" or not 0 <= _number(frame["blur"], "desfoque") <= 64
+        ):
+            raise SceneAuthoringError("desfoque exige imagem e raio entre 0 e 64 px")
         result.append(dict(frame))
     return result
 
@@ -825,7 +838,8 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
                 raise SceneAuthoringError("camada abaixo do tamanho mínimo")
             layer["recipe"] = validate_recipe(layer.get("recipe", {}))
             if version == SCHEMA_VERSION and (
-                {"effects", "crop", "mask"} & set(layer["recipe"]) or "timelines" in layer
+                {"effects", "crop", "mask"} & set(layer["recipe"])
+                or {"timelines", "timelineLoops"} & set(layer)
             ):
                 raise SceneAuthoringError(
                     "efeitos adicionais e timeline exigem um documento de cena v2"
@@ -837,10 +851,28 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
                 if not isinstance(timelines, dict) or set(timelines) - set(MOTION_EVENTS):
                     raise SceneAuthoringError("evento de movimento não disponível")
                 normalized = {
-                    event: validate_timeline(frames) for event, frames in timelines.items()
+                    event: validate_timeline(frames, kind) for event, frames in timelines.items()
                 }
                 if active := {event: frames for event, frames in normalized.items() if frames}:
                     layer["timelines"] = active
+            if "timelineLoops" in layer:
+                loops = layer.pop("timelineLoops")
+                if (
+                    not isinstance(loops, list)
+                    or any(
+                        event not in TIMELINE_LOOP_EVENTS
+                        or len(layer.get("timelines", {}).get(event, ())) < 2
+                        for event in loops
+                    )
+                    or len(set(loops)) != len(loops)
+                ):
+                    raise SceneAuthoringError(
+                        "repetição exige um evento com duração e que possa repetir"
+                    )
+                if loops:
+                    layer["timelineLoops"] = [
+                        event for event in TIMELINE_LOOP_EVENTS if event in loops
+                    ]
             if layer["kind"] == "text":
                 if len(str(layer.get("text", ""))) > MAX_TEXT_CHARS:
                     raise SceneAuthoringError("texto excede o limite publicado")
@@ -852,10 +884,8 @@ def validate_document(raw: Mapping[str, Any]) -> dict[str, Any]:
             elif "style" in layer:
                 raise SceneAuthoringError("tipografia só se aplica a camadas de texto")
             if "content" in layer:
-                if version == SCHEMA_VERSION or layer["kind"] not in {"text", "image", "video"}:
-                    raise SceneAuthoringError(
-                        "conteúdo contextual exige camada de texto, imagem ou vídeo v2"
-                    )
+                if version == SCHEMA_VERSION or layer["kind"] not in VISUAL_LAYERS:
+                    raise SceneAuthoringError("conteúdo contextual exige uma camada visual v2")
                 if content := validate_content(layer.pop("content"), layer["kind"]):
                     alternate = content.get("alternateMediaId")
                     if alternate and alternate not in image_ids:
@@ -1576,14 +1606,41 @@ class SceneAuthoringSession:
         )
 
     def rotate_group(self, group_id: str, aspect: str, degrees: float) -> None:
-        bounds = self.group_bounds(group_id, aspect)
+        self.transform_selection(group_id, aspect, group=True, operation="rotate", degrees=degrees)
+
+    def transform_selection(
+        self, identity: str, aspect: str, *, group: bool, operation: str, degrees: float = 0
+    ) -> None:
+        if aspect not in ASPECTS:
+            raise SceneAuthoringError("proporção indisponível")
+        if group:
+            bounds = self.group_bounds(identity, aspect)
+            rectangles = self._group_rectangles(identity, aspect)
+        else:
+            layer = self.layer(identity)
+            if layer["kind"] not in VISUAL_LAYERS:
+                raise SceneAuthoringError("transformações exigem uma camada visual")
+            bounds = effective_geometry(layer, aspect)
+            rectangles = [(identity, bounds, effective_transform(layer, aspect))]
+        if operation == "rotate":
+            matrix = self._rotation(degrees)
+        elif operation == "flip-horizontal":
+            matrix = (-1.0, 0.0, 0.0, 1.0)
+        elif operation == "flip-vertical":
+            matrix = (1.0, 0.0, 0.0, -1.0)
+        else:
+            raise SceneAuthoringError("transformação desconhecida")
+        center = bounds["x"] + bounds["w"] / 2, bounds["y"] + bounds["h"] / 2
+        self._transform_layers(rectangles, aspect, matrix, center, center)
+
+    @staticmethod
+    def _rotation(degrees: float) -> tuple[float, float, float, float]:
         degrees = _number(degrees, "ângulo")
         if not math.isfinite(degrees):
             raise SceneAuthoringError("ângulo exige um valor finito")
         angle = math.radians(math.remainder(degrees, 360))
-        center = bounds["x"] + bounds["w"] / 2, bounds["y"] + bounds["h"] / 2
         cosine, sine = math.cos(angle), math.sin(angle)
-        self._transform_group(group_id, aspect, (cosine, -sine, sine, cosine), center, center)
+        return cosine, -sine, sine, cosine
 
     def _transform_group(
         self,
@@ -1593,11 +1650,22 @@ class SceneAuthoringSession:
         source: tuple[float, float],
         target: tuple[float, float],
     ) -> None:
+        self._transform_layers(
+            self._group_rectangles(group_id, aspect), aspect, transform, source, target
+        )
+
+    def _transform_layers(
+        self,
+        rectangles: Sequence[tuple[str, dict[str, float], tuple[float, float, float, float]]],
+        aspect: str,
+        transform: tuple[float, float, float, float],
+        source: tuple[float, float],
+        target: tuple[float, float],
+    ) -> None:
         if transform == IDENTITY_TRANSFORM and source == target:
             return
         a, b, c, d = transform
         ratio = ASPECTS[aspect]
-        rectangles = self._group_rectangles(group_id, aspect)
 
         def mutate(data: dict[str, Any]) -> None:
             for layer_id, rect, (e, f, g, h) in rectangles:
@@ -1853,13 +1921,30 @@ class SceneAuthoringSession:
         recipe: dict[str, Any] = self.layer(layer_id)["recipe"]
         return recipe
 
-    def set_timeline(self, layer_id: str, event: str, frames: Any) -> None:
+    def set_timeline(
+        self, layer_id: str, event: str, frames: Any, *, repeat: bool | None = None
+    ) -> None:
         if event not in MOTION_EVENTS:
             raise SceneAuthoringError("evento de movimento não disponível")
-        timeline = validate_timeline(frames)
+        if repeat is not None and type(repeat) is not bool:
+            raise SceneAuthoringError("modo de repetição inválido")
 
         def mutate(data: dict[str, Any]) -> None:
             layer = self._editable(data, layer_id)
+            timeline = validate_timeline(frames, layer["kind"])
+            if repeat and (event not in TIMELINE_LOOP_EVENTS or len(timeline) < 2):
+                raise SceneAuthoringError(
+                    "repetição exige um evento com duração e que possa repetir"
+                )
+            loops = list(layer.get("timelineLoops", []))
+            if event in loops and (repeat is False or len(timeline) < 2):
+                loops.remove(event)
+            if repeat and event not in loops:
+                loops.append(event)
+            if loops:
+                layer["timelineLoops"] = loops
+            else:
+                layer.pop("timelineLoops", None)
             if timeline:
                 layer.setdefault("timelines", {})[event] = timeline
             elif "timelines" in layer:
@@ -1996,8 +2081,8 @@ class SceneAuthoringSession:
     def set_content(self, layer_id: str, content: Any) -> None:
         def mutate(data: dict[str, Any]) -> None:
             layer = self._editable(data, layer_id)
-            if layer["kind"] not in {"text", "image", "video"}:
-                raise SceneAuthoringError("conteúdo contextual exige texto, imagem ou vídeo")
+            if layer["kind"] not in VISUAL_LAYERS:
+                raise SceneAuthoringError("conteúdo contextual exige uma camada visual")
             fields = validate_content(content, layer["kind"])
             if fields:
                 layer["content"] = fields
@@ -2318,6 +2403,19 @@ def _compile_timeline(
 ) -> list[dict[str, Any]]:
     blocks: list[dict[str, Any]] = []
     previous = 0
+    animated_blur = any("blur" in frame for frame in frames)
+    blur = (
+        next(
+            (
+                node["parameters"]["radius"]
+                for node in recipe_effects(layer["recipe"])
+                if node["type"] == "blur"
+            ),
+            0,
+        )
+        if animated_blur
+        else 0
+    )
     for frame in frames:
         values = {
             "x": layer["x"] + frame["offsetX"],
@@ -2325,6 +2423,9 @@ def _compile_timeline(
             "alpha": frame["opacity"],
             "scale": frame["scale"],
         }
+        if animated_blur:
+            blur = frame.get("blur", blur)
+            values["blur"] = blur
         time = frame["timeMs"]
         blocks.append(
             {
@@ -2491,6 +2592,10 @@ def compile_scene(
             "appearance": {"layer": index, "visible": bool(layer["visible"])},
             "origin": {"kind": data["kind"], "sceneId": scene_id, "layerId": str(layer["id"])},
         }
+        if action := layer.get("content", {}).get("action"):
+            element["sceneAction"] = action
+        if layer.get("timelineLoops"):
+            element["motionLoops"] = layer["timelineLoops"]
         if layer.get("indexOverlay"):
             element["appearance"]["indexOverlay"] = True
         if "opacity" in layer:
@@ -2580,8 +2685,6 @@ def compile_scene(
                 element["fallbackText"] = element.pop("text")
                 if "titleOffset" in content:
                     element["binding"]["titleOffset"] = content["titleOffset"]
-            if action := content.get("action"):
-                element["sceneAction"] = action
             element["layout"]["fontSize"] = float(style["fontSize"])
             element["appearance"].update(
                 color=str(style["color"]),

@@ -58,6 +58,11 @@ Item {
     property var draggedLayerIds: []
     property point dragOffset: Qt.point(0, 0)
     property var groupResizePreview: null
+    property real rotationPreview: 0
+    readonly property bool canTransformLayer: selection.length === 1 && !!selectedLayer
+        && selectedLayer.kind !== "audio" && !selectedLayer.locked
+    readonly property var transformFrame: selectedGroup ? groupBounds
+        : canTransformLayer ? geometryOf(selectedLayer) : null
     property bool keepGroupAspect: true
     property bool keepCompositionGroups: true
     // Foco de prévia por wheel (não persistido): navegar não altera o documento.
@@ -603,6 +608,16 @@ Item {
         if (selection.length === 0)
             return
         moveLayers(selection, dx / referenceWidth, dy / referenceHeight, false)
+    }
+
+    function transformSelected(operation, degrees) {
+        const group = !!selectedGroup
+        if (busy || (group ? !canTransformGroup : !canTransformLayer))
+            return
+        edit("transform-selection", {
+            id: group ? selectedGroup.id : selectedLayer.id, kind: group ? "group" : "layer",
+            aspect: previewAspect, transform: operation, degrees: degrees || 0
+        })
     }
 
     function moveLayers(ids, dx, dy, snap) {
@@ -1496,12 +1511,15 @@ Item {
                                             readonly property var resizing: selected && editor.groupResizePreview
                                                 ? SceneTransform.resizedMember(geometry, basis, editor.groupBounds,
                                                     editor.groupResizePreview) : null
-                                            x: (resizing || localResizePreview || geometry).x * stage.width + (dragging ? editor.dragOffset.x : 0)
-                                            y: (resizing || localResizePreview || geometry).y * stage.height + (dragging ? editor.dragOffset.y : 0)
+                                            readonly property var turning: selected && editor.rotationPreview && editor.transformFrame
+                                                ? SceneTransform.rotatedMember(geometry, basis, editor.transformFrame,
+                                                    editor.rotationPreview, stage.width / stage.height) : null
+                                            x: (turning || resizing || localResizePreview || geometry).x * stage.width + (dragging ? editor.dragOffset.x : 0)
+                                            y: (turning || resizing || localResizePreview || geometry).y * stage.height + (dragging ? editor.dragOffset.y : 0)
                                             width: (localResizePreview || geometry).w * stage.width
                                             height: (localResizePreview || geometry).h * stage.height
                                             transform: Matrix4x4 {
-                                                matrix: SceneTransform.centered(layerItem.resizing?.basis || layerItem.basis,
+                                                matrix: SceneTransform.centered(layerItem.turning?.basis || layerItem.resizing?.basis || layerItem.basis,
                                                     layerItem.width, layerItem.height)
                                             }
                                             visible: modelData.visible && (!modelData.indexOverlay
@@ -1881,6 +1899,54 @@ Item {
                                         }
                                     }
 
+                                    Rectangle {
+                                        id: rotationHandle
+                                        objectName: "sceneRotateHandle"
+                                        readonly property var frame: editor.transformFrame
+                                        readonly property real centerX: frame ? (frame.x + frame.w / 2) * stage.width : 0
+                                        readonly property real centerY: frame ? (frame.y + frame.h / 2) * stage.height : 0
+                                        visible: !!frame && (editor.selectedGroup ? editor.canTransformGroup : editor.canTransformLayer)
+                                        x: Math.max(0, Math.min(stage.width - width, centerX - width / 2))
+                                        y: frame ? (frame.y * stage.height >= 36
+                                            ? frame.y * stage.height - 34
+                                            : Math.min(stage.height - height, (frame.y + frame.h) * stage.height + 10)) : 0
+                                        z: 999
+                                        width: 24
+                                        height: 24
+                                        radius: 12
+                                        color: editor.accentColor
+                                        border.color: "#04141c"
+                                        Accessible.name: qsTr("Alça de rotação")
+                                        Label { anchors.centerIn: parent; text: "↻"; color: "#04141c"; font.pixelSize: 17 }
+                                        ToolTip.visible: rotationMouse.containsMouse && !rotationMouse.pressed
+                                        ToolTip.text: qsTr("Arraste para girar. Shift encaixa em passos de 15°.")
+                                        MouseArea {
+                                            id: rotationMouse
+                                            anchors.fill: parent
+                                            anchors.margins: -4
+                                            hoverEnabled: true
+                                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                            property real startAngle: 0
+                                            function angleAt(mouse) {
+                                                const p = mapToItem(stage, mouse.x, mouse.y)
+                                                return Math.atan2(p.y - rotationHandle.centerY, p.x - rotationHandle.centerX) * 180 / Math.PI
+                                            }
+                                            onPressed: mouse => { startAngle = angleAt(mouse) }
+                                            onPositionChanged: mouse => {
+                                                if (!pressed) return
+                                                const delta = (angleAt(mouse) - startAngle + 540) % 360 - 180
+                                                editor.rotationPreview = mouse.modifiers & Qt.ShiftModifier
+                                                    ? Math.round(delta / 15) * 15 : delta
+                                            }
+                                            onCanceled: editor.rotationPreview = 0
+                                            onReleased: {
+                                                const degrees = editor.rotationPreview
+                                                editor.rotationPreview = 0
+                                                if (Math.abs(degrees) >= 0.1) editor.transformSelected("rotate", degrees)
+                                            }
+                                        }
+                                    }
+
                                     Repeater {
                                         model: editor.guides
                                         delegate: Rectangle {
@@ -2201,6 +2267,27 @@ Item {
                             enabled: !editor.busy
                             text: qsTr("Restaurar original…")
                             onClicked: editor.openMediaRecovery(editor.selectedLayer.mediaId)
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            visible: !!editor.selectedGroup || editor.canTransformLayer
+                            enabled: !editor.busy && (editor.selectedGroup ? editor.canTransformGroup : editor.canTransformLayer)
+                            Repeater {
+                                model: [["rotate", qsTr("Girar 90°"), "sceneRotateLayer"],
+                                        ["flip-horizontal", qsTr("Espelhar ↔"), "sceneFlipHorizontal"],
+                                        ["flip-vertical", qsTr("Espelhar ↕"), "sceneFlipVertical"]]
+                                delegate: Button {
+                                    required property var modelData
+                                    objectName: modelData[2]
+                                    visible: modelData[0] !== "rotate" || !editor.selectedGroup
+                                    Layout.fillWidth: true
+                                    Layout.minimumWidth: 0
+                                    Layout.minimumHeight: editor.minimumInteractiveTarget
+                                    text: modelData[1]
+                                    onClicked: editor.transformSelected(modelData[0], 90)
+                                }
+                            }
                         }
 
                         // Geometria
@@ -2651,6 +2738,20 @@ Item {
                             onClicked: timeline.open()
                         }
 
+                        Label { text: qsTr("Ação ao ativar"); visible: !!editor.selectedLayer && editor.selectedLayer.kind !== "audio"; color: editor.mutedColor }
+                        ComboBox {
+                            objectName: editor.selectedLayer?.kind === "text" ? "sceneTextAction" : "sceneVisualAction"
+                            visible: !!editor.selectedLayer && editor.selectedLayer.kind !== "audio"
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            readonly property var values: [""].concat(Array.from(editor.contentControls.actions))
+                            model: values.map(key => key ? editor.contentLabel(key) : qsTr("Nenhuma ação"))
+                            currentIndex: Math.max(0, values.indexOf(editor.selectedLayer?.content?.action || ""))
+                            enabled: !editor.busy && !editor.selectedLayer?.locked
+                            Accessible.name: qsTr("Ação ao ativar a camada")
+                            onActivated: index => editor.setLayerContent("action", values[index])
+                        }
+
                         // Wheel (seção 22.5): master único por item, aparências por receita.
                         ColumnLayout {
                             id: wheelInspector
@@ -3019,18 +3120,6 @@ Item {
                                 currentIndex: positions.indexOf(editor.selectedLayer?.content?.titleOffset ?? null)
                                 Accessible.name: qsTr("Posição do título na lista")
                                 onActivated: index => editor.setLayerContent("titleOffset", positions[index])
-                            }
-                            Label { text: qsTr("Ação ao ativar"); color: editor.mutedColor }
-                            ComboBox {
-                                objectName: "sceneTextAction"
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                readonly property var values: [""].concat(Array.from(editor.contentControls.actions))
-                                model: values.map(key => key ? editor.contentLabel(key) : qsTr("Nenhuma ação"))
-                                currentIndex: Math.max(0, values.indexOf(editor.selectedLayer?.content?.action || ""))
-                                enabled: !editor.busy && !editor.selectedLayer?.locked
-                                Accessible.name: qsTr("Ação ao ativar a camada")
-                                onActivated: index => editor.setLayerContent("action", values[index])
                             }
                             Label {
                                 Layout.fillWidth: true
@@ -3463,15 +3552,18 @@ Item {
         palette: editor.palette
         controls: editor.authoringControls.motion
         tracks: editor.selectedLayer ? editor.selectedLayer.timelines || {} : {}
+        repeatedEvents: editor.selectedLayer?.timelineLoops || []
+        blurAvailable: editor.selectedLayer?.kind === "image"
+        defaultBlur: editor.selectedLayer?.recipe?.effects?.find(effect => effect.type === "blur")?.radius || 0
         referenceWidth: editor.referenceWidth
         referenceHeight: editor.referenceHeight
         reducedMotion: editor.reducedMotion
         busy: editor.busy
         errorMessage: editor.noticeIsError ? editor.notice : ""
         onPreviewRequested: editor.previewMotion()
-        onChanged: function(event, frames) {
+        onChanged: function(event, frames, repeat) {
             editor.call("studio.scene.transact", {sessionId: editor.snapshot.sessionId,
-                operation: "set-timeline", payload: {layerId: editor.selectedLayer.id, event: event, frames: frames}},
+                operation: "set-timeline", payload: {layerId: editor.selectedLayer.id, event: event, frames: frames, repeat: repeat}},
                 function(result) {
                     editor.apply(result)
                     if (timeline.visible) editor.previewMotion()
@@ -3855,9 +3947,11 @@ Item {
             if (!source || editor.busy || editor.snapshot?.sessionId !== initialSession
                     || editor.currentScene?.id !== initialScene)
                 return
-            if (layerId)
-                editor.edit("set-content", {layerId, content: content || ({})})
-            else {
+            if (layerId) {
+                const action = editor.layers.find(layer => layer.id === layerId)?.content?.action
+                editor.edit("set-content", {layerId, content: action
+                    ? Object.assign({action: action}, content || {}) : (content || {})})
+            } else {
                 const payload = {mediaId: source.id, x: point.x, y: point.y}
                 if (content) payload.content = content
                 editor.edit("drop", payload)

@@ -1736,5 +1736,110 @@ Item {
                 && String(artwork.source) === editor.masterUrl(master.id))
             preview.close()
         }
+
+        function test_27_rotate_flip_and_animate_the_logo() {
+            const editor = loader.item
+            editor.edit("add-scene", {name: "Logo em movimento"})
+            tryVerify(() => !editor.busy && editor.currentScene.name === "Logo em movimento")
+            const master = editor.masters.find(item => item.mediaType === "image/png")
+            editor.edit("drop", {mediaId: master.id, x: 0.42, y: 0.45, width: 0.24})
+            tryVerify(() => !editor.busy && !!editor.selectedLayer)
+            const id = editor.selectedLayer.id
+            const stage = find("sceneStage")
+            const handle = find("sceneRotateHandle")
+            tryVerify(() => handle.visible && handle.width > 0 && handle.centerX > 0)
+            const start = handle.mapToItem(stage, handle.width / 2, handle.height / 2)
+            const radius = Math.abs(handle.centerY - start.y)
+            mousePress(stage, start.x, start.y)
+            mouseMove(stage, handle.centerX + radius, handle.centerY, 60, Qt.LeftButton)
+            tryVerify(() => Math.abs(editor.rotationPreview) > 45)
+            mouseRelease(stage, handle.centerX + radius, handle.centerY)
+            tryVerify(() => !editor.busy && Math.abs(editor.transformOf(editor.selectedLayer)[1]) > 0.95,
+                5000, "A rotação deve persistir na proporção ativa " + editor.previewAspect)
+            const beforeFlip = editor.transformOf(editor.selectedLayer)
+            mouseClick(reveal(find("sceneFlipHorizontal")))
+            tryVerify(() => !editor.busy && editor.transformOf(editor.selectedLayer)[1] === -beforeFlip[1])
+            mouseClick(reveal(find("sceneFlipVertical")))
+            tryVerify(() => !editor.busy && editor.transformOf(editor.selectedLayer)[2] === -beforeFlip[2])
+
+            const action = reveal(find("sceneVisualAction"))
+            mouseClick(action)
+            tryVerify(() => action.popup.opened)
+            const actions = action.popup.contentItem
+            const controllerAction = action.values.indexOf("open-controllers")
+            actions.positionViewAtIndex(controllerAction, ListView.Contain)
+            tryVerify(() => !!actions.itemAtIndex(controllerAction))
+            mouseClick(actions.itemAtIndex(controllerAction))
+            tryVerify(() => !editor.busy && editor.selectedLayer.content?.action === "open-controllers")
+
+            mouseClick(reveal(find("sceneTimelineOpen")))
+            const timeline = find("sceneTimelineDialog")
+            tryVerify(() => timeline.opened && timeline.preview && !editor.busy)
+            const add = findChild(timeline.contentItem, "sceneTimelineAdd")
+            const cursor = findChild(timeline.contentItem, "sceneTimelinePlayhead")
+            const override = findChild(timeline.contentItem, "sceneTimelineUseBlur")
+            const blur = findChild(timeline.contentItem, "sceneTimelineBlur")
+            const applyFrame = findChild(timeline.contentItem, "sceneTimelineApply")
+            mouseClick(add)
+            tryVerify(() => timeline.frames.length === 1 && !editor.busy && override.visible)
+            mouseClick(override)
+            blur.value = 48
+            mouseClick(applyFrame)
+            tryVerify(() => timeline.frames[0]?.blur === 48 && !editor.busy)
+            cursor.value = 1000
+            mouseClick(add)
+            tryVerify(() => timeline.frames[1]?.timeMs === 1000 && !editor.busy)
+            cursor.value = 2000
+            mouseClick(add)
+            tryVerify(() => timeline.frames[2]?.timeMs === 2000 && !editor.busy)
+            blur.value = 0
+            mouseClick(applyFrame)
+            tryVerify(() => timeline.frames[2]?.blur === 0 && !editor.busy)
+            mouseClick(findChild(timeline.contentItem, "sceneTimelineRepeat"))
+            tryVerify(() => timeline.repeats && timeline.preview?.view?.elements?.[0]?.motionLoops?.includes("enter"))
+
+            const renderer = findChild(timeline.contentItem, "sceneTimelineRenderer")
+            tryVerify(() => !!renderer.elementAt(0))
+            const image = renderer.elementAt(0)
+            cursor.value = 1000
+            tryCompare(image, "timelineBlur", 48)
+            cursor.value = 1500
+            tryCompare(image, "timelineBlur", 24)
+            cursor.value = 2000
+            tryCompare(image, "timelineBlur", 0)
+            timeline.close()
+            mouseClick(find("sceneSave"))
+            tryVerify(() => !editor.dirty && !editor.busy)
+            const sessionId = editor.snapshot.sessionId
+            const sceneId = editor.currentScene.id
+            editor.open(false)
+            tryVerify(() => editor.snapshot?.sessionId !== sessionId && !editor.busy)
+            editor.edit("open-scene", {sceneId: sceneId})
+            tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
+            const saved = editor.layers.find(layer => layer.id === id)
+            compare(saved.timelineLoops[0], "enter")
+            compare(saved.timelines.enter.map(frame => frame.blur), [48, 48, 0])
+            compare(saved.content.action, "open-controllers")
+
+            let persisted = null
+            editor.call("studio.scene.transact", {sessionId: editor.snapshot.sessionId,
+                operation: "preview-motion", payload: {}}, result => { persisted = result })
+            tryVerify(() => persisted && !persisted.draft)
+            const runtime = createTemporaryObject(runtimeRenderer, harness, {viewData: persisted.view,
+                width: 640, height: 360, z: 500,
+                interactive: true, sceneActions: {"open-controllers": true}})
+            const actionSpy = createTemporaryObject(creativeActionSpy, harness, {target: runtime})
+            const runtimeImage = runtime.elementAt(0)
+            tryVerify(() => !!runtimeImage && runtimeImage.timelineBlur === 48)
+            const center = runtimeImage.mapToItem(runtime, runtimeImage.width / 2, runtimeImage.height / 2)
+            mouseClick(runtime, center.x, center.y)
+            tryCompare(actionSpy, "count", 1)
+            compare(actionSpy.signalArguments[0][0], "open-controllers")
+            tryVerify(() => runtimeImage.timelineBlur < 30, 2300)
+            tryVerify(() => runtimeImage.timelineBlur === 48, 2300)
+            runtime.reducedMotion = true
+            tryCompare(runtimeImage, "timelineBlur", 0)
+        }
     }
+    Component { id: creativeActionSpy; SignalSpy { signalName: "sceneActionRequested" } }
 }

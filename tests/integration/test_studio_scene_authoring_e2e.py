@@ -430,6 +430,8 @@ def _gradient_png(path: Path, width: int, height: int) -> Path:
 
 @pytest.mark.visual
 def test_saved_revision_renders_the_same_in_studio_and_shared_renderer(tmp_path: Path) -> None:
+    from PIL import Image, ImageDraw
+
     from steamzero.adapters.scene_studio import SceneStudioService, resolve_journey_authored_scene
 
     assert RUNNER is not None, "qmltestrunner Qt 6 é obrigatório para esta prova"
@@ -485,6 +487,32 @@ def test_saved_revision_renders_the_same_in_studio_and_shared_renderer(tmp_path:
     saved = service.save(sid)["snapshot"]
     published = resolve_journey_authored_scene("org.test.parity", "scene-1", root=root_scenes)
     assert published["state"] == "resolved" and published["fidelity"]["losses"] == []
+    motion = SceneStudioService(tmp_path / "motion")
+    motion_sid = motion.create("org.test.logo", "Logo em movimento")["sessionId"]
+    graphic = Image.new("RGB", (256, 128), "blue")
+    ImageDraw.Draw(graphic).rectangle((0, 0, 127, 127), fill="red")
+    logo = tmp_path / "logo.png"
+    graphic.save(logo)
+    logo_master = motion.import_media(motion_sid, logo, origin="folder")["mediaId"]
+    logo_layer = motion.transact(
+        motion_sid, "drop", {"mediaId": logo_master, "x": 0.5, "y": 0.5, "width": 0.8}
+    )["selection"][0]
+    frame = {"offsetX": 0, "offsetY": 0, "opacity": 1, "scale": 1, "easing": "linear"}
+    motion.transact(
+        motion_sid,
+        "set-timeline",
+        {
+            "layerId": logo_layer,
+            "event": "enter",
+            "frames": [
+                {**frame, "timeMs": time, "blur": blur}
+                for time, blur in ((0, 64), (1000, 64), (2000, 0))
+            ],
+        },
+    )
+    motion.save(motion_sid)
+    animation = resolve_journey_authored_scene("org.test.logo", "scene-1", root=tmp_path / "motion")
+    assert animation["state"] == "resolved"
     project_root = Path(__file__).resolve().parents[2]
     config = project_root / "build" / "studio-scene-parity.json"
     assert not config.exists(), "há um arquivo efêmero anterior que precisa ser inspecionado"
@@ -495,6 +523,7 @@ def test_saved_revision_renders_the_same_in_studio_and_shared_renderer(tmp_path:
             {
                 "snapshot": saved,
                 "compiled": published["scene"],
+                "motionView": animation["scene"]["views"][0],
                 "captureDir": str(capture_dir),
             }
         ),
@@ -529,14 +558,16 @@ def test_saved_revision_renders_the_same_in_studio_and_shared_renderer(tmp_path:
     output = (completed.stdout or "") + (completed.stderr or "")
     assert completed.returncode == 0, output[-7000:]
     assert "PASS   : qmltestrunner::StudioRendererParity::test_same_revision_same_pixels" in output
+    assert (
+        "PASS   : qmltestrunner::StudioRendererParity::test_timed_blur_changes_rendered_pixels"
+        in output
+    )
     metric = next(
         (line.split("qml: ", 1)[-1] for line in output.splitlines() if "PARITY" in line), ""
     )
     # Parity alone passes when both consumers fail alike: pin the mask itself.
     # Layer "a" (x 0.05, y 0.1) has a rounded mask; its corner shows the stage
     # background when the mask is drawn (RHI) and the photo when it is not.
-    from PIL import Image
-
     rendered = Image.open(capture_dir / "launcher-renderer.png").convert("RGB")
     corner = rendered.getpixel((int(0.05 * rendered.size[0]) + 2, int(0.1 * rendered.size[1]) + 2))
     if "backend=3" in metric:

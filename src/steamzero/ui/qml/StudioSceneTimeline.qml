@@ -9,22 +9,27 @@ Dialog {
     id: timelineDialog
     objectName: "sceneTimelineDialog"
     required property var tracks
+    required property var repeatedEvents
     required property var controls
     required property int referenceWidth
     required property int referenceHeight
     readonly property real previewRatio: referenceWidth / referenceHeight
     property bool busy: false
     property bool reducedMotion: false
+    property bool blurAvailable: false
+    property int defaultBlur: 0
     property string errorMessage: ""
     property var preview: null
     property int selectedIndex: -1
-    signal changed(string event, var frames)
+    signal changed(string event, var frames, bool repeat)
     signal previewRequested()
 
     readonly property string eventName: eventChoice ? controls.events[eventChoice.currentIndex] || "enter" : "enter"
     readonly property var frames: Array.from(tracks[eventName] || [])
     readonly property var selectedFrame: frames[selectedIndex] || null
     readonly property int duration: frames.length ? frames[frames.length - 1].timeMs : 0
+    readonly property bool repeats: repeatedEvents.includes(eventName)
+    readonly property bool canRepeat: (controls.loopEvents || []).includes(eventName) && duration > 0
     readonly property int previewDuration: preview && preview.durations ? preview.durations[eventName] || 0 : 0
     readonly property bool duplicateTime: !!timeField && frames.some(function(frame, index) {
         return index !== selectedIndex && frame.timeMs === timeField.value
@@ -75,6 +80,8 @@ Dialog {
         yField.value = Math.round(frame.offsetY * referenceHeight)
         opacityField.value = Math.round(frame.opacity * 100)
         scaleField.value = Math.round(frame.scale * 100)
+        blurOverride.checked = frame.blur !== undefined
+        blurField.value = Math.round(frame.blur ?? defaultBlur)
         easingChoice.currentIndex = controls.easings.indexOf(frame.easing)
     }
 
@@ -86,7 +93,7 @@ Dialog {
         next.push(frame)
         next.sort(function(a, b) { return a.timeMs - b.timeMs })
         selectedIndex = next.indexOf(frame)
-        changed(eventName, next)
+        changed(eventName, next, repeats)
     }
 
     function applyFrame() {
@@ -95,10 +102,12 @@ Dialog {
         const frame = {timeMs: timeField.value, offsetX: xField.value / referenceWidth,
             offsetY: yField.value / referenceHeight, opacity: opacityField.value / 100,
             scale: scaleField.value / 100, easing: controls.easings[easingChoice.currentIndex]}
+        if (blurAvailable && blurOverride.checked)
+            frame.blur = blurField.value
         next[selectedIndex] = frame
         next.sort(function(a, b) { return a.timeMs - b.timeMs })
         selectedIndex = next.indexOf(frame)
-        changed(eventName, next)
+        changed(eventName, next, repeats)
     }
 
     function removeFrame() {
@@ -106,7 +115,7 @@ Dialog {
         const next = Array.from(frames)
         next.splice(selectedIndex, 1)
         selectedIndex = Math.min(selectedIndex, next.length - 1)
-        changed(eventName, next)
+        changed(eventName, next, repeats && next.length >= 2)
     }
 
     function eventLabel(event) {
@@ -122,6 +131,7 @@ Dialog {
         from: 0
         to: timelineDialog.previewDuration
         duration: timelineDialog.previewDuration
+        loops: timelineDialog.repeats ? Animation.Infinite : 1
     }
 
     contentItem: ColumnLayout {
@@ -134,6 +144,18 @@ Dialog {
                 model: timelineDialog.controls.events.map(timelineDialog.eventLabel)
                 Accessible.name: qsTr("Evento da timeline")
                 enabled: !timelineDialog.busy
+            }
+            CheckBox {
+                objectName: "sceneTimelineRepeat"
+                text: qsTr("Repetir")
+                checked: timelineDialog.repeats
+                enabled: timelineDialog.canRepeat && !timelineDialog.busy
+                visible: (timelineDialog.controls.loopEvents || []).includes(timelineDialog.eventName)
+                Accessible.description: qsTr("Repete enquanto a cena ou o destaque estiver ativo.")
+                onToggled: {
+                    playback.stop()
+                    timelineDialog.changed(timelineDialog.eventName, timelineDialog.frames, checked)
+                }
             }
             Label {
                 Layout.fillWidth: true
@@ -281,6 +303,25 @@ Dialog {
                 model: [qsTr("Linear"), qsTr("Acelerar"), qsTr("Desacelerar"), qsTr("Suave")]
                 Accessible.name: qsTr("Curva de movimento")
             }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            visible: timelineDialog.blurAvailable && timelineDialog.selectedFrame !== null
+            CheckBox {
+                id: blurOverride
+                objectName: "sceneTimelineUseBlur"
+                text: qsTr("Definir desfoque neste quadro")
+            }
+            SpinBox {
+                id: blurField
+                objectName: "sceneTimelineBlur"
+                editable: true
+                enabled: blurOverride.checked
+                to: 64
+                Accessible.name: qsTr("Raio do desfoque em pixels")
+            }
+            Label { text: qsTr("px") }
+            Item { Layout.fillWidth: true }
         }
         RowLayout {
             Layout.fillWidth: true

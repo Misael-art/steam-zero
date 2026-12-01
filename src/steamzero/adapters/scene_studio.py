@@ -510,6 +510,21 @@ class SceneStudioService:
                 session.rotate_group(
                     str(payload["groupId"]), str(payload["aspect"]), payload["degrees"]
                 )
+            elif operation == "transform-selection":
+                required = {"id", "kind", "aspect", "transform"}
+                if (
+                    required - set(payload)
+                    or set(payload) - required - {"degrees"}
+                    or payload["kind"] not in ("layer", "group")
+                ):
+                    raise sa.SceneAuthoringError("campos inválidos para transformar a seleção")
+                session.transform_selection(
+                    str(payload["id"]),
+                    str(payload["aspect"]),
+                    group=payload["kind"] == "group",
+                    operation=str(payload["transform"]),
+                    degrees=payload.get("degrees", 0),
+                )
             elif operation == "ungroup":
                 session.ungroup(str(payload["groupId"]))
             elif operation == "move-tree-node":
@@ -539,10 +554,14 @@ class SceneStudioService:
                     raise sa.SceneAuthoringError("campos inválidos para edição da reprodução")
                 session.set_playback(str(payload["layerId"]), payload["playback"])
             elif operation == "set-timeline":
-                if set(payload) != {"layerId", "event", "frames"}:
+                required = {"layerId", "event", "frames"}
+                if required - set(payload) or set(payload) - required - {"repeat"}:
                     raise sa.SceneAuthoringError("campos inválidos para edição da timeline")
                 session.set_timeline(
-                    str(payload["layerId"]), str(payload["event"]), payload["frames"]
+                    str(payload["layerId"]),
+                    str(payload["event"]),
+                    payload["frames"],
+                    repeat=payload.get("repeat"),
                 )
             elif operation == "preview-motion":
                 if payload:
