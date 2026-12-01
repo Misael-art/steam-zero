@@ -54,13 +54,15 @@ FocusScope {
             return null
         const candidate = views[0]
         return routeMenu || candidate.elements?.some(element => element.appearance?.indexOverlay === true
-            || element.sceneAction === "open-controllers"
+            || !!element.sceneAction || !!element.on
             || element.binding?.source === "controllers" || element.contextualImage?.source === "controllers")
             ? candidate : null
     }
     readonly property bool showAuthoredScene: preferAuthoredScene && !!authoredView
         && (items.length > 0 || authoredView.elements?.some(element => element.sceneAction === "open-controllers"
+            || element.sceneAction === "back" || !!element.on
             || element.binding?.source === "controllers" || element.contextualImage?.source === "controllers"))
+    property var authoredExit: null
     readonly property var colors: theme && theme.resolved && theme.resolved.color
         ? theme.resolved.color : ({})
     readonly property color pageColor: theme.highContrast === true ? "#000000"
@@ -210,6 +212,14 @@ FocusScope {
         if (!next || next.active !== true)
             return false
         const previousMenuId = view ? String(view.menuId || "") : ""
+        if (previousMenuId !== String(next.menuId || "")) {
+            const drawn = authoredScene.item
+            authoredExit = null
+            authoredExit = drawn?.elements.some(element => drawn.timeline(element, "exit")) ? {
+                viewData: drawn.viewData, runtimeModel: drawn.runtimeModel,
+                highContrast: drawn.highContrast, reducedMotion: drawn.reducedMotion
+            } : null
+        }
         journey.view = next
         let restored = -1
         if (next.selectedItemId) {
@@ -477,6 +487,8 @@ FocusScope {
                 select: !journey.busy && (journey.routeMenu || journey.supportsEvent("select")),
                 play: !journey.busy && journey.supportsEvent("play") && !!journey.activeItem?.gameId,
                 back: !journey.busy && journey.view?.canGoBack === true,
+                retry: !journey.busy && journey.supportsEvent("retry") && !!journey.activeItem,
+                "open-saves": !journey.busy && journey.sessionEventAvailable("open-saves"),
                 "open-controllers": !journey.busy
             })
             onItemFocused: function(itemId) { journey.selectAuthoredItem(itemId) }
@@ -493,8 +505,28 @@ FocusScope {
                     journey.activateCurrent()
                 else if (eventId === "open-controllers")
                     journey.controllersRequested()
+                else if (["retry", "open-saves"].includes(eventId))
+                    journey.sendEvent(eventId, journey.activeItem)
             }
         }
+    }
+
+    Loader {
+        id: authoredExitScene
+        anchors.fill: parent
+        z: 15
+        active: journey.authoredExit !== null
+        sourceComponent: SceneEsdeView {
+            objectName: "launcherJourneyAuthoredExit"
+            viewData: journey.authoredExit?.viewData
+            runtimeModel: journey.authoredExit?.runtimeModel || ({})
+            highContrast: journey.authoredExit?.highContrast === true
+            reducedMotion: journey.authoredExit?.reducedMotion === true
+            mediaPlaybackEnabled: false
+            startSettled: true
+            onExitFinished: journey.authoredExit = null
+        }
+        onLoaded: item.playExit()
     }
 
     ColumnLayout {
@@ -815,10 +847,13 @@ FocusScope {
                 play: !!journey.sceneActionAvailable("play"),
                 back: !!journey.sceneActionAvailable("back"),
                 retry: !!journey.sceneActionAvailable("retry"),
-                "open-saves": !!journey.sceneActionAvailable("open-saves")
+                "open-saves": !!journey.sceneActionAvailable("open-saves"),
+                "open-controllers": !journey.busy
             })
             onSceneActionRequested: function(eventId) {
-                if (journey.sceneActionAvailable(eventId))
+                if (eventId === "open-controllers")
+                    journey.controllersRequested()
+                else if (journey.sceneActionAvailable(eventId))
                     journey.sendEvent(eventId, eventId === "back" ? null : journey.activeItem)
             }
             accessibility: ({

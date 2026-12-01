@@ -93,8 +93,9 @@ Item {
             for (let clipIndex = 0; clipIndex < clips.length; ++clipIndex) {
                 const clip = clips[clipIndex]
                 if (!clip || (!["alpha", "x", "y", "nop"].includes(clip.property)
-                        && !(clip.property === "scale" && element.origin
-                                  && element.origin.kind === "steamzero-scene-authoring-v2"))
+                        && !(element.origin?.kind === "steamzero-scene-authoring-v2"
+                                  && (clip.property === "scale"
+                                      || (clip.property === "blur" && element.kind === "image"))))
                         || properties.has(clip.property)
                         || !view.validEndpoint(clip.property, clip.to)
                         || (clip.from !== undefined && !view.validEndpoint(clip.property, clip.from))
@@ -110,6 +111,7 @@ Item {
     function validEndpoint(propertyName, value) {
         if (!Number.isFinite(value)) return false
         if (propertyName === "alpha") return value >= 0 && value <= 1
+        if (propertyName === "blur") return value >= 0 && value <= 64
         if (propertyName === "scale") return value >= 0.5 && value <= 2
         return Math.abs(value) <= 8192
     }
@@ -158,18 +160,22 @@ Item {
     function playExit() {
         if (view.d_exiting)
             return
-        exitBudget.interval = Math.max(0, view.exitBudgetMs)
+        let budget = Math.max(0, view.exitBudgetMs)
         view.d_exiting = true
         view.d_exitPending = 0
         for (let i = 0; i < elementRepeater.count; ++i) {
             const loader = elementRepeater.itemAt(i)
-            if (loader && loader.startExit && loader.startExit())
+            if (loader?.startExit && loader.startExit()) {
                 view.d_exitPending += 1
+                if (loader.authoredMotion)
+                    budget = Math.max(budget, Math.min(10000, loader.exitDurationMs) + 100)
+            }
         }
         if (view.d_exitPending === 0) {
             Qt.callLater(view.finishExit, true)
             return
         }
+        exitBudget.interval = budget
         exitBudget.restart()
     }
 
@@ -813,7 +819,7 @@ Item {
 
     function canRunSceneAction(eventId) {
         return ["select", "play", "back", "retry", "open-saves", "open-controllers"].indexOf(eventId) >= 0
-            && view.sceneActions[eventId] === true
+            && view.interactive && view.sceneActions[eventId] === true
     }
 
     function sceneActionLabel(eventId) {
@@ -925,10 +931,19 @@ Item {
                 : phaseEvent === "highlightEnter" ? highlightBlocks : entryBlocks
             readonly property bool entryVisible: visible && entryBlocks !== null && view.motionPreviewTime < 0
             readonly property bool entryReducedMotion: (entryVisible || phaseEvent !== "enter") && view.reducedMotion
+            readonly property real baseBlur: Array.from(app.effects || []).find(
+                effect => effect.type === "blur")?.parameters?.radius || 0
+            readonly property bool animatedBlur: [entryBlocks, exitBlocks, highlightBlocks].some(blocks =>
+                blocks?.some(block => block.animations.some(clip => clip.property === "blur")))
+            readonly property bool phaseRepeats: authoredMotion && phaseEvent !== "exit"
+                && Array.from(modelData.motionLoops || []).includes(phaseEvent)
+                && !!phaseBlocks?.some(block => block.duration > 0)
+            readonly property int exitDurationMs: (exitBlocks || []).reduce(
+                (total, block) => total + Math.round(block.duration * 1000), 0)
             readonly property real baseOpacity: view.numberOr(app, "opacity", 1)
             readonly property var sampledMotion: view.motionPreviewTime >= 0
                 ? view.sampleTimeline(modelData, view.motionPreviewEvent, view.motionPreviewTime,
-                                      {alpha: baseOpacity, x: motionX, y: motionY, scale: 1}) : null
+                                      {alpha: baseOpacity, x: motionX, y: motionY, scale: 1, blur: baseBlur}) : null
             property bool entryReady: false
             property int entryIndex: 0
             property real entryProgress: 1
@@ -957,7 +972,8 @@ Item {
                 entryClock.stop()
                 entryValues = {
                     alpha: entryValue("alpha", baseOpacity), x: entryValue("x", motionX),
-                    y: entryValue("y", motionY), scale: entryValue("scale", 1)}
+                    y: entryValue("y", motionY), scale: entryValue("scale", 1),
+                    blur: entryValue("blur", baseBlur)}
                 entryTo = ({})
                 entryProgress = 1
                 phaseEvent = eventName
@@ -965,7 +981,10 @@ Item {
                 advanceEntry()
                 return true
             }
-            function startExit() { return startEvent("exit", exitBlocks) }
+            function startExit() {
+                if (exitBlocks === null && phaseRepeats) entryClock.stop()
+                return startEvent("exit", exitBlocks)
+            }
             function startHighlight() {
                 return phaseEvent !== "exit" && startEvent("highlightEnter", highlightBlocks)
             }
@@ -995,7 +1014,7 @@ Item {
                 entryClock.stop()
                 phaseEvent = "enter"
                 entryIndex = 0
-                entryValues = {alpha: baseOpacity, x: motionX, y: motionY, scale: 1}
+                entryValues = {alpha: baseOpacity, x: motionX, y: motionY, scale: 1, blur: baseBlur}
                 entryTo = ({})
                 if (entryVisible)
                     advanceEntry()
@@ -1031,7 +1050,12 @@ Item {
                     settleEntry()
                 }
                 if (exitPhase && blocks && entryIndex >= blocks.length)
-                    view.exitSettled()
+                    Qt.callLater(view.exitSettled)
+                else if (phaseRepeats && visible && view.visible && !view.exiting
+                         && !view.reducedMotion && !(view.startSettled && phaseEvent === "enter")) {
+                    entryIndex = 0
+                    advanceEntry()
+                }
             }
 
             function settleEntry() {
@@ -1084,6 +1108,16 @@ Item {
             scale: renderedValue("scale", 1)
             transform: Matrix4x4 { matrix: SceneTransform.centered(node.basis, node.width, node.height) }
             visible: app.visible !== false
+            readonly property bool visualAction: modelData.kind !== "text" && modelData.kind !== "boundText"
+                && !!modelData.sceneAction && view.interactive
+            Accessible.role: visualAction ? Accessible.Button : Accessible.NoRole
+            Accessible.name: visualAction ? String(modelData.name || view.sceneActionLabel(modelData.sceneAction)) : ""
+            Accessible.onPressAction: if (visualAction) view.runSceneAction(modelData.sceneAction)
+            TapHandler {
+                enabled: node.visualAction && view.canRunSceneAction(modelData.sceneAction)
+                cursorShape: Qt.PointingHandCursor
+                onTapped: view.runSceneAction(modelData.sceneAction)
+            }
 
             sourceComponent: {
                 if (!view.isDrawable(modelData))
@@ -1113,7 +1147,8 @@ Item {
                     readonly property int libraryCoverIndex: Number.isInteger(modelData.contextualImage?.coverOffset)
                         ? view.coverSlotIndex(modelData.contextualImage.coverOffset) : -1
                     TapHandler {
-                        enabled: view.interactive && !view.authoredActionNavigation && imageElement.libraryCoverIndex >= 0
+                        enabled: view.interactive && !modelData.sceneAction
+                            && !view.authoredActionNavigation && imageElement.libraryCoverIndex >= 0
                         onTapped: view.selectRuntimeItem(imageElement.libraryCoverIndex)
                     }
                     // Receita nativa (cena do Studio): efeitos allowlisted pelo
@@ -1124,11 +1159,14 @@ Item {
                     // Array.isArray seria sempre falso e a receita sumiria calada.
                     readonly property var effects: app.effects && app.effects.length !== undefined
                         ? Array.from(app.effects) : []
+                    objectName: "sceneRuntimeImage"
+                    readonly property real timelineBlur: node.animatedBlur ? node.renderedValue("blur", node.baseBlur) : -1
+                    readonly property bool hasEffects: effects.length > 0 || timelineBlur >= 0
                     readonly property var mask: app.mask
                     readonly property string maskShape: mask ? String(mask.shape) : "none"
                     readonly property real maskRadius: mask ? Number(mask.radius) : 0
                     readonly property bool maskDrawable: GraphicsInfo.api !== GraphicsInfo.Software && !view.highContrast
-                    readonly property bool effectsDrawn: (effects.length === 0
+                    readonly property bool effectsDrawn: (!hasEffects
                         || (effectLoader.status === Loader.Ready && effectLoader.item !== null))
                         && (maskShape === "none" || maskDrawable)
                     // `cover` exato: a foto cobre o slot e o ponto focal (fração da
@@ -1182,12 +1220,13 @@ Item {
                         id: effectLoader
                         x: artwork.x; y: artwork.y
                         width: artwork.width; height: artwork.height
-                        active: imageElement.effects.length > 0 && GraphicsInfo.api !== GraphicsInfo.Software
+                        active: imageElement.hasEffects && GraphicsInfo.api !== GraphicsInfo.Software
                             && !view.highContrast
                         source: active ? "MediaMultiEffectRenderer.qml" : ""
                         onLoaded: {
                             item.sourceItem = artwork
                             item.effects = Qt.binding(function() { return imageElement.effects })
+                            item.animatedBlurRadius = Qt.binding(function() { return imageElement.timelineBlur })
                         }
                     }
                     }

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tests.integration.test_studio_scene_authoring_e2e import _wav
+from tests.integration.test_studio_scene_authoring_e2e import _png, _wav
 
 from steamzero.adapters.scene_studio import SceneStudioService, resolve_journey_authored_scene
 from steamzero.domain.experience_journey import JourneyDocument, JourneyStore
@@ -52,6 +52,7 @@ def _launch(
     *,
     with_wheel: bool = False,
     with_content: bool = False,
+    with_logo_motion: bool = False,
 ) -> Any:
     isolated_root = tmp_path / "isolated-root"
     isolated_root.mkdir(mode=0o700)
@@ -104,6 +105,32 @@ def _launch(
             )
             media.append(scenes.import_media(sid, logo, origin="library")["mediaId"])
         scenes.transact(sid, "add-wheel", {"mediaIds": media})
+    if with_logo_motion:
+        logo = _png(tmp_path / "logo.png", 96, 48, (245, 106, 16))
+        media = scenes.import_media(sid, logo, origin="library")["mediaId"]
+        layer = scenes.transact(sid, "drop", {"mediaId": media, "x": 0.4, "y": 0.4})["selection"][0]
+        scenes.transact(
+            sid,
+            "transform-selection",
+            {"id": layer, "kind": "layer", "aspect": "16:9", "transform": "flip-horizontal"},
+        )
+        scenes.transact(
+            sid, "set-content", {"layerId": layer, "content": {"action": "open-controllers"}}
+        )
+        initial = {"offsetX": 0, "offsetY": 0, "opacity": 1, "scale": 1, "easing": "linear"}
+        scenes.transact(
+            sid,
+            "set-timeline",
+            {
+                "layerId": layer,
+                "event": "enter",
+                "repeat": True,
+                "frames": [
+                    {**initial, "timeMs": time, "blur": blur}
+                    for time, blur in ((0, 48), (1000, 48), (2000, 0))
+                ],
+            },
+        )
     scenes.save(sid)
     store = JourneyStore(app_data / "journeys")
     document = _document(appearance)
@@ -167,6 +194,23 @@ def test_launcher_reports_a_missing_studio_scene_without_drawing_it(
     assert theme["sceneResolutionState"] == "failed"
     assert "compiledScene" not in theme
     assert theme["sceneDiagnostic"]
+
+
+def test_launcher_resolves_the_saved_animated_logo(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    appearance = {
+        "mode": "authored-scene",
+        "projectId": "org.test.launcher-scene",
+        "sceneId": "scene-1",
+    }
+    captured = _launch(tmp_path, monkeypatch, appearance, with_logo_motion=True)
+    logo = captured["bridge"].journey_current()["theme"]["compiledScene"]["views"][0]["elements"][1]
+    assert logo["layout"]["transform"] == [-1, 0, 0, 1]
+    assert logo["sceneAction"] == "open-controllers"
+    assert logo["motionLoops"] == ["enter"]
+    assert [block["duration"] for block in logo["on"]["enter"]] == [0, 1, 1]
+    assert [block["animations"][-1]["to"] for block in logo["on"]["enter"]] == [48, 48, 0]
 
 
 def test_launcher_runs_the_saved_wheel_with_the_preview_states(

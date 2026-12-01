@@ -233,6 +233,37 @@ Item {
         name: "LauncherJourneyKeyboardAndTheme"
         when: windowShown
 
+        function test_authored_exit_continues_after_the_next_menu_opens() {
+            const element = {
+                id: "exit-logo-label", kind: "text", text: "Saída",
+                origin: {kind: "steamzero-scene-authoring-v2"},
+                layout: {x: 0.2, y: 0.4, width: 0.3, height: 0.1},
+                appearance: {},
+                on: {exit: [
+                    {duration: 0, animations: [{property: "alpha", to: 1}]},
+                    {duration: 1.8, animations: [{property: "alpha", to: 0}]}
+                ]}
+            }
+            const outgoing = Object.assign({}, harness.nextView, {
+                appearance: {mode: "authored-scene"},
+                theme: {compiledScene: {views: [{id: "authored", elements: [element]}]}}
+            })
+            journey.applyView(outgoing)
+            tryVerify(() => !!findChild(journey, "launcherJourneyAuthoredScene")?.elementAt(0))
+            verify(journey.applyView(Object.assign({}, harness.nextView, {menuId: "new-menu"})))
+            compare(journey.view.menuId, "new-menu")
+            verify(!!journey.authoredExit)
+            const exit = findChild(journey, "launcherJourneyAuthoredExit")
+            tryVerify(() => exit?.exiting)
+            verify(exit.elementAt(0).parent.opacity > 0)
+            journey.forceActiveFocus()
+            keyClick(Qt.Key_Down)
+            tryCompare(journey, "currentIndex", 1)
+            verify(exit.exiting)
+            tryVerify(() => journey.authoredExit === null, 3000)
+            journey.applyView(harness.nextView)
+        }
+
         function test_authored_route_rows_and_letter_index_receive_keyboard_input() {
             const saved = harness.nextView
             const request = journey.requestFunction
