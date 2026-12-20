@@ -29,8 +29,14 @@ jobs:
           persist-credentials: false
       - name: Construir
         run: |
-          docker build -f ci/qml-visual/Containerfile \
-            -t "$IMAGE:build" .
+          runtime=refresh
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            runtime=$(awk '$1 == "image:" && $2 ~ /steamzero-qml-visual@/ { print $2 }' .github/workflows/ci.yml)
+            digest=${runtime#"$IMAGE"@sha256:}
+            [[ "$runtime" == "$IMAGE@sha256:$digest" && "$digest" =~ ^[0-9a-f]{64}$ ]]
+          fi
+          docker build --build-arg "QML_RUNTIME=$runtime" \
+            -t "$IMAGE:build" - < ci/qml-visual/Containerfile
       - name: Conferir o ambiente contra o lock
         # A imagem que sai daqui precisa corresponder ao que o repositório diz
         # que ela é. Publicar uma imagem divergente do lock faria o gate comparar
