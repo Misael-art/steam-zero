@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-HARNESS = ROOT / "tests" / "qml" / "launcher" / "check_launcher_session_overlay_trigger.qml"
+HARNESSES = ROOT / "tests" / "qml" / "launcher"
 
 
 def _qt6_runner() -> str | None:
@@ -35,12 +35,15 @@ def _require_runner() -> str:
 
 
 @pytest.mark.visual
-def test_menu_key_toggles_only_a_canonical_session_overlay() -> None:
+@pytest.mark.parametrize(
+    "scene", ["check_launcher_session_overlay_trigger.qml", "check_minecraft_session_menu.qml"]
+)
+def test_menu_key_toggles_only_a_canonical_session_overlay(scene: str) -> None:
     runner = _require_runner()
     environment = dict(os.environ)
     environment["QT_QPA_PLATFORM"] = "offscreen"
     completed = subprocess.run(
-        [runner, "-input", str(HARNESS)],
+        [runner, "-input", str(HARNESSES / scene)],
         capture_output=True,
         text=True,
         timeout=180,

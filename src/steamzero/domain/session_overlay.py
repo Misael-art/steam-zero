@@ -37,10 +37,12 @@ OSD_ACTIONS = (
     "pause",
     "resume",
     "exit",
+    "record-video",
 )
 _ACTION_LABELS = {
     "mute": "Silenciar",
     "screenshot": "Capturar tela",
+    "record-video": "Iniciar ou encerrar gravação",
     "saveState": "Galeria de saves",
     "loadState": "Carregar save",
     "listSaveStates": "Listar save-states",

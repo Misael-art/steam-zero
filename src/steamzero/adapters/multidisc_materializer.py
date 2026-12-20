@@ -268,15 +268,17 @@ def _external_member_bytes(archive: Path, member: str, *, executable: str) -> by
     return b"".join(chunks)
 
 
-def _external_archive_members(archive: Path, *, executable: str) -> tuple[tuple[str, int], ...]:
+def list_external_archive_members(
+    archive: Path, *, executable: str, timeout: float = _SEVEN_ZIP_TIMEOUT
+) -> tuple[tuple[str, int], ...]:
     """Lista qualquer membro regular de 7z/RAR com limites de segurança."""
 
     completed = subprocess.run(  # noqa: S603 - argv sem shell e executável allowlisted
-        [executable, "l", "-slt", "-y", str(archive)],
+        [executable, "l", "-slt", "-ba", "-y", "--", str(archive)],
         capture_output=True,
         check=False,
         text=True,
-        timeout=_SEVEN_ZIP_TIMEOUT,
+        timeout=timeout,
     )
     if completed.returncode != 0:
         raise SteamZeroError("E-CONTENT-UNSAFE-ARCHIVE", detail=completed.stderr[-400:])
@@ -288,11 +290,23 @@ def _external_archive_members(archive: Path, *, executable: str) -> tuple[tuple[
         if line.strip():
             key, separator, value = line.partition("=")
             if separator:
-                current[key] = value
+                current[key.strip()] = value.removeprefix(" ")
             continue
         name = current.get("Path", "")
         attributes = current.get("Attributes", "")
-        if name and not any(flag in attributes for flag in ("D", "L", "H")):
+        dos_attributes, _, permissions = attributes.partition(" ")
+        if name and (
+            current.get("Encrypted") == "+"
+            or current.get("Symbolic Link")
+            or current.get("Hard Link")
+            or any(flag in dos_attributes for flag in ("L", "H"))
+            or permissions.startswith("l")
+        ):
+            raise SteamZeroError(
+                "E-CONTENT-UNSAFE-ARCHIVE",
+                detail="archive contém membro vinculado ou criptografado",
+            )
+        if name and current.get("Folder") != "+" and "D" not in dos_attributes:
             relative = fs.validate_relative_entry(name)
             rendered = relative.as_posix()
             if rendered in seen:
@@ -463,7 +477,7 @@ class ArchiveMaterializer:
                 executable = shutil.which("7z") or shutil.which("7zz")
                 if executable is None:
                     raise SteamZeroError("E-CONTENT-UNSUPPORTED", detail="backend 7z ausente")
-                _external_archive_members(request.source_path, executable=executable)
+                list_external_archive_members(request.source_path, executable=executable)
         except (OSError, ValueError, zipfile.BadZipFile, SteamZeroError) as exc:
             return ArchiveMaterializationInspection(
                 "unsafe" if isinstance(exc, SteamZeroError) else "conflict",
@@ -642,7 +656,7 @@ class ArchiveMaterializer:
                 if executable is None:
                     raise SteamZeroError("E-CONTENT-UNSUPPORTED", detail="backend 7z ausente")
                 staged_files = []
-                entries = _external_archive_members(request.source_path, executable=executable)
+                entries = list_external_archive_members(request.source_path, executable=executable)
                 for index, (member, _size) in enumerate(entries, start=1):
                     if safepoint is not None:
                         safepoint()
@@ -1010,4 +1024,5 @@ __all__ = [
     "MaterializationRequest",
     "MultiDiscMaterializer",
     "PreparedMaterialization",
+    "list_external_archive_members",
 ]

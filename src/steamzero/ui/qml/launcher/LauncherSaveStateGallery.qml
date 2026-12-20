@@ -308,7 +308,7 @@ Item {
                     saveThumbnail: String(gallery.selectedEntry?.thumbnailUrl || "")
                 }})
                 interactive: true
-                mediaPlaybackEnabled: false
+                mediaPlaybackEnabled: gallery.visible
                 highContrast: gallery.highContrast
                 reducedMotion: gallery.reducedMotion
                 authoredActionNavigation: true

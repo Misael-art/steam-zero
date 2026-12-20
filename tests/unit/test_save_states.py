@@ -87,3 +87,39 @@ def test_unavailable_gallery_is_explicit_and_schema_valid() -> None:
         "reason": "Adapter ausente",
         "entries": [],
     }
+
+
+def test_invalid_slot_never_aliases_zero_or_authorizes_a_protection_write() -> None:
+    rows = [{"slot": slot, "timestamp": "2026-12-19"} for slot in (True, -1, 1000, "4", None)]
+    gallery = resolve_save_state_gallery(
+        {"entries": rows, "nextSlot": 0}, save_available=True, load_available=True
+    )
+    assert not gallery.entries
+    assert not gallery.load_available
+    assert gallery.next_slot is None
+    assert gallery.reason
+    jsonschema.validate(gallery.to_dict(), SCHEMA)
+
+
+def test_protection_slot_requires_a_complete_gallery_and_room_to_publish_it() -> None:
+    rows = [{"slot": slot, "timestamp": "2026-12-19"} for slot in range(33)]
+    for count in (31, 32, 33):
+        gallery = resolve_save_state_gallery(
+            {"entries": rows[:count], "nextSlot": 32}, save_available=True, load_available=True
+        )
+        assert gallery.entries[0].slot == 0
+        assert gallery.next_slot == (32 if count == 31 else None)
+        jsonschema.validate(gallery.to_dict(), SCHEMA)
+
+
+def test_error_with_cached_entries_does_not_enable_checkpoint_operations() -> None:
+    for state in ("error", "unavailable", "invalid"):
+        gallery = resolve_save_state_gallery(
+            {"state": state, "entries": [{"slot": 2, "timestamp": "2026-12-19"}], "nextSlot": 3},
+            save_available=True,
+            load_available=True,
+        )
+        assert gallery.next_slot is None
+        assert not gallery.load_available
+        assert gallery.entries[0].slot == 2
+        jsonschema.validate(gallery.to_dict(), SCHEMA)

@@ -32,6 +32,21 @@ Item {
     })
 
     Component { id: sceneComponent; LauncherMain {} }
+    Component {
+        id: returnScene
+        LauncherMain {
+            property var resumeRequest
+            property var replyToResume
+            function _request(method, path, payload, done) {
+                if (method === "POST" && path === "/session/action") {
+                    resumeRequest = payload
+                    replyToResume = done
+                } else {
+                    done(503, "{}")
+                }
+            }
+        }
+    }
     Component { id: overlayComponent; LauncherSessionOverlay {} }
     Component { id: peripheralsComponent; LauncherSessionPeripherals {} }
     SignalSpy {
@@ -62,6 +77,19 @@ Item {
             verify(!!meter && meter.indeterminate)
             shell.launchState = "emulator-visible"
             tryVerify(() => !staged.active && staged.item === null)
+        }
+
+        function test_authored_exit_renders_after_a_fast_emulator_close() {
+            const scene = createActiveSessionScene()
+            scene.journeyLaunchActive = true
+            scene.launchStages = {exitFade: {theme: {compiledScene: {views: [{
+                id: "end", elements: []
+            }]}}}}
+            const stage = findChild(scene, "launcherAuthoredLaunchStage")
+            scene.presentJourneyExit()
+            compare(scene.launchStageName, "exitFade")
+            verify(scene.showingJourneyExit && stage.active)
+            tryVerify(() => !scene.journeyLaunchActive && !stage.active)
         }
 
         function createActiveSessionScene() {
@@ -101,6 +129,111 @@ Item {
             keyClick(Qt.Key_F1)
             compare(shell.sessionGameId, "")
             compare(scene.sessionOverlayOpen, false)
+        }
+
+        function test_return_from_paused_menu_requires_confirmed_resume() {
+            const scene = createTemporaryObject(returnScene, harness)
+            verify(scene !== null)
+            scene.sessionOverlayOpen = true
+            scene.sessionOverlayModel = {gameId: "game", sessionId: "session", state: "suspended"}
+
+            verify(scene.requestReturnToGame())
+            compare(scene.resumeRequest.actionId, "resume")
+            compare(scene.resumeRequest.sessionId, "session")
+            verify(scene.sessionOverlayOpen)
+            const respond = (state, confirmed) => scene.replyToResume(200, JSON.stringify({
+                requestId: scene.resumeRequest.requestId, gameId: "game", sessionId: "session",
+                operation: "resume", state: state, accepted: true, confirmed: confirmed
+            }))
+
+            respond("suspended", false)
+            verify(scene.sessionOverlayOpen)
+            verify(scene.sessionOverlayError.indexOf("retomada") >= 0)
+
+            verify(scene.requestReturnToGame())
+            respond("running", true)
+            verify(!scene.sessionOverlayOpen)
+        }
+
+        function test_standard_options_group_play_and_saves_without_duplicate_resume() {
+            const overlay = createTemporaryObject(overlayComponent, harness,
+                                                  {width: 1024, height: 740, overlayOpen: true})
+            overlay.setModel({
+                sessionMenuCatalog: true, state: "suspended",
+                actions: [
+                    {id: "resume", label: "Retomar", enabled: true},
+                    {id: "listSaveStates", enabled: false},
+                    {id: "exit", enabled: true},
+                    {id: "saveState", enabled: false},
+                    {id: "pause", label: "Retomar", enabled: true}
+                ]
+            })
+            compare(overlay.actions.map(action => action.id),
+                    ["pause", "saveState", "open-controllers", "open-transmission", "exit"])
+            const controllers = findChild(overlay, "sessionOverlayControllers")
+            verify(controllers !== null)
+            verify(!controllers.visible)
+        }
+
+        function test_session_menu_respects_layout_order_and_disabled_actions() {
+            const overlay = createTemporaryObject(overlayComponent, harness,
+                                                  {width: 1024, height: 740, overlayOpen: true})
+            verify(overlay !== null)
+            overlay.setModel({
+                sessionMenuCatalog: true,
+                transmissionSettingsAvailable: false,
+                actions: [
+                    {id: "exit", enabled: true},
+                    {id: "saveState", enabled: true}
+                ],
+                journeyAppearance: {
+                    stageId: "osd",
+                    sessionMenu: {layout: "horizontal", hideUnavailable: true,
+                        actions: ["record-video", "saveState", "exit", "open-transmission"]}
+                }
+            })
+            compare(overlay.menuLayout, "horizontal")
+            compare(overlay.actions.map(action => action.id), ["saveState", "exit"])
+            verify(overlay.focusAction("saveState"))
+            verify(overlay.move("right"))
+            compare(overlay.currentActionId, "exit")
+        }
+
+        function test_authored_buttons_respect_runtime_capabilities() {
+            const overlay = createTemporaryObject(overlayComponent, harness,
+                                                  {width: 1024, height: 740, overlayOpen: true})
+            verify(overlay !== null)
+            const eventFor = (id, eventId, x) => ({
+                id: id, kind: "text", sceneAction: eventId,
+                layout: {x: x, y: 0.4, width: 0.24, height: 0.18},
+                appearance: {text: id, color: "#ffffff"}
+            })
+            overlay.setModel({
+                actions: [{id: "mute", enabled: true}, {id: "record-video", enabled: false}],
+                journeyAppearance: {
+                    stageId: "osd", appearance: {mode: "authored-scene"},
+                    sessionMenu: {layout: "list", useSceneControls: true, hideUnavailable: true},
+                    theme: {compiledScene: {views: [{id: "menu", elements: [
+                        eventFor("sound", "session-mute", 0.15),
+                        eventFor("capture", "session-record-video", 0.45),
+                        eventFor("return", "session-close", 0.75)
+                    ]}]}}
+                }
+            })
+            const scene = findChild(overlay, "launcherAuthoredSessionMenu")
+            tryVerify(() => !!scene?.item && overlay.useDrawnControls)
+            compare(scene.item.elements.map(element => element.id), ["sound", "return"])
+            actionSpy.target = overlay
+            actionSpy.clear()
+            verify(!scene.item.runSceneAction("session-record-video"))
+            compare(actionSpy.count, 0)
+            verify(scene.item.runSceneAction("session-mute"))
+            compare(actionSpy.count, 1)
+            compare(actionSpy.signalArguments[0][0], "mute")
+            overlay.requestPending = true
+            verify(overlay.useDrawnControls)
+            verify(!scene.item.runSceneAction("session-mute"))
+            actionSpy.target = null
         }
 
         function test_controller_board_opens_on_frontend_and_from_session() {

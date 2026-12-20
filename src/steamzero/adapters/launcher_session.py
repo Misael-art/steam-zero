@@ -109,4 +109,11 @@ def observe_game_session(
                 "diagnostic": "LAUNCHER-SESSION-IDENTITY-001",
                 "recovery": recovery,
             }
+        if state in {"running", "suspended"}:
+            try:
+                flags = json.loads(metadata)
+            except (TypeError, ValueError, RecursionError):
+                flags = None
+            if isinstance(flags, dict) and flags.get("hdPackNextLaunch") is True:
+                result["hdPackNextLaunch"] = True
     return result

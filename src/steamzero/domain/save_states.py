@@ -109,7 +109,9 @@ def unavailable_gallery(reason: str) -> SaveStateGallery:
 def _entry(raw: Any) -> SaveStateEntry | None:
     if not isinstance(raw, Mapping):
         return None
-    slot = _non_negative_int(raw.get("slot"), maximum=999)
+    slot = raw.get("slot")
+    if type(slot) is not int or not 0 <= slot <= 999:
+        return None
     timestamp = _text(raw.get("timestamp"), limit=32)
     if not timestamp:
         return None
@@ -143,16 +145,24 @@ def resolve_save_state_gallery(
         raw = {"entries": raw}
     raw_state = _text(raw.get("state"), fallback="ready", limit=16)
     if raw_state not in SAVE_STATE_STATUS - {"unavailable"}:
+        load_available = save_available = False
         raw_state = "degraded"
+    if raw_state == "error":
+        load_available = save_available = False
     raw_entries = raw.get("entries")
     entries: list[SaveStateEntry] = []
+    complete = False
     if isinstance(raw_entries, Sequence) and not isinstance(raw_entries, (str, bytes, bytearray)):
         for candidate in raw_entries[:MAX_SAVE_STATE_ENTRIES]:
             parsed = _entry(candidate)
             if parsed is not None:
                 entries.append(parsed)
+        complete = len(entries) == len(raw_entries)
     entries.sort(key=lambda item: (item.slot, item.timestamp), reverse=False)
     reason = _text(raw.get("reason") or raw.get("detail"))
+    if not complete and raw_state in {"ready", "empty", "degraded"}:
+        raw_state = "degraded"
+        reason = reason or "Galeria incompleta. Atualize os saves antes de criar um checkpoint."
     if not entries and raw_state == "ready":
         raw_state = "empty"
     if raw_state == "empty" and not reason:
@@ -163,13 +173,15 @@ def resolve_save_state_gallery(
         state=raw_state,
         available=available,
         save_available=save_available,
-        load_available=load_available and any(entry.available for entry in entries),
+        load_available=available and load_available and any(entry.available for entry in entries),
         reason=reason,
         entries=tuple(entries),
         checkpoints="nextSlot" in raw,
         next_slot=next_slot
         if (
             save_available
+            and complete
+            and len(entries) < MAX_SAVE_STATE_ENTRIES
             and type(next_slot) is int
             and 0 <= next_slot <= 999
             and not any(entry.slot == next_slot for entry in entries)

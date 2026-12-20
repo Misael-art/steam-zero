@@ -29,6 +29,7 @@ from steamzero.core import paths
 from steamzero.core.errors import SteamZeroError
 from steamzero.core.session_state import SESSION_OWNER
 from steamzero.core.state import StateStore
+from steamzero.domain.nes_famicom import MesenHdPack
 
 
 def _start_ticks(pid: int) -> int:
@@ -100,6 +101,12 @@ def test_remote_control_uses_owner_transitions_and_never_signals_from_ui(tmp_pat
     database = tmp_path / "state.db"
     session_id, game_id = _seed_session(database)
     observed_signals: list[tuple[int, int]] = []
+    profile_requests: list[MesenHdPack | None] = []
+
+    def profile(mode: MesenHdPack | None) -> dict[str, Any]:
+        profile_requests.append(mode)
+        return {"selected": (mode or MesenHdPack.INHERIT).value, "applyMode": "next-launch"}
+
     owner = SessionControlOwner(
         session_id,
         game_id,
@@ -109,6 +116,7 @@ def test_remote_control_uses_owner_transitions_and_never_signals_from_ui(tmp_pat
         read_start_ticks=_start_ticks,
         read_process_group_identity=lambda pid: (pid, pid),
         signal_process=lambda pid, signum: observed_signals.append((pid, signum)),
+        hd_pack_profile=profile,
     )
     socket_root = tmp_path.parent
     server = SessionControlServer(owner, control_path(session_id, root=socket_root))
@@ -128,6 +136,14 @@ def test_remote_control_uses_owner_transitions_and_never_signals_from_ui(tmp_pat
         )
 
         paused = overlay.dispatch(game_id, session_id, "pause")
+        assert remote.hd_pack_profile()["selected"] == "inherit"
+        assert remote.hd_pack_profile(MesenHdPack.ENHANCED) == {
+            "selected": "enhanced",
+            "applyMode": "next-launch",
+        }
+        assert profile_requests == [None, MesenHdPack.ENHANCED]
+        assert observed_signals == [(os.getpid(), signal.SIGSTOP)]
+        assert remote.current is not None and remote.current.state == "suspended"
         resumed = overlay.dispatch(game_id, session_id, "pause")
         exit_pending = overlay.dispatch(game_id, session_id, "exit", confirmed=True)
         duplicate_exit = overlay.dispatch(game_id, session_id, "exit", confirmed=True)

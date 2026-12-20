@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import time
 import zipfile
 from pathlib import Path
@@ -15,6 +16,7 @@ from steamzero.adapters.multidisc_materializer import (
     ArchiveMaterializer,
     MaterializationRequest,
     MultiDiscMaterializer,
+    list_external_archive_members,
 )
 from steamzero.core.errors import SteamZeroError
 from steamzero.core.state import StateStore
@@ -36,6 +38,30 @@ def _manifest(*, support: str = "unproven", container: str = "extract") -> dict[
             },
         }
     }
+
+
+def test_7z_listing_parses_technical_fields_without_the_archive_header(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    archive = tmp_path / "Library Game.7z"
+    output = (
+        "Path = Folder\nSize = 0\nFolder = +\nAttributes = D drwxr-xr-x\n\n"
+        "Path = Folder/Internal Name.nes\nSize = 24592\nAttributes = A -rw-r--r--\n"
+        "Encrypted = -\n\n"
+    )
+
+    def run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert argv == ["/fake/7z", "l", "-slt", "-ba", "-y", "--", str(archive)]
+        assert kwargs["timeout"] == 3
+        return subprocess.CompletedProcess(argv, 0, stdout=output, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    assert list_external_archive_members(archive, executable="/fake/7z", timeout=3) == (
+        ("Folder/Internal Name.nes", 24592),
+    )
+    output = output.replace("A -rw-r--r--", "A lrwxrwxrwx")
+    with pytest.raises(SteamZeroError, match="vinculado"):
+        list_external_archive_members(archive, executable="/fake/7z", timeout=3)
 
 
 def _zip(path: Path, members: dict[str, bytes]) -> None:

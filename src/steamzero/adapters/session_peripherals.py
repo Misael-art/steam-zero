@@ -7,8 +7,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import shutil
 import socket
 import stat
+import subprocess
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -16,15 +18,35 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol
 
+from steamzero.adapters.multidisc_materializer import list_external_archive_members
 from steamzero.adapters.theme_catalog import list_bezel_resources, resolve_bezel_resource
 from steamzero.core import fs, ids, paths
 from steamzero.core.errors import SteamZeroError
+from steamzero.domain.atari2600 import StellaPresentation
+from steamzero.domain.game_boy import GameBoyDisplay
+from steamzero.domain.game_gear import GameGearScreen
+from steamzero.domain.gba_solar import GbaSolarSetting
+from steamzero.domain.multidisc import inspect_archive
+from steamzero.domain.nes_famicom import (
+    MESEN_ARCHIVE_EXTENSIONS,
+    MESEN_CARTRIDGE_EXTENSIONS,
+    MesenHdPack,
+    MesenPresentation,
+    famicom_disk_control_model,
+)
 
 MAX_SLOT = 31
 DEFAULT_COMMAND_PORT = 55355
 STATE_COMMAND_SETTLE_SECONDS = 0.05
+STATE_SLOT_SELECTION_SECONDS = 5.0
 MAX_RUNTIME_LOG_BYTES = 64 * 1024
+MAX_MESEN_HD_DEFINITION_BYTES = 16 * 1024 * 1024
 SESSION_CONFIG_NAME = "session-peripherals.cfg"
+UDP_COMMAND_LOG_NAME = "udp-commands.log"
+STELLA_OPTIONS_NAME = "stella-session.opt"
+MESEN_OPTIONS_NAME = "mesen-session.opt"
+MGBA_OPTIONS_NAME = "mgba-session.opt"
+GAME_GEAR_OPTIONS_NAME = "game-gear-session.opt"
 BEZEL_CONFIG_NAME = "aura-bezel-overlay.cfg"
 BEZEL_SOURCE_NAME = "aura-bezel.svg"
 BEZEL_ASSET_NAME = "aura-bezel.png"
@@ -56,6 +78,8 @@ class SessionPeripheralControl(Protocol):
 
     def take_screenshot(self) -> SessionPeripheralRecord: ...
 
+    def toggle_recording(self) -> SessionPeripheralRecord: ...
+
     def toggle_fast_forward(self) -> SessionPeripheralRecord: ...
 
     def step_rewind(self) -> SessionPeripheralRecord: ...
@@ -81,7 +105,185 @@ _SESSION_BEZEL_RESOURCE = re.compile(
     r"^asset://bezels/(?P<theme>[a-z0-9]+(?:[.-][a-z0-9]+)+)@"
     r"(?P<version>[0-9]+\.[0-9]+\.[0-9]+)-(?P<digest>[0-9a-f]{64})\.png$"
 )
-_SESSION_CONFIG_FILES = (SESSION_CONFIG_NAME, BEZEL_CONFIG_NAME, BEZEL_ASSET_NAME)
+_SESSION_CONFIG_FILES = (
+    SESSION_CONFIG_NAME,
+    UDP_COMMAND_LOG_NAME,
+    BEZEL_CONFIG_NAME,
+    BEZEL_ASSET_NAME,
+    STELLA_OPTIONS_NAME,
+    MESEN_OPTIONS_NAME,
+    MGBA_OPTIONS_NAME,
+    GAME_GEAR_OPTIONS_NAME,
+)
+
+
+def require_famicom_disk_bios(system_directory: Path) -> None:
+    """Validate the existing Mesen BIOS, bounded by the canonical FDS dump size."""
+    path = system_directory / "disksys.rom"
+    if not system_directory.is_absolute():
+        raise SteamZeroError(
+            "E-CONTENT-BIOS-MISSING",
+            detail="Famicom Disk System: confirme o diretório de sistema no RetroArch.",
+        )
+    try:
+        bios = path.resolve(strict=True)
+        if not bios.is_file():
+            raise OSError("BIOS não é um arquivo regular")
+        data = fs.read_at(bios, 0, 8193)
+    except FileNotFoundError as exc:
+        raise SteamZeroError(
+            "E-CONTENT-BIOS-MISSING",
+            detail=(
+                "Famicom Disk System: coloque o seu disksys.rom "
+                "no diretório de sistema do RetroArch."
+            ),
+        ) from exc
+    except (OSError, RuntimeError) as exc:
+        raise SteamZeroError(
+            "E-CONTENT-BIOS-MISSING", detail="Famicom Disk System: disksys.rom inacessível."
+        ) from exc
+    expected = "ca30b50f880eb660a320674ed365ef7a"
+    if len(data) != 8192 or hashlib.md5(data, usedforsecurity=False).hexdigest() != expected:
+        raise SteamZeroError(
+            "E-CONTENT-BIOS-MISSING",
+            detail="Famicom Disk System: disksys.rom não corresponde à BIOS esperada pelo Mesen.",
+        )
+
+
+def mesen_hd_pack_status(system_directory: Path, rom: Path) -> tuple[str, str]:
+    """Inspect the local visual pack Mesen associates with the launch filename."""
+    if not system_directory.is_absolute():
+        return "unavailable", "Confirme o diretório de sistema do RetroArch."
+    packs = system_directory / "HdPacks"
+    folder = packs / rom.stem
+    definition = folder / "hires.txt"
+    try:
+        if any(path.is_symlink() for path in (packs, folder, definition)):
+            return "invalid", "O HD Pack contém um caminho vinculado."
+        if not definition.is_file():
+            return "missing", f"Coloque o pacote em HdPacks/{rom.stem}/ no sistema do RetroArch."
+        raw = fs.read_at(definition, 0, MAX_MESEN_HD_DEFINITION_BYTES + 1)
+        if not raw or len(raw) > MAX_MESEN_HD_DEFINITION_BYTES:
+            return "invalid", "O arquivo hires.txt está vazio ou excede o limite de leitura."
+        images: set[str] = set()
+        visual_rules = False
+        for line in raw.decode("utf-8").splitlines():
+            rule = line.split("]", 1)[-1] if line.startswith("[") else line
+            if rule.startswith(("<patch>", "<bgm>", "<sfx>")):
+                return (
+                    "unsupported",
+                    "Este perfil aceita apenas pacotes gráficos sem patch ou áudio.",
+                )
+            if rule.startswith("<img>"):
+                images.add(rule.removeprefix("<img>"))
+            if rule.startswith("<background>"):
+                images.add(rule.removeprefix("<background>").partition(",")[0])
+            visual_rules |= rule.startswith(("<tile>", "<background>"))
+        if not images or not visual_rules:
+            return "invalid", "O hires.txt precisa declarar imagens e regras gráficas."
+        for name in images:
+            if Path(name).name != name or "\\" in name or Path(name).suffix.lower() != ".png":
+                return "invalid", "O hires.txt deve referenciar arquivos PNG da pasta do pacote."
+            image = folder / name
+            if not image.is_file() or fs.read_at(image, 0, 8) != b"\x89PNG\r\n\x1a\n":
+                return "invalid", "Uma imagem PNG declarada no hires.txt está ausente ou inválida."
+    except (OSError, UnicodeError, ValueError):
+        return "invalid", "O SteamZero não conseguiu ler os arquivos do HD Pack."
+    if rom.suffix.casefold() in MESEN_ARCHIVE_EXTENSIONS:
+        return _mesen_hd_archive_status(rom)
+    return "ready", "Pacote gráfico localizado. Confira a revisão exigida pelo autor do pacote."
+
+
+def _mesen_archive_media(rom: Path) -> tuple[str, str, list[tuple[str, int]]]:
+    """List NES/FDS members without extracting the container."""
+
+    if rom.is_symlink() or not rom.is_file():
+        return "invalid", "O arquivo compactado está ausente ou aponta para um vínculo.", []
+    try:
+        if rom.suffix.casefold() == ".zip":
+            inspection = inspect_archive(rom, allowed_formats=("nes", "unf", "unif", "fds"))
+            if inspection.state != "ready":
+                return "invalid", "O SteamZero não conseguiu validar o conteúdo do ZIP.", []
+            members = [(member.member_path, member.size) for member in inspection.members]
+        else:
+            executable = shutil.which("7z") or shutil.which("7zz")
+            if executable is None:
+                return "unavailable", "O verificador 7z não está disponível no host.", []
+            members = list(list_external_archive_members(rom, executable=executable, timeout=3))
+    except (OSError, RuntimeError, SteamZeroError, ValueError, subprocess.SubprocessError):
+        return (
+            "invalid",
+            "O SteamZero não conseguiu validar o conteúdo do arquivo compactado.",
+            [],
+        )
+    supported_media = MESEN_CARTRIDGE_EXTENSIONS | {".fds"}
+    media = [
+        (Path(name).suffix.casefold(), size)
+        for name, size in members
+        if Path(name).suffix.casefold() in supported_media
+    ]
+    return "ready", "", media
+
+
+def rom_is_famicom_disk(rom: Path) -> bool:
+    """Tell a loose disk from a container that lists exactly one non-empty FDS."""
+
+    if rom.suffix.casefold() == ".fds":
+        return True
+    if rom.suffix.casefold() not in MESEN_ARCHIVE_EXTENSIONS:
+        return False
+    status, _detail, media = _mesen_archive_media(rom)
+    if status != "ready" or len(media) != 1:
+        return False
+    suffix, size = media[0]
+    return suffix == ".fds" and size > 0
+
+
+def famicom_disk_detail(path: Path) -> dict[str, Any] | None:
+    """Publish the disk buttons for a loose FDS or a ZIP, never by scanning 7z."""
+
+    suffix = path.suffix.casefold()
+    if suffix not in {".fds", ".zip"} or not rom_is_famicom_disk(path):
+        return None
+    return famicom_disk_control_model()
+
+
+def _mesen_hd_archive_status(rom: Path) -> tuple[str, str]:
+    # RetroArch passes the container's basename to the Mesen core.
+    status, detail, media = _mesen_archive_media(rom)
+    if status != "ready":
+        return status, detail
+    if len(media) != 1 or media[0][0] not in MESEN_CARTRIDGE_EXTENSIONS:
+        return "unsupported", "O HD Pack exige um único cartucho NES/Famicom dentro do arquivo."
+    if media[0][1] == 0:
+        return "invalid", "O cartucho dentro do arquivo compactado está vazio."
+    return "ready", "Pacote localizado pelo nome do ZIP ou 7z. Confira a revisão do cartucho."
+
+
+def retroarch_recording_directory(
+    flatpak_ref: str, *, system: bool, session_id: str
+) -> Path | None:
+    """Check the selected Flatpak build and prepare a private, durable output directory."""
+
+    flatpak = shutil.which("flatpak")
+    if flatpak is None or not _SESSION_ID.fullmatch(session_id):
+        return None
+    try:
+        features = subprocess.run(  # noqa: S603
+            [flatpak, "run", "--system" if system else "--user", flatpak_ref, "--features"],
+            capture_output=True,
+            timeout=5,
+            check=True,
+        ).stdout
+        if not re.search(rb"^\s*FFmpeg[^\r\n]*:\s*yes\s*$", features, re.MULTILINE):
+            return None
+        root = paths.data_home()
+        fs.ensure_dir(root, mode=0o700)
+        recordings = fs.ensure_private_child(root, "recordings")
+        output = fs.ensure_private_child(recordings, session_id)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return output if not any(character in str(output) for character in '"\r\n') else None
 
 
 def prepare_retroarch_session_config(
@@ -89,6 +291,13 @@ def prepare_retroarch_session_config(
     *,
     session_id: str | None = None,
     resolved_bezel: Mapping[str, Any] | None = None,
+    recording_directory: Path | None = None,
+    presentation: StellaPresentation
+    | MesenPresentation
+    | GameGearScreen
+    | GameBoyDisplay
+    | GbaSolarSetting = StellaPresentation.INHERIT,
+    mesen_hd_pack: MesenHdPack = MesenHdPack.INHERIT,
 ) -> Path:
     """Create a per-session RetroArch config with the selected validated PNG."""
 
@@ -166,10 +375,36 @@ def prepare_retroarch_session_config(
     bezel_asset = session_root / BEZEL_ASSET_NAME
     fs.write_atomic(bezel_asset, image)
     bezel_config = session_root / BEZEL_CONFIG_NAME
-    config_values = (str(bezel_asset), str(bezel_config), str(state_root))
+    core_options_path = (
+        session_root
+        / {
+            StellaPresentation: STELLA_OPTIONS_NAME,
+            MesenPresentation: MESEN_OPTIONS_NAME,
+            GbaSolarSetting: MGBA_OPTIONS_NAME,
+            GameGearScreen: GAME_GEAR_OPTIONS_NAME,
+            GameBoyDisplay: MGBA_OPTIONS_NAME,
+        }[type(presentation)]
+    )
+    config_values = (
+        str(bezel_asset),
+        str(bezel_config),
+        str(state_root),
+        str(recording_directory or ""),
+        str(core_options_path),
+    )
     if any(any(character in value for character in '"\r\n') for value in config_values):
         raise SteamZeroError(
             "E-COMPONENT-DEGRADED", detail="caminho incompatível com a configuração do RetroArch"
+        )
+    core_options = presentation.core_options()
+    if mesen_hd_pack is not MesenHdPack.INHERIT:
+        if not isinstance(presentation, MesenPresentation):
+            raise ValueError("O HD Pack requer uma sessão Mesen.")
+        core_options += mesen_hd_pack.core_options()
+    if core_options:
+        fs.write_atomic_text(
+            core_options_path,
+            "\n".join(("# SteamZero-Session-Managed: true", *core_options, "")),
         )
     fs.write_atomic_text(
         bezel_config,
@@ -193,11 +428,31 @@ def prepare_retroarch_session_config(
             (
                 "# SteamZero-Session-Managed: true",
                 'network_cmd_enable = "true"',
+                'pause_nonactive = "false"',
                 f'network_cmd_port = "{DEFAULT_COMMAND_PORT}"',
                 f'savestate_directory = "{state_root}"',
                 'savestate_thumbnail_enable = "true"',
+                'state_slot = "0"',
+                'savestate_auto_index = "false"',
                 f'input_overlay = "{bezel_config}"',
                 'input_overlay_enable = "true"',
+                *(
+                    (
+                        f'core_options_path = "{core_options_path}"',
+                        'global_core_options = "true"',
+                        'game_specific_options = "false"',
+                    )
+                    if core_options
+                    else ()
+                ),
+                *(
+                    (
+                        'record_driver = "ffmpeg"',
+                        f'recording_output_directory = "{recording_directory}"',
+                    )
+                    if recording_directory is not None
+                    else ()
+                ),
                 'config_save_on_exit = "false"',
                 "",
             )
@@ -238,6 +493,17 @@ def cleanup_retroarch_session_artifacts(
     return not any(session_root.iterdir())
 
 
+def retroarch_session_udp_log(session_id: str, *, config_home: Path | None = None) -> Path | None:
+    """Return the managed UDP transcript for an existing session directory."""
+
+    if not _SESSION_ID.fullmatch(session_id):
+        return None
+    root = (config_home or paths.config_home()) / "retroarch" / "sessions" / session_id
+    if root.is_symlink() or not root.is_dir():
+        return None
+    return root / UDP_COMMAND_LOG_NAME
+
+
 def _send_udp(command: str, *, host: str, port: int, timeout: float) -> None:
     payload = command.encode("utf-8")
     if len(payload) > 512:
@@ -250,10 +516,10 @@ def _send_udp(command: str, *, host: str, port: int, timeout: float) -> None:
 class RetroArchSessionPeripheral:
     """Use only RetroArch's documented UDP commands and its state files.
 
-    The adapter restores RetroArch's persisted per-content state slot and moves
-    it with the documented ``STATE_SLOT_PLUS``/``STATE_SLOT_MINUS`` commands
-    before saving. Loading uses the documented ``LOAD_STATE_SLOT`` command, so
-    the gallery can operate on every bounded slot it lists.
+    Managed launches start at the slot configured by SteamZero. Other callers
+    can recover the persisted per-content slot. The adapter moves the save
+    cursor with ``STATE_SLOT_PLUS``/``STATE_SLOT_MINUS`` before saving.
+    Loading targets a bounded slot with ``LOAD_STATE_SLOT``.
     """
 
     def __init__(
@@ -266,8 +532,11 @@ class RetroArchSessionPeripheral:
         sleep: Callable[[float], None] = time.sleep,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
         runtime_log_root: Path | None = None,
+        managed_slots: bool = False,
         bezel_resource: Mapping[str, Any] | None = None,
         bezel_catalog: Sequence[Mapping[str, Any]] | None = None,
+        recording_directory: Path | None = None,
+        command_log: Path | None = None,
     ) -> None:
         self._content_path = Path(content_path)
         self._state_root = Path(state_root)
@@ -281,18 +550,24 @@ class RetroArchSessionPeripheral:
         self._now = now
         self._active_disc = 0
         self._state_subdir: str | None = None
-        self._state_slot = self._read_runtime_state_slot(
-            runtime_log_root or default_retroarch_runtime_log_root()
-        )
+        self._slot_sync = managed_slots and send_command is None
+        self._state_slot: int | None = 0
+        if not managed_slots:
+            self._state_slot = self._read_runtime_state_slot(
+                runtime_log_root or default_retroarch_runtime_log_root()
+            )
         self._discs = self._read_m3u()
         self._bezel_resource = dict(bezel_resource or {})
         self._bezel_catalog = list(bezel_catalog or ())
+        self._recording_directory = recording_directory
+        self._command_log = None if command_log is None else Path(command_log)
 
     def list_save_states(self) -> Mapping[str, Any]:
         entries: list[dict[str, Any]] = []
         free_slots = []
+        directory = self._state_directory()
         for slot in range(MAX_SLOT + 1):
-            path = self.state_path(slot)
+            path = directory / self._state_filename(slot)
             try:
                 stat = path.stat()
             except FileNotFoundError:
@@ -311,7 +586,7 @@ class RetroArchSessionPeripheral:
                     "thumbnailUrl": "",
                     "compatibility": "native",
                     "available": True,
-                    "backupAvailable": self._backup_path(slot).is_file(),
+                    "backupAvailable": self._has_backup(slot),
                 }
             )
         return {
@@ -325,16 +600,29 @@ class RetroArchSessionPeripheral:
 
     def save_state(self, slot: int) -> SessionPeripheralRecord:
         self._require_slot(slot)
-        self._select_state_slot(slot)
-        fs.ensure_dir(self._state_root, mode=0o700)
         current = self.state_path(slot)
-        if current.is_symlink():
-            raise RuntimeError("o slot aponta para um link e foi preservado")
-        if current.is_file() and not current.is_symlink() and current.stat().st_size > 0:
-            fs.copy_file_atomic(current, self._backup_path(slot))
-        previous_stamp = current.stat().st_mtime_ns if current.is_file() else None
-        self._send_command("SAVE_STATE")
-        self._wait_for_state(slot, previous_stamp)
+        fs.ensure_dir(self._state_root, mode=0o700)
+        before = self._slot_signature(current)
+        backup = self._backup_path(slot)
+        if before and before[2]:
+            fs.ensure_private_child(self._state_root, ".backups")
+            self._slot_signature(backup)
+        self._select_state_slot(slot)
+        try:
+            if self.state_path(slot) != current or self._slot_signature(current) != before:
+                raise RuntimeError("O slot mudou durante a seleção e foi preservado.")
+            if before and before[2]:
+                fs.ensure_private_child(self._state_root, ".backups")
+                self._slot_signature(backup)
+                fs.copy_file_atomic(current, backup)
+                if self.state_path(slot) != current or self._slot_signature(current) != before:
+                    raise RuntimeError("O slot mudou durante o backup e foi preservado.")
+            self._send_command("SAVE_STATE")
+            self._wait_for_state(slot, before[3] if before else None)
+        except (RuntimeError, OSError):
+            if self._slot_sync:
+                self._state_slot = None
+            raise
         return self._record()
 
     def load_state(self, slot: int) -> SessionPeripheralRecord:
@@ -342,8 +630,10 @@ class RetroArchSessionPeripheral:
         path = self.state_path(slot)
         if path.is_symlink() or not path.is_file():
             raise RuntimeError("o slot de save-state ainda não existe")
+        if path.stat().st_size == 0:
+            raise RuntimeError("o slot de save-state está vazio")
+        # This command targets a slot without changing RetroArch's save cursor.
         self._send_command(f"LOAD_STATE_SLOT {slot}")
-        self._state_slot = slot
         return self._record()
 
     # D-28: comandos transitórios publicados pelo OSD. Os tokens são os nomes
@@ -363,6 +653,12 @@ class RetroArchSessionPeripheral:
 
     def take_screenshot(self) -> SessionPeripheralRecord:
         self._send_command("SCREENSHOT")
+        return self._record()
+
+    def toggle_recording(self) -> SessionPeripheralRecord:
+        if self._recording_directory is None:
+            raise RuntimeError("Esta sessão do RetroArch não oferece gravação de vídeo.")
+        self._send_command("RECORDING_TOGGLE")
         return self._record()
 
     def toggle_fast_forward(self) -> SessionPeripheralRecord:
@@ -455,6 +751,7 @@ class RetroArchSessionPeripheral:
         return {
             "state": "ready",
             "activeDisc": discs.get("activeDisc"),
+            "recordingAvailable": self._recording_directory is not None,
             "discs": discs.get("discs", []),
             "selectedBezel": selected_id,
             "appliedBezel": None,
@@ -500,17 +797,44 @@ class RetroArchSessionPeripheral:
         recusa um pedido já despachado precisa nomear o arquivo que pode ter ficado
         no disco (D-26), e um segundo construtor de nome seria um segundo dono.
         """
+        return self._state_directory() / self._state_filename(slot)
+
+    def _state_filename(self, slot: int) -> str:
         stem = self._content_path.name.rsplit(".", 1)[0]
-        suffix = ".state" if slot == 0 else f".state{slot}"
-        state_directory = self._state_root
-        if self._state_subdir is None:
-            discovered = self._discover_state_subdir(stem)
-            if discovered is not None:
-                self._state_subdir = discovered
-                state_directory = self._state_root / discovered
-        elif self._state_subdir:
-            state_directory = self._state_root / self._state_subdir
-        return state_directory / f"{stem}{suffix}"
+        return f"{stem}.state" if slot == 0 else f"{stem}.state{slot}"
+
+    def _state_directory(self) -> Path:
+        if self._state_root.is_symlink():
+            raise RuntimeError("O diretório de save-states aponta para um link.")
+        subdir = self._state_subdir
+        if subdir is None:
+            subdir = self._discover_state_subdir()
+        directory = self._state_root / subdir if subdir else self._state_root
+        if directory.is_symlink():
+            raise RuntimeError("O diretório de save-states do núcleo aponta para um link.")
+        return directory
+
+    @staticmethod
+    def _slot_signature(path: Path) -> tuple[int, int, int, int, int] | None:
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            return None
+        if stat.S_ISLNK(info.st_mode):
+            raise RuntimeError("o slot aponta para um link e foi preservado")
+        if not stat.S_ISREG(info.st_mode):
+            raise RuntimeError("O slot não é um arquivo regular.")
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+    def _has_backup(self, slot: int) -> bool:
+        path = self._backup_path(slot)
+        if path.parent.is_symlink():
+            return False
+        try:
+            signature = self._slot_signature(path)
+        except (OSError, RuntimeError):
+            return False
+        return bool(signature and signature[2])
 
     def _backup_path(self, slot: int) -> Path:
         stem = self._content_path.name.rsplit(".", 1)[0]
@@ -610,51 +934,101 @@ class RetroArchSessionPeripheral:
             except (OSError, TypeError, ValueError, json.JSONDecodeError):
                 continue
             if -1 <= slot <= 999:
-                self._state_subdir = candidate.parent.name
+                self._state_subdir = "" if candidate.parent == root else candidate.parent.name
                 # RetroArch's -1 means its automatic slot. The next PLUS
                 # command selects slot 0, so retain it until selection.
                 return slot
         return 0
 
-    def _discover_state_subdir(self, stem: str) -> str | None:
+    def _discover_state_subdir(self) -> str | None:
         """Find an existing per-core directory without traversing user data."""
 
-        try:
-            entries = sorted(self._state_root.iterdir())
-        except OSError:
+        if not self._state_root.exists():
             return None
-        prefix = f"{stem}.state"
-        for entry in entries:
-            if entry.is_symlink() or not entry.is_dir():
+        names = {self._state_filename(slot) for slot in range(MAX_SLOT + 1)}
+        found: str | None = None
+        directories = [self._state_root]
+        directories.extend(
+            entry
+            for entry in self._state_root.iterdir()
+            if entry.name != ".backups" and not entry.is_symlink() and entry.is_dir()
+        )
+        for directory in directories:
+            if not any(
+                path.name in names and not path.is_symlink() and path.is_file()
+                for path in directory.iterdir()
+            ):
                 continue
-            try:
-                matches = [
-                    path
-                    for path in entry.iterdir()
-                    if path.name == stem or path.name.startswith(prefix)
-                ]
-            except OSError:
-                continue
-            if any(path.is_file() and not path.is_symlink() for path in matches):
-                return entry.name
-        return None
+            if found is not None:
+                raise RuntimeError(
+                    "Há mais de um diretório de saves para este jogo. Confira o núcleo da sessão."
+                )
+            found = "" if directory == self._state_root else directory.name
+        return found
+
+    def _wait_for_command_poll(self, deadline: float) -> None:
+        response_deadline = min(deadline, time.monotonic() + 1.25)
+        while (remaining := response_deadline - time.monotonic()) > 0:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection:
+                connection.settimeout(min(0.4, remaining))
+                connection.connect(("127.0.0.1", self._command_port))
+                try:
+                    connection.sendall(b"VERSION")
+                    reply = connection.recv(128)
+                except (TimeoutError, ConnectionRefusedError):
+                    self._sleep(min(STATE_COMMAND_SETTLE_SECONDS, remaining))
+                    continue
+            if re.fullmatch(rb"[0-9][0-9A-Za-z.+_-]*\s*", reply):
+                return
+            raise RuntimeError("O RetroArch devolveu uma resposta inválida ao selecionar o slot.")
+        raise RuntimeError("O RetroArch ainda não respondeu ao canal de comandos.")
 
     def _select_state_slot(self, slot: int) -> None:
-        if self._state_slot == -1:
-            step = "STATE_SLOT_PLUS"
-            distance = slot + 1
-        else:
-            step = "STATE_SLOT_PLUS" if slot > self._state_slot else "STATE_SLOT_MINUS"
-            distance = abs(slot - self._state_slot)
+        current = self._state_slot
+        if current is None:
+            raise RuntimeError("Slot atual incerto. Reabra o jogo antes de gravar.")
+        step = "STATE_SLOT_PLUS" if slot > current else "STATE_SLOT_MINUS"
+        distance = abs(slot - current)
+        if self._slot_sync:
+            self._wait_for_command_poll(time.monotonic() + STATE_SLOT_SELECTION_SECONDS)
         for _ in range(distance):
+            # RetroArch drains queued datagrams in one input poll. Make the
+            # previous hotkey fall before sending another edge of the same key.
+            # Each step gets its own window: one shared budget expires before
+            # slots 7 and 8 when every poll waits on the command channel.
+            self._state_slot = None
             self._send_command(step)
+            if self._slot_sync:
+                step_deadline = time.monotonic() + STATE_SLOT_SELECTION_SECONDS
+                self._wait_for_command_poll(step_deadline)
+                self._sleep(STATE_COMMAND_SETTLE_SECONDS)
+                self._wait_for_command_poll(step_deadline)
         self._state_slot = slot
 
     def _send_command(self, command: str) -> None:
         """Serialize UDP commands so RetroArch cannot drop slot transitions."""
 
+        self._record_command(command)
         self._send(command)
         self._sleep(STATE_COMMAND_SETTLE_SECONDS)
+
+    def _record_command(self, command: str) -> None:
+        path = self._command_log
+        if path is None:
+            return
+        parent = path.parent
+        try:
+            if parent.is_symlink() or path.is_symlink() or not parent.is_dir():
+                return
+            payload = json.dumps(
+                {"command": command, "cursor": self._state_slot},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(payload + "\n")
+        except OSError:
+            return
 
     @staticmethod
     def _require_slot(slot: int) -> None:
@@ -678,4 +1052,5 @@ __all__ = [
     "cleanup_retroarch_session_artifacts",
     "default_retroarch_runtime_log_root",
     "prepare_retroarch_session_config",
+    "retroarch_session_udp_log",
 ]
