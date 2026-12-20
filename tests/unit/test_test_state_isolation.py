@@ -1114,3 +1114,17 @@ def test_cast_engine_tests_restore_the_callers_signal_handlers() -> None:
         [sys.executable, "-c", code], cwd=project, capture_output=True, text=True, timeout=30
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
+
+
+def test_runner_handles_inherited_ignored_interrupt(monkeypatch: pytest.MonkeyPatch) -> None:
+    def check_handler(argv: list[str]) -> int:
+        assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+        return 0
+
+    monkeypatch.setattr(run_tests_isolated, "run_pytest", check_handler)
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        assert run_tests_isolated.main([]) == 0
+        assert signal.getsignal(signal.SIGINT) == signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGINT, previous)

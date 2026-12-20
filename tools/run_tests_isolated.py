@@ -570,11 +570,15 @@ def run_pytest(args: Sequence[str], *, environ: Mapping[str, str] | None = None)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    # A background shell can leave SIGINT ignored across exec. The CLI
+    # still owns its cancellation path, including child reaping and XDG checks.
+    interrupt = signal.signal(signal.SIGINT, signal.default_int_handler)
     previous = signal.signal(signal.SIGTERM, _terminate_requested)
     try:
         return run_pytest(sys.argv[1:] if argv is None else argv)
     finally:
         signal.signal(signal.SIGTERM, previous)
+        signal.signal(signal.SIGINT, interrupt)
 
 
 if __name__ == "__main__":
