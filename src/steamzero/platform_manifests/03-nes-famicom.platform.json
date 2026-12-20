@@ -194,7 +194,7 @@
       "id": "hdPacks",
       "label": "HD packs",
       "state": "planned",
-      "detail": "Pacotes HD do Mesen por jogo."
+      "detail": "A seleção no lançamento está disponível nos detalhes de cartuchos soltos e arquivos ZIP ou 7z com um único cartucho. A comparação durante a sessão está em desenvolvimento."
     }
   ]
 }
