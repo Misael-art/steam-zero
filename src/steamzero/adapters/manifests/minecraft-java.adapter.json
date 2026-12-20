@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "minecraft-java",
+  "kind": "frontend",
+  "presentation": {
+    "displayName": "Minecraft Java Edition",
+    "iconAsset": "../assets/edition-java.svg"
+  },
+  "platforms": ["minecraft-java"],
+  "capabilities": ["detect", "status", "install", "update", "verify", "repair", "uninstall"],
+  "sources": [
+    {
+      "type": "flatpak",
+      "version": "52f498f5687bd7389e6b935baf58c919f4f7bb7b3255910d1ee2125c5fbacc92",
+      "priority": 1,
+      "ref": "org.prismlauncher.PrismLauncher",
+      "remote": "flathub"
+    }
+  ],
+  "license": "GPL-3.0-only",
+  "upstream": "https://prismlauncher.org/",
+  "verify": {
+    "smokeTest": ["--help"],
+    "smokeMatch": "--launch.*|--profile.*",
+    "environment": {"QT_QPA_PLATFORM": "offscreen"}
+  },
+  "notes": "Este componente instala somente o Prism Launcher. O jogo e a conta são obtidos pelo fluxo do provedor."
+}

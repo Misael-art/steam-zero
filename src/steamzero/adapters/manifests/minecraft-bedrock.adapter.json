@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "minecraft-bedrock",
+  "kind": "frontend",
+  "presentation": {
+    "displayName": "Minecraft Bedrock Edition",
+    "iconAsset": "../assets/edition-bedrock.svg"
+  },
+  "platforms": ["minecraft-bedrock"],
+  "capabilities": ["detect", "status", "install", "update", "verify", "repair", "uninstall"],
+  "sources": [
+    {
+      "type": "flatpak",
+      "version": "9aed27dcc365dbf250846ac3d97d4b930dab19c40c4cb1351f312b574d3ccaa1",
+      "priority": 1,
+      "ref": "io.mrarm.mcpelauncher",
+      "remote": "flathub"
+    }
+  ],
+  "license": "GPL-3.0-or-later",
+  "upstream": "https://minecraft-linux.github.io/",
+  "verify": {
+    "smokeTest": ["--help"],
+    "smokeMatch": "^Minecraft Linux Launcher UI\\r?$",
+    "environment": {"QT_QPA_PLATFORM": "offscreen"}
+  },
+  "notes": "Launcher comunitário para a edição Android. O jogo requer a licença do Google Play e uma versão compatível com o runtime."
+}
