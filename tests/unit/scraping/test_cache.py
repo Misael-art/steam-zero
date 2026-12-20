@@ -296,3 +296,45 @@ def test_cache_never_persists_credentials_or_api_urls(cache: ScrapingCache) -> N
         columns = {row[1] for row in connection.execute("PRAGMA table_info(scraping_media)")}
     assert "payload" not in columns
     assert "data" not in columns
+
+
+@pytest.mark.parametrize(
+    ("code", "failures"),
+    [(sqlite3.SQLITE_BUSY, 1), (sqlite3.SQLITE_LOCKED, 20), (sqlite3.SQLITE_READONLY, 1)],
+)
+def test_wal_contention_preserves_sqlite_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, failures: int
+) -> None:
+    from steamzero.adapters.scraping import cache as module
+
+    attempts = []
+    waits = []
+    original_connect = sqlite3.connect
+
+    class Contended(sqlite3.Connection):
+        def execute(self, sql, *args):
+            if sql == "PRAGMA journal_mode=WAL":
+                attempts.append(sql)
+                if len(attempts) <= failures:
+                    error = sqlite3.OperationalError("WAL unavailable")
+                    error.sqlite_errorcode = code
+                    raise error
+            return super().execute(sql, *args)
+
+    def connect(*args, **kwargs):
+        return original_connect(*args, factory=Contended, **kwargs)
+
+    monkeypatch.setattr(module.sqlite3, "connect", connect)
+    monkeypatch.setattr(module.time, "sleep", waits.append)
+    path = tmp_path / "locked.db"
+    if failures == 20 or code == sqlite3.SQLITE_READONLY:
+        with pytest.raises(sqlite3.OperationalError, match="WAL unavailable") as caught:
+            ScrapingCache(path)
+        assert caught.value.sqlite_errorcode == code
+        assert len(attempts) == failures
+        assert waits == [0.05] * (failures - 1)
+    else:
+        with ScrapingCache(path) as cache:
+            assert cache.get_cached("missing", "boxart", "test") is None
+        assert len(attempts) == 2
+        assert waits == [0.05]

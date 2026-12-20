@@ -77,15 +77,16 @@ class ScrapingCache:
         # A troca para WAL exige lock exclusivo e não espera busy handler;
         # em abertura concorrente do mesmo arquivo (processos paralelos) a
         # primeira conexão vence e as demais esperam em retry limitado.
-        for _attempt in range(20):
+        for attempt in range(1, 21):
             try:
                 self._conn.execute("PRAGMA journal_mode=WAL")
                 break
-            except sqlite3.OperationalError:
+            except sqlite3.OperationalError as error:
+                code = getattr(error, "sqlite_errorcode", 0) & 0xFF
+                if attempt == 20 or code not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                    self.close()
+                    raise
                 time.sleep(0.05)
-        else:
-            raise
-        self._conn.execute("PRAGMA synchronous=NORMAL")
         self._conn.execute("PRAGMA synchronous=NORMAL")
         self._ensure_schema()
 
