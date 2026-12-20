@@ -323,28 +323,7 @@ jobs:
         # defeito no código.
         run: |
           cat /opt/steamzero-visual/environment.txt
-          python - <<'CHECK'
-          import json, pathlib, sys
-          lock = json.loads(pathlib.Path("ci/qml-visual/environment.lock.json").read_text())
-          actual = pathlib.Path("/opt/steamzero-visual/environment.txt").read_text()
-          problems = [
-              f"{label}: esperado {expected!r}"
-              for label, expected in (
-                  ("qml", lock["qt"]["runtimeVersion"]),
-                  ("qmlSha256", lock["qt"]["qmlSha256"]),
-                  ("qt6-declarative", lock["qt"]["qt6Declarative"]),
-                  ("fontconfig", lock["textStack"]["fontconfig"]),
-                  ("freetype2", lock["textStack"]["freetype2"]),
-                  ("harfbuzz", lock["textStack"]["harfbuzz"]),
-              )
-              if expected not in actual
-          ]
-          if problems:
-              print("QML-VISUAL-ENVIRONMENT-001: ambiente diverge de environment.lock.json")
-              print("\n".join(problems))
-              sys.exit(1)
-          print("ambiente confere com o lock")
-          CHECK
+          python tools/check_qml_environment.py /opt/steamzero-visual/environment.txt
       - name: Dependências verificadas por hash
         # Container efêmero: instalar no python do sistema é seguro aqui, e o
         # Manjaro não traz `ensurepip` para criar venv.
