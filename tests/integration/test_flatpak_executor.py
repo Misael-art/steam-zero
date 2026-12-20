@@ -166,6 +166,40 @@ def test_cli_smoke_sets_manifest_environment_before_the_flatpak_ref() -> None:
     ]
 
 
+def test_packaged_bedrock_smoke_verifies_the_launchers_help() -> None:
+    adapter = AdapterRegistry.bundled().get("minecraft-bedrock")
+    ref = adapter.preferred_source("flatpak").ref
+    assert ref is not None
+    description = "Minecraft Linux Launcher UI"
+    exit_code = 0
+
+    def runner(argv: Sequence[str], timeout: float) -> CommandResult:
+        assert tuple(argv[-2:]) == (ref, "--help")
+        assert "--env=QT_QPA_PLATFORM=offscreen" in argv
+        assert timeout == flatpak_module._SMOKE_TIMEOUT
+        stdout = f"Usage: mcpelauncher-ui-qt [options] file\n{description}\n"
+        return CommandResult(exit_code, stdout)
+
+    def smoke() -> None:
+        FlatpakCLI(runner=runner).smoke(
+            ref,
+            adapter.verify_smoke_test,
+            adapter.verify_environment,
+            adapter.verify_smoke_exit_codes,
+            adapter.verify_smoke_match,
+            adapter.verify_smoke_mode,
+        )
+
+    smoke()
+    description = "Minecraft Linux Launcher Error Helper"
+    with pytest.raises(SteamZeroError, match="falha ao smoke test"):
+        smoke()
+    description = "Minecraft Linux Launcher UI"
+    exit_code = 1
+    with pytest.raises(SteamZeroError, match="falha ao smoke test"):
+        smoke()
+
+
 def test_daemon_runs_flatpak_in_a_clean_user_service(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -601,6 +635,36 @@ def test_smoke_failure_rolls_back_automatically(store: state.StateStore) -> None
     assert saved_plan["status"] == "aborted"
 
 
+@pytest.mark.parametrize("already_installed", [False, True])
+@pytest.mark.parametrize("external_removal", [False, True])
+def test_smoke_does_not_confirm_a_deployment_changed_by_another_flatpak_operation(
+    store: state.StateStore, already_installed: bool, external_removal: bool
+) -> None:
+    before = FlatpakState(True, REF, "flathub", PREVIOUS) if already_installed else None
+    external = (
+        FlatpakState(False, REF)
+        if external_removal
+        else FlatpakState(True, REF, "flathub", "c" * 64)
+    )
+
+    class ChangedDuringSmoke(FakeFlatpak):
+        def smoke(self, *args, **kwargs):
+            super().smoke(*args, **kwargs)
+            self.current = external
+
+    flatpak = ChangedDuringSmoke(before)
+    service = executor(store, flatpak)
+    plan = service.plan_install("demo-flatpak")
+    with pytest.raises(SteamZeroError) as error:
+        service.apply(plan.plan_id, plan.confirm_token)
+
+    assert error.value.code == "E-TX-STALE-PLAN"
+    assert flatpak.current == external
+    assert flatpak.calls[-1][0] == "smoke"
+    assert store.get_component("demo-flatpak") is None
+    assert service.recover_plan(plan.plan_id) == "aborted"
+
+
 @pytest.mark.fi
 @pytest.mark.rt
 def test_power_loss_after_deploy_is_recovered_to_snapshot(store: state.StateStore) -> None:
@@ -654,6 +718,18 @@ def test_power_loss_after_flatpak_commit_rolls_plan_forward(
     recovered_status = executor(store, flatpak).recover_plan(plan.plan_id)
     assert recovered_status == "applied"
     assert flatpak.current.commit == TARGET
+
+
+def test_recovery_preserves_a_live_plan_before_its_operation_is_written(
+    store: state.StateStore,
+) -> None:
+    flatpak = FakeFlatpak()
+    service = executor(store, flatpak)
+    plan = service.plan_install("demo-flatpak")
+    with flatpak_module.ResourceLock(f"flatpak:user:{REF}", job_id=plan.plan_id):
+        assert service.recover_plan(plan.plan_id) == "pending"
+        assert service._load_plan(plan.plan_id).status == "pending"
+    assert service.apply(plan.plan_id, plan.confirm_token).status == "ok"
 
 
 def test_recover_terminalizes_expired_legacy_plan_without_operation(

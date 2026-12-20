@@ -42,6 +42,17 @@ def test_status_parses_machine_columns() -> None:
     assert runner.calls[1][0] == ("flatpak", "info", "--user", "--show-commit", REF)
 
 
+def test_snapshot_reuses_inventory_only_within_the_same_scope() -> None:
+    runner = FakeRunner([CommandResult(0, ""), CommandResult(0, "")])
+    cli = FlatpakCLI(runner=runner, snapshot=True)
+
+    for ref in (REF, "org.example.Other"):
+        assert not cli.status(ref).installed
+        assert not cli.system_status(ref).installed
+
+    assert [argv[2] for argv, _ in runner.calls] == ["--user", "--system"]
+
+
 def test_mutations_are_user_scoped_noninteractive_and_fixed_argv() -> None:
     runner = FakeRunner([CommandResult(0, "")] * 4)
     cli = FlatpakCLI(runner=runner)

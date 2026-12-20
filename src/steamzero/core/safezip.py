@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import stat
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO
@@ -102,3 +103,49 @@ def extract_safe(
             "E-CONTENT-UNSAFE-ARCHIVE", detail=f"razão de expansão > {limits.max_ratio}"
         )
     return extracted
+
+
+def extract_runtime_tree(
+    archive: IO[bytes],
+    stage: Path,
+    *,
+    limits: SafeZipLimits,
+    check_cancel: Callable[[], None],
+    executable: str,
+) -> None:
+    """Stream a runtime ZIP into the caller's empty private staging directory."""
+    with zipfile.ZipFile(archive) as bundle:
+        entries = bundle.infolist()
+        if len(entries) > limits.max_entries:
+            raise SteamZeroError("E-CONTENT-UNSAFE-ARCHIVE", detail="entradas demais no runtime")
+        seen: set[Path] = set()
+        total = 0
+        for entry in entries:
+            check_cancel()
+            relative = fs.validate_relative_entry(entry.filename.rstrip("/"))
+            target = stage / relative
+            kind = stat.S_IFMT(entry.external_attr >> 16)
+            if target in seen or kind not in {0, stat.S_IFREG, stat.S_IFDIR}:
+                raise SteamZeroError(
+                    "E-CONTENT-UNSAFE-PATH", detail=f"entrada de runtime inválida: {relative}"
+                )
+            if len(relative.parts) > limits.max_depth:
+                raise SteamZeroError("E-CONTENT-UNSAFE-ARCHIVE", detail="diretório muito profundo")
+            seen.add(target)
+            if entry.is_dir():
+                fs.ensure_dir(target, mode=0o700)
+                continue
+            allowed = min(limits.max_entry_bytes, limits.max_total_bytes - total)
+            if (
+                entry.file_size > allowed
+                or entry.file_size > limits.max_ratio * entry.compress_size
+            ):
+                raise SteamZeroError("E-CONTENT-UNSAFE-ARCHIVE", detail="runtime excede limites")
+            with bundle.open(entry) as source:
+                total += fs.write_stream_atomic(
+                    target,
+                    source,
+                    max_bytes=allowed,
+                    mode=0o500 if str(relative) == executable else 0o400,
+                )
+        check_cancel()

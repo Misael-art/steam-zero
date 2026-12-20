@@ -17,7 +17,7 @@ _FALLBACK_ROOT = Path("/tmp")  # noqa: S108 - raiz curta Linux validada antes do
 _SOCKET_NAME = "core.sock"
 
 
-def safe_socket_path() -> Path:
+def safe_socket_path(name: str = _SOCKET_NAME) -> Path:
     """Retorna o mesmo caminho bindável e seguro para cliente e servidor.
 
     O layout XDG normal permanece inalterado (inclusive para socket activation
@@ -25,8 +25,10 @@ def safe_socket_path() -> Path:
     ausente de uma sessão sem ``XDG_RUNTIME_DIR`` — usam um diretório curto,
     determinístico e privado ao UID sob ``/tmp``.
     """
+    if Path(name).name != name or not name.endswith(".sock") or len(name) > 24:
+        raise ValueError("nome de socket local inválido")
     runtime = paths.runtime_dir()
-    socket_path = runtime / _SOCKET_NAME
+    socket_path = runtime / name
     explicit_runtime = bool(os.environ.get("XDG_RUNTIME_DIR"))
     try:
         _validate_xdg_root(runtime.parent)
@@ -39,7 +41,7 @@ def safe_socket_path() -> Path:
             socket_path = _fallback_socket_path(socket_path)
         else:
             runtime = fs.ensure_private_child(runtime.parent, runtime.name)
-            socket_path = runtime / _SOCKET_NAME
+            socket_path = runtime / name
     _validate_existing_socket(socket_path)
     return socket_path
 
@@ -67,7 +69,7 @@ def _fallback_socket_path(original: Path) -> Path:
         uid=uid,
         mode=0o700,
     )
-    path = directory / _SOCKET_NAME
+    path = directory / original.name
     if len(os.fsencode(path)) > _AF_UNIX_PATH_MAX:
         raise RuntimeError("fallback AF_UNIX excede sun_path")
     return path

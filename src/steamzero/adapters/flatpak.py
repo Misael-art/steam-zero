@@ -15,10 +15,12 @@ import os
 import re
 import secrets
 import shutil
+import stat
 import subprocess
+import tempfile
 import time
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from contextvars import ContextVar
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
@@ -29,7 +31,7 @@ from jsonschema import ValidationError
 
 from steamzero.adapters.registry import AdapterManifest, AdapterRegistry, AdapterSource
 from steamzero.api import contracts
-from steamzero.core import fs, ids, paths
+from steamzero.core import crypto, fs, ids, paths
 from steamzero.core.errors import SteamZeroError
 from steamzero.core.lock import ResourceLock
 from steamzero.core.state import StateStore
@@ -48,9 +50,28 @@ _SMOKE_TIMEOUT = 90.0
 # 2026-08-11). 60 s dá margem sem mascarar repo quebrado (erro real vira
 # rc != 0, não timeout).
 _STATUS_TIMEOUT = 60.0
+_RESOLVE_TIMEOUT = 30.0
+_TRANSFER_TIMEOUT = 1800.0
+_TRANSFER_RETRY_DELAYS = (2.0, 8.0)
+_TRANSIENT_FETCH_ERROR = re.compile(
+    r"(?:While fetching https?://[^\s]+:\s+"
+    r"(?:\[(?:5|6|7|18|28|52|55|56)\]|Server returned HTTP (?:502|503|504)\b)"
+    r"|Unable to load summary from remote [\w.-]+:\s+"
+    r"(?:Server returned status (?:502|503|504)\b|Could not resolve host\b|"
+    r"Couldn't connect to server\b|Timeout was reached\b))"
+)
 _REMOTE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _PLAN_SCHEMA = "component-plan-v1.schema.json"
 _DEFAULT_TTL_S = 3600
+_UNSETTLED_OPERATIONS = frozenset({"applying", "rolling-back", "recovery-required"})
+_MINECRAFT_OSTREE_ROLLBACK = {
+    "minecraft-java": "org.prismlauncher.PrismLauncher",
+    "minecraft-bedrock": "io.mrarm.mcpelauncher",
+}
+
+
+class _FlatpakDeploymentConflict(SteamZeroError):
+    """A transfer must leave a newly observed deployment untouched."""
 
 
 @dataclass(frozen=True)
@@ -69,6 +90,7 @@ CancelCheck = Callable[[], None]
 class _FlatpakOperationObserver:
     progress: StageProgress
     cancel_check: CancelCheck
+    retry_downloads: bool = False
 
 
 _FLATPAK_OPERATION_OBSERVER: ContextVar[_FlatpakOperationObserver | None] = ContextVar(
@@ -78,10 +100,12 @@ _FLATPAK_OPERATION_OBSERVER: ContextVar[_FlatpakOperationObserver | None] = Cont
 
 @contextmanager
 def flatpak_operation_observer(
-    *, progress: StageProgress, cancel_check: CancelCheck
+    *, progress: StageProgress, cancel_check: CancelCheck, retry_downloads: bool = False
 ) -> Iterator[None]:
     """Liga etapas e cancelamento do job à operação Flatpak desta thread."""
-    token = _FLATPAK_OPERATION_OBSERVER.set(_FlatpakOperationObserver(progress, cancel_check))
+    token = _FLATPAK_OPERATION_OBSERVER.set(
+        _FlatpakOperationObserver(progress, cancel_check, retry_downloads)
+    )
     try:
         yield
     finally:
@@ -94,6 +118,11 @@ def report_flatpak_stage(stage: str, *, current: int, total: int) -> None:
         return
     observer.cancel_check()
     observer.progress(stage, current, total)
+
+
+def _transfer_interrupted(result: CommandResult) -> bool:
+    final_error = result.stderr[-8192:].strip().rsplit("\n", 1)[-1]
+    return result.returncode == 1 and _TRANSIENT_FETCH_ERROR.search(final_error) is not None
 
 
 def _stop_flatpak_process(process: subprocess.Popen[str]) -> tuple[str, str]:
@@ -116,14 +145,18 @@ def run_flatpak_command(argv: Sequence[str], timeout: float) -> CommandResult:
     """
     if not argv or argv[0] != "flatpak":
         return CommandResult(127, "", "comando Flatpak inválido")
-    executable = shutil.which("flatpak")
+    return _run_flatpak_tool(argv, timeout)
+
+
+def _run_flatpak_tool(argv: Sequence[str], timeout: float) -> CommandResult:
+    executable = shutil.which(argv[0])
     if executable is None:
-        return CommandResult(127, "", "flatpak não encontrado")
+        return CommandResult(127, "", f"{argv[0]} não encontrado")
     observer = _FLATPAK_OPERATION_OBSERVER.get()
     if observer is not None:
         observer.cancel_check()
     command: list[str] = [executable, *argv[1:]]
-    if os.environ.get("STEAMZERO_CLASS") == "daemon":
+    if argv[0] == "flatpak" and os.environ.get("STEAMZERO_CLASS") == "daemon":
         # Fora do mount namespace endurecido do daemon: o sandbox Bubblewrap do
         # Flatpak monta uma procfs própria que o kernel recusa sob a unit
         # protegida. O serviço transitório do user manager executa limpo.
@@ -231,22 +264,46 @@ class FlatpakPort(Protocol):
 class FlatpakCLI:
     """Porta real para a instalação Flatpak do usuário atual."""
 
-    def __init__(self, *, runner: Runner = run_flatpak_command) -> None:
+    def __init__(
+        self,
+        *,
+        runner: Runner = run_flatpak_command,
+        snapshot: bool = False,
+        rollback_runner: Runner | None = None,
+    ) -> None:
         self._runner = runner
+        self._list_snapshot: dict[str, str] | None = {} if snapshot else None
+        self._rollback_runner = (
+            _run_flatpak_tool
+            if rollback_runner is None and runner is run_flatpak_command
+            else rollback_runner
+        )
 
     def status(self, ref: str) -> FlatpakState:
+        return self._status_at(ref, "--user")
+
+    def system_status(self, ref: str) -> FlatpakState:
+        return self._status_at(ref, "--system")
+
+    def _status_at(self, ref: str, installation: str) -> FlatpakState:
         _require_ref(ref)
-        result = self._runner(
-            ("flatpak", "list", "--user", "--app", "--columns=application,origin"),
-            _STATUS_TIMEOUT,
-        )
-        _require_command(result, "listar instalações Flatpak")
-        for line in result.stdout.splitlines():
+        snapshot = self._list_snapshot
+        stdout = snapshot.get(installation) if snapshot is not None else None
+        if stdout is None:
+            result = self._runner(
+                ("flatpak", "list", installation, "--app", "--columns=application,origin"),
+                _STATUS_TIMEOUT,
+            )
+            _require_command(result, "listar instalações Flatpak")
+            stdout = result.stdout
+            if snapshot is not None:
+                snapshot[installation] = stdout
+        for line in stdout.splitlines():
             columns = line.split("\t")
             if len(columns) >= 2 and columns[0].strip() == ref:
                 origin = columns[1].strip()
                 info = self._runner(
-                    ("flatpak", "info", "--user", "--show-commit", ref),
+                    ("flatpak", "info", installation, "--show-commit", ref),
                     _STATUS_TIMEOUT,
                 )
                 _require_command(info, f"ler commit Flatpak de {ref}")
@@ -263,7 +320,8 @@ class FlatpakCLI:
         _require_remote(remote)
         _require_ref(ref)
         _require_commit(commit)
-        result = self._runner(
+        report_flatpak_stage("resolving-source", current=0, total=1)
+        result = self._run_network_command(
             (
                 "flatpak",
                 "remote-info",
@@ -274,8 +332,14 @@ class FlatpakCLI:
                 remote,
                 ref,
             ),
-            30.0,
+            timeout=_RESOLVE_TIMEOUT,
+            retry_stage="resolving-source",
         )
+        if _transfer_interrupted(result) or result.returncode == 124:
+            raise SteamZeroError(
+                "E-NET-TIMEOUT" if result.returncode == 124 else "E-NET-OFFLINE",
+                detail=f"o repositório não respondeu ao confirmar o commit de {ref}",
+            )
         if result.returncode != 0:
             current = self._runner(
                 (
@@ -287,7 +351,7 @@ class FlatpakCLI:
                     remote,
                     ref,
                 ),
-                30.0,
+                _RESOLVE_TIMEOUT,
             )
             current_commit = current.stdout.strip()
             current_detail = (
@@ -312,19 +376,8 @@ class FlatpakCLI:
     def install(self, remote: str, ref: str) -> None:
         _require_remote(remote)
         _require_ref(ref)
-        # Inspect all installations before creating a user deployment. Update
-        # and removal still operate only on the managed user deployment.
-        installed = self._runner(
-            ("flatpak", "list", "--app", "--columns=application"),
-            _STATUS_TIMEOUT,
-        )
-        _require_command(installed, "conferir instalações Flatpak existentes")
-        if ref in {line.strip() for line in installed.stdout.splitlines()}:
-            raise SteamZeroError(
-                "E-COMPONENT-DEGRADED",
-                detail=f"{ref} já está instalado. Nenhum segundo deployment foi criado.",
-            )
-        result = self._runner(
+        self._require_missing_deployment(ref)
+        result = self._run_network_command(
             (
                 "flatpak",
                 "install",
@@ -336,14 +389,37 @@ class FlatpakCLI:
                 remote,
                 ref,
             ),
-            1800.0,
+            recheck=lambda: self._require_missing_deployment(ref),
         )
-        _require_command(result, f"instalar {ref}")
+        _require_command(result, f"instalar {ref}", transfer=True)
+
+    def _require_missing_deployment(self, ref: str) -> None:
+        # Inspect all installations before creating a user deployment. Update
+        # and removal still operate only on the managed user deployment.
+        installed = self._runner(
+            ("flatpak", "list", "--app", "--columns=application"),
+            _STATUS_TIMEOUT,
+        )
+        _require_command(installed, "conferir instalações Flatpak existentes")
+        if ref in {line.strip() for line in installed.stdout.splitlines()}:
+            raise _FlatpakDeploymentConflict(
+                "E-COMPONENT-DEGRADED",
+                detail=f"{ref} já está instalado. Nenhum segundo deployment foi criado.",
+            )
 
     def deploy(self, ref: str, commit: str) -> None:
         _require_ref(ref)
         _require_commit(commit)
-        result = self._runner(
+        observer = _FLATPAK_OPERATION_OBSERVER.get()
+        before = self.status(ref) if observer is not None and observer.retry_downloads else None
+
+        def recheck() -> None:
+            if self.status(ref) != before:
+                raise _FlatpakDeploymentConflict(
+                    "E-TX-STALE-PLAN", detail=f"deployment mudou durante a transferência de {ref}"
+                )
+
+        result = self._run_network_command(
             (
                 "flatpak",
                 "update",
@@ -355,9 +431,41 @@ class FlatpakCLI:
                 f"--commit={commit}",
                 ref,
             ),
-            1800.0,
+            recheck=recheck,
         )
-        _require_command(result, f"implantar commit de {ref}")
+        _require_command(result, f"implantar commit de {ref}", transfer=True)
+
+    def _run_network_command(
+        self,
+        argv: tuple[str, ...],
+        *,
+        timeout: float = _TRANSFER_TIMEOUT,
+        recheck: Callable[[], None] | None = None,
+        retry_stage: str = "retrying-download",
+    ) -> CommandResult:
+        observer = _FLATPAK_OPERATION_OBSERVER.get()
+        deadline = time.monotonic() + timeout
+        result = self._runner(argv, timeout)
+        if observer is None or not observer.retry_downloads:
+            return result
+        for attempt, delay in enumerate(_TRANSFER_RETRY_DELAYS, 1):
+            if not _transfer_interrupted(result) or time.monotonic() + delay >= deadline:
+                break
+            report_flatpak_stage(
+                "waiting-network", current=attempt, total=len(_TRANSFER_RETRY_DELAYS)
+            )
+            retry_at = time.monotonic() + delay
+            while (remaining := retry_at - time.monotonic()) > 0:
+                observer.cancel_check()
+                time.sleep(min(0.25, remaining))
+            observer.cancel_check()
+            if recheck is not None:
+                recheck()
+            if (remaining := deadline - time.monotonic()) <= 0:
+                break
+            report_flatpak_stage(retry_stage, current=attempt, total=len(_TRANSFER_RETRY_DELAYS))
+            result = self._runner(argv, remaining)
+        return result
 
     def uninstall(self, ref: str) -> None:
         _require_ref(ref)
@@ -375,6 +483,263 @@ class FlatpakCLI:
             1800.0,
         )
         _require_command(result, f"remover deployment de {ref}")
+
+    def capture_rollback_bundle(self, operation: FlatpakOperation) -> None:
+        runner = self._rollback_runner
+        before = operation.before
+        if runner is None or before.origin is None or before.commit is None:
+            return
+        full_ref = self._rollback_info("--show-ref", operation.ref)
+        parts = full_ref.split("/")
+        location = Path(self._rollback_info("--show-location", operation.ref))
+        if (
+            len(parts) != 4
+            or parts[:2] != ["app", operation.ref]
+            or any(not re.fullmatch(r"[A-Za-z0-9_.-]+", part) for part in parts[2:])
+            or not location.is_absolute()
+            or tuple(location.parts[-5:-1]) != tuple(parts)
+            or not location.name.startswith(before.commit)
+        ):
+            raise SteamZeroError("E-STATE-INTEGRITY", detail="deployment anterior Flatpak inválido")
+        repo = location.parents[4] / "repo"
+        remote_url = self._rollback_origin_url(before.origin)
+        destination = _rollback_bundle_path(operation)
+        fs.ensure_private_child(destination.parent.parent, destination.parent.name)
+        with tempfile.TemporaryDirectory(
+            prefix=f".{operation.operation_id}-", dir=destination.parent
+        ) as work:
+            scratch = Path(work)
+            staged = fs.ensure_private_child(scratch, "package")
+            local_snapshot = (
+                _MINECRAFT_OSTREE_ROLLBACK.get(operation.adapter_id) == operation.ref
+                and before.origin == "flathub"
+                and repo == self._user_repo()
+            )
+            if local_snapshot:
+                self._capture_ostree_rollback(staged, repo, full_ref, operation, remote_url)
+                fs.publish_tree(staged, destination)
+                return
+            staging_repo = f"--repo={scratch / 'repo'}"
+            bundle = staged / "previous.flatpak"
+            for command in (
+                ("ostree", staging_repo, "init", "--mode=bare-user-only"),
+                ("ostree", staging_repo, "pull-local", str(repo), before.commit),
+                ("ostree", staging_repo, "refs", f"--create={full_ref}", before.commit),
+                (
+                    "flatpak",
+                    "build-bundle",
+                    f"--arch={parts[2]}",
+                    f"--repo-url={remote_url}",
+                    "--",
+                    str(scratch / "repo"),
+                    str(bundle),
+                    operation.ref,
+                    parts[3],
+                ),
+            ):
+                _require_command(runner(command, _TRANSFER_TIMEOUT), "preservar o commit anterior")
+            fs.set_mode(bundle, 0o600)
+            with bundle.open("rb") as stream:
+                os.fsync(stream.fileno())
+            fs.write_atomic_text(
+                staged / "manifest.json",
+                json.dumps(
+                    {
+                        "before": before.to_dict(),
+                        "url": remote_url,
+                        "sha256": crypto.digest_file(bundle).hexdigest,
+                    }
+                ),
+            )
+            fs.publish_tree(staged, destination)
+
+    @staticmethod
+    def _user_repo() -> Path:
+        installation = os.environ.get("FLATPAK_USER_DIR")
+        if not installation:
+            data = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share")
+            installation = str(data / "flatpak")
+        return Path(installation) / "repo"
+
+    def _capture_ostree_rollback(
+        self, staged: Path, repo: Path, full_ref: str, operation: FlatpakOperation, url: str
+    ) -> None:
+        runner = self._rollback_runner
+        commit = operation.before.commit
+        if runner is None or commit is None:
+            raise SteamZeroError("E-STATE-INTEGRITY", detail="snapshot Flatpak incompleto")
+        backup = f"--repo={fs.ensure_private_child(staged, 'ostree')}"
+        for command in (
+            ("ostree", f"--repo={repo}", "show", "--gpg-verify-remote=flathub", commit),
+            ("ostree", backup, "init", "--mode=bare-user-only"),
+            ("ostree", backup, "pull-local", "--untrusted", str(repo), commit),
+            ("ostree", backup, "refs", f"--create={full_ref}", commit),
+            ("ostree", backup, "fsck"),
+        ):
+            _require_command(runner(command, _TRANSFER_TIMEOUT), "preservar o commit anterior")
+        fs.write_atomic_text(
+            staged / "manifest.json",
+            json.dumps(
+                {
+                    "before": operation.before.to_dict(),
+                    "url": url,
+                    "format": "ostree",
+                    "ref": full_ref,
+                }
+            ),
+        )
+
+    def restore_rollback_bundle(self, operation: FlatpakOperation) -> bool:
+        directory = _rollback_bundle_path(operation)
+        if not directory.exists():
+            return False
+        fs.ensure_private_child(directory.parent.parent, directory.parent.name)
+        fs.ensure_private_child(directory.parent, directory.name)
+        bundle, manifest = directory / "previous.flatpak", directory / "manifest.json"
+        try:
+            manifest_info = self._private_rollback_file(manifest)
+            if manifest_info.st_size > 4096:
+                raise ValueError("metadados de rollback excedem o limite")
+            fields = json.loads(manifest.read_text(encoding="utf-8"))
+            before = operation.before
+            if (
+                not isinstance(fields, dict)
+                or fields.get("before") != before.to_dict()
+                or before.origin is None
+                or fields.get("url") != self._rollback_origin_url(before.origin)
+            ):
+                raise ValueError("origem do snapshot divergente")
+            if fields.get("format") == "ostree":
+                return self._restore_ostree_rollback(operation, directory, fields.get("ref"))
+            self._private_rollback_file(bundle)
+            if fields.get("sha256") != crypto.digest_file(bundle).hexdigest:
+                raise ValueError("conteúdo do pacote divergente")
+        except (OSError, ValueError) as exc:
+            raise SteamZeroError(
+                "E-STATE-INTEGRITY", detail="cópia de rollback Flatpak inválida"
+            ) from exc
+        self._runner(
+            (
+                "flatpak",
+                "install",
+                "--user",
+                "--noninteractive",
+                "--assumeyes",
+                "--bundle",
+                "--or-update",
+                "--no-related",
+                "--no-pull",
+                str(bundle),
+            ),
+            _TRANSFER_TIMEOUT,
+        )
+        # Flatpak can report a no-op with exit status zero.
+        return self.status(operation.ref) == operation.before
+
+    @staticmethod
+    def _private_rollback_file(path: Path) -> os.stat_result:
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise ValueError("arquivo de rollback inseguro")
+        return info
+
+    def _restore_ostree_rollback(
+        self, operation: FlatpakOperation, directory: Path, full_ref: object
+    ) -> bool:
+        runner = self._rollback_runner
+        before = operation.before
+        if (
+            runner is None
+            or before.origin != "flathub"
+            or before.commit is None
+            or _MINECRAFT_OSTREE_ROLLBACK.get(operation.adapter_id) != operation.ref
+            or not isinstance(full_ref, str)
+            or not re.fullmatch(
+                rf"app/{re.escape(operation.ref)}/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", full_ref
+            )
+        ):
+            raise ValueError("referência OSTree de rollback inválida")
+        current = self.status(operation.ref)
+        expected = FlatpakState(True, operation.ref, operation.remote, operation.target_commit)
+        if current.installed and current not in (before, expected):
+            raise _FlatpakDeploymentConflict(
+                "E-TX-STALE-PLAN", detail="deployment mudou fora da operação de rollback"
+            )
+        if current == before:
+            return True
+        if not stat.S_ISDIR((directory / "ostree").lstat().st_mode):
+            raise ValueError("repositório OSTree de rollback inválido")
+        backup = fs.ensure_private_child(directory, "ostree")
+        repo = f"--repo={self._user_repo()}"
+        snapshot = runner(("ostree", f"--repo={backup}", "rev-parse", full_ref), _STATUS_TIMEOUT)
+        if snapshot.returncode or snapshot.stdout.strip() != before.commit:
+            raise ValueError("commit divergente na cópia OSTree")
+        _require_command(
+            runner(
+                (
+                    "ostree",
+                    repo,
+                    "pull-local",
+                    "--untrusted",
+                    "--remote=flathub",
+                    "--gpg-verify",
+                    str(backup),
+                    full_ref,
+                ),
+                _TRANSFER_TIMEOUT,
+            ),
+            "reimportar a cópia OSTree assinada",
+        )
+        local_ref = runner(("ostree", repo, "rev-parse", f"flathub:{full_ref}"), _STATUS_TIMEOUT)
+        if local_ref.returncode or local_ref.stdout.strip() != before.commit:
+            raise ValueError("referência local divergiu do commit de rollback")
+        if self.status(operation.ref) != current:
+            raise _FlatpakDeploymentConflict(
+                "E-TX-STALE-PLAN", detail="deployment mudou enquanto a cópia era reimportada"
+            )
+        options = (
+            "--user",
+            "--app",
+            "--noninteractive",
+            "--assumeyes",
+            "--no-related",
+            "--no-pull",
+        )
+        argv = (
+            ("flatpak", "update", *options, f"--commit={before.commit}", full_ref)
+            if current.installed
+            else ("flatpak", "install", *options, before.origin, full_ref)
+        )
+        _require_command(self._runner(argv, _TRANSFER_TIMEOUT), "ativar a versão anterior sem rede")
+        if self.status(operation.ref) != before:
+            raise SteamZeroError(
+                "E-TX-ROLLBACK-FAILED",
+                operation_id=operation.operation_id,
+                detail="deployment anterior não foi restaurado da cópia OSTree",
+            )
+        return True
+
+    def _rollback_info(self, option: str, ref: str) -> str:
+        result = self._runner(("flatpak", "info", "--user", option, ref), _STATUS_TIMEOUT)
+        _require_command(result, "ler o deployment anterior")
+        return result.stdout.strip()
+
+    def _rollback_origin_url(self, origin: str) -> str:
+        remotes = self._runner(
+            ("flatpak", "remotes", "--user", "--columns=name,url"), _STATUS_TIMEOUT
+        )
+        _require_command(remotes, "conferir a origem do rollback")
+        entries = [line.partition("\t") for line in remotes.stdout.splitlines()]
+        urls = [url.strip() for name, _, url in entries if name == origin]
+        if (
+            len(urls) != 1
+            or not urls[0]
+            or sum(url.strip() == urls[0] for _, _, url in entries) != 1
+        ):
+            raise SteamZeroError(
+                "E-COMPONENT-DEGRADED", detail="origem ambígua para rollback Flatpak"
+            )
+        return urls[0]
 
     def smoke(
         self,
@@ -541,6 +906,22 @@ class FlatpakOperation:
         )
 
 
+def _rollback_bundle_path(operation: FlatpakOperation) -> Path:
+    return paths.component_operations_dir() / "flatpak-rollback" / operation.operation_id
+
+
+def _discard_rollback_bundle(operation: FlatpakOperation) -> None:
+    directory = _rollback_bundle_path(operation)
+    root = directory.parent
+    if not root.is_dir():
+        return
+    with suppress(OSError):
+        fs.ensure_private_child(root.parent, root.name)
+        for owned in (directory, *root.glob(f".{operation.operation_id}-*")):
+            if owned.exists():
+                fs.remove_tree(fs.ensure_private_child(root, owned.name))
+
+
 class FlatpakExecutor:
     """Orquestra lifecycle Flatpak com rollback do deployment e recovery."""
 
@@ -594,6 +975,13 @@ class FlatpakExecutor:
                 f"{(source.version or '?')[:12]}"
             )
         return data
+
+    def deployment_pending(self, adapter_id: str) -> bool:
+        """Whether the adapter has a deployment that still needs verification or recovery."""
+        return any(
+            operation.status in _UNSETTLED_OPERATIONS
+            for operation in self._operations_matching(adapterId=adapter_id)
+        )
 
     def plan_install(self, adapter_id: str, *, ttl_s: int = _DEFAULT_TTL_S) -> FlatpakPlan:
         manifest, source = self._flatpak_source(adapter_id)
@@ -709,6 +1097,8 @@ class FlatpakExecutor:
         # de iniciar o trabalho. O plano Flatpak segue em seu namespace próprio,
         # portanto não há colisão entre os dois arquivos de plano.
         lock_owner = operation_id or ids.new_ulid()
+        if not ids.is_ulid(lock_owner):
+            raise SteamZeroError("E-TX-STALE-PLAN", detail="operationId inválido")
         with ResourceLock(f"flatpak:user:{plan.ref}", job_id=lock_owner, lease_seconds=3600):
             plan = self._load_plan(plan_id)
             self._validate_pending(plan, confirm_token)
@@ -737,6 +1127,22 @@ class FlatpakExecutor:
                 started_at=self._utc_now().isoformat(),
             )
             self._save_operation(operation)
+            if (
+                plan.action == "update"
+                and plan.adapter_id in {"minecraft-java", "minecraft-bedrock"}
+                and isinstance(self._flatpak, FlatpakCLI)
+            ):
+                try:
+                    report_flatpak_stage("protecting-rollback", current=0, total=1)
+                    self._flatpak.capture_rollback_bundle(operation)
+                    if self._flatpak.status(plan.ref) != plan.before:
+                        raise SteamZeroError(
+                            "E-TX-STALE-PLAN", detail="deployment mudou durante a cópia de rollback"
+                        )
+                except Exception as exc:
+                    self._save_operation(replace(operation, status="rolled-back", error=str(exc)))
+                    _discard_rollback_bundle(operation)
+                    raise
             try:
                 if plan.action == "uninstall":
                     report_flatpak_stage("uninstalling", current=1, total=3)
@@ -767,22 +1173,42 @@ class FlatpakExecutor:
                 self._verify_target(plan.ref, plan.remote, plan.target_commit)
                 current_stage += 1
                 report_flatpak_stage("smoke", current=current_stage, total=total)
-                self._flatpak.smoke(
-                    plan.ref,
-                    manifest.verify_smoke_test,
-                    manifest.verify_environment,
-                    manifest.verify_smoke_exit_codes,
-                    manifest.verify_smoke_match,
-                    manifest.verify_smoke_mode,
-                )
+                smoke_failure: Exception | None = None
+                try:
+                    self._flatpak.smoke(
+                        plan.ref,
+                        manifest.verify_smoke_test,
+                        manifest.verify_environment,
+                        manifest.verify_smoke_exit_codes,
+                        manifest.verify_smoke_match,
+                        manifest.verify_smoke_mode,
+                    )
+                except Exception as exc:
+                    smoke_failure = exc
+                # A smoke failure can itself be caused by a concurrent
+                # deployment change. Verify ownership before attempting rollback.
                 final = self._flatpak.status(plan.ref)
+                if final != FlatpakState(True, plan.ref, plan.remote, plan.target_commit):
+                    raise _FlatpakDeploymentConflict(
+                        "E-TX-STALE-PLAN",
+                        operation_id=operation.operation_id,
+                        detail=f"deployment de {plan.ref} mudou durante a verificação de abertura",
+                    ) from smoke_failure
+                if smoke_failure is not None:
+                    raise smoke_failure
                 current_stage += 1
                 report_flatpak_stage("persisting", current=current_stage, total=total)
                 self._persist(manifest, final)
                 self._save_operation(replace(operation, status="committed"))
                 self._save_plan(replace(plan, status="applied"))
+            except _FlatpakDeploymentConflict as exc:
+                self._save_operation(replace(operation, status="rolled-back", error=str(exc)))
+                _discard_rollback_bundle(operation)
+                self._abort_plan(plan.plan_id)
+                raise
             except Exception as exc:
                 self._rollback_failed_apply(operation, manifest, exc)
+            _discard_rollback_bundle(operation)
         return FlatpakApplyResult(operation.operation_id, "ok", plan.adapter_id, plan.target_commit)
 
     def rollback(self, operation_id: str) -> FlatpakApplyResult:
@@ -826,7 +1252,7 @@ class FlatpakExecutor:
                 ) from exc
         return FlatpakApplyResult(operation_id, "rolled-back", operation.adapter_id, final.commit)
 
-    def recover(self) -> list[FlatpakApplyResult]:
+    def recover(self, *, plan_id: str | None = None) -> list[FlatpakApplyResult]:
         recovered: list[FlatpakApplyResult] = []
         fs.ensure_dir(paths.component_operations_dir())
         for entry in sorted(paths.component_operations_dir().glob("*.json")):
@@ -838,30 +1264,34 @@ class FlatpakExecutor:
                 raw = json.loads(entry.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 continue
-            if raw.get("schemaVersion") != 1:
+            if not isinstance(raw, dict) or raw.get("schemaVersion") != 1:
+                continue
+            if plan_id is not None and raw.get("planId") != plan_id:
                 continue
             operation = self._load_operation_file(entry)
-            if operation.status not in {"applying", "rolling-back", "recovery-required"}:
+            if operation.status not in _UNSETTLED_OPERATIONS:
+                _discard_rollback_bundle(operation)
                 continue
+            lock = ResourceLock(
+                f"flatpak:user:{operation.ref}", job_id=operation.operation_id, lease_seconds=3600
+            )
             try:
-                with ResourceLock(
-                    f"flatpak:user:{operation.ref}",
-                    job_id=operation.operation_id,
-                    lease_seconds=3600,
-                ):
-                    operation = self._load_operation(operation.operation_id)
-                    if operation.status not in {
-                        "applying",
-                        "rolling-back",
-                        "recovery-required",
-                    }:
-                        continue
-                    manifest = self._registry.get(operation.adapter_id)
-                    self._restore(operation)
-                    final = self._flatpak.status(operation.ref)
-                    self._save_operation(replace(operation, status="rolled-back", error=None))
-                    self._persist(manifest, final)
-                    self._abort_plan(operation.plan_id)
+                lock.acquire()
+            except SteamZeroError as exc:
+                if exc.code == "E-TX-LOCKED":
+                    continue
+                raise
+            try:
+                operation = self._load_operation(operation.operation_id)
+                if operation.status not in _UNSETTLED_OPERATIONS:
+                    continue
+                manifest = self._registry.get(operation.adapter_id)
+                self._restore(operation)
+                final = self._flatpak.status(operation.ref)
+                self._save_operation(replace(operation, status="rolled-back", error=None))
+                self._persist(manifest, final)
+                self._abort_plan(operation.plan_id)
+                _discard_rollback_bundle(operation)
             except Exception as exc:
                 self._save_operation(replace(operation, status="recovery-required", error=str(exc)))
                 raise SteamZeroError(
@@ -869,6 +1299,8 @@ class FlatpakExecutor:
                     operation_id=operation.operation_id,
                     detail=f"recovery Flatpak falhou: {exc}",
                 ) from exc
+            finally:
+                lock.release()
             recovered.append(
                 FlatpakApplyResult(
                     operation.operation_id,
@@ -885,19 +1317,31 @@ class FlatpakExecutor:
         if plan.status != "pending":
             return plan.status
         operations = self._operations_for_plan(plan_id)
-        if any(
-            operation.status in {"applying", "rolling-back", "recovery-required"}
-            for operation in operations
-        ):
-            self.recover()
+        if any(operation.status in _UNSETTLED_OPERATIONS for operation in operations):
+            self.recover(plan_id=plan_id)
+        lock = ResourceLock(f"flatpak:user:{plan.ref}", job_id=plan_id, lease_seconds=3600)
+        try:
+            lock.acquire()
+        except SteamZeroError as exc:
+            if exc.code == "E-TX-LOCKED":
+                return "pending"
+            raise
+        try:
+            plan = self._load_plan(plan_id)
+            if plan.status != "pending":
+                return plan.status
             operations = self._operations_for_plan(plan_id)
-        terminal = (
-            "applied"
-            if any(operation.status == "committed" for operation in operations)
-            else "aborted"
-        )
-        self._save_plan(replace(plan, status=terminal))
-        return terminal
+            if any(operation.status in _UNSETTLED_OPERATIONS for operation in operations):
+                return "pending"
+            terminal = (
+                "applied"
+                if any(operation.status == "committed" for operation in operations)
+                else "aborted"
+            )
+            self._save_plan(replace(plan, status=terminal))
+            return terminal
+        finally:
+            lock.release()
 
     def recover_plans(self) -> list[dict[str, str]]:
         """Migra planos v1 órfãos somente quando já expirados ou executados.
@@ -936,6 +1380,8 @@ class FlatpakExecutor:
             if not operations and not expired:
                 continue
             terminal = self.recover_plan(plan_id)
+            if terminal == "pending":
+                continue
             recovered.append(
                 {
                     "status": "reconciled",
@@ -949,8 +1395,9 @@ class FlatpakExecutor:
         return recovered
 
     def _operations_for_plan(self, plan_id: str) -> list[FlatpakOperation]:
-        operations: list[FlatpakOperation] = []
-        fs.ensure_dir(paths.component_operations_dir())
+        return list(self._operations_matching(planId=plan_id))
+
+    def _operations_matching(self, **fields: str) -> Iterator[FlatpakOperation]:
         for entry in sorted(paths.component_operations_dir().glob("*.json")):
             if entry.is_symlink() or not entry.is_file():
                 continue
@@ -958,18 +1405,23 @@ class FlatpakExecutor:
                 raw = json.loads(entry.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 continue
-            if raw.get("schemaVersion") == 1 and raw.get("planId") == plan_id:
-                operations.append(self._load_operation_file(entry))
-        return operations
+            if (
+                isinstance(raw, dict)
+                and raw.get("schemaVersion") == 1
+                and all(raw.get(key) == value for key, value in fields.items())
+            ):
+                yield self._load_operation_file(entry)
 
     def _rollback_failed_apply(
         self, operation: FlatpakOperation, manifest: AdapterManifest, cause: Exception
     ) -> None:
+        observer_token = _FLATPAK_OPERATION_OBSERVER.set(None)
         try:
             self._restore(operation)
             final = self._flatpak.status(operation.ref)
             self._save_operation(replace(operation, status="rolled-back", error=str(cause)))
             self._persist(manifest, final)
+            _discard_rollback_bundle(operation)
         except Exception as rollback_exc:
             self._save_operation(
                 replace(operation, status="recovery-required", error=str(rollback_exc))
@@ -979,10 +1431,18 @@ class FlatpakExecutor:
                 operation_id=operation.operation_id,
                 detail=f"apply falhou ({cause}); rollback falhou ({rollback_exc})",
             ) from rollback_exc
+        finally:
+            _FLATPAK_OPERATION_OBSERVER.reset(observer_token)
         if isinstance(cause, JobCancelled):
             raise cause
+        code = (
+            cause.code
+            if isinstance(cause, SteamZeroError)
+            and cause.code in {"E-NET-OFFLINE", "E-NET-TIMEOUT"}
+            else "E-COMPONENT-UPDATE-ROLLEDBACK"
+        )
         raise SteamZeroError(
-            "E-COMPONENT-UPDATE-ROLLEDBACK",
+            code,
             operation_id=operation.operation_id,
             auto_action="deployment anterior restaurado",
             detail=str(cause),
@@ -991,15 +1451,28 @@ class FlatpakExecutor:
     def _restore(self, operation: FlatpakOperation) -> None:
         current = self._flatpak.status(operation.ref)
         before = operation.before
+        if current == before:
+            return
+        if current.installed and (
+            current.origin != operation.remote
+            or (before.installed and current.commit != operation.target_commit)
+        ):
+            raise SteamZeroError(
+                "E-TX-STALE-PLAN", detail="deployment mudou fora da operação de rollback"
+            )
         if not before.installed:
             if current.installed:
                 self._flatpak.uninstall(operation.ref)
         else:
             if before.origin is None or before.commit is None:
                 raise SteamZeroError("E-STATE-INTEGRITY", detail="snapshot Flatpak incompleto")
-            if not current.installed:
-                self._flatpak.install(before.origin, operation.ref)
-            self._flatpak.deploy(operation.ref, before.commit)
+            restored_locally = isinstance(
+                self._flatpak, FlatpakCLI
+            ) and self._flatpak.restore_rollback_bundle(operation)
+            if not restored_locally:
+                if not current.installed:
+                    self._flatpak.install(before.origin, operation.ref)
+                self._flatpak.deploy(operation.ref, before.commit)
         restored = self._flatpak.status(operation.ref)
         if restored != before:
             raise SteamZeroError(
@@ -1253,6 +1726,14 @@ def _smoke_failure_detail(
     return head + output
 
 
-def _require_command(result: CommandResult, action: str) -> None:
-    if result.returncode != 0:
-        raise SteamZeroError("E-COMPONENT-DEGRADED", detail=f"falha ao {action}: {_detail(result)}")
+def _require_command(result: CommandResult, action: str, *, transfer: bool = False) -> None:
+    if result.returncode == 0:
+        return
+    observer = _FLATPAK_OPERATION_OBSERVER.get() if transfer else None
+    code = "E-COMPONENT-DEGRADED"
+    if observer is not None and observer.retry_downloads:
+        if result.returncode == 124:
+            code = "E-NET-TIMEOUT"
+        elif _transfer_interrupted(result):
+            code = "E-NET-OFFLINE"
+    raise SteamZeroError(code, detail=f"falha ao {action}: {_detail(result)}")
