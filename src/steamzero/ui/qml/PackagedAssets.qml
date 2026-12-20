@@ -34,6 +34,8 @@ QtObject {
         "dreamcast.svg",
         "duckstation.svg",
         "eden.svg",
+        "edition-bedrock.svg",
+        "edition-java.svg",
         "flycast.png",
         "geforce-now.svg",
         "mega-drive.svg",

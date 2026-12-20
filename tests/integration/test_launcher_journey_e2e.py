@@ -1075,7 +1075,9 @@ def test_journey_session_cycle_dispatches_confirmed_pause_resume_and_save_states
             bridge.token,
             _event(saved["view"], "load", "session-load-7", recordId=record_id, slot=7),
         )
-        assert loaded["state"] == "operation-confirmed"
+        assert loaded["state"] == "operation-pending"
+        assert loaded["diagnosticCode"] == "JOURNEY-SESSION-LOAD-PENDING"
+        assert loaded["operationResult"]["confirmed"] is False
         assert loaded["operationResult"]["operation"] == "loadState"
         assert loaded["operationResult"]["slot"] == 7
         assert loaded["operationResult"]["state"] == "running"
@@ -1164,4 +1166,10 @@ def test_launcher_journey_qml_accepts_keyboard_facets_theme_and_stale_recovery(
     output = (completed.stdout or "") + (completed.stderr or "")
     assert completed.returncode == 0, f"interação QML da Jornada reprovou:\n{output[-6000:]}"
     assert "FAIL!" not in output
+    text_errors = [
+        line
+        for line in output.splitlines()
+        if "SceneText.qml:" in line and "Unable to assign" in line
+    ]
+    assert not text_errors, "\n".join(text_errors)
     assert "LauncherJourneyKeyboardAndTheme" in output or "Totals:" in output

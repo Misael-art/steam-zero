@@ -57,7 +57,13 @@ Item {
     // view (RetroFE onExit): toca antes de a superfície trocar de tela.
     // `highlightEnter` é o RetroFE onHighlightEnter: toca quando a seleção
     // muda (playHighlight) e recomeça do estado atual a cada nova seleção.
-    readonly property var motionEvents: ["enter", "exit", "highlightEnter"]
+    // `highlightExit` toca ao deixar o destaque. Se o mesmo elemento também
+    // declara a entrada, ela começa quando a saída termina.
+    // `menuJumpEnter`/`menuJumpExit` acompanham o índice de letra já existente.
+    // `gameEnter` toca quando a ação `play` é aceita. A cena não decide o
+    // lançamento. `gameExit` toca quando essa cena volta a ficar visível.
+    readonly property var motionEvents: ["enter", "exit", "highlightEnter", "highlightExit",
+        "menuJumpEnter", "menuJumpExit", "gameEnter", "gameExit"]
     // Teto da transição de saída: a animação nunca segura a operação de
     // sessão nem o controle do usuário além deste limite.
     property int exitBudgetMs: 1500
@@ -73,6 +79,7 @@ Item {
     property string motionPreviewEvent: "enter"
     readonly property bool exiting: d_exiting
     property bool d_exiting: false
+    property bool d_gameLaunched: false
     property int d_exitPending: 0
     signal exitFinished(bool completed)
 
@@ -202,6 +209,47 @@ Item {
         for (let i = 0; i < elementRepeater.count; ++i) {
             const loader = elementRepeater.itemAt(i)
             if (loader && loader.startHighlight && loader.startHighlight())
+                started += 1
+        }
+        return started
+    }
+
+    // Índice alfabético: entrada ao mostrar a letra, saída ao dispensá-la.
+    // Não interrompe a saída da view.
+    function playMenuJump(entering) {
+        if (view.d_exiting) return 0
+        const eventName = entering ? "menuJumpEnter" : "menuJumpExit"
+        let started = 0
+        for (let i = 0; i < elementRepeater.count; ++i) {
+            const loader = elementRepeater.itemAt(i)
+            if (loader && loader.startNamed && loader.startNamed(eventName))
+                started += 1
+        }
+        return started
+    }
+
+    // Ação `play` aceita: entrada de jogo do tema. Não espera o emulador nem
+    // substitui a saída da view.
+    function playGameEnter() {
+        if (view.d_exiting) return 0
+        let started = 0
+        for (let i = 0; i < elementRepeater.count; ++i) {
+            const loader = elementRepeater.itemAt(i)
+            if (loader && loader.startNamed && loader.startNamed("gameEnter"))
+                started += 1
+        }
+        return started
+    }
+
+    // Retorno à mesma cena depois de um `play` aceito. Não substitui a saída
+    // da view nem espera o emulador.
+    function playGameExit() {
+        if (view.d_exiting) return 0
+        view.d_gameLaunched = false
+        let started = 0
+        for (let i = 0; i < elementRepeater.count; ++i) {
+            const loader = elementRepeater.itemAt(i)
+            if (loader && loader.startNamed && loader.startNamed("gameExit"))
                 started += 1
         }
         return started
@@ -406,6 +454,8 @@ Item {
     }
 
     function animateIndex(to, duration) {
+        if (to === 0 && view.indexLetter)
+            view.playMenuJump(false)
         indexFade.stop()
         if (view.reducedMotion) {
             view.indexOpacity = to
@@ -419,6 +469,7 @@ Item {
     }
 
     function presentLetterIndex(letter) {
+        view.playMenuJump(true)
         view.indexLetter = letter
         view.animateIndex(1, 60)
         indexHold.restart()
@@ -475,6 +526,16 @@ Item {
         if (source === "controllers") {
             const controller = view.controllerFor(field)
             return field.endsWith("Icon") ? controller?.iconUrl || "" : controller?.name || ""
+        }
+        if (source === "minecraftPlayers") {
+            const match = /^minecraftP([1-4])(Name|Avatar)$/.exec(field)
+            const players = view.runtimeModel?.minecraftPlayers
+            const player = match && Array.isArray(players) ? players[Number(match[1]) - 1] : null
+            if (match?.[2] === "Name")
+                return typeof player?.name === "string" ? player.name : ""
+            const avatar = player?.avatar
+            return typeof avatar === "string" && avatar.length <= 4096
+                && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar) ? avatar : ""
         }
         if (source === "scene") {
             if (field === "indexLetter") return view.indexLetter
@@ -618,7 +679,10 @@ Item {
         // view base empilhava um segundo helpsystem sobre o do tema, com outra
         // posição e outra cor — dois conjuntos de atalhos disputando o rodapé.
         if (element.layout && element.layout.scope === "menu") return false
-        if (element.kind === "image") return !!view.sourceFor(element, view.selectedItem, "cover")
+        if (element.kind === "image")
+            return element.contextualImage?.source === "minecraftPlayers"
+                ? !!view.contextualImageFor(element, view.selectedItem)
+                : !!view.sourceFor(element, view.selectedItem, "cover")
         if (element.kind === "progress") return element.origin?.kind === "steamzero-scene-authoring-v2"
         if (element.kind === "wheel") return !!element.wheel && element.wheel.count > 0
         if (element.kind === "text" || element.kind === "boundText")
@@ -822,8 +886,13 @@ Item {
 
     function canRunSceneAction(eventId) {
         return ["select", "play", "back", "retry", "open-saves", "open-controllers",
+            "open-minecraft", "open-minecraft-participants",
             "checkpoint-new", "checkpoint-resume", "checkpoint-previous", "checkpoint-next",
-            "checkpoint-favorite"].includes(eventId)
+            "checkpoint-favorite",
+            "session-pause", "session-save", "session-load",
+            "session-disc", "session-hd-pack", "session-exit", "session-screenshot",
+            "session-mute", "session-fast-forward", "session-rewind",
+            "session-transmission", "session-record-video", "session-close"].includes(eventId)
             && view.interactive && view.sceneActions[eventId] === true
     }
 
@@ -834,30 +903,57 @@ Item {
         case "retry": return qsTr("Tentar novamente")
         case "open-saves": return qsTr("Abrir partidas salvas")
         case "open-controllers": return qsTr("Abrir controles")
+        case "open-minecraft": return qsTr("Escolher perfil do Minecraft")
+        case "open-minecraft-participants": return qsTr("Jogadores do Minecraft")
         case "checkpoint-new": return qsTr("Gravar checkpoint")
         case "checkpoint-resume": return qsTr("Retomar checkpoint")
         case "checkpoint-previous": return qsTr("Checkpoint anterior")
         case "checkpoint-next": return qsTr("Próximo checkpoint")
         case "checkpoint-favorite": return qsTr("Alternar favorito")
+        case "session-pause": return qsTr("Pausar ou retomar")
+        case "session-save": return qsTr("Gravar save")
+        case "session-load": return qsTr("Carregar save")
+        case "session-disc": return qsTr("Trocar disco")
+        case "session-hd-pack": return qsTr("HD Pack")
+        case "session-exit": return qsTr("Sair do jogo")
+        case "session-screenshot": return qsTr("Capturar imagem")
+        case "session-mute": return qsTr("Silenciar")
+        case "session-fast-forward": return qsTr("Avançar rápido")
+        case "session-rewind": return qsTr("Rebobinar")
+        case "session-transmission": return qsTr("Compartilhar tela")
+        case "session-record-video": return qsTr("Gravar vídeo")
+        case "session-close": return qsTr("Voltar ao jogo")
         default: return qsTr("Abrir seleção atual")
         }
     }
 
     function runSceneAction(eventId) {
         if (!view.visible || view.exiting || !view.canRunSceneAction(eventId)) return false
+        if (eventId === "play") {
+            view.d_gameLaunched = true
+            view.playGameEnter()
+        }
         view.sceneActionRequested(eventId)
         return true
     }
 
     onInteractiveChanged: Qt.callLater(view.resetFocus)
-    onViewDataChanged: view.clearLetterIndex()
+    onViewDataChanged: {
+        view.clearLetterIndex()
+        if (view.visible)
+            view.d_gameLaunched = false
+    }
     onFocusableElementsChanged: if (view.authoredActionNavigation
                                      && (view.currentFocusIndex < 0 || view.currentFocusIndex >= view.focusableElements.length))
         Qt.callLater(view.resetFocus)
     onRuntimeModelChanged: Qt.callLater(view.syncRuntimeSelection)
     onConfirmedSelectionKeyChanged: Qt.callLater(view.syncConfirmedSelection)
     onMediaPlaybackEnabledChanged: Qt.callLater(view.syncConfirmedSelection)
-    onVisibleChanged: Qt.callLater(view.syncConfirmedSelection)
+    onVisibleChanged: {
+        Qt.callLater(view.syncConfirmedSelection)
+        if (view.visible && view.d_gameLaunched && !view.d_exiting)
+            view.playGameExit()
+    }
     onViewIdChanged: {
         view.d_lastConfirmedSelection = ""
         Qt.callLater(view.syncConfirmedSelection)
@@ -900,7 +996,7 @@ Item {
             required property var modelData
 
             readonly property var lay: view.layoutFor(modelData)
-            readonly property var app: modelData.appearance ? modelData.appearance : ({})
+            readonly property var app: modelData?.appearance ? modelData.appearance : ({})
 
             readonly property real fx: view.numberOr(lay, "x", 0)
             readonly property real fy: view.numberOr(lay, "y", 0)
@@ -908,7 +1004,7 @@ Item {
             readonly property real fh: view.numberOr(lay, "height", 0)
             readonly property real ox: view.numberOr(lay, "xOrigin", 0)
             readonly property real oy: view.numberOr(lay, "yOrigin", 0)
-            readonly property bool authoredMotion: modelData.origin?.kind === "steamzero-scene-authoring-v2"
+            readonly property bool authoredMotion: modelData?.origin?.kind === "steamzero-scene-authoring-v2"
             // Authored timelines store positions against the 16:9 rectangle.
             // Resolve the origin at paint time so resizing does not restart them.
             readonly property real motionX: authoredMotion ? view.numberOr(modelData.layout, "x", 0) : fx
@@ -935,17 +1031,22 @@ Item {
                 ? view.timeline(modelData, "exit") : null
             readonly property var highlightBlocks: modelData.on && modelData.on.highlightEnter
                 ? view.timeline(modelData, "highlightEnter") : null
+            readonly property var highlightExitBlocks: modelData.on && modelData.on.highlightExit
+                ? view.timeline(modelData, "highlightExit") : null
             property string phaseEvent: "enter"
             readonly property bool exitPhase: phaseEvent === "exit"
-            readonly property var phaseBlocks: phaseEvent === "exit" ? exitBlocks
-                : phaseEvent === "highlightEnter" ? highlightBlocks : entryBlocks
+            readonly property var phaseBlocks: view.timeline(modelData, phaseEvent)
             readonly property bool entryVisible: visible && entryBlocks !== null && view.motionPreviewTime < 0
             readonly property bool entryReducedMotion: (entryVisible || phaseEvent !== "enter") && view.reducedMotion
             readonly property real baseBlur: Array.from(app.effects || []).find(
                 effect => effect.type === "blur")?.parameters?.radius || 0
-            readonly property bool animatedBlur: [entryBlocks, exitBlocks, highlightBlocks].some(blocks =>
-                blocks?.some(block => block.animations.some(clip => clip.property === "blur")))
+            readonly property bool animatedBlur: ["enter", "exit", "highlightEnter", "highlightExit",
+                "menuJumpEnter", "menuJumpExit", "gameEnter", "gameExit"].some(eventName =>
+                view.timeline(modelData, eventName)?.some(block =>
+                    block.animations.some(clip => clip.property === "blur")))
             readonly property bool phaseRepeats: authoredMotion && phaseEvent !== "exit"
+                && phaseEvent !== "highlightExit" && phaseEvent !== "menuJumpExit"
+                && phaseEvent !== "gameExit"
                 && Array.from(modelData.motionLoops || []).includes(phaseEvent)
                 && !!phaseBlocks?.some(block => block.duration > 0)
             readonly property int exitDurationMs: (exitBlocks || []).reduce(
@@ -995,8 +1096,21 @@ Item {
                 if (exitBlocks === null && phaseRepeats) entryClock.stop()
                 return startEvent("exit", exitBlocks)
             }
+            function startNamed(eventName) {
+                if (phaseEvent === "exit" || view.motionEvents.indexOf(eventName) < 0)
+                    return false
+                const blocks = view.timeline(modelData, eventName)
+                return blocks !== null && startEvent(eventName, blocks)
+            }
             function startHighlight() {
-                return phaseEvent !== "exit" && startEvent("highlightEnter", highlightBlocks)
+                if (phaseEvent === "exit")
+                    return false
+                // Deixa o destaque atual. Sem entrada declarada, a primeira
+                // mudança de seleção já é a saída do estado inicial.
+                if (highlightExitBlocks !== null && phaseEvent !== "highlightExit"
+                        && (phaseEvent === "highlightEnter" || highlightBlocks === null))
+                    return startEvent("highlightExit", highlightExitBlocks)
+                return highlightBlocks !== null && startEvent("highlightEnter", highlightBlocks)
             }
 
             function abortExit() {
@@ -1061,6 +1175,9 @@ Item {
                 }
                 if (exitPhase && blocks && entryIndex >= blocks.length)
                     Qt.callLater(view.exitSettled)
+                else if (phaseEvent === "highlightExit" && blocks && entryIndex >= blocks.length
+                         && highlightBlocks !== null)
+                    startEvent("highlightEnter", highlightBlocks)
                 else if (phaseRepeats && visible && view.visible && !view.exiting
                          && !view.reducedMotion && !(view.startSettled && phaseEvent === "enter")) {
                     entryIndex = 0
@@ -1169,10 +1286,10 @@ Item {
                 Item {
                     id: imageElement
                     readonly property int sourceStatus: artwork.status
-                    readonly property int libraryCoverIndex: Number.isInteger(modelData.contextualImage?.coverOffset)
+                    readonly property int libraryCoverIndex: Number.isInteger(modelData?.contextualImage?.coverOffset)
                         ? view.coverSlotIndex(modelData.contextualImage.coverOffset) : -1
                     TapHandler {
-                        enabled: view.interactive && !modelData.sceneAction
+                        enabled: view.interactive && !modelData?.sceneAction
                             && !view.authoredActionNavigation && imageElement.libraryCoverIndex >= 0
                         onTapped: view.selectRuntimeItem(imageElement.libraryCoverIndex)
                     }
@@ -1211,13 +1328,16 @@ Item {
                             ? Math.max(imageElement.width / implicitWidth, imageElement.height / implicitHeight) : 1
                         width: imageElement.coverMode && implicitWidth > 0 ? implicitWidth * coverScale : imageElement.width
                         height: imageElement.coverMode && implicitHeight > 0 ? implicitHeight * coverScale : imageElement.height
-                        x: imageElement.coverMode ? (imageElement.width - width) * (app.focalX === undefined ? 0.5 : app.focalX) : 0
-                        y: imageElement.coverMode ? (imageElement.height - height) * (app.focalY === undefined ? 0.5 : app.focalY) : 0
+                        x: imageElement.coverMode ? (imageElement.width - width) * (app?.focalX === undefined ? 0.5 : app.focalX) : 0
+                        y: imageElement.coverMode ? (imageElement.height - height) * (app?.focalY === undefined ? 0.5 : app.focalY) : 0
                         readonly property string runtimeSource: view.contextualImageFor(modelData, view.selectedItem)
                         property string failedRuntimeSource: ""
                         readonly property bool usesRuntimeSource: runtimeSource !== "" && runtimeSource !== failedRuntimeSource
                         onRuntimeSourceChanged: failedRuntimeSource = ""
-                        source: usesRuntimeSource ? runtimeSource : view.sourceFor(modelData, view.selectedItem, "cover")
+                        source: usesRuntimeSource ? runtimeSource
+                            : modelData?.contextualImage?.source === "minecraftPlayers" ? ""
+                            : view.sourceFor(modelData, view.selectedItem, "cover")
+                        cache: modelData?.contextualImage?.source !== "minecraftPlayers"
                         onStatusChanged: if (status === Image.Error && usesRuntimeSource)
                             failedRuntimeSource = runtimeSource
                         // Recorte não destrutivo da receita nativa, em coordenadas do master.
@@ -1226,7 +1346,7 @@ Item {
                             ? view.controllerFor(modelData.contextualImage.field)?.clip : null
                         sourceClipRect: controllerClip ? Qt.rect(controllerClip[0], controllerClip[1],
                             controllerClip[2], controllerClip[3])
-                            : !usesRuntimeSource && app.crop && app.sourceWidth ? Qt.rect(
+                            : !usesRuntimeSource && app?.crop && app.sourceWidth ? Qt.rect(
                             app.crop.left * app.sourceWidth, app.crop.top * app.sourceHeight,
                             (1 - app.crop.left - app.crop.right) * app.sourceWidth,
                             (1 - app.crop.top - app.crop.bottom) * app.sourceHeight) : Qt.rect(0, 0, 0, 0)
@@ -1235,7 +1355,6 @@ Item {
                         fillMode: lay.tile === true ? Image.Tile
                             : imageElement.coverMode ? Image.Stretch : Image.PreserveAspectFit
                         asynchronous: true
-                        cache: true
                         smooth: true
                         visible: source.toString().length > 0
                             && (effectLoader.status !== Loader.Ready || effectLoader.item === null)
@@ -1359,12 +1478,12 @@ Item {
                 SceneTrack {
                     id: authoredTrack
                     objectName: "sceneAuthoredTrack"
-                    preferredSource: modelData.kind === "video" ? view.contextualVideoFor(modelData) : ""
-                    masterSource: String(modelData.source || "")
-                    audioOnly: modelData.kind === "audio"
-                    hideUntilReady: modelData.binding?.field === "videoUrl" && !masterSource
+                    preferredSource: modelData?.kind === "video" ? view.contextualVideoFor(modelData) : ""
+                    masterSource: String(modelData?.source || "")
+                    audioOnly: modelData?.kind === "audio"
+                    hideUntilReady: modelData?.binding?.field === "videoUrl" && !masterSource
                     muted: view.mediaMuted
-                    options: modelData.playback
+                    options: modelData?.playback || ({})
                     playbackEnabled: view.mediaPlaybackEnabled && visible && !view.exiting
                         && !view.startSettled && (audioOnly || !view.reducedMotion)
                     Connections {
@@ -1520,12 +1639,12 @@ Item {
                     readonly property bool externalFontReady: runtimeFont.ready
                     readonly property int titleSlotIndex: Number.isInteger(modelData?.binding?.titleOffset)
                         ? view.coverSlotIndex(modelData.binding.titleOffset) : -1
-                    readonly property bool action: !!modelData.sceneAction
+                    readonly property bool action: !!modelData?.sceneAction
                     readonly property bool available: action && view.canRunSceneAction(modelData.sceneAction)
                     readonly property string actionLabel: view.sceneActionLabel(modelData.sceneAction)
                     textFormat: Text.PlainText
                     text: view.textFor(modelData, view.selectedItem,
-                                       action ? actionLabel : (modelData.binding ? qsTr("Sem dados") : ""))
+                                       action ? actionLabel : (modelData?.binding ? qsTr("Sem dados") : ""))
                     color: view.highContrast ? "#ffffff" : view.esdeColor(app.color, "#e8eef6")
                     font.pixelSize: Math.max(10, view.numberOr(lay, "fontSize", 0.035)
                                                  * view.height)

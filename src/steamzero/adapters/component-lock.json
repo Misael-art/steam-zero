@@ -277,6 +277,28 @@
       }
     },
     {
+      "id": "minecraft-bedrock",
+      "manifestHash": "2e255760870c85de3f15994f45d52035de8895a14c8940ddb78c4c0c183eef21",
+      "source": {
+        "type": "flatpak",
+        "version": "9aed27dcc365dbf250846ac3d97d4b930dab19c40c4cb1351f312b574d3ccaa1",
+        "priority": 1,
+        "ref": "io.mrarm.mcpelauncher",
+        "remote": "flathub"
+      }
+    },
+    {
+      "id": "minecraft-java",
+      "manifestHash": "c6a12c57de186017fea2d4361f21737050b23c9102840694cb1c9e5ffa553824",
+      "source": {
+        "type": "flatpak",
+        "version": "52f498f5687bd7389e6b935baf58c919f4f7bb7b3255910d1ee2125c5fbacc92",
+        "priority": 1,
+        "ref": "org.prismlauncher.PrismLauncher",
+        "remote": "flathub"
+      }
+    },
+    {
       "id": "pcsx2",
       "manifestHash": "111c652686e48c30088cd8e28e18ae8e7142cd64d9cf915e7a3ef1e458848b14",
       "source": {

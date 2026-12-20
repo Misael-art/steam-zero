@@ -23,11 +23,15 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
 from steamzero.adapters.controller_board import ControllerBoard
+from steamzero.adapters.launcher_menu_trigger import publish_menu_endpoint
 from steamzero.adapters.launcher_process import supervised_child
 from steamzero.adapters.launcher_receipt import LaunchAttempt
+from steamzero.adapters.minecraft_journey import MinecraftJourney
+from steamzero.adapters.minecraft_tiling import KWinTiling
+from steamzero.adapters.roblox_favorites import RobloxFavorites
 from steamzero.adapters.save_journal import SaveJournal
 from steamzero.adapters.session_overlay import SessionOverlayAdapter
 from steamzero.core import ids, log, paths
@@ -42,6 +46,7 @@ from steamzero.core.title_variants import (
 )
 from steamzero.domain.catalog_search import CatalogSearchQuery, search_records
 from steamzero.domain.experience_journey import SESSION_STAGES
+from steamzero.domain.nes_famicom import MesenHdPack
 from steamzero.domain.scene_layout import LayoutBounds, LayoutRecipe
 from steamzero.domain.session_overlay import resolve_session_overlay
 from steamzero.launcher.cinema import resolve_cinema_covers
@@ -49,6 +54,9 @@ from steamzero.launcher.journey_runtime import JourneyRuntime
 from steamzero.launcher.launch import forget_context, read_recovery_context, recovery_context
 from steamzero.launcher.navigation import HomeSection, resolve_home_focus
 from steamzero.launcher.session import restore_context
+
+if TYPE_CHECKING:
+    from subprocess import Popen
 
 #: Devolve a tentativa com recibo (ou ``None`` na rota Steam, sem recibo).
 LaunchCallback = Callable[[str, str], LaunchAttempt | None]
@@ -129,6 +137,11 @@ class _Handler(BaseHTTPRequestHandler):
         if self.path == "/model":
             self._send(200, self._bridge.model())
             return
+        if self.path in {"/minecraft", "/minecraft/local", "/roblox"} or self.path.startswith(
+            "/minecraft/profile?"
+        ):
+            self._platform_request()
+            return
         if self.path == "/controllers":
             board = self._bridge.controllers
             self._send(200, board.view() if board else {"available": False, "devices": []})
@@ -150,6 +163,9 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/journey/current":
             self._send(200, self._bridge.journey_current())
+            return
+        if self.path == "/session/menu":
+            self._send(200, self._bridge.minecraft_menu())
             return
         if self.path.startswith("/session?"):
             client_id = self._query_param("clientRequestId")
@@ -214,6 +230,12 @@ class _Handler(BaseHTTPRequestHandler):
             "/journey/event",
             "/controllers",
             "/session/checkpoint",
+            "/session/transmission",
+            "/session/hd-pack",
+            "/session/menu",
+            "/session/menu/focus",
+            "/minecraft",
+            "/roblox",
         }:
             self._send(404, {"error": "rota desconhecida"})
             return
@@ -233,11 +255,43 @@ class _Handler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict):
             self._send(400, {"error": "corpo inválido"})
             return
+        if self.path in {"/minecraft", "/roblox"}:
+            self._platform_request(payload)
+            return
+        if self.path == "/session/menu":
+            session_id = payload.get("minecraftSessionId")
+            profile_id = payload.get("profileId")
+            accepted = (
+                self._bridge.request_session_menu()
+                if not payload
+                else set(payload) in ({"minecraftSessionId"}, {"minecraftSessionId", "profileId"})
+                and isinstance(session_id, str)
+                and ids.is_ulid(session_id)
+                and (
+                    "profileId" not in payload
+                    or (isinstance(profile_id, str) and ids.is_ulid(profile_id))
+                )
+                and self._bridge.request_minecraft_menu(session_id, profile_id)
+            )
+            self._send(200 if accepted else 409, {"accepted": accepted})
+            return
+        if self.path == "/session/menu/focus":
+            status, focused = self._bridge.focus_minecraft_menu(payload)
+            self._send(status, focused)
+            return
         if self.path == "/controllers":
             board = self._bridge.controllers
             status, result = (
                 board.assign(payload) if board else (503, {"available": False, "devices": []})
             )
+            self._send(status, result)
+            return
+        if self.path == "/session/transmission":
+            status, result = self._bridge.open_session_transmission(payload)
+            self._send(status, result)
+            return
+        if self.path == "/session/hd-pack":
+            status, result = self._bridge.session_hd_pack(payload)
             self._send(status, result)
             return
         if self.path == "/session/checkpoint":
@@ -403,13 +457,40 @@ class _Handler(BaseHTTPRequestHandler):
             if values
         }
 
+    def _platform_request(self, payload: dict[str, Any] | None = None) -> None:
+        service = self._bridge.roblox if self.path == "/roblox" else self._bridge.minecraft
+        if service is None:
+            self._send(404, {"error": "Plataforma indisponível neste Launcher."})
+            return
+        try:
+            if payload is not None:
+                result = service.request(payload)
+            elif isinstance(service, MinecraftJourney) and self.path == "/minecraft/local":
+                result = service.local_view()
+            elif isinstance(service, MinecraftJourney) and self.path.startswith(
+                "/minecraft/profile?"
+            ):
+                result = service.profile_view(
+                    self._query_param("componentId") or "", self._query_param("profileId") or ""
+                )
+            else:
+                result = service.view()
+        except SteamZeroError as exc:
+            self._send(400 if exc.code == "E-API-SCHEMA" else 409, {"error": str(exc)})
+            return
+        except OSError:
+            self._send(503, {"error": "Não foi possível acessar o perfil ou abrir o launcher."})
+            return
+        self._send(200, result)
+
     def _send(self, status: int, body: dict[str, Any]) -> None:
         payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
-        self.end_headers()
-        self.wfile.write(payload)
+        with suppress(BrokenPipeError, ConnectionResetError):
+            self.end_headers()
+            self.wfile.write(payload)
 
     def log_message(self, *_: Any) -> None:
         """Silencia o log HTTP: ele carregaria o token na linha de requisição."""
@@ -464,8 +545,21 @@ class LauncherBridge:
         prepare: Callable[[str], Mapping[str, Any]] | None = None,
         readiness_observer: Callable[[str], Mapping[str, Any]] | None = None,
         controllers: ControllerBoard | None = None,
+        open_transmission: Callable[[], None] | None = None,
+        hd_pack_profile: Callable[[str, str, MesenHdPack | None], Mapping[str, Any]] | None = None,
+        minecraft: MinecraftJourney | None = None,
+        roblox: RobloxFavorites | None = None,
     ) -> None:
         self.controllers = controllers
+        self.minecraft = minecraft
+        self.roblox = roblox
+        self._open_transmission = open_transmission
+        self._hd_pack_profile = hd_pack_profile
+        self._session_menu_sequence = 0
+        self._minecraft_menu_sequence = 0
+        self._minecraft_menu_session: str | None = None
+        self._minecraft_menu_profile: str | None = None
+        self._menu_renderer: Popen[bytes] | None = None
         self._save_journal = SaveJournal(paths.state_home() / "save-journal")
         self._readiness = readiness
         self._readiness_observer = (
@@ -529,6 +623,8 @@ class LauncherBridge:
         )
         return {
             "launchCorrelation": {"clientRequestId": True},
+            "minecraftAvailable": self.minecraft is not None,
+            "robloxFavoritesAvailable": self.roblox is not None,
             "titleMode": self._title_mode,
             "accessibility": {
                 "highContrast": bool(self._accessibility.get("highContrast", False)),
@@ -589,7 +685,8 @@ class LauncherBridge:
         declared = {
             assignment["stageId"]
             for assignment in runtime.document.data["sessionStages"]
-            if assignment.get("appearance", {}).get("mode") == "authored-scene"
+            if assignment.get("appearance", {}).get("mode")
+            in {"authored-scene", "imported-scene", "custom"}
         }
         return {
             stage: runtime.stage_appearance(stage)
@@ -999,7 +1096,7 @@ class LauncherBridge:
                 else str(dispatched.get("detail") or "Aguarde a confirmação da sessão."),
                 "recoveryAction": "refresh-session" if not confirmed else "",
             }
-        confirmed = (
+        matches_request = (
             dispatched.get("accepted") is True
             and dispatched.get("gameId") == game_id
             and dispatched.get("sessionId") == session_id
@@ -1008,6 +1105,20 @@ class LauncherBridge:
             and (action not in {"save", "load"} or dispatched.get("slot") == slot)
             and dispatched.get("requestId") == request_id
         )
+        if matches_request and action == "load" and dispatched.get("confirmed") is not True:
+            return {
+                **result,
+                "state": "operation-pending",
+                "operationResult": {
+                    **dispatched,
+                    "confirmed": False,
+                    "expectedState": expected_result,
+                },
+                "diagnosticCode": "JOURNEY-SESSION-LOAD-PENDING",
+                "diagnosticMessage": dispatched["detail"],
+                "recoveryAction": "refresh-session",
+            }
+        confirmed = matches_request and dispatched.get("confirmed") is True
         return {
             **result,
             "state": "operation-confirmed" if confirmed else "operation-failed",
@@ -1618,11 +1729,151 @@ class LauncherBridge:
             )
             if request is not None:
                 result = {**result, "clientRequestId": request.client_id}
+            if self._session_menu_sequence:
+                result = {**result, "sessionMenuRequest": self._session_menu_sequence}
             if include_overlay:
                 result["overlay"] = self._overlay_locked(
                     game_id, result, journey_stage=journey_stage
                 )
             return result
+
+    def request_session_menu(self) -> bool:
+        with self._session_lock:
+            if self._pending_game is not None:
+                session = self._session_locked(self._pending_game)
+                if session.get("state") in {"running", "suspended"}:
+                    self._session_menu_sequence += 1
+                    return True
+        return self.request_minecraft_menu()
+
+    def request_minecraft_menu(
+        self, expected_session_id: str | None = None, profile_id: str | None = None
+    ) -> bool:
+        session_id = self._observed_minecraft_session(profile_id)
+        if session_id is None or (
+            expected_session_id is not None and expected_session_id != session_id
+        ):
+            return False
+        with self._session_lock:
+            if self._minecraft_menu_session != session_id:
+                self._minecraft_menu_sequence = 0
+            self._minecraft_menu_sequence += 1
+            self._minecraft_menu_session = session_id
+            self._minecraft_menu_profile = profile_id
+        return True
+
+    def _observed_minecraft_session(self, profile_id: str | None = None) -> str | None:
+        if self.minecraft is None:
+            return None
+        try:
+            world = self.minecraft.local_view()
+        except (OSError, SteamZeroError):
+            return None
+        identifier = world.get("sessionId")
+        if profile_id is not None:
+            players = world.get("players")
+            if not isinstance(players, list) or not any(
+                isinstance(row, dict) and row.get("profileId") == profile_id for row in players
+            ):
+                return None
+        if (
+            world.get("state") == "running"
+            and isinstance(identifier, str)
+            and ids.is_ulid(identifier)
+        ):
+            return identifier
+        return None
+
+    def minecraft_menu(self) -> dict[str, Any]:
+        with self._session_lock:
+            return {
+                "sessionId": self._minecraft_menu_session,
+                "sequence": self._minecraft_menu_sequence,
+                **(
+                    {"profileId": self._minecraft_menu_profile}
+                    if self._minecraft_menu_profile
+                    else {}
+                ),
+            }
+
+    def set_menu_renderer(self, process: Popen[bytes] | None) -> None:
+        with self._session_lock:
+            self._menu_renderer = process
+
+    def focus_minecraft_menu(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, bool]]:
+        sequence, session_id = payload.get("sequence"), payload.get("sessionId")
+        if (
+            set(payload) != {"sessionId", "sequence"}
+            or type(sequence) is not int
+            or not isinstance(session_id, str)
+            or not ids.is_ulid(session_id)
+        ):
+            return 400, {"accepted": False}
+        if self._observed_minecraft_session() != session_id:
+            return 409, {"accepted": False}
+        with self._session_lock:
+            if (
+                self._minecraft_menu_session != session_id
+                or sequence != self._minecraft_menu_sequence
+            ):
+                return 409, {"accepted": False}
+            renderer = self._menu_renderer
+        return 200, {
+            "accepted": renderer is not None and KWinTiling(enabled=True).focus_launcher(renderer)
+        }
+
+    def open_session_transmission(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        game_id = payload.get("gameId")
+        session_id = payload.get("sessionId")
+        if (
+            set(payload) != {"gameId", "sessionId"}
+            or not isinstance(game_id, str)
+            or not isinstance(session_id, str)
+            or not ids.is_ulid(session_id)
+        ):
+            return 400, {"error": "Identidade da sessão inválida."}
+        with self._session_lock:
+            session = self._session_locked(game_id)
+            if (
+                self._open_transmission is None
+                or session.get("sessionId") != session_id
+                or session.get("state") not in {"running", "suspended"}
+            ):
+                return 409, {"error": "Transmissão indisponível nesta sessão."}
+            try:
+                self._open_transmission()
+            except OSError:
+                return 503, {"error": "A Central de transmissão não pôde ser aberta."}
+        return 200, {"settingsOpened": True}
+
+    def session_hd_pack(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        game_id = payload.get("gameId")
+        session_id = payload.get("sessionId")
+        if (
+            set(payload).difference({"gameId", "sessionId", "mode"})
+            or not isinstance(game_id, str)
+            or not 1 <= len(game_id) <= 128
+            or not isinstance(session_id, str)
+            or not ids.is_ulid(session_id)
+        ):
+            return 400, {"error": "Identidade da sessão inválida."}
+        try:
+            mode = MesenHdPack(payload["mode"]) if "mode" in payload else None
+        except ValueError:
+            return 400, {"error": "Modo de HD Pack desconhecido."}
+        with self._session_lock:
+            session = self._session_locked(game_id)
+            if (
+                self._hd_pack_profile is None
+                or session.get("sessionId") != session_id
+                or session.get("state") not in {"running", "suspended"}
+                or session.get("hdPackNextLaunch") is not True
+            ):
+                return 409, {"error": "HD Pack indisponível nesta sessão."}
+            try:
+                return 200, dict(self._hd_pack_profile(game_id, session_id, mode))
+            except RuntimeError as exc:
+                return 409, {"error": str(exc)[:240]}
 
     def session_action(
         self,
@@ -1690,7 +1941,7 @@ class LauncherBridge:
                     "diagnostic": "AURA-OSD-ADAPTER-UNAVAILABLE-005",
                     "detail": "O adapter de sessão ainda não está conectado ao runtime.",
                 }
-            elif action_id in {"newCheckpoint", "resumeCheckpoint"}:
+            elif action_id in {"newCheckpoint", "resumeCheckpoint", "loadState"}:
                 result = self._checkpoint_action(
                     self._session_overlay, game_id, session_id, action_id, slot, checkpoint_id
                 )
@@ -1721,6 +1972,10 @@ class LauncherBridge:
         model = overlay.read_model(game_id, visible=True)
         session = model["session"]
         gallery = model["saveStates"]
+        if action_id == "loadState" and not gallery.get("checkpoints"):
+            return overlay.dispatch(
+                game_id, session_id, "loadState", slot=slot, expected_gallery=gallery
+            ).to_dict()
         next_slot = gallery.get("nextSlot")
         refusal = {
             "accepted": False,
@@ -1736,27 +1991,58 @@ class LauncherBridge:
             return {**refusal, "detail": "Retome a sessão para usar o canal de checkpoints."}
         if type(next_slot) is not int:
             return {**refusal, "detail": "Não há um slot livre para preservar um novo checkpoint."}
-        if action_id == "resumeCheckpoint" and not (
-            gallery.get("loadAvailable") is True
-            and type(slot) is int
-            and checkpoint_id
-            and any(
-                row.get("slot") == slot
-                and row.get("available") is True
-                and row["checkpointId"] == checkpoint_id
-                for row in self._save_journal.decorate(game_id, gallery)["entries"]
-            )
-        ):
-            return {**refusal, "detail": "Este checkpoint não está mais disponível."}
-        saved = overlay.dispatch(game_id, session_id, "saveState", slot=next_slot).to_dict()
+
+        def selected_version(snapshot: Mapping[str, Any]) -> str | None:
+            if snapshot.get("loadAvailable") is not True or type(slot) is not int:
+                return None
+            versions = [
+                row["checkpointId"]
+                for row in self._save_journal.decorate(game_id, snapshot)["entries"]
+                if row["slot"] == slot and row["available"] is True
+            ]
+            if len(versions) != 1 or not isinstance(versions[0], str):
+                return None
+            return versions[0]
+
+        if action_id != "newCheckpoint":
+            version = selected_version(gallery)
+            if not version or (action_id == "resumeCheckpoint" and version != checkpoint_id):
+                return {**refusal, "detail": "Este checkpoint não está mais disponível."}
+        saved = overlay.dispatch(
+            game_id, session_id, "saveState", slot=next_slot, expected_gallery=gallery
+        ).to_dict()
         if not saved.get("accepted") or action_id == "newCheckpoint":
             return saved
-        restored = overlay.dispatch(game_id, session_id, "loadState", slot=slot).to_dict()
+
+        # A save can take several command polls. Re-read both versions before loading.
+        refreshed = overlay.read_model(game_id, visible=True)
+        current = refreshed["session"]
+        states = refreshed["saveStates"]
+        if (
+            current.get("sessionId") != session_id
+            or current.get("state") != "running"
+            or saved.get("confirmed") is not True
+            or not any(row["slot"] == next_slot and row["available"] for row in states["entries"])
+        ):
+            return {
+                **refusal,
+                "state": current.get("state", "unknown"),
+                "detail": "Proteção não verificada. Confira os saves antes de retomar.",
+            }
+        if selected_version(states) != version:
+            return {
+                **refusal,
+                "recoverySlot": next_slot,
+                "detail": f"O checkpoint mudou. Proteção no slot {next_slot}. Reabra a galeria.",
+            }
+        restored = overlay.dispatch(
+            game_id, session_id, "loadState", slot=slot, expected_gallery=states
+        ).to_dict()
         restored["recoverySlot"] = next_slot
         if restored.get("accepted"):
             restored["confirmed"] = False
             restored["detail"] = (
-                "Pedido de carregamento enviado. O momento anterior foi preservado."
+                f"Carregamento solicitado. Progresso anterior salvo no slot {next_slot}."
             )
         return restored
 
@@ -1842,6 +2128,16 @@ class LauncherBridge:
             model = self._session_overlay.read_model(game_id, visible=True)
             result = resolve_session_overlay(model).to_qml_object()
             result["saveStates"] = self._save_journal.decorate(game_id, model["saveStates"])
+            result["sessionMenuCatalog"] = True
+            result["transmissionSettingsAvailable"] = (
+                self._open_transmission is not None
+                and session.get("state") in {"running", "suspended"}
+            )
+            result["hdPackNextLaunch"] = (
+                self._hd_pack_profile is not None
+                and session.get("hdPackNextLaunch") is True
+                and session.get("state") in {"running", "suspended"}
+            )
         if self._journey_runtime is not None:
             state = str(session.get("state", "unknown"))
             selected_stage = journey_stage or {
@@ -2032,7 +2328,7 @@ class LauncherBridge:
             server.server_close()
 
 
-def launch_launcher_ui(bridge: LauncherBridge) -> int:
+def launch_launcher_ui(bridge: LauncherBridge, *, desktop_return: str | None = None) -> int:
     """Abre a cena do Launcher e espera o processo terminar.
 
     Runtime Qt ausente é condição esperada num host sem sessão gráfica, e vira
@@ -2042,7 +2338,11 @@ def launch_launcher_ui(bridge: LauncherBridge) -> int:
     if executable is None:
         return 3
     resource = importlib.resources.files("steamzero.ui").joinpath("qml/launcher/LauncherMain.qml")
-    with bridge.serving() as base, importlib.resources.as_file(resource) as scene:
+    with (
+        bridge.serving() as base,
+        importlib.resources.as_file(resource) as scene,
+        publish_menu_endpoint(base, bridge.token),
+    ):
         argv: tuple[str, ...] = (
             executable,
             str(scene),
@@ -2055,6 +2355,8 @@ def launch_launcher_ui(bridge: LauncherBridge) -> int:
         report_url = _performance_report_url()
         if report_url:
             argv += ("--steamzero-perf-url", report_url)
+        if desktop_return is not None:
+            argv += ("--steamzero-desktop-return", desktop_return)
         environment = {
             **os.environ,
             "QT_QUICK_BACKEND": _resolve_qt_quick_backend(),
@@ -2065,7 +2367,11 @@ def launch_launcher_ui(bridge: LauncherBridge) -> int:
         # exceção ou sinal — o `qml6` acaba junto. Sobrevivendo, ele mantinha uma
         # janela com o título e a classe da sessão viva, já sem a ponte HTTP.
         with supervised_child(argv, env=environment) as process:
-            status = process.wait()
+            bridge.set_menu_renderer(process)
+            try:
+                status = process.wait()
+            finally:
+                bridge.set_menu_renderer(None)
     # Morte por sinal chega como código negativo, que não é código de saída
     # válido; a convenção de shell (128+sinal) preserva a causa.
     return 128 - status if status < 0 else int(status)

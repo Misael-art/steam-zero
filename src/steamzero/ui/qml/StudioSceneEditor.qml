@@ -21,6 +21,18 @@ Item {
     id: editor
     objectName: "studioSceneEditor"
 
+    property var linkedScene: null
+    property var followedSceneLink: null
+    onLinkedSceneChanged: Qt.callLater(editor.followLinkedScene)
+    onBusyChanged: if (!busy) Qt.callLater(editor.followLinkedScene)
+
+    function followLinkedScene() {
+        if (!snapshot || busy || !linkedScene || followedSceneLink === linkedScene)
+            return
+        followedSceneLink = linkedScene
+        chooseProject(linkedScene.projectId, linkedScene.sceneId)
+    }
+
     property var requestAction: function(_id, _payload, _cb, _ecb) { return false }
     property color surfaceColor: "#0d1924"
     property color raisedColor: "#122131"
@@ -257,6 +269,14 @@ Item {
     readonly property var authoringControls: snapshot && snapshot.authoringControls
         ? snapshot.authoringControls : {effects: {}, motion: {events: [], easings: [], maxKeyframes: 0, maxTimeMs: 0}}
     readonly property var contentControls: authoringControls.content || {fields: [], imageFields: [], actions: [], example: {}}
+    property var minecraftPreviewAvatarSlots: [1]
+    readonly property int selectedMinecraftAvatarSlot: (contentControls.minecraftAvatarFields || [])
+        .indexOf(selectedLayer?.content?.field) + 1
+    readonly property var minecraftPreviewPlayers: [1, 2, 3, 4].map(player => ({
+        name: contentControls.example?.["minecraftP" + player + "Name"] || "",
+        avatar: minecraftPreviewAvatarSlots.includes(player)
+            ? contentControls.example?.minecraftP1Avatar || "" : ""
+    }))
     readonly property var selectedLayer: {
         if (selection.length !== 1)
             return null
@@ -355,6 +375,7 @@ Item {
 
     // Abre o projeto salvo quando existe; senão cria um novo. Nunca sobrescreve.
     function start() {
+        notice = ""
         initialProjectId = projectId
         call("studio.scene.list", {}, function(result) {
             editor.savedProjects = result.projects || []
@@ -362,7 +383,7 @@ Item {
         })
     }
 
-    function open(newProject, targetProject) {
+    function open(newProject, targetProject, targetScene) {
         const identity = targetProject || projectId
         call(newProject ? "studio.scene.create" : "studio.scene.load",
              newProject ? {projectId: identity, name: qsTr("Experiência")} : {projectId: identity},
@@ -373,16 +394,25 @@ Item {
                  editor.projectId = identity
                  editor.wheelPreview = ({})
                  editor.apply(result)
+                 if (targetScene && targetScene !== result.sceneId)
+                     editor.edit("open-scene", {sceneId: targetScene})
+                 Qt.callLater(editor.followLinkedScene)
              })
     }
 
-    function chooseProject(target) {
-        if (target === projectId || busy) return
+    function chooseProject(target, targetScene) {
+        if (busy) return
+        if (snapshot && target === projectId) {
+            if (targetScene && snapshot?.sceneId !== targetScene)
+                editor.edit("open-scene", {sceneId: targetScene})
+            return
+        }
         if (dirty) {
             closeGuard.nextProject = target
+            closeGuard.nextScene = targetScene || ""
             closeGuard.open()
         } else {
-            editor.open(!editor.savedProjects.includes(target), target)
+            editor.open(!targetScene && !editor.savedProjects.includes(target), target, targetScene)
         }
     }
 
@@ -682,6 +712,10 @@ Item {
         if (controller)
             return (controller[2] === "Icon" ? qsTr("Ícone do controle · P%1")
                 : qsTr("Nome do controle · P%1")).arg(controller[1])
+        const minecraft = /^minecraftP([1-4])(Name|Avatar)$/.exec(key)
+        if (minecraft)
+            return (minecraft[2] === "Avatar" ? qsTr("Minecraft · Avatar do jogador %1")
+                : qsTr("Minecraft · Nome do jogador %1")).arg(minecraft[1])
         switch (key) {
         case "title": return qsTr("Título selecionado")
         case "indexLetter": return qsTr("Letra do índice")
@@ -716,6 +750,8 @@ Item {
         case "retry": return qsTr("Tentar novamente")
         case "open-saves": return qsTr("Abrir partidas salvas")
         case "open-controllers": return qsTr("Abrir painel de controles")
+        case "open-minecraft": return qsTr("Minecraft · Escolher perfil")
+        case "open-minecraft-participants": return qsTr("Minecraft · Abrir seletor de jogadores")
         case "stageGameTitle": return qsTr("Etapa · Nome do jogo")
         case "stageMessage": return qsTr("Etapa · Estado do carregamento")
         case "saveGame": return qsTr("Saves · Nome do jogo")
@@ -730,6 +766,19 @@ Item {
         case "checkpoint-previous": return qsTr("Checkpoint anterior")
         case "checkpoint-next": return qsTr("Próximo checkpoint")
         case "checkpoint-favorite": return qsTr("Alternar favorito")
+        case "session-pause": return qsTr("Sessão · Pausar ou retomar")
+        case "session-save": return qsTr("Sessão · Gravar save")
+        case "session-load": return qsTr("Sessão · Carregar save")
+        case "session-disc": return qsTr("Sessão · Trocar disco")
+        case "session-hd-pack": return qsTr("Sessão · HD Pack")
+        case "session-exit": return qsTr("Sessão · Sair do jogo")
+        case "session-screenshot": return qsTr("Sessão · Capturar imagem")
+        case "session-mute": return qsTr("Sessão · Silenciar")
+        case "session-fast-forward": return qsTr("Sessão · Avançar rápido")
+        case "session-rewind": return qsTr("Sessão · Rebobinar")
+        case "session-transmission": return qsTr("Sessão · Compartilhar tela")
+        case "session-record-video": return qsTr("Sessão · Gravar vídeo")
+        case "session-close": return qsTr("Sessão · Voltar ao jogo")
         default: return key
         }
     }
@@ -878,6 +927,57 @@ Item {
     Shortcut { sequences: [StandardKey.Delete, "Backspace"]; enabled: editor.visible && editor.selection.length > 0 && canvasFocus.activeFocus; onActivated: editor.edit("remove-layers", {layerIds: editor.selection}, qsTr("Camadas removidas. Desfazer está disponível.")) }
 
     ColumnLayout {
+        anchors.centerIn: parent
+        width: Math.max(0, Math.min(460, editor.width - 32))
+        visible: !editor.snapshot
+        spacing: 16
+        Label {
+            text: editor.busy ? qsTr("Abrindo o projeto…") : qsTr("Não foi possível abrir o projeto")
+            font.bold: true
+            font.pixelSize: Math.round(20 * editor.visualScale)
+            color: editor.textColor
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+        }
+        Label {
+            text: editor.notice
+            visible: text !== ""
+            color: editor.errorColor
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+            Accessible.role: Accessible.AlertMessage
+            Accessible.name: text
+        }
+        Button {
+            objectName: "sceneReconnect"
+            text: qsTr("Tentar novamente")
+            enabled: !editor.busy
+            highlighted: true
+            Accessible.name: text
+            Layout.minimumHeight: Math.max(48, editor.minimumInteractiveTarget)
+            Layout.fillWidth: true
+            onClicked: editor.start()
+        }
+        Button {
+            text: qsTr("Escolher outro projeto")
+            visible: editor.savedProjects.length > 0 && !editor.busy
+            Accessible.name: text
+            Layout.minimumHeight: Math.max(48, editor.minimumInteractiveTarget)
+            Layout.fillWidth: true
+            onClicked: projectPicker.open()
+        }
+        Button {
+            objectName: "sceneReturn"
+            text: qsTr("Voltar")
+            Accessible.name: text
+            Layout.minimumHeight: Math.max(48, editor.minimumInteractiveTarget)
+            Layout.fillWidth: true
+            onClicked: editor.requestClose()
+        }
+    }
+
+    ColumnLayout {
+        visible: !!editor.snapshot
         anchors.fill: parent
         anchors.margins: 12
         spacing: 8
@@ -934,21 +1034,21 @@ Item {
                 Accessible.name: statusLabel.text
             }
             Button {
-                objectName: "sceneUndo"; text: qsTr("↶ Desfazer")
+                objectName: "sceneUndo"; text: qsTr("Desfazer")
                 enabled: !!editor.snapshot && editor.snapshot.history.canUndo
                 implicitHeight: editor.minimumInteractiveTarget
                 ToolTip.visible: hovered; ToolTip.text: qsTr("Desfazer (Ctrl+Z)")
                 onClicked: editor.edit("undo")
             }
             Button {
-                objectName: "sceneRedo"; text: qsTr("↷ Refazer")
+                objectName: "sceneRedo"; text: qsTr("Refazer")
                 enabled: !!editor.snapshot && editor.snapshot.history.canRedo
                 implicitHeight: editor.minimumInteractiveTarget
                 ToolTip.visible: hovered; ToolTip.text: qsTr("Refazer (Ctrl+Shift+Z)")
                 onClicked: editor.edit("redo")
             }
             Button {
-                objectName: "sceneAddText"; text: qsTr("＋ Texto")
+                objectName: "sceneAddText"; text: qsTr("+ Texto")
                 implicitHeight: editor.minimumInteractiveTarget
                 enabled: !!editor.snapshot
                 onClicked: editor.edit("add-text", {text: qsTr("Título"), x: 0.1, y: 0.1})
@@ -1091,7 +1191,7 @@ Item {
                             Layout.fillWidth: true
                             implicitHeight: editor.minimumInteractiveTarget
                             objectName: "sceneAddMedia"
-                            text: qsTr("＋ Mídia")
+                            text: qsTr("+ Mídia")
                             enabled: !!editor.snapshot
                             ToolTip.visible: hovered; ToolTip.text: qsTr("Trazer imagens, áudio ou vídeo de uma pasta")
                             onClicked: photoDialog.open()
@@ -1108,9 +1208,16 @@ Item {
                     Button {
                         objectName: "sceneAddLibraryVideo"
                         Layout.fillWidth: true
-                        text: qsTr("＋ Vídeo da biblioteca")
+                        text: qsTr("+ Vídeo da biblioteca")
                         enabled: !!editor.snapshot && !editor.busy
                         onClicked: editor.edit("add-library-video", {})
+                    }
+                    Button {
+                        objectName: "sceneAddMinecraftAvatar"
+                        Layout.fillWidth: true
+                        text: qsTr("+ Avatar do Minecraft")
+                        enabled: !!editor.snapshot && !editor.busy
+                        onClicked: editor.edit("add-minecraft-avatar", {})
                     }
                     TextField {
                         objectName: "sceneLibrarySearch"
@@ -1287,7 +1394,7 @@ Item {
                                     anchors.top: parent.top
                                     width: 36
                                     height: 36
-                                    text: "⋯"
+                                    text: "…"
                                     visible: cell.modelData.mediaType.startsWith("image/")
                                     enabled: !editor.busy
                                     Accessible.name: qsTr("Alterar categoria de %1").arg(cell.modelData.name)
@@ -1565,7 +1672,16 @@ Item {
                                                     y: coverMode ? (layerItem.height - height) * layerItem.modelData.recipe.focalY : 0
                                                     visible: layerItem.modelData.kind === "image"
                                                         && (layerEffect.status !== Loader.Ready || layerEffect.item === null)
-                                                    source: layerItem.modelData.kind === "image" ? editor.masterUrl(layerItem.modelData.mediaId) : ""
+                                                    source: {
+                                                        if (layerItem.modelData.kind !== "image")
+                                                            return ""
+                                                        const field = layerItem.modelData.content?.field
+                                                        const player = (editor.contentControls.minecraftAvatarFields || [])
+                                                            .indexOf(field)
+                                                        if (player >= 0)
+                                                            return editor.minecraftPreviewPlayers[player]?.avatar || ""
+                                                        return editor.masterUrl(layerItem.modelData.mediaId)
+                                                    }
                                                     // Recorte não destrutivo em coordenadas do master.
                                                     sourceClipRect: editor.cropRect(layerItem.modelData)
                                                     fillMode: coverMode ? Image.Stretch : Image.PreserveAspectFit
@@ -1939,7 +2055,24 @@ Item {
                                         color: editor.accentColor
                                         border.color: "#04141c"
                                         Accessible.name: qsTr("Alça de rotação")
-                                        Label { anchors.centerIn: parent; text: "↻"; color: "#04141c"; font.pixelSize: 17 }
+                                        Canvas {
+                                            anchors.centerIn: parent
+                                            width: 16
+                                            height: 16
+                                            Accessible.ignored: true
+                                            onPaint: {
+                                                const ctx = getContext("2d")
+                                                ctx.reset()
+                                                ctx.strokeStyle = "#04141c"
+                                                ctx.lineWidth = 1.6
+                                                ctx.beginPath()
+                                                ctx.arc(8, 8, 5.5, 0.2, 1.85 * Math.PI)
+                                                ctx.moveTo(9, 6)
+                                                ctx.lineTo(13, 6)
+                                                ctx.lineTo(13, 2)
+                                                ctx.stroke()
+                                            }
+                                        }
                                         ToolTip.visible: rotationMouse.containsMouse && !rotationMouse.pressed
                                         ToolTip.text: qsTr("Arraste para girar. Shift encaixa em passos de 15°.")
                                         MouseArea {
@@ -1990,7 +2123,7 @@ Item {
                                         horizontalAlignment: Text.AlignHCenter
                                         wrapMode: Text.WordWrap
                                         color: editor.mutedColor
-                                        text: qsTr("Cena vazia. Arraste uma foto da biblioteca ou um arquivo do gerenciador para começar, ou use “＋ Texto”.")
+                                        text: qsTr("Cena vazia. Arraste uma foto da biblioteca ou um arquivo do gerenciador para começar, ou use “+ Texto”.")
                                     }
                                 }
                             }
@@ -2065,7 +2198,7 @@ Item {
                             }
                             Button {
                                 objectName: "sceneAddScene"
-                                text: qsTr("＋ Nova cena")
+                                text: qsTr("+ Nova cena")
                                 enabled: !!editor.snapshot
                                 onClicked: editor.edit("add-scene", {name: qsTr("Nova cena")})
                             }
@@ -2131,6 +2264,22 @@ Item {
 
                 ScrollView {
                     id: inspectorScroll
+
+                    // Reavalie o foco atual após o layout, inclusive ao reduzir a janela.
+                    function revealFocus() {
+                        if (activeFocus && visible)
+                            editor.revealInspector(Window.window?.activeFocusItem)
+                    }
+                    onActiveFocusChanged: if (activeFocus) Qt.callLater(revealFocus)
+                    onContentHeightChanged: Qt.callLater(revealFocus)
+                    onHeightChanged: Qt.callLater(revealFocus)
+                    onWidthChanged: Qt.callLater(revealFocus)
+                    Connections {
+                        target: inspectorScroll.Window.window
+                        function onActiveFocusItemChanged() {
+                            Qt.callLater(inspectorScroll.revealFocus)
+                        }
+                    }
                     objectName: "sceneInspectorScroll"
                     anchors.fill: parent
                     anchors.margins: 10
@@ -2530,17 +2679,18 @@ Item {
                         ColumnLayout {
                             Layout.minimumWidth: 0
                             Layout.fillWidth: true
+                            Layout.preferredWidth: inspectorScroll.availableWidth
+                            Layout.maximumWidth: inspectorScroll.availableWidth
                             visible: editor.selectedLayer !== null && editor.selectedLayer.kind === "image"
                             spacing: 4
                             Label { text: qsTr("Fonte da imagem"); color: editor.textColor; font.bold: true }
                             Button {
                                 objectName: "sceneEditMediaBinding"
                                 Layout.fillWidth: true
+                                Layout.minimumWidth: 0
                                 Layout.minimumHeight: editor.minimumInteractiveTarget
-                                enabled: !editor.busy && !editor.selectedLayer?.locked
-                                text: editor.selectedLayer?.content?.platformId ? qsTr("Editar vínculo por plataforma")
-                                    : editor.selectedLayer?.content?.alternateMediaId ? qsTr("Editar vínculo por horário")
-                                    : qsTr("Configurar mídia fixa ou dinâmica")
+                                enabled: !editor.busy && !editor.selectedLayer?.locked && !!editor.selectedLayer?.mediaId
+                                text: qsTr("Editar vínculo da mídia")
                                 onClicked: editor.offerMediaDrop(editor.selectedLayer.mediaId, Qt.point(0, 0), editor.selectedLayer)
                             }
                             ComboBox {
@@ -2548,12 +2698,29 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 visible: !editor.selectedLayer?.content?.alternateMediaId
-                                readonly property var values: [""].concat(Array.from(editor.contentControls.imageFields || []))
+                                readonly property var values: editor.selectedLayer?.mediaId
+                                    ? [""].concat(Array.from(editor.contentControls.imageFields || []))
+                                    : Array.from(editor.contentControls.minecraftAvatarFields || [])
                                 model: values.map(key => key ? editor.contentLabel(key) : qsTr("Imagem do projeto"))
                                 currentIndex: Math.max(0, values.indexOf(editor.selectedLayer?.content?.field || ""))
                                 enabled: !editor.busy && !editor.selectedLayer?.locked
                                 Accessible.name: qsTr("Fonte da imagem")
                                 onActivated: index => editor.setLayerContent("field", values[index])
+                            }
+                            CheckBox {
+                                objectName: "sceneMinecraftPreviewAvatar"
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: editor.minimumInteractiveTarget
+                                visible: editor.selectedMinecraftAvatarSlot > 0
+                                text: qsTr("Exibir avatar do jogador %1 na prévia").arg(editor.selectedMinecraftAvatarSlot)
+                                checked: editor.minecraftPreviewAvatarSlots.includes(editor.selectedMinecraftAvatarSlot)
+                                onToggled: {
+                                    const player = editor.selectedMinecraftAvatarSlot
+                                    if (player > 0)
+                                        editor.minecraftPreviewAvatarSlots = checked
+                                            ? editor.minecraftPreviewAvatarSlots.concat(player)
+                                            : editor.minecraftPreviewAvatarSlots.filter(slot => slot !== player)
+                                }
                             }
                             ComboBox {
                                 objectName: "sceneCoverOffset"
@@ -2833,7 +3000,7 @@ Item {
                                 Layout.fillWidth: true
                                 Layout.minimumWidth: 0
                                 Button {
-                                    objectName: "sceneWheelPrevious"; text: qsTr("◀")
+                                    objectName: "sceneWheelPrevious"; text: qsTr("←")
                                     Accessible.name: qsTr("Foco anterior na prévia")
                                     onClicked: editor.stepWheel(editor.selectedLayer.id, -1)
                                 }
@@ -2851,7 +3018,7 @@ Item {
                                         .arg(editor.masterName(compiled.items[index])) : ""
                                 }
                                 Button {
-                                    objectName: "sceneWheelNext"; text: qsTr("▶")
+                                    objectName: "sceneWheelNext"; text: qsTr("→")
                                     Accessible.name: qsTr("Próximo foco na prévia")
                                     onClicked: editor.stepWheel(editor.selectedLayer.id, 1)
                                 }
@@ -2880,7 +3047,7 @@ Item {
                                         Accessible.name: qsTr("Mover logo para cima")
                                         onClicked: { const items = wheelInspector.wheel.items.slice(); const t = items[wheelItemRow.index - 1]
                                             items[wheelItemRow.index - 1] = items[wheelItemRow.index]; items[wheelItemRow.index] = t; editor.setWheel({items: items}) } }
-                                    Button { text: "✕"; implicitWidth: 32; enabled: wheelInspector.wheel.items.length > 2
+                                    Button { text: "×"; implicitWidth: 32; enabled: wheelInspector.wheel.items.length > 2
                                         Accessible.name: qsTr("Remover logo da wheel")
                                         onClicked: { const items = wheelInspector.wheel.items.slice(); items.splice(wheelItemRow.index, 1); editor.setWheel({items: items}) } }
                                 }
@@ -2897,7 +3064,7 @@ Item {
                                     Accessible.name: qsTr("Logo para adicionar")
                                 }
                                 Button {
-                                    objectName: "sceneWheelAdd"; text: qsTr("＋")
+                                    objectName: "sceneWheelAdd"; text: qsTr("+")
                                     enabled: wheelInspector.wheel !== null && wheelInspector.wheel.items.length < 12 && wheelAddPicker.currentIndex >= 0
                                     Accessible.name: qsTr("Adicionar logo à wheel")
                                     onClicked: editor.setWheel({items: wheelInspector.wheel.items.concat([editor.imageMasters[wheelAddPicker.currentIndex].id])})
@@ -3386,7 +3553,7 @@ Item {
                                     Label {
                                         Layout.preferredWidth: 17
                                         Layout.fillHeight: true
-                                        text: "⠿"
+                                        text: "≡"
                                         verticalAlignment: Text.AlignVCenter
                                         horizontalAlignment: Text.AlignHCenter
                                         color: grab.pressed ? editor.accentColor : editor.mutedColor
@@ -3428,7 +3595,7 @@ Item {
                                         visible: !!treeRow.group
                                         implicitWidth: 24
                                         readonly property bool collapsed: editor.collapsedGroups.includes(treeRow.group?.id)
-                                        text: collapsed ? "▸" : "▾"
+                                        text: collapsed ? "+" : "−"
                                         Accessible.name: collapsed ? qsTr("Expandir %1").arg(treeRow.group?.name || "")
                                             : qsTr("Recolher %1").arg(treeRow.group?.name || "")
                                         onClicked: {
@@ -3445,7 +3612,7 @@ Item {
                                         Layout.fillWidth: true
                                         Layout.minimumWidth: 0
                                         text: treeRow.group ? treeRow.group.name
-                                            : (treeRow.entryLayer?.kind === "text" ? "T  " : "▣  ") + (treeRow.entryLayer?.name || "")
+                                            : (treeRow.entryLayer?.kind === "text" ? "T  " : "□  ") + (treeRow.entryLayer?.name || "")
                                         highlighted: treeRow.group ? editor.selectedGroup?.id === treeRow.group.id
                                             || editor.compositionGroupIds.includes(treeRow.group.id)
                                             : editor.selection.includes(treeRow.entryLayer?.id || "")
@@ -3480,7 +3647,7 @@ Item {
                                     }
                                     Button {
                                         visible: !!treeRow.entryLayer
-                                        text: treeRow.entryLayer?.visible ? "◉" : "○"
+                                        text: treeRow.entryLayer?.visible ? "●" : "○"
                                         implicitWidth: 36
                                         Accessible.name: treeRow.entryLayer?.visible ? qsTr("Ocultar %1").arg(treeRow.entryLayer.name)
                                             : qsTr("Mostrar %1").arg(treeRow.entryLayer?.name || "")
@@ -3488,7 +3655,31 @@ Item {
                                     }
                                     Button {
                                         visible: !!treeRow.entryLayer
-                                        text: treeRow.entryLayer?.locked ? "🔒" : "🔓"
+                                        contentItem: Item {
+                                            implicitHeight: 16
+                                            Accessible.ignored: true
+                                            Rectangle {
+                                                id: shackle
+                                                readonly property bool locked: !!treeRow.entryLayer?.locked
+                                                anchors.centerIn: parent
+                                                anchors.horizontalCenterOffset: locked ? 0 : 4
+                                                anchors.verticalCenterOffset: -3
+                                                width: 8
+                                                height: 10
+                                                radius: 4
+                                                color: "transparent"
+                                                border.color: locked ? editor.accentColor : editor.mutedColor
+                                                border.width: 2
+                                            }
+                                            Rectangle {
+                                                anchors.centerIn: parent
+                                                anchors.verticalCenterOffset: 3
+                                                width: 12
+                                                height: 8
+                                                radius: 2
+                                                color: shackle.border.color
+                                            }
+                                        }
                                         implicitWidth: 36
                                         Accessible.name: treeRow.entryLayer?.locked ? qsTr("Desbloquear %1").arg(treeRow.entryLayer.name)
                                             : qsTr("Bloquear %1").arg(treeRow.entryLayer?.name || "")
@@ -3777,6 +3968,7 @@ Item {
                     viewData: editor.playbackPreview
                     runtimeModel: ({
                         controllers: editor.playbackControllers,
+                        minecraftPlayers: editor.minecraftPreviewPlayers,
                         items: editor.playbackLibrary ? editor.playbackLibrary.items
                             : [{id: "studio-preview-1"}, {id: "studio-preview-2"}],
                         selectedIndex: playbackPreviewDialog.previewSelection,
@@ -3991,11 +4183,13 @@ Item {
         title: qsTr("Há alterações não salvas")
         closePolicy: Popup.CloseOnEscape
         property string nextProject: ""
+        property string nextScene: ""
         function leave(saveFirst) {
             const target = nextProject
+            const scene = nextScene
             const complete = function() {
                 if (target)
-                    editor.open(!editor.savedProjects.includes(target), target)
+                    editor.open(!scene && !editor.savedProjects.includes(target), target, scene)
                 else
                     editor.closeRequested()
             }

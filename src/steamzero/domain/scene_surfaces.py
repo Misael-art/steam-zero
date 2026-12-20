@@ -67,6 +67,7 @@ OSD_ITEMS = frozenset(
     {
         "mute",
         "screenshot",
+        "record-video",
         "saveState",
         "loadState",
         "listSaveStates",

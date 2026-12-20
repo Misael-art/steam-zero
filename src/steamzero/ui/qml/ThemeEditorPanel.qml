@@ -34,6 +34,11 @@ Rectangle {
     }
 
     property bool compactLayout: false
+    property bool studioWorkspace: false
+    property bool studioWorkspaceReady: true
+    property bool studioWorkspaceVisited: false
+    readonly property bool studioCanStart: studioWorkspace && studioWorkspaceReady
+    onStudioCanStartChanged: if (studioCanStart) studioWorkspaceVisited = true
     property bool journeyMode: false
     property bool sceneMode: false
     // Tema ativo no host (dashboard.theme.activeId). Main.qml deve vincular.
@@ -1489,7 +1494,7 @@ Rectangle {
     // =====================================================================
     ColumnLayout {
         id: listColumn
-        visible: panel.editorSessionId === "" && !panel.journeyMode
+        visible: !panel.studioWorkspace && panel.editorSessionId === "" && !panel.journeyMode
         anchors.fill: parent
         spacing: 0
 
@@ -1905,11 +1910,43 @@ Rectangle {
         }
     }
 
+    TabBar {
+        id: studioTabs
+        objectName: "studioWorkspaceTabs"
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        visible: panel.studioWorkspace
+        TabButton {
+            objectName: "studioScenesTab"
+            text: qsTr("Cenas e projetos")
+            Accessible.name: text
+            implicitHeight: panel.minimumInteractiveTarget
+        }
+        TabButton {
+            objectName: "studioJourneysTab"
+            text: qsTr("Jornadas")
+            Accessible.name: text
+            implicitHeight: panel.minimumInteractiveTarget
+        }
+    }
+
+    Label {
+        anchors.centerIn: parent
+        visible: panel.studioWorkspace && studioTabs.currentIndex === 0 && !panel.studioWorkspaceVisited
+        text: qsTr("Conectando ao Studio…")
+        color: panel.mutedColor
+    }
+
+    property var requestedStageScene: null
+
     ExperienceJourneyPanel {
         id: journeyPanel
         objectName: "experienceJourneyPanel"
         anchors.fill: parent
-        visible: panel.editorSessionId === "" && panel.journeyMode
+        anchors.topMargin: panel.studioWorkspace ? studioTabs.height : 0
+        visible: panel.studioWorkspace ? studioTabs.currentIndex === 1
+            : panel.editorSessionId === "" && panel.journeyMode
         requestAction: panel.requestAction
         backgroundColor: panel.backgroundColor
         surfaceColor: panel.surfaceColor
@@ -1923,19 +1960,29 @@ Rectangle {
         visualScale: panel.visualScale
         compactLayout: panel.compactLayout
         reducedMotion: panel.reducedMotion
-        onCloseRequested: panel.journeyMode = false
-        onSceneRequested: panel.sceneMode = true
+        onCloseRequested: {
+            if (panel.studioWorkspace) studioTabs.currentIndex = 0
+            else panel.journeyMode = false
+        }
+        onSceneRequested: function(projectId, sceneId) {
+            panel.requestedStageScene = projectId && sceneId ? {projectId, sceneId} : null
+            if (panel.studioWorkspace) studioTabs.currentIndex = 0
+            else panel.sceneMode = true
+        }
     }
 
     Loader {
         objectName: "studioSceneEditorLoader"
         anchors.fill: parent
-        active: panel.editorSessionId === "" && panel.sceneMode
-        visible: active
+        anchors.topMargin: panel.studioWorkspace ? studioTabs.height : 0
+        active: panel.studioWorkspaceVisited || (panel.editorSessionId === "" && panel.sceneMode)
+        visible: panel.studioWorkspace ? studioTabs.currentIndex === 0
+            : panel.editorSessionId === "" && panel.sceneMode
         sourceComponent: Rectangle {
             color: panel.backgroundColor
             StudioSceneEditor {
                 anchors.fill: parent
+                linkedScene: panel.requestedStageScene
                 requestAction: panel.requestAction
                 surfaceColor: panel.surfaceColor
                 raisedColor: panel.raisedColor
@@ -1948,7 +1995,10 @@ Rectangle {
                 visualScale: panel.visualScale
                 reducedMotion: panel.reducedMotion
                 minimumInteractiveTarget: panel.minimumInteractiveTarget
-                onCloseRequested: panel.sceneMode = false
+                onCloseRequested: {
+                    if (panel.studioWorkspace) studioTabs.currentIndex = 1
+                    else panel.sceneMode = false
+                }
             }
         }
     }
@@ -2692,7 +2742,7 @@ Rectangle {
     // =====================================================================
     ColumnLayout {
         id: editorColumn
-        visible: panel.editorSessionId !== ""
+        visible: !panel.studioWorkspace && panel.editorSessionId !== ""
         anchors.fill: parent
         spacing: 0
 

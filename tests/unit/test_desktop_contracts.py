@@ -222,6 +222,20 @@ def test_gameplay_profile_apply_points_to_real_rollback_contract() -> None:
     assert matrix["steam.gameplay.rollback"]["inputSchema"]["required"] == ["operationId"]
 
 
+def test_emulation_platform_picker_publishes_minecraft_and_roblox() -> None:
+    matrix = handheld_ui_contracts()["byId"]
+    assert matrix["minecraft.profile.open"]["screen"] == "emulators"
+    assert matrix["minecraft.profile.open"]["endpoint"] == "/minecraft/profile/open"
+    favorites = matrix["roblox.favorites"]
+    assert favorites["method"] == "GET"
+    assert favorites["endpoint"] == "/roblox/favorites"
+    assert favorites["screen"] == "emulators"
+    assert matrix["roblox.favorite.save"]["endpoint"] == "/roblox/favorite/save"
+    assert matrix["roblox.favorite.record-opening"]["inputSchema"]["properties"]["opened"] == {
+        "type": "boolean"
+    }
+
+
 def test_editorial_library_launch_uses_the_published_steam_contract() -> None:
     action = handheld_ui_contracts()["byId"]["steam.game.launch"]
     assert action["endpoint"] == "/steam/game/launch"

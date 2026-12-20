@@ -19,6 +19,21 @@ Window {
     title: "SteamZero"
     color: "#071019"
 
+    readonly property string desktopReturn: _argument("--steamzero-desktop-return")
+    readonly property bool canReturnToCentral: desktopReturn !== ""
+        && !searching && !sessionOverlayOpen && !controllerBoard.opened
+        && !minecraftDialog.opened && !robloxDialog.opened
+        && !journeyLaunchActive
+        && !["preparing", "launching", "emulator-visible", "returning"].includes(launchStageShell?.launchState)
+    readonly property bool canOpenPlatforms: !searching && !sessionOverlayOpen && !controllerBoard.opened
+        && !minecraftDialog.opened && !robloxDialog.opened
+        && !journeyLaunchActive && !journeyLoader.item?.saveGallery
+        && !["preparing", "launching", "emulator-visible", "returning"].includes(launchStageShell?.launchState)
+    readonly property bool canOpenMinecraft: canOpenPlatforms && model?.minecraftAvailable === true
+    property var minecraftWorld: null
+    property int minecraftWorldRead: 0
+    property bool minecraftWorldPending: false
+
     property string api: ""
     property string token: ""
     property var model: null
@@ -30,11 +45,12 @@ Window {
     property int launchStagesSerial: 0
     property var launchStages: ({})
     property string launchStageName: "entryFade"
+    property bool showingJourneyExit: false
     property string launchStageGameTitle: ""
     readonly property var launchStageShell: _activeLauncherShell()
     readonly property var launchStageView: launchStages[launchStageName]?.theme?.compiledScene?.views?.[0]
     readonly property bool authoredLaunchStageVisible: journeyLaunchActive && !!launchStageView
-        && (launchStageName === "exitFade" ? lastPolledSessionState === "closing"
+        && (launchStageName === "exitFade" ? showingJourneyExit || lastPolledSessionState === "closing"
             || sessionOverlayModel?.state === "closing"
             : ["preparing", "launching"].includes(launchStageShell?.launchState))
 
@@ -149,6 +165,15 @@ Window {
     // QML não decide capabilities nem executa o emulador: apenas pede o
     // read model e envia a tripla autenticada ao bridge.
     property bool sessionOverlayOpen: false
+    property int lastSessionMenuRequest: 0
+    property bool sessionMenuRaisedForGame: false
+    property string lastMinecraftMenuSession: ""
+    property int lastMinecraftMenuSequence: 0
+    property bool minecraftMenuPollPending: false
+    property bool minecraftMenuFocusPending: false
+    property var minecraftMenuFocusRequest: null
+    property int minecraftMenuLeaseSerial: 0
+    property bool minecraftMenuInputPending: false
     property bool sessionOverlayPending: false
     property int sessionOverlayGeneration: 0
     property int sessionActionSequence: 0
@@ -273,13 +298,33 @@ Window {
             journeyLoader.item.forceActiveFocus()
         else if (shell)
             shell.restoreSurfaceFocus()
+        if (root.sessionMenuRaisedForGame) {
+            root.sessionMenuRaisedForGame = false
+            if (shell?.launchState === "emulator-visible") root.lower()
+        }
+    }
+
+    function requestReturnToGame(observedState) {
+        if (!root.sessionOverlayOpen || root.sessionOverlayPending)
+            return false
+        const state = observedState || root.sessionOverlayModel?.state || root.lastPolledSessionState
+        if (state === "suspended")
+            return root.dispatchSessionOverlayAction(
+                "resume", undefined, undefined, undefined, undefined, true)
+        if (["suspending", "resuming", "closing"].includes(state))
+            return false
+        root.closeSessionOverlay()
+        return true
     }
 
     function toggleSessionOverlay() {
-        if (root.sessionOverlayOpen) {
-            root.closeSessionOverlay()
+        if (sessionOverlay.hdPackOpen) {
+            sessionOverlay.closeHdPack()
             return true
         }
+        if (root.sessionOverlayOpen)
+            return root.requestReturnToGame()
+
         const shell = root._activeLauncherShell()
         if (!shell || root.model === null || shell.sessionGameId === ""
                 || (shell.launchState !== "launching"
@@ -288,7 +333,160 @@ Window {
         return root.openSessionOverlay(shell.sessionGameId)
     }
 
-    function dispatchSessionOverlayAction(actionId, slot, discId, confirmed, checkpointId) {
+    function toggleSessionMenuShortcut() {
+        if (minecraftDialog.participantSessionId) {
+            minecraftDialog.close()
+            return
+        }
+        if (minecraftDialog.opened || robloxDialog.opened || controllerBoard.opened)
+            return
+        if (!root.toggleSessionOverlay() && root.model?.minecraftAvailable)
+            root._request("POST", "/session/menu", {}, function() {})
+    }
+
+    function queueMinecraftFocus(path, payload, done) {
+        minecraftMenuFocusRequest = {"path": path, "payload": payload, "done": done}
+        root.sendMinecraftFocus()
+    }
+
+    function sendMinecraftFocus() {
+        if (minecraftMenuFocusPending || !minecraftMenuFocusRequest)
+            return
+        const focus = minecraftMenuFocusRequest
+        minecraftMenuFocusRequest = null
+        minecraftMenuFocusPending = true
+        root._request("POST", focus.path, focus.payload, function(status) {
+            minecraftMenuFocusPending = false
+            if (focus.done)
+                focus.done(status)
+            root.sendMinecraftFocus()
+        })
+    }
+
+    function captureMinecraftMenu(done) {
+        const payload = {
+            "action": "local-menu", "componentId": root.minecraftWorld?.componentId || "minecraft-java",
+            "sessionId": minecraftDialog.participantSessionId, "menuToken": minecraftDialog.participantMenuToken
+        }
+        if (minecraftDialog.participantOpener)
+            payload.profileId = minecraftDialog.participantOpener
+        root.queueMinecraftFocus("/minecraft", payload, done)
+    }
+
+    function pollMinecraftInput() {
+        if (minecraftMenuInputPending || !minecraftDialog.opened || !minecraftDialog.gamepadNavigable)
+            return
+        const token = minecraftDialog.participantMenuToken
+        const sessionId = minecraftDialog.participantSessionId
+        minecraftMenuInputPending = true
+        root._request("POST", "/minecraft", {
+            "action": "local-menu-input", "componentId": root.minecraftWorld?.componentId || "minecraft-java",
+            "sessionId": sessionId, "menuToken": token
+        }, function(status, text) {
+            minecraftMenuInputPending = false
+            if (status !== 200 || !minecraftDialog.opened || minecraftDialog.participantMenuToken !== token)
+                return
+            let result
+            try { result = JSON.parse(text) } catch (error) { return }
+            if (result.sessionId !== sessionId || !Array.isArray(result.commands))
+                return
+            for (const command of result.commands) {
+                if (!minecraftDialog.opened || minecraftDialog.participantMenuToken !== token)
+                    break
+                minecraftDialog.navigateParticipants(command)
+                if (command === "back")
+                    break
+            }
+        })
+    }
+
+    function showMinecraftParticipants(world, opener, sequence) {
+        const menuToken = "menu-" + Date.now().toString(36) + "-" + (++minecraftMenuLeaseSerial).toString(36)
+        if (!minecraftDialog.openParticipants(world, opener, menuToken))
+            return
+        root.captureMinecraftMenu(function() {
+            if (minecraftDialog.participantMenuToken !== menuToken)
+                return
+            root.raise()
+            root.requestActivate()
+            if (sequence > 0)
+                root.queueMinecraftFocus("/session/menu/focus", {"sessionId": world.sessionId, "sequence": sequence})
+        })
+    }
+
+    function readMinecraftWorld(done) {
+        const sequence = ++minecraftWorldRead
+        minecraftWorldPending = true
+        root._request("GET", "/minecraft/local", null, function(status, text) {
+            if (sequence !== minecraftWorldRead) {
+                done(null)
+                return
+            }
+            minecraftWorldPending = false
+            let world = null
+            if (status === 200)
+                try { world = JSON.parse(text) } catch (error) {}
+            minecraftWorld = world
+            done(world)
+        })
+    }
+
+    function openMinecraftSelector(participants) {
+        if (!root.canOpenMinecraft)
+            return
+        if (!participants) {
+            minecraftDialog.open()
+            return
+        }
+        const expected = minecraftWorld?.sessionId
+        if (!expected)
+            return
+        root.readMinecraftWorld(function(world) {
+            if (world?.sessionId === expected && root.canOpenMinecraft)
+                root.showMinecraftParticipants(world, "", 0)
+        })
+    }
+
+    function pollMinecraftMenu() {
+        if (minecraftMenuPollPending)
+            return
+        minecraftMenuPollPending = true
+        root._request("GET", "/session/menu", null, function(status, text) {
+            minecraftMenuPollPending = false
+            if (status !== 200)
+                return
+            let intent
+            try { intent = JSON.parse(text) } catch (error) { return }
+            const id = intent?.sessionId
+            const sequence = intent?.sequence
+            if (!id || !Number.isInteger(sequence))
+                return
+            const previous = id === lastMinecraftMenuSession ? lastMinecraftMenuSequence : 0
+            if (sequence <= previous)
+                return
+            const toggles = (sequence - previous) % 2 !== 0
+            const closes = minecraftDialog.participantSessionId === id && minecraftDialog.opened
+            if (!toggles || closes || !root.canOpenMinecraft) {
+                lastMinecraftMenuSession = id
+                lastMinecraftMenuSequence = sequence
+                if (toggles && closes)
+                    minecraftDialog.close()
+                return
+            }
+            minecraftMenuPollPending = true
+            root.readMinecraftWorld(function(world) {
+                minecraftMenuPollPending = false
+                if (!world)
+                    return
+                lastMinecraftMenuSession = id
+                lastMinecraftMenuSequence = sequence
+                if (world.sessionId === id && root.canOpenMinecraft)
+                    root.showMinecraftParticipants(world, intent.profileId, sequence)
+            })
+        })
+    }
+
+    function dispatchSessionOverlayAction(actionId, slot, discId, confirmed, checkpointId, returnToGame) {
         if (root.sessionOverlayPending || !root.sessionOverlayModel)
             return false
         const model = root.sessionOverlayModel
@@ -310,7 +508,10 @@ Window {
             request.discId = String(discId)
         if (actionId === "exit" && confirmed === true)
             request.confirmed = true
+        const generation = root.sessionOverlayGeneration
         root._request("POST", "/session/action", request, function(status, text) {
+            if (generation !== root.sessionOverlayGeneration)
+                return
             root.sessionOverlayPending = false
             if (status !== 200) {
                 root.sessionOverlayError = root._overlayErrorText(status, text)
@@ -336,6 +537,10 @@ Window {
                 root.sessionOverlayError = qsTr("AURA-OSD-SESSION-011\nA confirmação pertence a outra sessão; confira o estado antes de tentar novamente.")
                 return
             }
+            if (actionId === "record-video") {
+                root.sessionOverlayError = String(response.detail || "")
+                return
+            }
             if (actionId === "exit") {
                 if (response.operation !== "exit") {
                     root.sessionOverlayError = qsTr("AURA-OSD-EXIT-RESPONSE-013\nO adapter não confirmou a identidade da operação de saída.")
@@ -350,6 +555,17 @@ Window {
                     root.sessionOverlayError = qsTr("AURA-OSD-EXIT-STATE-015\nO processo ainda não confirmou o encerramento. Atualize o estado antes de tentar novamente.")
                 }
                 return
+            }
+            if (actionId === "resume") {
+                if (response.operation !== "resume" || response.state !== "running"
+                        || response.confirmed !== true) {
+                    root.sessionOverlayError = qsTr("A sessão ainda não confirmou a retomada.")
+                    return
+                }
+                if (returnToGame === true) {
+                    root.closeSessionOverlay()
+                    return
+                }
             }
             if (actionId === "pause"
                     && !((response.operation === "pause" && response.state === "suspended")
@@ -415,13 +631,13 @@ Window {
 
     Shortcut {
         sequence: "F1"
-        enabled: root.model !== null && !root.searching
-        onActivated: root.toggleSessionOverlay()
+        enabled: root.model !== null && !root.searching && !robloxDialog.opened
+        onActivated: root.toggleSessionMenuShortcut()
     }
 
     Shortcut {
         sequence: "Ctrl+Shift+J"
-        enabled: !root.searching && !controllerBoard.opened
+        enabled: !root.searching && !controllerBoard.opened && !minecraftDialog.opened && !robloxDialog.opened
         onActivated: {
             if (root.sessionOverlayOpen) sessionOverlay.openSaveGallery("loadState")
             else {
@@ -435,8 +651,101 @@ Window {
 
     Shortcut {
         sequence: "F2"
-        enabled: root.model !== null && !root.searching && !controllerBoard.opened && !sessionOverlay.saveGalleryOpen && !journeyLoader.item?.saveGallery
+        enabled: root.model !== null && !root.searching && !controllerBoard.opened
+            && !minecraftDialog.opened && !robloxDialog.opened
+            && !sessionOverlay.saveGalleryOpen && !journeyLoader.item?.saveGallery
         onActivated: controllerBoard.open()
+    }
+
+    Shortcut {
+        sequence: "F3"
+        enabled: root.canReturnToCentral
+        onActivated: returnToCentral.clicked()
+    }
+
+    Shortcut {
+        sequence: "F4"
+        enabled: root.canOpenMinecraft
+        onActivated: minecraftButton.clicked()
+    }
+
+    Button {
+        id: minecraftButton
+        objectName: "launcherMinecraft"
+        anchors.top: parent.top
+        anchors.right: returnToCentral.visible ? returnToCentral.left : parent.right
+        anchors.margins: 16
+        z: 90
+        visible: root.canOpenMinecraft
+        implicitHeight: 48
+        text: qsTr("Minecraft")
+        Accessible.description: qsTr("Abre perfis, mundos e favoritos do Minecraft (F4)")
+        onClicked: root.openMinecraftSelector(false)
+    }
+
+    Button {
+        id: robloxButton
+        objectName: "launcherRoblox"
+        anchors.top: parent.top
+        anchors.right: minecraftButton.visible ? minecraftButton.left
+            : returnToCentral.visible ? returnToCentral.left : parent.right
+        anchors.margins: 16
+        z: 90
+        visible: root.canOpenPlatforms && root.model?.robloxFavoritesAvailable === true
+        implicitHeight: 48
+        text: qsTr("Roblox")
+        Accessible.description: qsTr("Abre os favoritos do Roblox")
+        onClicked: robloxDialog.open()
+    }
+
+    Button {
+        id: returnToCentral
+        objectName: "launcherReturnToCentral"
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 16
+        z: 90
+        visible: root.canReturnToCentral
+        implicitHeight: 48
+        leftPadding: 14
+        rightPadding: 14
+        text: qsTr("Voltar à Central")
+        Accessible.description: qsTr("Retorna à Central de jogos (F3)")
+        contentItem: Text {
+            text: returnToCentral.text
+            color: "#f2f6fb"
+            font.pixelSize: 14 * (root.accessibility.visualScale || 1)
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+        background: Rectangle {
+            color: returnToCentral.down ? "#10202c" : "#e619232b"
+            border.color: returnToCentral.visualFocus || returnToCentral.hovered ? "#61d8ed" : "#8095a7"
+            radius: 4
+        }
+        onClicked: Qt.exit(root.desktopReturn === "open" ? 42 : 0)
+    }
+
+    Label {
+        objectName: "launcherMissingEmulationIndex"
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 24
+        width: Math.min(parent.width - 32, 580)
+        visible: root.model?.catalogSummary?.emulationIndexAvailable === false
+            && !root.searching && !root.sessionOverlayOpen && !controllerBoard.opened
+            && !root.journeyLaunchActive
+        z: 89
+        padding: 12
+        color: "#f2f6fb"
+        wrapMode: Text.Wrap
+        text: qsTr("A biblioteca de emulação ainda não foi indexada. Na Central, vá a Emulação e selecione Varrer. Em seguida, abra o Launcher de novo.")
+        Accessible.role: Accessible.StaticText
+        background: Rectangle {
+            color: "#f219232b"
+            border.color: "#8095a7"
+            radius: 6
+        }
     }
 
     Timer {
@@ -450,7 +759,40 @@ Window {
     Shortcut {
         sequence: "Menu"
         enabled: root.model !== null && !root.searching
-        onActivated: root.toggleSessionOverlay()
+        onActivated: root.toggleSessionMenuShortcut()
+    }
+
+    Timer {
+        interval: 600
+        repeat: true
+        running: root.model?.minecraftAvailable === true
+        onTriggered: root.pollMinecraftMenu()
+    }
+
+    Timer {
+        interval: 1500
+        repeat: true
+        running: root.active && minecraftDialog.opened && !!minecraftDialog.participantMenuToken
+        onTriggered: if (!root.minecraftMenuFocusPending) root.captureMinecraftMenu()
+    }
+
+    Timer {
+        interval: 110
+        repeat: true
+        running: root.active && minecraftDialog.opened && minecraftDialog.gamepadNavigable
+        onTriggered: root.pollMinecraftInput()
+    }
+
+    Timer {
+        interval: 1800
+        repeat: true
+        triggeredOnStart: true
+        running: root.canOpenMinecraft && journeyLoader.visible
+            && journeyLoader.item?.minecraftContextRequired === true
+        onTriggered: {
+            if (!root.minecraftWorldPending && !root.minecraftMenuPollPending)
+                root.readMinecraftWorld(function() {})
+        }
     }
 
     function pollSession() {
@@ -472,6 +814,23 @@ Window {
                 if (clientId && observation.clientRequestId !== clientId)
                     return
                 const accepted = shell.observeSession(observation)
+                const menuRequest = Number(observation.sessionMenuRequest || 0)
+                const terminalSession = ["closed", "failed"].includes(observation.state)
+                if (terminalSession)
+                    root.lastSessionMenuRequest = menuRequest
+                if (menuRequest > root.lastSessionMenuRequest && !root.sessionOverlayPending
+                        && ["running", "suspended"].includes(observation.state)) {
+                    const toggle = (menuRequest - root.lastSessionMenuRequest) % 2 === 1
+                    root.lastSessionMenuRequest = menuRequest
+                    if (toggle) {
+                        if (root.sessionOverlayOpen) root.requestReturnToGame(observation.state)
+                        else if (root.toggleSessionOverlay()) {
+                            root.sessionMenuRaisedForGame = true
+                            root.raise()
+                            root.requestActivate()
+                        }
+                    }
+                }
                 root.reportJourneyOutcome(shell, observation)
                 if (!accepted && (observation.state === "closed" || observation.state === "failed"))
                     return
@@ -493,8 +852,9 @@ Window {
                 // the restored home after the emulator has closed.
                 if (observation.state === "closed" || observation.state === "failed")
                     root.closeSessionOverlay()
-                if (root.journeyLaunchActive
-                        && (observation.state === "closed" || observation.state === "failed"))
+                if (root.journeyLaunchActive && observation.state === "closed")
+                    root.presentJourneyExit()
+                else if (root.journeyLaunchActive && observation.state === "failed")
                     root.restoreJourneyAfterLaunch()
             } catch (error) {}
         })
@@ -525,9 +885,38 @@ Window {
         }
     }
 
+    function stagePresentationDuration(view) {
+        const duration = Math.max(0, ...Array.from(view?.elements || []).map(element =>
+            Array.from(element.on?.enter || []).reduce((total, block) => total + Number(block.duration || 0), 0)))
+        return accessibility?.reducedMotion ? 1 : Math.max(250, Math.min(10000, Math.ceil(duration * 1000)))
+    }
+
+    function presentJourneyExit() {
+        if (showingJourneyExit)
+            return
+        const view = launchStages.exitFade?.theme?.compiledScene?.views?.[0]
+        if (!view) {
+            restoreJourneyAfterLaunch()
+            return
+        }
+        launchPresentationClock.stop()
+        launchStageName = "exitFade"
+        showingJourneyExit = true
+        journeyExitClock.interval = stagePresentationDuration(view)
+        journeyExitClock.restart()
+    }
+
+    Timer {
+        id: journeyExitClock
+        repeat: false
+        onTriggered: root.restoreJourneyAfterLaunch()
+    }
+
     function restoreJourneyAfterLaunch(launchError) {
         ++root.launchStagesSerial
         launchPresentationClock.stop()
+        journeyExitClock.stop()
+        showingJourneyExit = false
         launchStages = ({})
         root.journeyLaunchActive = false
         if (root.model && root.model.journey && root.model.journey.active === true) {
@@ -586,10 +975,7 @@ Window {
                 launchStageName = "loading"
                 return
             }
-            const duration = Math.max(0, ...Array.from(entrance.elements || []).map(element =>
-                Array.from(element.on?.enter || []).reduce((total, block) => total + Number(block.duration || 0), 0)))
-            launchPresentationClock.interval = accessibility?.reducedMotion ? 1
-                : Math.max(250, Math.min(10000, Math.ceil(duration * 1000)))
+            launchPresentationClock.interval = stagePresentationDuration(entrance)
             if (launchStages.loading) launchPresentationClock.restart()
         })
     }
@@ -1175,6 +1561,22 @@ Window {
                 anchors.fill: parent
                 view: root.model ? root.model.journey : null
                 controllerDevices: root.controllerModel?.devices || []
+                minecraftAvailable: root.canOpenMinecraft
+                minecraftMatchRunning: minecraftAvailable && root.minecraftWorld?.state === "running"
+                minecraftPlayers: {
+                    const slots = []
+                    if (!minecraftMatchRunning || !Array.isArray(root.minecraftWorld?.players))
+                        return slots
+                    for (const player of root.minecraftWorld.players) {
+                        // A still-running owner from an earlier version reports first entry time.
+                        const pane = player?.pane === undefined && Number.isInteger(player?.joinMs)
+                            ? slots.length + 1 : player?.pane
+                        if (Number.isInteger(pane) && pane >= 1 && pane <= 4)
+                            slots[pane - 1] = {name: player.name,
+                                avatar: player.connection === "connected" ? player.avatar : null}
+                    }
+                    return slots
+                }
                 requestFunction: function(method, path, body, onDone) {
                     root._request(method, path, body, onDone)
                 }
@@ -1183,6 +1585,7 @@ Window {
                     root.launchJourneyGame(gameId, focusId)
                 }
                 onControllersRequested: controllerBoard.open()
+                onMinecraftRequested: participants => root.openMinecraftSelector(participants)
             }
         }
     }
@@ -1201,7 +1604,8 @@ Window {
                 reducedMotion: root.accessibility?.reducedMotion === true
                 runtimeModel: ({status: {
                     stageGameTitle: root.launchStageGameTitle,
-                    stageMessage: root.launchStageName === "exitFade" ? qsTr("Encerrando a sessão…")
+                    stageMessage: root.launchStageName === "exitFade"
+                        ? (root.showingJourneyExit ? qsTr("Voltando ao Launcher…") : qsTr("Encerrando a sessão…"))
                         : root.launchStageShell?.launchState === "preparing"
                             ? qsTr("Preparando o jogo…") : qsTr("Aguardando o emulador…")
                 }})
@@ -1216,13 +1620,52 @@ Window {
         overlayModel: root.sessionOverlayModel
         gameTitle: {
             const shell = root._activeLauncherShell()
-            return shell && shell.gamePage ? String(shell.gamePage.title || "") : ""
+            return String(shell?.gamePage?.title || root.launchStageGameTitle || "")
         }
         accessibility: root.accessibility
         requestPending: root.sessionOverlayPending
         bridgeError: root.sessionOverlayError
         onActionRequested: function(actionId) {
             root.dispatchSessionOverlayAction(actionId, undefined, undefined, actionId === "exit")
+        }
+        onTransmissionRequested: {
+            const model = root.sessionOverlayModel
+            if (!model?.sessionId || root.sessionOverlayPending) return
+            root._request("POST", "/session/transmission",
+                          {gameId: model.gameId, sessionId: model.sessionId},
+                          function(status, text) {
+                if (root.sessionOverlayModel?.sessionId !== model.sessionId) return
+                if (status !== 200)
+                    root.sessionOverlayError = root._overlayErrorText(status, text)
+            })
+        }
+        onHdPackRequested: function(mode) {
+            const model = root.sessionOverlayModel
+            if (!model?.sessionId || root.sessionOverlayPending)
+                return
+            const generation = root.sessionOverlayGeneration
+            const payload = {gameId: model.gameId, sessionId: model.sessionId}
+            if (mode !== "")
+                payload.mode = mode
+            root.sessionOverlayPending = true
+            root._request("POST", "/session/hd-pack", payload, function(status, text) {
+                if (root.sessionOverlayGeneration !== generation)
+                    return
+                root.sessionOverlayPending = false
+                if (root.sessionOverlayModel?.sessionId !== model.sessionId)
+                    return
+                try {
+                    const result = JSON.parse(text)
+                    if (status === 200)
+                        sessionOverlay.finishHdPackRequest(result,
+                            mode === "" ? "" : qsTr("Preferência salva."))
+                    else
+                        sessionOverlay.finishHdPackRequest(null, String(result.error
+                            || root._overlayErrorText(status, text)))
+                } catch (error) {
+                    sessionOverlay.finishHdPackRequest(null, root._overlayErrorText(status, text))
+                }
+            })
         }
         onSaveStateRequested: function(actionId, slot, checkpointId) {
             root.dispatchSessionOverlayAction(actionId, slot, undefined, undefined, checkpointId)
@@ -1231,7 +1674,7 @@ Window {
             // D-28: o id publicado é o id que o canal aceita (`swapDisc`).
             root.dispatchSessionOverlayAction("swapDisc", undefined, discId)
         }
-        onCloseRequested: root.closeSessionOverlay()
+        onCloseRequested: root.requestReturnToGame()
         onControllersRequested: controllerBoard.open()
         onCheckpointAnnotationRequested: (identity, changes) => root.annotateSessionCheckpoint(identity, changes)
         onAppearanceStageRequested: function(stageId) {
@@ -1258,5 +1701,49 @@ Window {
         onPlayerRequested: (identity, player) => root.updateControllers("POST", {
             id: identity, player: player, revision: root.controllerModel?.revision
         })
+    }
+
+    LauncherMinecraft {
+        id: minecraftDialog
+        objectName: "launcherMinecraftDialog"
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 740)
+        height: Math.min(root.height - 32, 620)
+        request: root._request
+        onLocalChanged: {
+            if (local.state) {
+                ++root.minecraftWorldRead
+                root.minecraftWorldPending = false
+                root.minecraftWorld = local
+            }
+        }
+        onAvatarHidden: (componentId, profileId) => {
+            ++root.minecraftWorldRead
+            root.minecraftWorldPending = false
+            const world = root.minecraftWorld
+            if (world?.componentId === componentId && Array.isArray(world.players)) {
+                root.minecraftWorld = Object.assign({}, world, {players: world.players.map(player =>
+                    player.profileId === profileId ? Object.assign({}, player, {avatar: null}) : player)})
+            }
+        }
+        onReturnToWorld: (sessionId, menuToken, opener) => {
+            root.lower()
+            const payload = {
+                "action": "local-focus", "componentId": root.minecraftWorld?.componentId || "minecraft-java", "sessionId": sessionId
+            }
+            if (menuToken) payload.menuToken = menuToken
+            if (opener) payload.profileId = opener
+            root.queueMinecraftFocus("/minecraft", payload)
+        }
+        onClosed: Qt.callLater(function() { minecraftButton.forceActiveFocus(Qt.OtherFocusReason) })
+    }
+
+    LauncherRoblox {
+        id: robloxDialog
+        anchors.centerIn: parent
+        width: Math.min(root.width - 32, 700)
+        height: Math.min(root.height - 32, 550)
+        request: root._request
+        onClosed: Qt.callLater(function() { robloxButton.forceActiveFocus(Qt.OtherFocusReason) })
     }
 }

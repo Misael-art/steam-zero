@@ -657,6 +657,9 @@
       "required": [
         "stageId"
       ],
+      "allOf": [
+        {"if": {"required": ["sessionMenu"]}, "then": {"properties": {"stageId": {"const": "osd"}}}}
+      ],
       "properties": {
         "stageId": {
           "enum": [
@@ -684,6 +687,22 @@
           ]
         },
         "bezelFromScene": {"type": "boolean"},
+        "sessionMenu": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["layout"],
+          "properties": {
+            "layout": {"enum": ["horizontal", "vertical", "list", "cards"]},
+            "hideUnavailable": {"type": "boolean"},
+            "useSceneControls": {"type": "boolean"},
+            "actions": {
+              "type": "array",
+              "maxItems": 17,
+              "uniqueItems": true,
+              "items": {"enum": ["mute", "screenshot", "saveState", "loadState", "listSaveStates", "swapDisc", "listDiscs", "listPeripherals", "fastForward", "rewind", "pause", "resume", "exit", "open-controllers", "open-transmission", "open-hd-pack", "record-video"]}
+            }
+          }
+        },
         "bezelResource": {
           "type": "string",
           "maxLength": 256,

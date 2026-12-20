@@ -609,6 +609,10 @@ class SceneStudioService:
                 if payload:
                     raise sa.SceneAuthoringError("a barra de carregamento usa a cena atual")
                 session.add_text("Barra de carregamento", 0.25, 0.75, progress_bar=True)
+            elif operation == "add-minecraft-avatar":
+                if payload:
+                    raise sa.SceneAuthoringError("o avatar usa a cena em edição")
+                session.add_minecraft_avatar()
             elif operation == "inspect-native-bezel":
                 if payload or session.dirty:
                     raise sa.SceneAuthoringError("salve a cena antes de verificar o bezel")

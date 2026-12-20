@@ -8,6 +8,7 @@ Item {
     width: 1100
     height: 820
 
+    property var checkpointTransport: null
     property var currentReply: null
     property var requests: []
     property var delayedResponse: null
@@ -82,6 +83,8 @@ Item {
         anchors.fill: parent
         view: harness.nextView
         requestFunction: function(method, path, body, done) {
+            if (harness.checkpointTransport && path.startsWith("/session"))
+                return harness.checkpointTransport(method, path, body, done)
             if (method === "GET" && path === "/journey/current") {
                 if (harness.currentReply !== null) {
                     done(harness.currentReply.status, harness.currentReply.text)
@@ -178,6 +181,16 @@ Item {
                     "view": Object.assign({}, journey.view, {
                         "generation": Number(body.generation) + 1
                     })
+                }))
+                return true
+            }
+            if (body.event === "load") {
+                done(200, JSON.stringify({
+                    requestId: body.requestId,
+                    state: "operation-pending",
+                    operationResult: {operation: "loadState", confirmed: false},
+                    diagnosticMessage: "Confira o progresso no jogo.",
+                    view: journey.view
                 }))
                 return true
             }
@@ -423,6 +436,85 @@ Item {
             }
         }
 
+        function test_checkpoint_responses_stay_with_the_current_request() {
+            const gallery = {checkpoints: true, entries: [], nextSlot: 0}
+            const request = {actionId: "newCheckpoint", requestId: "one"}
+            const receipt = {requestId: "one", accepted: true, gameId: "game", sessionId: "session",
+                operation: "saveState", slot: 0, confirmed: true}
+            let callbacks = []
+            harness.checkpointTransport = function(method, path, body, done) {
+                callbacks.push(done)
+                return true
+            }
+            try {
+                journey.saveGameId = "game"
+                journey.saveSessionId = "session"
+                journey.saveGallery = gallery
+                journey.checkpointRequest("/session/action", request, true)
+                callbacks.shift()(200, JSON.stringify(Object.assign({}, receipt, {requestId: "other"})))
+                compare(callbacks.length, 0)
+                verify(!journey.busy && journey.messageIsError)
+
+                journey.checkpointRequest("/session/action", request, true)
+                callbacks.shift()(200, "null")
+                verify(!journey.busy && journey.messageIsError)
+
+                journey.checkpointRequest("/session/action", request, true)
+                callbacks.shift()(200, JSON.stringify(receipt))
+                compare(callbacks.length, 1)
+                journey.saveGallery = null
+                callbacks.shift()(200, JSON.stringify({overlay: {sessionId: "session",
+                    gameId: "game", saveStates: gallery}}))
+                compare(journey.saveGallery, null)
+                verify(!journey.busy)
+
+                journey.saveGallery = gallery
+                journey.checkpointRequest("/session/action", request, true)
+                callbacks.shift()(200, JSON.stringify(receipt))
+                callbacks.shift()(200, JSON.stringify({overlay: {sessionId: "other",
+                    gameId: "game", saveStates: {entries: [], nextSlot: 1}}}))
+                compare(journey.saveGallery.nextSlot, 0)
+                verify(!journey.busy && journey.messageIsError)
+
+                journey.checkpointRequest("/session/action", request, true)
+                callbacks.shift()(200, JSON.stringify(receipt))
+                callbacks.shift()(200, JSON.stringify({overlay: {sessionId: "session",
+                    gameId: "game", saveStates: {entries: [{slot: 0, available: true}], nextSlot: 1}}}))
+                compare(journey.saveGallery.nextSlot, 1)
+                verify(!journey.busy && !journey.messageIsError)
+            } finally {
+                harness.checkpointTransport = null
+                journey.saveGallery = null
+                journey.saveSessionId = ""
+                journey.saveGameId = ""
+                journey.busy = false
+                journey.message = ""
+                journey.messageIsError = false
+            }
+        }
+
+        function test_cinema_only_builds_native_nodes_for_recipe_layouts() {
+            const original = harness.cinemaScene
+            const native = findChild(cinema, "cinemaNativeComposition")
+            verify(native !== null)
+            compare(native.entryCount, 0)
+            try {
+                const label = {kind: "text", id: "label", text: "Celeste", x: 0, y: 0, visible: true,
+                    color: "#ffffff", opacity: 1, fontFamily: "sans-serif", fontPixelSize: 16,
+                    fontWeight: 400, fontItalic: false, horizontalAlignment: "AlignLeft",
+                    verticalAlignment: "AlignVCenter"}
+                harness.cinemaScene = Object.assign({}, original, {
+                    layouts: {journeyCovers: {kind: "wheel", entries: [label]}}
+                })
+                tryCompare(native, "entryCount", 1)
+                tryVerify(() => native.entryAt(0)?.text === "Celeste")
+            } finally {
+                harness.cinemaScene = original
+            }
+            tryCompare(native, "entryCount", 0)
+            compare(cinema.entries.length, 1)
+        }
+
         function test_keyboard_facets_theme_and_stale_response_recovery() {
             journey.forceActiveFocus(Qt.OtherFocusReason)
             tryVerify(function() { return journey.activeFocus }, 2000,
@@ -524,6 +616,8 @@ Item {
             mouseClick(loadButton)
             compare(harness.requests[harness.requests.length - 1].event, "load")
             compare(harness.requests[harness.requests.length - 1].slot, 4)
+            compare(journey.message, "Confira o progresso no jogo.")
+            verify(!journey.messageIsError)
 
             journey.view = Object.assign({}, harness.nextView, {
                 "availableEvents": [

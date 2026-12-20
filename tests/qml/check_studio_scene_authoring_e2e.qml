@@ -102,6 +102,11 @@ Item {
         name: "StudioSceneAuthoring"
         when: windowShown
 
+        function initTestCase() {
+            verify(Qt.fontFamilies().indexOf("Liberation Sans") >= 0,
+                   "Fonte de teste ausente. Confira o fontconfig do ambiente canônico.")
+        }
+
         function find(name) { return findChild(loader.item, name) }
         function liveLayer(stage, layerId) {
             for (let i = 0; i < stage.children.length; ++i) {
@@ -300,10 +305,14 @@ Item {
 
         function reveal(item) {
             const viewport = find("sceneInspectorScroll").contentItem
+            // O Flickable já renderizado não troca de quadro enquanto está parado.
+            // Esperar um frame novo aqui estoura o prazo no offscreen.
             tryVerify(() => {
-                if (!item || !item.visible || !item.enabled || item.width <= 0 || item.height <= 0
-                        || isPolishScheduled(item.parent) || viewport.moving)
+                if (!item || !item.visible || !item.enabled || item.width <= 0 || item.height <= 0 || viewport.moving)
                     return false
+                for (let node = item.parent; node && node !== viewport; node = node.parent)
+                    if (isPolishScheduled(node))
+                        return false
                 loader.item.revealInspector(item)
                 const point = item.mapToItem(viewport, item.width / 2, item.height / 2)
                 return point.x >= 0 && point.x < viewport.width
@@ -444,7 +453,27 @@ Item {
             editor.edit("select", {layerId: layerId})
             tryVerify(function() { return editor.selectedLayer && editor.selectedLayer.id === layerId }, 5000)
 
-            mouseClick(reveal(find("sceneEffectsOpen")))
+            const openEffects = find("sceneEffectsOpen")
+            const viewport = find("sceneInspectorScroll").contentItem
+            tryVerify(() => openEffects.enabled && !viewport.moving && !isPolishScheduled(openEffects.parent))
+            viewport.contentY = viewport.originY
+            openEffects.forceActiveFocus(Qt.TabFocusReason)
+            function focusVisible() {
+                const pos = openEffects.mapToItem(viewport, 0, 0)
+                return openEffects.activeFocus && pos.y >= 0 && pos.y + openEffects.height <= viewport.height
+                    && pos.x >= 0 && pos.x + openEffects.width <= viewport.width
+            }
+            tryVerify(focusVisible, 3000, "O foco de teclado deve revelar Editar efeitos.")
+            const fullHeight = loader.height
+            const originalViewportHeight = viewport.height
+            loader.height = 560
+            tryCompare(editor, "height", 560)
+            tryVerify(() => viewport.height < originalViewportHeight)
+            tryVerify(focusVisible, 3000, "Reduzir a janela deve preservar o foco visível.")
+            if (bridgeConfig.evidenceDir)
+                grabImage(editor).save(bridgeConfig.evidenceDir + "/studio-effects-focus.png")
+            loader.height = fullHeight
+            mouseClick(reveal(openEffects))
             const effects = find("sceneEffectsDialog")
             tryCompare(effects, "opened", true)
             mouseClick(findChild(effects.contentItem, "sceneEffectAdd"))
@@ -1883,6 +1912,78 @@ Item {
             tryVerify(() => scene.elementAt(0)?.indeterminate === true)
             scene.runtimeModel = {status: {progress: 0.4}}
             tryCompare(scene.elementAt(0), "value", 0.4)
+        }
+
+        function test_30_minecraft_avatar_and_selector_are_authorable() {
+            if (!loader.active) {
+                bridgeConfig = readConfig()
+                const request = new XMLHttpRequest()
+                request.open("GET", bridgeConfig.apiUrl + "/contracts", false)
+                request.setRequestHeader("X-SteamZero-Token", bridgeConfig.apiToken)
+                request.send()
+                contracts = JSON.parse(request.responseText)
+                loader.active = true
+            }
+            const editor = loader.item
+            tryVerify(() => !!editor.snapshot && !editor.busy)
+            const masterCount = editor.masters.length
+            editor.edit("add-scene", {name: "Jogadores do Minecraft"})
+            tryVerify(() => !editor.busy && editor.currentScene.name === "Jogadores do Minecraft")
+            const sceneId = editor.currentScene.id
+            mouseClick(find("sceneAddMinecraftAvatar"))
+            tryVerify(() => !editor.busy && editor.selectedLayer?.content?.field === "minecraftP1Avatar")
+            const avatarLayer = editor.selectedLayer.id
+            const avatar = findChild(find("sceneLayer-" + avatarLayer), "sceneLayerImage")
+            tryCompare(avatar, "status", Image.Ready)
+            compare(editor.masters.length, masterCount)
+            editor.edit("set-geometry", {layerId: avatarLayer, x: 0.4, y: 0.3})
+            tryVerify(() => !editor.busy && Math.abs(editor.selectedLayer.x - 0.4) < 0.001)
+            const imageBinding = find("sceneImageBinding")
+            imageBinding.activated(imageBinding.values.indexOf("minecraftP4Avatar"))
+            tryVerify(() => !editor.busy && editor.selectedLayer?.content?.field === "minecraftP4Avatar")
+            const consent = find("sceneMinecraftPreviewAvatar")
+            tryCompare(consent, "checked", false)
+            const document = JSON.stringify(editor.documentData)
+            const slotImage = () => findChild(find("sceneLayer-" + avatarLayer), "sceneLayerImage")
+            tryCompare(slotImage(), "status", Image.Null)
+
+            editor.openPlaybackPreview()
+            const preview = find("sceneMediaPreviewDialog")
+            const renderer = find("sceneMediaPreviewRenderer")
+            tryCompare(preview, "opened", true)
+            compare(renderer.bindingValue({source: "minecraftPlayers", field: "minecraftP4Name"}, null),
+                    "Rafa (prévia)")
+            verify(!renderer.elementAt(0))
+            preview.close()
+            tryCompare(preview, "opened", false)
+            mouseClick(reveal(consent))
+            tryCompare(consent, "checked", true)
+            tryCompare(slotImage(), "status", Image.Ready)
+            compare(JSON.stringify(editor.documentData), document)
+            compare(editor.minecraftPreviewPlayers[1].avatar, "")
+            editor.openPlaybackPreview()
+            tryCompare(preview, "opened", true)
+            tryVerify(() => renderer.elementAt(0))
+            tryCompare(findChild(renderer.elementAt(0), "sceneArtwork"), "status", Image.Ready)
+            preview.close()
+            tryCompare(preview, "opened", false)
+
+            mouseClick(find("sceneAddText"))
+            tryVerify(() => !editor.busy && editor.selectedLayer?.kind === "text")
+            const actions = find("sceneTextAction")
+            verify(actions.values.includes("open-minecraft") && actions.values.includes("open-minecraft-participants"))
+            actions.activated(actions.values.indexOf("open-minecraft-participants"))
+            tryVerify(() => !editor.busy && editor.selectedLayer?.content?.action === "open-minecraft-participants")
+            mouseClick(find("sceneSave"))
+            tryVerify(() => !editor.busy && !editor.dirty)
+            const previous = editor.snapshot.sessionId
+            editor.open(false)
+            tryVerify(() => !editor.busy && editor.snapshot?.sessionId !== previous)
+            editor.edit("open-scene", {sceneId: sceneId})
+            tryVerify(() => !editor.busy && editor.currentScene.id === sceneId)
+            compare(editor.layers[0].content.field, "minecraftP4Avatar")
+            compare(editor.layers[1].content.action, "open-minecraft-participants")
+            compare(editor.layers[0].x, 0.4)
         }
     }
     Component { id: creativeActionSpy; SignalSpy { signalName: "sceneActionRequested" } }

@@ -305,6 +305,23 @@ def test_journey_editor_roundtrips_through_the_allowlisted_production_bridge(
     journey_id = str(save_result["journeyId"])
     listed = _request(base_url, token, "/journey/studio/list")
     assert {item["id"] for item in listed["journeys"]} == {journey_id}
+    assert listed["launchOnStart"] is False
+    for startup in (True, False):
+        activated = _request(
+            base_url,
+            token,
+            "/journey/studio/activate",
+            method="POST",
+            payload={
+                "sessionId": session_id,
+                "expectedGeneration": save_result["snapshot"]["generation"],
+                "launchOnStart": startup,
+            },
+        )
+        assert activated["launchOnStart"] is startup
+        listed = _request(base_url, token, "/journey/studio/list")
+        assert listed["activeJourneyId"] == journey_id
+        assert listed["launchOnStart"] is startup
     reopened = _request(
         base_url,
         token,
@@ -751,3 +768,62 @@ def test_bezel_catalog_and_stage_choice_cross_the_allowlisted_bridge(
         },
     )
     assert inherited["document"]["sessionStages"] == []
+
+
+def test_stage_preview_uses_saved_scene_and_keeps_pause_and_bezel_in_context(
+    journey_bridge: tuple[str, str, _JourneyDashboard],
+) -> None:
+    base_url, token, _dashboard = journey_bridge
+
+    def post(path: str, **payload: Any) -> dict[str, Any]:
+        return _request(base_url, token, path, method="POST", payload=payload)
+
+    scene = post("/studio/scene/create", projectId="org.test.stage", name="Carregamento")
+    scene = post(
+        "/studio/scene/transact",
+        sessionId=scene["sessionId"],
+        operation="add-progress",
+        payload={},
+    )
+    post("/studio/scene/save", sessionId=scene["sessionId"])
+    journey = post("/journey/studio/create", name="Experiência com etapas")
+    initial = journey["generation"]
+
+    for stage_id in ("loading", "osd"):
+        journey = post(
+            "/journey/studio/transact",
+            operation="set-stage-appearance",
+            payload={
+                "sessionId": journey["sessionId"],
+                "expectedGeneration": journey["generation"],
+                "stageId": stage_id,
+                "appearance": {
+                    "mode": "authored-scene",
+                    "projectId": "org.test.stage",
+                    "sceneId": scene["sceneId"],
+                },
+            },
+        )
+
+    def preview(stage_id: str, generation: int = journey["generation"]) -> dict[str, Any]:
+        return post(
+            "/journey/studio/stage-preview",
+            sessionId=journey["sessionId"],
+            expectedGeneration=generation,
+            stageId=stage_id,
+        )
+
+    loading = preview("loading")
+    paused = preview("pause")
+    assert loading["revision"] == paused["revision"]
+    assert paused["stageId"] == "pause"
+    assert loading["state"] == "resolved"
+    assert [
+        layer["kind"] for layer in loading["theme"]["compiledScene"]["views"][0]["elements"]
+    ] == ["progress"]
+    assert preview("bezel")["bezelUrl"].startswith("data:image/png;base64,iVBORw0KGgo")
+    for stage_id, generation in (("loading", initial), ("unsupported", journey["generation"])):
+        with pytest.raises(urllib.error.HTTPError) as error:
+            preview(stage_id, generation)
+        assert error.value.code == 400
+        error.value.close()

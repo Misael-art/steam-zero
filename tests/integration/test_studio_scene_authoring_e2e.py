@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import errno
 import json
-import os
 import shutil
 import struct
 import subprocess
@@ -23,6 +22,7 @@ from tests.integration.test_native_wheel_audio import _fixture_clip
 from tests.integration.test_ui_shell_retrofe_import_late_response import RUNNER
 from tests.unit.test_studio_preview_library import _catalog, _file
 
+from qml_capture_runner import CanonicalEnvironment
 from steamzero.core import fs
 
 
@@ -348,16 +348,10 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(
         ),
         encoding="utf-8",
     )
-    env = os.environ.copy()
-    env.update(
-        {
-            "QT_QPA_PLATFORM": "offscreen",
-            "QT_QUICK_BACKEND": "software",
-            "QT_FORCE_STDERR_LOGGING": "1",
-            "QT_LOGGING_RULES": "",
-            "QML_XHR_ALLOW_FILE_READ": "1",
-        }
-    )
+    # The CI image has no system fonts. Missing glyphs change implicit widths
+    # and put inspector controls beyond the clipped edge of the viewport.
+    env = CanonicalEnvironment().to_env()
+    env["QML_XHR_ALLOW_FILE_READ"] = "1"
     try:
         completed = subprocess.run(
             [
@@ -380,6 +374,13 @@ def test_scene_authoring_qml_with_mouse_through_real_bridge(
     ]
     assert completed.returncode == 0, "\n".join(diagnostics) + "\n" + output[-7000:]
     assert "FAIL!" not in output, output[-7000:]
+    render_errors = [
+        line
+        for line in output.splitlines()
+        if "SceneEsdeView.qml:" in line and "TypeError:" in line
+    ]
+    assert not render_errors, "\n".join(render_errors)
+    assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_04" in output, output[-7000:]
     assert "QML SceneTrack: Binding loop" not in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_03" in output, output[-7000:]
     assert "PASS   : qmltestrunner::StudioSceneAuthoring::test_06" in output, output[-7000:]
@@ -529,16 +530,9 @@ def test_saved_revision_renders_the_same_in_studio_and_shared_renderer(tmp_path:
         ),
         encoding="utf-8",
     )
-    env = os.environ.copy()
-    env.update(
-        {
-            "QT_QPA_PLATFORM": "offscreen",
-            "QT_QUICK_BACKEND": env.get("STEAMZERO_PARITY_BACKEND", "software"),
-            "QT_FORCE_STDERR_LOGGING": "1",
-            "QT_LOGGING_RULES": "",
-            "QML_XHR_ALLOW_FILE_READ": "1",
-        }
-    )
+    env = CanonicalEnvironment().to_env()
+    env["QT_QUICK_BACKEND"] = env.get("STEAMZERO_PARITY_BACKEND", "software")
+    env["QML_XHR_ALLOW_FILE_READ"] = "1"
     try:
         completed = subprocess.run(
             [

@@ -55,6 +55,57 @@ def test_contract_version(capsys: pytest.CaptureFixture[str]) -> None:
     assert code == cli.EXIT_OK
 
 
+@pytest.mark.parametrize(
+    ("startup", "launcher_status", "expected"),
+    [
+        (None, 0, ["central"]),
+        (False, 0, ["central"]),
+        (True, 0, ["launcher"]),
+        (True, 42, ["launcher", "central"]),
+        (True, 3, ["launcher", "central"]),
+    ],
+)
+def test_desktop_open_uses_saved_journey_preference(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    startup: bool | None,
+    launcher_status: int,
+    expected: list[str],
+) -> None:
+    from steamzero.adapters.journey_studio import JourneyStudioService
+    from steamzero.core import paths
+    from steamzero.launcher import app
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    if startup is not None:
+        studio = JourneyStudioService(paths.data_home() / "journeys")
+        draft = studio.create(journey_id="org.test.startup")
+        studio.save(draft["sessionId"])
+        studio.activate(
+            draft["sessionId"],
+            expected_generation=draft["generation"],
+            published_read_models={"library.games": {"id": "string", "gameId": "string"}},
+            launch_on_start=startup,
+        )
+    calls = []
+
+    def launch(args: list[str]) -> int:
+        assert args == ["--desktop-return", "open"]
+        calls.append("launcher")
+        return launcher_status
+
+    def central(_args: list[str], _correlation_id: str) -> tuple[dict[str, str], int]:
+        calls.append("central")
+        return {"action": "ui"}, 0
+
+    monkeypatch.setattr(app, "main", launch)
+    monkeypatch.setattr(cli, "_cmd_desktop_ui", central)
+    envelope, code = cli._cmd_desktop_open([], "test")
+    assert envelope["action"] == "open"
+    assert code == 0
+    assert calls == expected
+
+
 def test_component_rollback_reports_rolled_back_as_success(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

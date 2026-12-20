@@ -56,6 +56,7 @@ from steamzero.adapters.enhancements.installer import (
 )
 from steamzero.adapters.flatpak import FlatpakCLI, FlatpakExecutor
 from steamzero.adapters.game_session_probe import game_process, lifecycle_owner, orphan_recovery
+from steamzero.adapters.host_emulators import ExternalEmulator, portable_emulator
 from steamzero.adapters.lifecycle import ComponentLifecycle
 from steamzero.adapters.managed_multidisc_projection import discover_managed_projection
 from steamzero.adapters.mods.build_id_scanner import BuildIdScanner
@@ -95,7 +96,13 @@ from steamzero.adapters.session_peripherals import (
     RetroArchSessionPeripheral,
     cleanup_retroarch_session_artifacts,
     default_retroarch_runtime_log_root,
+    famicom_disk_detail,
+    mesen_hd_pack_status,
     prepare_retroarch_session_config,
+    require_famicom_disk_bios,
+    retroarch_recording_directory,
+    retroarch_session_udp_log,
+    rom_is_famicom_disk,
 )
 from steamzero.adapters.state_store_game_metadata import (
     StateStoreGameMetadataAdapter,
@@ -120,6 +127,14 @@ from steamzero.core.net import (
 from steamzero.core.secret import Secret
 from steamzero.core.session_state import SESSION_OWNER
 from steamzero.core.state import StateStore
+from steamzero.domain.atari2600 import (
+    STELLA_PORT_KEYS,
+    StellaController,
+    StellaPresentation,
+    controller_choices,
+    is_atari2600,
+    presentation_choices,
+)
 from steamzero.domain.bios_catalog import BiosLibrary, bios_legacy_view_path, bios_view_path
 from steamzero.domain.bios_sources import approved_bios_sources
 from steamzero.domain.bitrot import BitrotManager, BitrotTarget
@@ -129,8 +144,11 @@ from steamzero.domain.emulation_workspace import (
     build_global_management,
     compute_readiness,
 )
+from steamzero.domain.game_boy import GameBoyDisplay, game_boy_display_choices, is_game_boy
 from steamzero.domain.game_enhancements import ProviderRole
+from steamzero.domain.game_gear import GameGearScreen, game_gear_screen_choices, is_game_gear
 from steamzero.domain.game_identity import IdentityScheme, validate_identity_value
+from steamzero.domain.gba_solar import GbaSolarSetting, is_gba, solar_choices
 from steamzero.domain.input_profiles import InputProfileManager
 from steamzero.domain.launch_profile import LaunchProfile, build_argv, find_core, parse_launch
 from steamzero.domain.library import (
@@ -140,9 +158,32 @@ from steamzero.domain.library import (
     system_for_path,
 )
 from steamzero.domain.library_management import LibraryRootManager
+from steamzero.domain.master_system import (
+    MASTER_SYSTEM_PORT_KEYS,
+    MasterSystemController,
+    is_master_system,
+    master_system_controller_choices,
+)
 from steamzero.domain.media_pipeline import MediaPipeline
+from steamzero.domain.mega_drive import (
+    FOUR_WAY_PORT_CONFLICT,
+    MEGA_DRIVE_PORT_KEYS,
+    MegaDriveController,
+    is_mega_drive,
+    mega_drive_controller_choices,
+    mega_drive_device_arguments,
+)
+from steamzero.domain.nes_famicom import (
+    MesenHdPack,
+    MesenPresentation,
+    mesen_hd_pack_model,
+    mesen_presentation_choices,
+    supports_mesen_hd_pack,
+    supports_mesen_presentation,
+)
 from steamzero.domain.platform_composer import EmulatorFacts
 from steamzero.domain.platforms import PlatformRegistry
+from steamzero.domain.playstation_discs import check_playstation_discs
 from steamzero.domain.ps3_firmware import (
     PS3_FIRMWARE_MAX_BYTES,
     PS3_FIRMWARE_MIN_BYTES,
@@ -156,6 +197,7 @@ from steamzero.domain.ps3_firmware import (
 from steamzero.domain.readiness import proportion
 from steamzero.domain.readiness import readiness as build_readiness
 from steamzero.domain.scraping_providers import PROVIDERS, allowed_external_url, provider_by_id
+from steamzero.domain.snes_msu import inspect_msu_audio
 from steamzero.domain.switch_cheats import (
     CheatType,
     InstalledCheat,
@@ -185,6 +227,8 @@ StoreFactory = Callable[[], StateStore]
 RegistryFactory = Callable[[], AdapterRegistry]
 _log = logging.getLogger(__name__)
 _ARCHIVE_SUFFIXES = (".7z", ".rar", ".zip", ".tar.gz", ".tar.bz2", ".tar.xz")
+_FLATPAK_RUNTIMES = frozenset({"flatpak", "flatpak-user", "flatpak-system"})
+_EXTERNAL_RUNTIMES = frozenset({"flatpak-user", "flatpak-system", "external-appimage"})
 Spawn = Callable[[Sequence[str]], int | None]
 ProcessWaiter = Callable[[int], int]
 
@@ -788,7 +832,7 @@ class EmulationController:
             keys=key_status,
             firmware=firmware_status,
             games=games,
-            emulator_facts=self._platform_facts_provider(self._registry_factory()),
+            emulator_facts=self._platform_facts_provider(self._registry_factory(), all_rows),
             core_present=self._core_present,
             bios_present=self._bios_present_for,
         )
@@ -864,6 +908,8 @@ class EmulationController:
             emulator["isDefault"] = is_default
             health = emulator["health"]
             health["firmwareReady"] = firmware_status["status"] == "ok"
+            if str(emulator.get("deploymentState", "")).startswith("external-") and not installed:
+                continue
             if degraded:
                 # O motivo do drift vem da linha (status real); recomputar aqui
                 # derrubaria em "Pendente: instalação" — mentira sobre o host.
@@ -1024,7 +1070,9 @@ class EmulationController:
             published.append(game)
         return published
 
-    def _platform_facts_provider(self, registry: AdapterRegistry) -> Callable[[str], EmulatorFacts]:
+    def _platform_facts_provider(
+        self, registry: AdapterRegistry, rows: Sequence[Mapping[str, Any]]
+    ) -> Callable[[str], EmulatorFacts]:
         """Fatos reais de cada adapter, para o composer de plataforma.
 
         A rota de lifecycle diz se é instalável e por quê; o manifesto diz nome e
@@ -1032,6 +1080,7 @@ class EmulationController:
         os demais o motivo já é a resposta, e sondar o host seria trabalho inútil.
         """
         by_id = {manifest.id: manifest for manifest in registry.list()}
+        deployments = {str(row["id"]): row for row in rows}
         cache: dict[str, EmulatorFacts] = {}
 
         def provide(adapter_id: str) -> EmulatorFacts:
@@ -1046,13 +1095,19 @@ class EmulationController:
             else:
                 route = lifecycle.route_for(manifest)
                 presentation = manifest.presentation
+                deployment = deployments.get(adapter_id, {})
+                state = str(deployment.get("deploymentState") or "")
+                external = state.startswith("external-")
                 facts = EmulatorFacts(
                     adapter_id=adapter_id,
                     display_name=presentation.display_name if presentation else None,
                     icon_asset=presentation.icon_asset if presentation else None,
-                    installable=route.installable,
-                    installed=self._adapter_installed(adapter_id, route),
-                    reason=route.reason,
+                    installable=route.installable and not external,
+                    installed=deployment.get("installState") == "installed",
+                    reason=str(deployment.get("specialty")) if external else route.reason,
+                    deployment_state=state if external else None,
+                    deployment_origin=str(deployment.get("deploymentOrigin")) if external else None,
+                    status_label=str(deployment.get("statusLabel")) if external else None,
                 )
             cache[adapter_id] = facts
             return facts
@@ -1086,14 +1141,48 @@ class EmulationController:
             with self._store_factory() as store:
                 store.migrate()
                 registry = self._registry_factory()
-                if route.executor == "flatpak":
-                    executor = FlatpakExecutor(store, registry, self._flatpak_factory())
-                    return str(executor.status(adapter_id).get("state")) == "installed"
-                engine = AdapterEngine(store, registry, self._artifacts)
-                return str(engine.status(adapter_id).get("state")) == "installed"
+                service = self._emulator_lifecycle(store, registry)
+                observed = service.status(adapter_id)
+                external = service.external_emulator(adapter_id, observed=observed)
+                origins = getattr(self._read_model_installations, "origins", None)
+                if origins is not None:
+                    origins[adapter_id] = external
+                return (
+                    external.state == "external-ready"
+                    if external is not None
+                    else observed["state"] in {"installed", "outdated"}
+                )
         except Exception:
             _log.warning("status do adapter %s não pôde ser consultado", adapter_id)
             return False
+
+    def _emulator_lifecycle(
+        self, store: StateStore, registry: AdapterRegistry, *, snapshot: bool = False
+    ) -> ComponentLifecycle:
+        flatpak_factory = self._flatpak_factory
+        if snapshot and flatpak_factory is FlatpakCLI:
+            observed = FlatpakCLI(snapshot=True)
+
+            def snapshot_factory() -> FlatpakCLI:
+                return observed
+
+            flatpak_factory = snapshot_factory
+        return ComponentLifecycle(
+            store, registry, artifacts=self._artifacts, flatpak_factory=flatpak_factory
+        )
+
+    def _external_emulator(self, emulator_id: str) -> ExternalEmulator | None:
+        # A mesma observação de instalação decide a origem durante a projeção.
+        origins: dict[str, ExternalEmulator | None] | None = getattr(
+            self._read_model_installations, "origins", None
+        )
+        if origins is not None and emulator_id in origins:
+            return origins[emulator_id]
+        with self._store_factory() as store:
+            store.migrate()
+            return self._emulator_lifecycle(store, self._registry_factory()).external_emulator(
+                emulator_id
+            )
 
     @staticmethod
     def _core_present(core: str) -> bool:
@@ -1148,6 +1237,9 @@ class EmulationController:
         with self._store_factory() as store:
             store.migrate()
             registry = self._registry_factory()
+            self._emulator_lifecycle(store, registry).require_managed_emulator_action(
+                emulator_id, action
+            )
             # A família da fonte decide o executor. Antes o caminho de emulador
             # ia direto para o engine portátil, e uma fonte Flatpak morria em
             # "executor ainda não está habilitado" — apesar de FlatpakExecutor
@@ -1176,7 +1268,12 @@ class EmulationController:
             raise SteamZeroError("E-TX-STALE-PLAN", detail="plano de emulador expirado")
         with self._store_factory() as store:
             store.migrate()
-            engine = AdapterEngine(store, self._registry_factory(), self._artifacts)
+            registry = self._registry_factory()
+            action = "uninstall" if prepared.plan.kind == "component.uninstall" else "install"
+            self._emulator_lifecycle(store, registry).require_managed_emulator_action(
+                prepared.manifest.id, action
+            )
+            engine = AdapterEngine(store, registry, self._artifacts)
 
             def smoke() -> None:
                 command = [str(engine.payload_path(prepared.manifest.id))]
@@ -1210,8 +1307,9 @@ class EmulationController:
         return {"status": result.status, "operationId": result.operation_id}
 
     def _require_launchable_emulator(self, emulator_id: str) -> None:
-        # Emuladores Switch legados têm launch completo e são sempre aceitos.
-        if emulator_id in _MANAGED_EMULATORS:
+        # Preserve o caminho de recuperação legado quando não há origem
+        # externa a conciliar.
+        if emulator_id in _MANAGED_EMULATORS and portable_emulator(emulator_id) is None:
             return
         # Demais emuladores só são lançáveis se forem realmente instaláveis e
         # instalados — nunca oferecer um Flap para um componente que não existe.
@@ -1299,6 +1397,17 @@ class EmulationController:
         manifest = registry.get(emulator_id)
         source = manifest.preferred_source(None, allow_eol=True)
         source_type = str(source.type)
+        external = self._external_emulator(emulator_id)
+        if external is not None:
+            if external.state != "external-ready":
+                raise SteamZeroError("E-COMPONENT-DEGRADED", detail=external.detail)
+            if external.payload is not None:
+                return "external-appimage", None, external.payload
+            return (
+                external.origin,
+                str(source.ref),
+                None,
+            )
         if source_type == "flatpak":
             return source_type, str(source.ref), None
         with self._store_factory() as store:
@@ -1316,6 +1425,7 @@ class EmulationController:
         rom: Path | None = None,
         core_path: Path | None = None,
         session_config: Path | None = None,
+        retroarch_device_args: tuple[str, ...] = (),
     ) -> list[str]:
         """Monta o argv do executor derivado da fonte fixada.
 
@@ -1325,7 +1435,7 @@ class EmulationController:
         """
         applied = list(build_argv(profile, "EXEC", rom=rom, core_path=core_path))
         args = applied[1:]
-        if source_type == "flatpak":
+        if source_type in _FLATPAK_RUNTIMES:
             if not flatpak_ref:
                 raise SteamZeroError(
                     "E-API-SCHEMA", detail=f"perfil Flatpak sem ref: {profile.adapter_id}"
@@ -1360,16 +1470,26 @@ class EmulationController:
             return [
                 "flatpak",
                 "run",
-                "--user",
+                "--system" if source_type == "flatpak-system" else "--user",
                 flatpak_ref,
                 *append_config_args,
+                *retroarch_device_args,
                 *args,
             ]
         if payload is None:
             raise SteamZeroError(
                 "E-API-SCHEMA", detail=f"fonte portátil sem payload: {profile.adapter_id}"
             )
-        return list(self._appimage_argv(payload, *args))
+        argv = list(self._appimage_argv(payload, *args))
+        if source_type == "external-appimage":
+            overrides = [
+                f"{key}={value}"
+                for key in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME")
+                if (value := os.environ.get(f"STEAMZERO_HOST_{key}")) and Path(value).is_absolute()
+            ]
+            if overrides:
+                argv = ["/usr/bin/env", *overrides, *argv]
+        return argv
 
     @staticmethod
     def _runtime_compat_argv(emulator_id: str, argv: Sequence[str]) -> list[str]:
@@ -1420,7 +1540,7 @@ class EmulationController:
         self._require_known_emulator(emulator_id)
         source_type, _flatpak_ref, _payload = self._emulator_source(emulator_id)
         groups: set[int] = set()
-        if source_type == "flatpak":
+        if source_type in _FLATPAK_RUNTIMES or source_type == "external-appimage":
             # O spawn usa start_new_session, então o pid registrado é o líder
             # do grupo; derrubar o grupo derruba o wrapper e o aplicativo.
             pid = self._running_pids.get(emulator_id)
@@ -1632,6 +1752,8 @@ class EmulationController:
             profile = self._launch_profile_for(platform_id, emulator_id)
             if profile is None or not profile.requires_bios:
                 return
+            if self._external_emulator(emulator_id) is not None:
+                return
             copies = self._bios_projection_copies(platform_id, emulator_id)
             if not copies:
                 return
@@ -1694,6 +1816,8 @@ class EmulationController:
 
         if platform_id == "playstation-3":
             self._require_platform_firmware(platform_id)
+        elif platform_id == "playstation" and rom.suffix.casefold() in {".cue", ".m3u"}:
+            check_playstation_discs(rom, self._root_for_game(rom.resolve(strict=True)))
 
         # Switch: classificação base/update/dlc e keys são restritos ao Switch.
         # Jogo não-Switch nunca exige prod.keys e nunca passa pelo scanner
@@ -1736,18 +1860,20 @@ class EmulationController:
                     f"antes de iniciar com {emulator_id}"
                 ),
             )
-        if profile.requires_bios:
-            pending_bios = self._bios_projection_copies(platform_id, emulator_id)
-            if pending_bios and not projection_ready:
-                targets = ", ".join(str(target) for _source, target in pending_bios)
-                raise SteamZeroError(
-                    "E-CONTENT-BIOS-MISSING",
-                    detail=(
-                        f"BIOS de {platform_id} está importada, mas não foi projetada "
-                        f"para {emulator_id}; confirme bios.link antes de iniciar ({targets})"
-                    ),
-                )
-        source_type, flatpak_ref, payload = self._emulator_source(emulator_id)
+        pending_bios = (
+            self._bios_projection_copies(platform_id, emulator_id) if profile.requires_bios else []
+        )
+        source = self._emulator_source(emulator_id) if projection_ready else None
+        if pending_bios and (source is None or source[0] in _EXTERNAL_RUNTIMES):
+            targets = ", ".join(str(target) for _source, target in pending_bios)
+            raise SteamZeroError(
+                "E-CONTENT-BIOS-MISSING",
+                detail=(
+                    f"BIOS de {platform_id} está importada, mas não foi projetada "
+                    f"para {emulator_id}; confirme bios.link antes de iniciar ({targets})"
+                ),
+            )
+        source_type, flatpak_ref, payload = source or self._emulator_source(emulator_id)
         if platform_id == "playstation-5":
             probe = getattr(self, "_ps5_runtime_probe", None)
             if probe is None:
@@ -1778,6 +1904,8 @@ class EmulationController:
             )
         system_id = str(game.get("systemId") or "") or None
         core_path: Path | None = None
+        mesen_hd_pack = MesenHdPack.INHERIT
+        mesen_hd_pack_available = False
         if profile.requires_core:
             # Core ausente → nunca "Jogar": o usuário precisa instalar/verificar
             # o core primeiro; não se oferece um botão que falha depois.
@@ -1797,6 +1925,31 @@ class EmulationController:
                     detail=f"o core {core} não está instalado no RetroArch; "
                     "instale/verifique o core antes de jogar",
                 )
+            if (
+                platform_id == "nes-famicom"
+                and core == "mesen"
+                and emulator_id == "retroarch"
+                and source_type in _FLATPAK_RUNTIMES
+                and rom_is_famicom_disk(rom)
+            ):
+                require_famicom_disk_bios(input_devices.retroarch_system_directory())
+            if (
+                supports_mesen_hd_pack(game)
+                and core == "mesen"
+                and emulator_id == "retroarch"
+                and source_type in _FLATPAK_RUNTIMES
+            ):
+                mesen_hd_pack_available = True
+                mesen_hd_pack = MesenHdPack(game_settings.get("mesenHdPack", MesenHdPack.INHERIT))
+                if mesen_hd_pack is MesenHdPack.ENHANCED:
+                    state, detail = mesen_hd_pack_status(
+                        input_devices.retroarch_system_directory(), rom
+                    )
+                    if state != "ready":
+                        raise SteamZeroError(
+                            "E-CONTENT-UNSUPPORTED",
+                            detail=f"{detail} Selecione Original para jogar sem o pacote.",
+                        )
         return {
             "game": game,
             "game_settings": game_settings,
@@ -1808,6 +1961,8 @@ class EmulationController:
             "flatpak_ref": flatpak_ref,
             "payload": payload,
             "core_path": core_path,
+            "mesen_hd_pack": mesen_hd_pack,
+            "mesen_hd_pack_available": mesen_hd_pack_available,
         }
 
     def launch_game(
@@ -1826,6 +1981,7 @@ class EmulationController:
         retroarch_artifacts_created = False
         configured_bezel: Mapping[str, Any] | None = None
         bezel_catalog: list[dict[str, Any]] = []
+        recording_directory: Path | None = None
         request_available = False
         try:
             if launch_request_id is not None:
@@ -1854,14 +2010,21 @@ class EmulationController:
             flatpak_ref = preflight["flatpak_ref"]
             payload = preflight["payload"]
             core_path = preflight["core_path"]
+            hd_pack_profile_available = preflight.get(
+                "mesen_hd_pack_available"
+            ) is True and getattr(self, "_session_control_enabled", False)
             # Melhorias são aplicadas ANTES de montar o argv, não apenas antes do
             # spawn: uma melhoria pode precisar influenciar o próprio comando (core
             # override, flag de shader, parâmetro de executor). Aplicar depois do
             # argv faria a melhoria constar como aplicada sem efeito no lançamento
             # — falha silenciosa que nenhum teste de aplicação pegaria.
-            enhancement_outcome = self._apply_launch_enhancements(game, game_settings, emulator_id)
+            enhancement_outcome = (
+                {"applied": 0, "tried": 0, "skipped": []}
+                if source_type in _EXTERNAL_RUNTIMES
+                else self._apply_launch_enhancements(game, game_settings, emulator_id)
+            )
             retroarch_supported = (
-                source_type == "flatpak"
+                source_type in _FLATPAK_RUNTIMES
                 and flatpak_ref is not None
                 and input_devices.RETROARCH_REF in flatpak_ref
             )
@@ -1871,15 +2034,113 @@ class EmulationController:
                     detail="bezel customizado disponível somente para RetroArch Flatpak",
                 )
             session_config = None
+            retroarch_device_args: tuple[str, ...] = ()
             if retroarch_supported:
+                presentation: (
+                    StellaPresentation
+                    | MesenPresentation
+                    | GbaSolarSetting
+                    | GameGearScreen
+                    | GameBoyDisplay
+                ) = StellaPresentation.INHERIT
+                if (
+                    is_atari2600(game)
+                    and emulator_id == "retroarch"
+                    and profile.core_for_system("atari2600") == "stella"
+                ):
+                    presentation = StellaPresentation(
+                        game_settings.get("stellaPresentation", StellaPresentation.INHERIT)
+                    )
+                    retroarch_device_args = tuple(
+                        arg
+                        for port, key in enumerate(STELLA_PORT_KEYS, start=1)
+                        for arg in StellaController(
+                            game_settings.get(key, StellaController.INHERIT)
+                        ).cli_arguments(port)
+                    )
+                elif (
+                    supports_mesen_presentation(game)
+                    and emulator_id == "retroarch"
+                    and profile.core_for_system(str(game.get("systemId") or "")) == "mesen"
+                ):
+                    presentation = MesenPresentation(
+                        game_settings.get("mesenPresentation", MesenPresentation.INHERIT)
+                    )
+                elif (
+                    is_gba(game)
+                    and emulator_id == "retroarch"
+                    and profile.core_for_system("gba") == "mgba"
+                ):
+                    presentation = GbaSolarSetting(game_settings.get("mgbaSolarLevel", "inherit"))
+                elif (
+                    is_game_boy(game)
+                    and emulator_id == "retroarch"
+                    and profile.core_for_system(str(game.get("systemId") or "")) == "mgba"
+                ):
+                    display = GameBoyDisplay(game_settings.get("gameBoyDisplay", "inherit"))
+                    if display.supports(game.get("systemId")):
+                        presentation = display
+                elif (
+                    is_game_gear(game)
+                    and emulator_id == "retroarch"
+                    and profile.core_for_system(str(game.get("systemId") or ""))
+                    == "genesis_plus_gx"
+                ):
+                    presentation = GameGearScreen(game_settings.get("gameGearScreen", "inherit"))
+                elif (
+                    (is_mega_drive(game) or is_master_system(game))
+                    and emulator_id == "retroarch"
+                    and profile.core_for_system(str(game.get("systemId") or ""))
+                    == "genesis_plus_gx"
+                ):
+                    if is_master_system(game):
+                        retroarch_device_args = tuple(
+                            arg
+                            for port, key in enumerate(MASTER_SYSTEM_PORT_KEYS, start=1)
+                            for arg in MasterSystemController(
+                                game_settings.get(key, MasterSystemController.INHERIT)
+                            ).cli_arguments(port)
+                        )
+                    else:
+                        try:
+                            retroarch_device_args = mega_drive_device_arguments(
+                                *(
+                                    MegaDriveController(
+                                        game_settings.get(key, MegaDriveController.INHERIT)
+                                    )
+                                    for key in MEGA_DRIVE_PORT_KEYS
+                                )
+                            )
+                        except ValueError as exc:
+                            if str(exc) != FOUR_WAY_PORT_CONFLICT:
+                                raise SteamZeroError(
+                                    "E-STATE-INTEGRITY",
+                                    detail="controle Mega Drive desconhecido",
+                                ) from exc
+                            raise SteamZeroError(
+                                "E-CONTENT-UNSUPPORTED", detail=FOUR_WAY_PORT_CONFLICT
+                            ) from exc
                 session_artifact_id = launch_request_id or ids.new_ulid()
                 try:
                     configured_bezel = resolve_bezel_resource(bezel_resource)
                     bezel_catalog = list_bezel_resources()
+                    if (
+                        flatpak_ref
+                        and self._process_waiter is not None
+                        and getattr(self, "_session_control_enabled", False)
+                    ):
+                        recording_directory = retroarch_recording_directory(
+                            flatpak_ref,
+                            system=source_type == "flatpak-system",
+                            session_id=session_artifact_id,
+                        )
                     session_config = prepare_retroarch_session_config(
                         bezel_resource,
                         session_id=session_artifact_id,
                         resolved_bezel=configured_bezel,
+                        recording_directory=recording_directory,
+                        presentation=presentation,
+                        mesen_hd_pack=preflight.get("mesen_hd_pack", MesenHdPack.INHERIT),
                     )
                 except (OSError, ValueError) as exc:
                     raise SteamZeroError(
@@ -1894,6 +2155,7 @@ class EmulationController:
                 rom=rom,
                 core_path=core_path,
                 session_config=session_config,
+                retroarch_device_args=retroarch_device_args,
             )
             argv = self._runtime_compat_argv(emulator_id, argv)
         except SteamZeroError as exc:
@@ -1942,6 +2204,8 @@ class EmulationController:
                     current = store.get_game_session(session_id)
                     metadata = json.loads(current["metadata_json"]) if current is not None else {}
                     metadata["gameProcess"] = game_process(pid, ticks)
+                    if hd_pack_profile_available:
+                        metadata["hdPackNextLaunch"] = True
                     store.transition_game_session(
                         session_id,
                         "running",
@@ -1953,7 +2217,7 @@ class EmulationController:
                     try:
                         peripheral_control = None
                         if (
-                            source_type == "flatpak"
+                            source_type in _FLATPAK_RUNTIMES
                             and flatpak_ref
                             and input_devices.RETROARCH_REF in flatpak_ref
                         ):
@@ -1961,8 +2225,15 @@ class EmulationController:
                                 rom,
                                 paths.saves_dir() / "states",
                                 runtime_log_root=default_retroarch_runtime_log_root(),
+                                managed_slots=retroarch_artifacts_created,
                                 bezel_resource=configured_bezel,
                                 bezel_catalog=bezel_catalog,
+                                recording_directory=recording_directory,
+                                command_log=(
+                                    retroarch_session_udp_log(session_id)
+                                    if retroarch_artifacts_created
+                                    else None
+                                ),
                             )
                         owner = SessionControlOwner(
                             session_id,
@@ -1972,6 +2243,11 @@ class EmulationController:
                             store_factory=self._store_factory,
                             read_start_ticks=self._read_start_ticks,
                             peripheral_control=peripheral_control,
+                            hd_pack_profile=(
+                                (lambda mode: self._session_hd_pack_profile(game_id, mode))
+                                if hd_pack_profile_available
+                                else None
+                            ),
                         )
                         candidate = SessionControlServer(owner, control_path(session_id))
                         try:
@@ -3692,6 +3968,167 @@ class EmulationController:
                 scope="game",
                 scope_id=game_id,
             )
+        elif action == "game.atari-presentation.set":
+            game_id = self._required_string(payload, "gameId")
+            game = self._current_game(game_id)
+            if not is_atari2600(game):
+                raise SteamZeroError("E-CONTENT-UNSUPPORTED", detail="o perfil requer Atari 2600")
+            try:
+                presentation = StellaPresentation(self._required_string(payload, "presentationId"))
+            except ValueError as exc:
+                raise SteamZeroError(
+                    "E-API-SCHEMA", detail="apresentação Stella desconhecida"
+                ) from exc
+            plan = self._plan_game_setting(
+                game_id, "stellaPresentation", presentation.value, base_game=game
+            )
+            plan_extra["preview"] = "O ajuste de vídeo vale para o próximo lançamento deste jogo."
+        elif action in {
+            "game.atari-controller.set",
+            "game.mega-drive-controller.set",
+            "game.master-system-controller.set",
+        }:
+            game_id = self._required_string(payload, "gameId")
+            game = self._current_game(game_id)
+            system_matches, device_type, keys = {
+                "game.atari-controller.set": (
+                    is_atari2600(game),
+                    StellaController,
+                    STELLA_PORT_KEYS,
+                ),
+                "game.mega-drive-controller.set": (
+                    is_mega_drive(game),
+                    MegaDriveController,
+                    MEGA_DRIVE_PORT_KEYS,
+                ),
+                "game.master-system-controller.set": (
+                    is_master_system(game),
+                    MasterSystemController,
+                    MASTER_SYSTEM_PORT_KEYS,
+                ),
+            }[action]
+            if not system_matches:
+                raise SteamZeroError(
+                    "E-CONTENT-UNSUPPORTED", detail="controle incompatível com a plataforma do jogo"
+                )
+            port = payload.get("port")
+            if type(port) is not int or port not in (1, 2):
+                raise SteamZeroError("E-API-SCHEMA", detail="a porta do console deve ser 1 ou 2")
+            try:
+                device = device_type(self._required_string(payload, "controllerId"))
+            except ValueError as exc:
+                raise SteamZeroError("E-API-SCHEMA", detail="controle desconhecido") from exc
+            if isinstance(device, MegaDriveController):
+                stored = self._settings_for_game_with_global(
+                    game, self._load_game_settings(strict=True)
+                )
+                ports = [
+                    MegaDriveController(stored.get(key, MegaDriveController.INHERIT))
+                    for key in keys
+                ]
+                ports[port - 1] = device
+                try:
+                    mega_drive_device_arguments(*ports)
+                except ValueError as exc:
+                    raise SteamZeroError(
+                        "E-CONTENT-UNSUPPORTED", detail=FOUR_WAY_PORT_CONFLICT
+                    ) from exc
+            plan = self._plan_game_setting(game_id, keys[port - 1], device.value, base_game=game)
+            four_way = device in {MegaDriveController.WAYPLAY_3, MegaDriveController.WAYPLAY_6}
+            plan_extra["preview"] = (
+                "O 4-Way Play ocupa as duas portas no próximo lançamento. "
+                "Os quatro jogadores usam o mesmo tipo de controle."
+                if four_way
+                else "O controle será emulado no próximo lançamento deste jogo."
+            )
+        elif action == "game.nes-presentation.set":
+            game_id = self._required_string(payload, "gameId")
+            game = self._current_game(game_id)
+            if not supports_mesen_presentation(game):
+                raise SteamZeroError(
+                    "E-CONTENT-UNSUPPORTED", detail="o perfil requer cartucho NES ou Famicom"
+                )
+            try:
+                mesen = MesenPresentation(self._required_string(payload, "presentationId"))
+            except ValueError as exc:
+                raise SteamZeroError(
+                    "E-API-SCHEMA", detail="apresentação Mesen desconhecida"
+                ) from exc
+            plan = self._plan_game_setting(
+                game_id, "mesenPresentation", mesen.value, base_game=game
+            )
+            plan_extra["preview"] = "O ajuste de vídeo vale para o próximo lançamento deste jogo."
+        elif action == "game.nes-hd-pack.set":
+            game_id = self._required_string(payload, "gameId")
+            game = self._current_game(game_id)
+            if not supports_mesen_hd_pack(game):
+                raise SteamZeroError(
+                    "E-CONTENT-UNSUPPORTED",
+                    detail="O HD Pack requer um cartucho NES ou Famicom.",
+                )
+            try:
+                hd_pack = MesenHdPack(self._required_string(payload, "presentationId"))
+            except ValueError as exc:
+                raise SteamZeroError(
+                    "E-API-SCHEMA", detail="Modo de HD Pack desconhecido."
+                ) from exc
+            if hd_pack is MesenHdPack.ENHANCED:
+                state, detail = mesen_hd_pack_status(
+                    input_devices.retroarch_system_directory(), Path(game["path"])
+                )
+                if state != "ready":
+                    raise SteamZeroError("E-CONTENT-UNSUPPORTED", detail=detail)
+            plan = self._plan_game_setting(game_id, "mesenHdPack", hd_pack.value, base_game=game)
+            plan_extra["preview"] = "A escolha será aplicada no próximo lançamento com o Mesen."
+        elif action == "game.gba-solar.set":
+            game_id = self._required_string(payload, "gameId")
+            game = self._current_game(game_id)
+            if not is_gba(game):
+                raise SteamZeroError(
+                    "E-CONTENT-UNSUPPORTED", detail="o sensor requer Game Boy Advance"
+                )
+            try:
+                level = GbaSolarSetting(self._required_string(payload, "presentationId"))
+            except ValueError as exc:
+                raise SteamZeroError("E-API-SCHEMA", detail=str(exc)) from exc
+            plan = self._plan_game_setting(game_id, "mgbaSolarLevel", level.id, base_game=game)
+            plan_extra["preview"] = (
+                "O nível de luz se aplica no próximo lançamento, em jogos compatíveis."
+            )
+        elif action == "game.game-boy-display.set":
+            game_id = self._required_string(payload, "gameId")
+            game = self._current_game(game_id)
+            if not is_game_boy(game):
+                raise SteamZeroError(
+                    "E-CONTENT-UNSUPPORTED", detail="o perfil requer Game Boy ou Game Boy Color"
+                )
+            try:
+                display = GameBoyDisplay(self._required_string(payload, "presentationId"))
+            except ValueError as exc:
+                raise SteamZeroError(
+                    "E-API-SCHEMA", detail="modelo de Game Boy desconhecido"
+                ) from exc
+            if not display.supports(game.get("systemId")):
+                raise SteamZeroError(
+                    "E-CONTENT-UNSUPPORTED", detail="modelo incompatível com este cartucho"
+                )
+            plan = self._plan_game_setting(game_id, "gameBoyDisplay", display.value, base_game=game)
+            plan_extra["preview"] = (
+                "O modelo entra no próximo lançamento. A borda depende do cartucho."
+            )
+        elif action == "game.game-gear-screen.set":
+            game_id = self._required_string(payload, "gameId")
+            game = self._current_game(game_id)
+            if not is_game_gear(game):
+                raise SteamZeroError("E-CONTENT-UNSUPPORTED", detail="o perfil requer Game Gear")
+            try:
+                screen = GameGearScreen(self._required_string(payload, "presentationId"))
+            except ValueError as exc:
+                raise SteamZeroError("E-API-SCHEMA", detail="modo de tela desconhecido") from exc
+            plan = self._plan_game_setting(game_id, "gameGearScreen", screen.value, base_game=game)
+            plan_extra["preview"] = (
+                "A tela expandida pode mostrar bordas que o jogo não desenha por completo."
+            )
         elif action == "game.emulator.set":
             game_id = self._required_string(payload, "gameId")
             game = self._current_game(game_id)
@@ -4961,15 +5398,16 @@ class EmulationController:
         with self._store_factory() as store:
             store.migrate()
             engine = AdapterEngine(store, registry, self._artifacts)
-            lifecycle = ComponentLifecycle(store, registry, artifacts=self._artifacts)
+            lifecycle = self._emulator_lifecycle(store, registry, snapshot=True)
             for emulator_id, (name, icon_asset) in _emulator_presentation(registry).items():
                 if declared is not None and emulator_id not in declared:
                     continue
                 manifest = registry.get(emulator_id)
                 status = lifecycle.status(emulator_id)
+                external = lifecycle.external_emulator(emulator_id, observed=status)
                 state = str(status["state"])
                 degraded = state == "degraded"
-                installed = state in {"installed", "degraded"}
+                installed = state in {"installed", "outdated", "degraded"}
                 try:
                     source = manifest.preferred_source(None, allow_eol=False)
                 except SteamZeroError:
@@ -5002,6 +5440,8 @@ class EmulationController:
                 )
                 if state == "installed":
                     row_state, status_label, source_state = "ready", "Instalado", "verified"
+                elif state == "outdated":
+                    row_state, status_label, source_state = "ready", "Versão diferente", "verified"
                 elif degraded:
                     row_state, status_label, source_state = "attention", "Reparar", "degraded"
                 elif state == "missing":
@@ -5018,7 +5458,7 @@ class EmulationController:
                     )
                 install_state = (
                     "installed"
-                    if state == "installed"
+                    if state in {"installed", "outdated"}
                     else "degraded"
                     if degraded
                     else "not-installed"
@@ -5081,6 +5521,22 @@ class EmulationController:
                             confirmation=False,
                         )
                     )
+                if external is not None:
+                    external_labels = {
+                        "external-ready": ("ready", "Externo encontrado"),
+                        "external-found": ("unverified", "Externo sem integração"),
+                        "external-ambiguous": ("attention", "Origens externas ambíguas"),
+                        "external-unverified": ("attention", "Origem externa não verificada"),
+                    }
+                    row_state, status_label = external_labels[external.state]
+                    installed = external.state == "external-ready"
+                    install_state = "installed" if installed else "unverified"
+                    source_state = "verified" if installed else "unverified"
+                    actions = (
+                        [self._action(f"emulator.launch:{emulator_id}", "Abrir existente")]
+                        if installed
+                        else []
+                    )
                 rows.append(
                     {
                         "id": emulator_id,
@@ -5092,7 +5548,9 @@ class EmulationController:
                         "statusLabel": status_label,
                         "installState": install_state,
                         "sourceState": source_state,
-                        "installable": bool(status["installable"]),
+                        "installable": bool(status["installable"]) and external is None,
+                        "deploymentState": external.state if external else state,
+                        "deploymentOrigin": external.origin if external else status.get("origin"),
                         "version": current,
                         "targetVersion": status.get("targetVersion"),
                         "running": running,
@@ -5102,7 +5560,7 @@ class EmulationController:
                             "state": "degraded" if installed else "unavailable",
                             "versionCurrent": up_to_date,
                             "reason": (
-                                status.get("detail")
+                                (external.detail if external else status.get("detail"))
                                 or (
                                     "Aguardando verificação dos requisitos declarados."
                                     if installed
@@ -5111,13 +5569,15 @@ class EmulationController:
                             ),
                         },
                         "specialty": (
-                            "Flatpak do flathub, sandbox do aplicativo preservado"
+                            external.detail
+                            if external
+                            else "Flatpak do flathub, sandbox do aplicativo preservado"
                             if flatpak
                             else "AppImage verificado, configuração e dados preservados"
                         ),
                         "capabilities": [],
                         "actions": actions,
-                        "action": actions[0],
+                        "action": actions[0] if actions else None,
                     }
                 )
                 health = rows[-1]["health"]
@@ -7177,9 +7637,15 @@ class EmulationController:
     def _plan_runtime_prepare(self) -> transaction.Plan:
         writes = self._runtime_config_writes()
         copies: list[tuple[Path, Path]] = []
-        for emulator_id in _MANAGED_EMULATORS:
+        managed = tuple(
+            emulator_id
+            for emulator_id in _MANAGED_EMULATORS
+            if portable_emulator(emulator_id) is None
+        )
+        for emulator_id in managed:
             copies.extend(self._key_projection_copies(emulator_id))
-        copies.extend(self._firmware_projection_copies(tuple(_MANAGED_EMULATORS)))
+        if managed:
+            copies.extend(self._firmware_projection_copies(managed))
         if copies:
             return transaction.plan_copy_files(
                 copies,
@@ -9068,11 +9534,12 @@ class EmulationController:
         if not self._roots_path.is_relative_to(home.resolve()):
             return {}
         writes: dict[Path, bytes] = {}
+        external_ryubing = portable_emulator("ryubing") is not None
         for ryubing in (
             home / ".config/Ryujinx/Config.json",
             home / "Ryujinx/Config.json",
         ):
-            if ryubing.is_file() and not ryubing.is_symlink():
+            if not external_ryubing and ryubing.is_file() and not ryubing.is_symlink():
                 try:
                     data = json.loads(ryubing.read_text(encoding="utf-8"))
                     current = data.get("game_dirs", [])
@@ -9094,6 +9561,8 @@ class EmulationController:
                 except (OSError, ValueError, json.JSONDecodeError):
                     pass
         for name in ("eden", "citron"):
+            if portable_emulator(name) is not None:
+                continue
             config = home / ".config" / name / "qt-config.ini"
             if config.is_file() and not config.is_symlink():
                 with suppress(OSError, UnicodeError, ValueError):
@@ -9118,6 +9587,8 @@ class EmulationController:
         home = Path.home()
         writes = self._emulator_game_directory_writes(self._configured_game_roots())
         for name in ("eden", "citron"):
+            if portable_emulator(name) is not None:
+                continue
             config = home / ".config" / name / "qt-config.ini"
             if not config.is_file() or config.is_symlink():
                 continue
@@ -9131,11 +9602,12 @@ class EmulationController:
                 content,
             )
             writes[config] = updated.encode()
+        external_ryubing = portable_emulator("ryubing") is not None
         for ryubing in (
             home / ".config/Ryujinx/Config.json",
             home / "Ryujinx/Config.json",
         ):
-            if not ryubing.is_file() or ryubing.is_symlink():
+            if external_ryubing or not ryubing.is_file() or ryubing.is_symlink():
                 continue
             try:
                 raw = writes.get(ryubing, ryubing.read_bytes())
@@ -9250,7 +9722,20 @@ class EmulationController:
             for game_id, raw in games.items():
                 if not isinstance(game_id, str) or not isinstance(raw, dict):
                     raise ValueError("entrada inválida")
-                allowed = {"emulatorId", "steamSelected", "enhancements"}
+                allowed = {
+                    "emulatorId",
+                    "steamSelected",
+                    "enhancements",
+                    "stellaPresentation",
+                    "mesenPresentation",
+                    "mesenHdPack",
+                    "mgbaSolarLevel",
+                    "gameGearScreen",
+                    "gameBoyDisplay",
+                    *STELLA_PORT_KEYS,
+                    *MEGA_DRIVE_PORT_KEYS,
+                    *MASTER_SYSTEM_PORT_KEYS,
+                }
                 if set(raw).difference(allowed):
                     raise ValueError("campo desconhecido")
                 emulator_id = raw.get("emulatorId")
@@ -9259,6 +9744,27 @@ class EmulationController:
                     raise ValueError("emulador inválido")
                 if selected is not None and not isinstance(selected, bool):
                     raise ValueError("seleção Steam inválida")
+                if "stellaPresentation" in raw:
+                    StellaPresentation(raw["stellaPresentation"])
+                if "mesenPresentation" in raw:
+                    MesenPresentation(raw["mesenPresentation"])
+                if "mesenHdPack" in raw:
+                    MesenHdPack(raw["mesenHdPack"])
+                if "mgbaSolarLevel" in raw:
+                    GbaSolarSetting(raw["mgbaSolarLevel"])
+                if "gameGearScreen" in raw:
+                    GameGearScreen(raw["gameGearScreen"])
+                if "gameBoyDisplay" in raw:
+                    GameBoyDisplay(raw["gameBoyDisplay"])
+                for key in STELLA_PORT_KEYS:
+                    if key in raw:
+                        StellaController(raw[key])
+                for key in MEGA_DRIVE_PORT_KEYS:
+                    if key in raw:
+                        MegaDriveController(raw[key])
+                for key in MASTER_SYSTEM_PORT_KEYS:
+                    if key in raw:
+                        MasterSystemController(raw[key])
                 enhancements = raw.get("enhancements")
                 if enhancements is not None:
                     parsed_enhancements: list[dict[str, Any]] = []
@@ -9289,10 +9795,12 @@ class EmulationController:
         value: str | bool | list[dict[str, Any]],
         *,
         key_emulator_id: str | None = None,
+        base_game: Mapping[str, Any] | None = None,
     ) -> transaction.Plan:
         settings = self._load_game_settings(strict=True)
         updated = {current: dict(raw) for current, raw in settings.items()}
-        updated.setdefault(game_id, {})[key] = value
+        current = self._resolve_settings(base_game, settings) if base_game is not None else {}
+        updated.setdefault(game_id, current)[key] = value
         content = json.dumps(
             {"schemaVersion": 1, "games": updated},
             sort_keys=True,
@@ -9300,6 +9808,8 @@ class EmulationController:
             separators=(",", ":"),
         ).encode()
         writes = {self._game_settings_path: content}
+        if key_emulator_id is not None and portable_emulator(key_emulator_id) is not None:
+            key_emulator_id = None
         if key_emulator_id is not None:
             writes.update(self._runtime_config_writes())
         copies = (
@@ -9412,6 +9922,32 @@ class EmulationController:
             providers=providers,
         )
 
+    @staticmethod
+    def _mesen_hd_pack_model(game: Mapping[str, Any], mode: MesenHdPack) -> dict[str, Any]:
+        state, detail = mesen_hd_pack_status(
+            input_devices.retroarch_system_directory(), Path(game["path"])
+        )
+        return mesen_hd_pack_model(mode, state=state, reason=detail)
+
+    def _session_hd_pack_profile(self, game_id: str, mode: MesenHdPack | None) -> Mapping[str, Any]:
+        game = self._current_game(game_id)
+        settings = self._load_game_settings(strict=True)
+        selected = self._settings_for_game_with_global(game, settings)
+        if selected.get("emulatorId") != "retroarch" or not supports_mesen_hd_pack(game):
+            raise SteamZeroError("E-CONTENT-UNSUPPORTED", detail="O jogo não usa um perfil Mesen.")
+        previous = MesenHdPack(selected.get("mesenHdPack", "inherit"))
+        if mode is None or mode is previous:
+            return self._mesen_hd_pack_model(game, previous)
+        plan = self.plan_action(
+            {
+                "actionId": "game.nes-hd-pack.set",
+                "gameId": game_id,
+                "presentationId": mode.value,
+            }
+        )
+        self.apply_action(plan["planId"], plan["confirmToken"])
+        return self._mesen_hd_pack_model(game, mode)
+
     def _enrich_platform_games(self, games: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Publica a mesma decisão de Play e o readback para jogos não-Switch.
 
@@ -9421,6 +9957,8 @@ class EmulationController:
         if not games:
             return []
         previous = getattr(self._read_model_installations, "values", None)
+        previous_origins = getattr(self._read_model_installations, "origins", None)
+        self._read_model_installations.origins = {}
         self._read_model_installations.values = {}
         try:
             settings = self._load_game_settings(strict=False)
@@ -9431,6 +9969,67 @@ class EmulationController:
                 emulator_id = selected.get("emulatorId")
                 readiness = self.game_readiness(str(game["id"]))
                 game["emulatorId"] = emulator_id
+                if is_atari2600(game):
+                    game["stellaPresentation"] = {
+                        "choices": presentation_choices(),
+                        "selected": selected.get("stellaPresentation", StellaPresentation.INHERIT),
+                    }
+                    game["stellaControllers"] = {
+                        "choices": controller_choices(),
+                        "ports": [
+                            selected.get(key, StellaController.INHERIT) for key in STELLA_PORT_KEYS
+                        ],
+                    }
+                elif supports_mesen_presentation(game):
+                    game["mesenPresentation"] = {
+                        "choices": mesen_presentation_choices(),
+                        "selected": selected.get("mesenPresentation", MesenPresentation.INHERIT),
+                    }
+                    if emulator_id == "retroarch" and supports_mesen_hd_pack(game):
+                        mode = MesenHdPack(selected.get("mesenHdPack", "inherit"))
+                        game["mesenHdPack"] = self._mesen_hd_pack_model(game, mode)
+                elif is_gba(game):
+                    game["mgbaSolar"] = {
+                        "choices": solar_choices(),
+                        "selected": selected.get("mgbaSolarLevel", "inherit"),
+                    }
+                elif is_game_boy(game):
+                    display = GameBoyDisplay(selected.get("gameBoyDisplay", "inherit"))
+                    game["gameBoyDisplay"] = {
+                        "choices": game_boy_display_choices(game.get("systemId")),
+                        "selected": display.value
+                        if display.supports(game.get("systemId"))
+                        else "inherit",
+                    }
+                elif is_game_gear(game):
+                    game["gameGearScreen"] = {
+                        "choices": game_gear_screen_choices(),
+                        "selected": selected.get("gameGearScreen", "inherit"),
+                    }
+                elif is_mega_drive(game):
+                    game["megaDriveControllers"] = {
+                        "choices": mega_drive_controller_choices(),
+                        "ports": [
+                            selected.get(key, MegaDriveController.INHERIT)
+                            for key in MEGA_DRIVE_PORT_KEYS
+                        ],
+                    }
+                elif is_master_system(game):
+                    game["masterSystemControllers"] = {
+                        "choices": master_system_controller_choices(),
+                        "ports": [
+                            selected.get(key, MasterSystemController.INHERIT)
+                            for key in MASTER_SYSTEM_PORT_KEYS
+                        ],
+                    }
+                elif game.get("platformId") == "snes" and emulator_id == "retroarch":
+                    msu_audio = inspect_msu_audio(Path(str(game.get("path") or "")))
+                    if msu_audio is not None:
+                        game["snesMsuAudio"] = msu_audio
+                if (game.get("platformId") or game.get("platform")) == "nes-famicom":
+                    disk = famicom_disk_detail(Path(str(game.get("path") or "")))
+                    if disk is not None:
+                        game["famicomDisk"] = disk
                 game["playAction"] = self._action(
                     f"game.launch:{game['id']}",
                     "Jogar",
@@ -9445,6 +10044,7 @@ class EmulationController:
                 enriched.append(game)
             return enriched
         finally:
+            self._read_model_installations.origins = previous_origins
             self._read_model_installations.values = previous
 
     def _attach_game_metadata(self, games: list[dict[str, Any]]) -> list[dict[str, Any]]:

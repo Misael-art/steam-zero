@@ -22,6 +22,54 @@ def test_scene_content_fields_match_the_public_journey_types() -> None:
     assert public_fields["videoUrl"] == "string"
 
 
+def test_minecraft_selector_and_avatar_compile_from_the_saved_scene(tmp_path: Path) -> None:
+    project = "org.test.minecraft"
+    root = tmp_path / "scenes"
+    service = SceneStudioService(root)
+    session = service.create(project, "Jogadores")["sessionId"]
+    avatar = service.transact(session, "add-minecraft-avatar", {})
+    avatar_layer = avatar["selection"][0]
+    assert avatar["document"]["masters"] == []
+    service.transact(
+        session, "set-content", {"layerId": avatar_layer, "content": {"field": "minecraftP2Avatar"}}
+    )
+    selector = service.transact(session, "add-text", {"text": "Jogadores", "x": 0.3, "y": 0.7})
+    service.transact(
+        session,
+        "set-content",
+        {
+            "layerId": selector["selection"][0],
+            "content": {
+                "field": "minecraftP2Name",
+                "action": "open-minecraft-participants",
+            },
+        },
+    )
+    with pytest.raises(SceneAuthoringError, match="não publicado"):
+        service.transact(
+            session,
+            "set-content",
+            {"layerId": selector["selection"][0], "content": {"field": "accountId"}},
+        )
+    preview = service.transact(session, "preview-motion", {})["view"]
+    service.save(session)
+    saved = SceneStudioService(root).compiled(project, "scene-1")["scene"]["views"][0]
+    assert saved == preview
+    portrait, button = saved["elements"]
+    assert "source" not in portrait
+    assert portrait["contextualImage"] == {
+        "source": "minecraftPlayers",
+        "field": "minecraftP2Avatar",
+        "valueType": "string",
+    }
+    assert button["sceneAction"] == "open-minecraft-participants"
+    assert button["binding"] == {
+        "source": "minecraftPlayers",
+        "field": "minecraftP2Name",
+        "valueType": "string",
+    }
+
+
 def test_external_font_requires_verified_bytes_and_retains_the_fallback(tmp_path: Path) -> None:
     font = (
         Path(__file__).resolve().parents[1]

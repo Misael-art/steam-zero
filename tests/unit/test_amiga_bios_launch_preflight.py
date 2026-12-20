@@ -14,6 +14,7 @@ def _preflight_controller(
     monkeypatch, tmp_path: Path, *, bios_present: bool
 ) -> EmulationController:  # type: ignore[no-untyped-def]
     controller = EmulationController.__new__(EmulationController)
+    monkeypatch.setattr(controller, "_external_emulator", lambda _emulator: None)
     rom = tmp_path / "game.adf"
     rom.write_bytes(b"fixture")
     monkeypatch.setattr(
@@ -218,3 +219,25 @@ def test_readiness_flags_archive_that_can_be_prepared(monkeypatch, tmp_path: Pat
 
     assert verdict["playable"] is False
     assert verdict["canPrepare"] is True
+
+
+def test_external_runtime_never_projects_bios(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from steamzero.adapters.host_emulators import ExternalEmulator
+
+    controller = _preflight_controller(monkeypatch, tmp_path, bios_present=True)
+    external = ExternalEmulator("external-ready", "flatpak-user", "fixture")
+    monkeypatch.setattr(controller, "_external_emulator", lambda _: external)
+    monkeypatch.setattr(
+        controller, "_bios_projection_copies", lambda *_: pytest.fail("projeção externa")
+    )
+    controller._prepare_launch("game")
+    monkeypatch.setattr(
+        controller, "_emulator_source", lambda _: (external.origin, "fixture", None)
+    )
+    monkeypatch.setattr(
+        controller, "_bios_projection_copies", lambda *_: [(tmp_path / "bios", tmp_path / "target")]
+    )
+    with pytest.raises(SteamZeroError, match="BIOS"):
+        controller._launch_preflight("game", projection_ready=True)

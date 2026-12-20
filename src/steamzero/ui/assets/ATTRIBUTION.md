@@ -109,3 +109,5 @@
   domínio público (textlogo).
 
 Os nomes e logotipos de produtos permanecem marcas de seus respectivos titulares.
+
+Os ícones geométricos edition-java.svg e edition-bedrock.svg são desenhos originais do SteamZero sob GPL-3.0-or-later.

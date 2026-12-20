@@ -21,6 +21,7 @@ from steamzero.domain.experience_journey import (
     journey_route_rows,
     navigation_filters,
     query_public_records,
+    session_stage_appearance,
 )
 
 _DEFAULT_FACETS = (
@@ -305,20 +306,15 @@ class JourneyRuntime:
                 "diagnosticCode": "JOURNEY-STAGE-REFERENCE-MISSING",
                 "diagnosticMessage": "A etapa pedida não existe no contrato da Jornada.",
             }
-        assignment = next(
-            (
-                stage.get("appearance")
-                for stage in self.document.data["sessionStages"]
-                if str(stage.get("stageId")) == stage_id
-            ),
-            None,
+        document = self.document.data
+        session_menu_stage: Mapping[str, Any] = next(
+            (stage for stage in document["sessionStages"] if stage["stageId"] == "osd"), {}
         )
+        assignment = session_stage_appearance(document, stage_id)
         if assignment is None:
             appearance_state = "omitted"
-        elif isinstance(assignment, Mapping):
-            appearance_state = str(assignment.get("mode", "invalid"))
         else:
-            appearance_state = "invalid"
+            appearance_state = str(assignment.get("mode", "invalid"))
         result: dict[str, Any] = {
             "journeyId": self.journey_id,
             "stageId": stage_id,
@@ -327,6 +323,10 @@ class JourneyRuntime:
             "diagnosticCode": "",
             "diagnosticMessage": "",
         }
+        if stage_id in {"osd", "pause"}:
+            session_menu = session_menu_stage.get("sessionMenu")
+            if isinstance(session_menu, Mapping):
+                result["sessionMenu"] = dict(session_menu)
         if callable(self._theme_resolver):
             try:
                 theme = self._theme_resolver(stage_id, assignment)

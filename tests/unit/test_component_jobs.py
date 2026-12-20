@@ -240,6 +240,10 @@ def test_start_returns_immediately_and_deduplicates_repeated_confirmation(job_en
     assert lifecycle.started.wait(timeout=5)
     assert not lifecycle.release.is_set()
 
+    observer = ComponentJobService(lifecycle_factory=lifecycle.bind)
+    watching = observer.get(str(first["jobId"]))
+    assert watching is not None and watching["state"] == "running"
+
     with state.open_state() as store:
         persisted = JobManager(store).get(str(first["jobId"]))
     assert persisted is not None
@@ -459,8 +463,11 @@ def test_recover_terminalizes_interrupted_component_and_retry_is_auditable(
     assert _wait_terminal(service, str(replacement["jobId"]))["state"] == "succeeded"
 
 
-def test_recover_rolls_forward_job_when_component_commit_is_durable(job_env: None) -> None:
-    job_id = _persist_component_job("running")
+@pytest.mark.parametrize("phase", ["running", "interrupted"])
+def test_recover_rolls_forward_job_when_component_commit_is_durable(
+    job_env: None, phase: str
+) -> None:
+    job_id = _persist_component_job(phase)
     lifecycle = BlockingLifecycle()
     lifecycle.recover_as_applied = True
     service = ComponentJobService(lifecycle_factory=lifecycle.bind)
@@ -471,6 +478,20 @@ def test_recover_rolls_forward_job_when_component_commit_is_durable(job_env: Non
     assert committed["rawState"] == "completed"
     assert committed["state"] == "succeeded"
     assert lifecycle.plan_status["01M000000000000000000000AA"] == "applied"
+
+
+@pytest.mark.parametrize("phase", ["failed", "rolling-back"])
+def test_recover_finishes_a_component_rollback_interrupted_by_process_exit(
+    job_env: None, phase: str
+) -> None:
+    job_id = _persist_component_job(phase)
+    lifecycle = BlockingLifecycle()
+    service = ComponentJobService(lifecycle_factory=lifecycle.bind)
+    recovered = service.recover()
+    assert len(recovered) == 1 and recovered[0]["jobId"] == job_id
+    assert recovered[0]["rawState"] == "rolled-back"
+    assert lifecycle.plan_status["01M000000000000000000000AA"] == "aborted"
+    assert not service.recover()
 
 
 def test_flatpak_stage_is_persisted_by_component_job(job_env: None) -> None:

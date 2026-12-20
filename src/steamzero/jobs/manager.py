@@ -299,10 +299,22 @@ class JobManager:
 
     def _fail_and_rollback(self, job: Job) -> None:
         self._transition(job, "failed")
-        self._transition(job, "rolling-back")
-        if job.operation_id:
-            result = transaction.rollback(job.operation_id, reason="job-failed")
-            terminal = "rolled-back" if result.status == "rolled-back" else "rollback-failed"
+        self._finish_failed_rollback(job)
+
+    def _finish_failed_rollback(self, job: Job) -> None:
+        if job.state == "failed":
+            self._transition(job, "rolling-back")
+        if job.type == "component.apply" and job.error_code == "E-COMPONENT-UPDATE-ROLLEDBACK":
+            # O executor já verificou e persistiu a restauração no próprio journal.
+            terminal = "rolled-back"
+        elif job.operation_id:
+            try:
+                result = transaction.rollback(job.operation_id, reason="job-failed")
+            except (OSError, SteamZeroError, ValueError) as exc:
+                self._log.error("job.rollback-error", jobId=job.id, error=str(exc))
+                terminal = "rollback-failed"
+            else:
+                terminal = "rolled-back" if result.status == "rolled-back" else "rollback-failed"
         else:
             terminal = "rolled-back"  # nada a reverter
         self._transition(job, terminal)
@@ -313,12 +325,20 @@ class JobManager:
         *,
         job_types: set[str] | None = None,
         completed_job_ids: set[str] | None = None,
+        resumable_job_ids: set[str] | None = None,
     ) -> list[Job]:
-        """Jobs 'running' viram 'interrupted' e são resolvidos (JOB-LIFECYCLE §Recuperação)."""
+        """Conclui estados ativos ou reversões interrompidas (JOB-LIFECYCLE §Recuperação)."""
         recovered: list[Job] = []
         committed = completed_job_ids or set()
-        for job in self.list_jobs(states=["running", "cancelling"]):
+        resumable = resumable_job_ids or set()
+        for job in self.list_jobs(
+            states=["running", "cancelling", "interrupted", "failed", "rolling-back"]
+        ):
             if job_types is not None and job.type not in job_types:
+                continue
+            if job.state in {"failed", "rolling-back"}:
+                self._finish_failed_rollback(job)
+                recovered.append(self._require(job.id))
                 continue
             if job.id in committed:
                 if job.state == "running":
@@ -332,7 +352,8 @@ class JobManager:
                 self._persist(job)
                 recovered.append(self._require(job.id))
                 continue
-            self._transition(job, "interrupted")
+            if job.state == "running":
+                self._transition(job, "interrupted")
             if job.operation_id:
                 result = transaction.recover_operation(job.operation_id)
                 if result.outcome == "kept":
@@ -347,8 +368,7 @@ class JobManager:
                 # G25/D1: job running sem operação (ex.: media.global stalado) não
                 # pode ser reenfileirado — reativaria rede no próximo request. Em
                 # vez de "queued", termina "cancelled" marcado como recuperado.
+                job.error_code = "E-SESSION-INTERRUPTED" if job.id in resumable else "recovered"
                 self._transition(job, "cancelled")
-                job.error_code = "recovered"
-                self._persist(job)
             recovered.append(self._require(job.id))
         return recovered

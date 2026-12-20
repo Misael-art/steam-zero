@@ -149,6 +149,8 @@ def test_bundled_registry_is_locked_without_manifest_drift() -> None:
         "libretro-stella",
         "libretro-vice-x64",
         "melonds",
+        "minecraft-bedrock",
+        "minecraft-java",
         "pcsx2",
         "ppsspp",
         "retroarch",

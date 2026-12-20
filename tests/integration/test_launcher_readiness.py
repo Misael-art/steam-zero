@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 
 from steamzero.adapters.launcher_ui import LauncherBridge
+from steamzero.core import ids
+from steamzero.domain.nes_famicom import MesenHdPack
 from steamzero.launcher.app import LaunchRouter, build_sections
 
 
@@ -62,6 +64,47 @@ def test_readiness_is_read_only_authenticated_and_public(tmp_path: Path) -> None
     assert "Extraia" in result["reason"] and str(Path.home()) not in result["reason"]
     assert "path" not in result
     assert prepared == launched == []
+
+
+def test_hd_pack_preference_is_authenticated_and_bound_to_the_active_session(
+    tmp_path: Path,
+) -> None:
+    session_id = ids.new_ulid()
+    observed = {
+        "gameId": "game",
+        "sessionId": session_id,
+        "state": "suspended",
+        "hdPackNextLaunch": True,
+    }
+    requested = []
+
+    def profile(game: str, session: str, mode: MesenHdPack | None) -> dict:
+        requested.append((game, session, mode))
+        return {"selected": (mode or MesenHdPack.ORIGINAL).value, "applyMode": "next-launch"}
+
+    bridge = _bridge(tmp_path, session_observer=lambda _game: observed, hd_pack_profile=profile)
+    payload = {"gameId": "game", "sessionId": session_id}
+    with bridge.serving() as base:
+        assert _request(base, "wrong", "/session/hd-pack", payload)[0] == 403
+        assert (
+            _request(base, bridge.token, "/session/hd-pack", {**payload, "mode": "live"})[0] == 400
+        )
+        assert (
+            _request(
+                base, bridge.token, "/session/hd-pack", {**payload, "sessionId": ids.new_ulid()}
+            )[0]
+            == 409
+        )
+        assert _request(base, bridge.token, "/session/hd-pack", payload) == (
+            200,
+            {"selected": "original", "applyMode": "next-launch"},
+        )
+        assert _request(
+            base, bridge.token, "/session/hd-pack", {**payload, "mode": "enhanced"}
+        ) == (200, {"selected": "enhanced", "applyMode": "next-launch"})
+        observed["state"] = "closed"
+        assert _request(base, bridge.token, "/session/hd-pack", payload)[0] == 409
+    assert requested == [("game", session_id, None), ("game", session_id, MesenHdPack.ENHANCED)]
 
 
 @pytest.mark.parametrize("verdict", [None, {}, {"playable": "true"}, {"playable": 1}])

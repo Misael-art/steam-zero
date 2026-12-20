@@ -91,6 +91,166 @@ import "../../src/steamzero/ui/qml"
             view.viewData = previous
         }
 
+        function test_highlight_exit_plays_before_the_next_highlight() {
+            const previous = view.viewData
+            const reduced = view.reducedMotion
+            view.reducedMotion = false
+            view.viewData = {id: "motion", elements: [
+                {id: "probe", kind: "text", text: "Probe",
+                 layout: {x: 0.1, width: 0.5, height: 0.2},
+                 appearance: {opacity: 1},
+                 on: {
+                     highlightEnter: [{duration: 0.2, animations: [{property: "alpha", to: 1}]}],
+                     highlightExit: [{duration: 0.35, animations: [{property: "alpha", to: 0.15}]}]
+                 }},
+                {id: "menu", kind: "text", text: "Menu",
+                 layout: {width: 0.2, height: 0.05},
+                 on: {menuEnter: [{duration: 0.1, animations: [{property: "alpha", to: 0}]}]}}
+            ]}
+            try {
+                compare(view.unsupportedTimelines.length, 1)
+                compare(view.unsupportedTimelines[0].event, "menuEnter")
+                const node = view.elementAt(0).parent
+                compare(view.playHighlight(), 1)
+                tryCompare(node, "opacity", 1, 1000)
+                compare(view.playHighlight(), 1)
+                tryVerify(function() { return node.opacity < 0.5 }, 1000)
+                tryCompare(node, "opacity", 1, 1500)
+                view.reducedMotion = true
+                compare(view.playHighlight(), 1)
+                compare(node.opacity, 1)
+            } finally {
+                view.viewData = previous
+                view.reducedMotion = reduced
+            }
+        }
+
+        function test_menu_jump_plays_when_the_letter_index_appears() {
+            const previous = view.viewData
+            const reduced = view.reducedMotion
+            view.reducedMotion = false
+            view.viewData = {id: "motion", elements: [
+                {id: "probe", kind: "text", text: "Probe",
+                 layout: {width: 0.4, height: 0.1},
+                 appearance: {opacity: 1},
+                 on: {
+                     menuJumpEnter: [{duration: 0.05, animations: [{property: "alpha", to: 0.2}]}],
+                     menuJumpExit: [{duration: 0.05, animations: [{property: "alpha", to: 1}]}],
+                     menuEnter: [{duration: 0.1, animations: [{property: "alpha", to: 0}]}]
+                 }},
+                {id: "letter", kind: "text", text: "A",
+                 layout: {width: 0.1, height: 0.1},
+                 appearance: {indexOverlay: true, opacity: 1}}
+            ]}
+            try {
+                compare(view.unsupportedTimelines.length, 1)
+                compare(view.unsupportedTimelines[0].event, "menuEnter")
+                const node = view.elementAt(0).parent
+                view.presentLetterIndex("M")
+                tryCompare(node, "opacity", 0.2, 1000)
+                view.dismissLetterIndex()
+                tryCompare(node, "opacity", 1, 1000)
+                view.reducedMotion = true
+                view.presentLetterIndex("Z")
+                compare(node.opacity, 0.2)
+                view.dismissLetterIndex()
+                compare(node.opacity, 1)
+            } finally {
+                view.clearLetterIndex()
+                view.viewData = previous
+                view.reducedMotion = reduced
+            }
+        }
+
+        function test_game_enter_plays_when_play_is_accepted() {
+            const previous = view.viewData
+            const reduced = view.reducedMotion
+            const actions = view.sceneActions
+            view.reducedMotion = false
+            view.sceneActions = {play: true, back: true}
+            view.viewData = {id: "motion", elements: [
+                {id: "probe", kind: "text", text: "Probe",
+                 layout: {width: 0.4, height: 0.1},
+                 appearance: {opacity: 1},
+                 on: {
+                     gameEnter: [{duration: 0.05, animations: [{property: "alpha", to: 0.2}]}],
+                     gameExit: [{duration: 0.1, animations: [{property: "alpha", to: 1}]}],
+                     menuEnter: [{duration: 0.1, animations: [{property: "alpha", to: 0}]}]
+                 }}
+            ]}
+            try {
+                compare(view.unsupportedTimelines.length, 1)
+                compare(view.unsupportedTimelines[0].event, "menuEnter")
+                const node = view.elementAt(0).parent
+                compare(view.runSceneAction("back"), true)
+                compare(node.opacity, 1)
+                compare(view.runSceneAction("play"), true)
+                tryCompare(node, "opacity", 0.2, 1000)
+                view.sceneActions = ({play: false})
+                compare(view.runSceneAction("play"), false)
+                view.reducedMotion = true
+                view.sceneActions = ({play: true})
+                view.viewData = {id: "motion", elements: [
+                    {id: "probe", kind: "text", text: "Probe",
+                     layout: {width: 0.4, height: 0.1},
+                     appearance: {opacity: 1},
+                     on: {gameEnter: [{duration: 0.05, animations: [{property: "alpha", to: 0.2}]}]}}
+                ]}
+                const settled = view.elementAt(0).parent
+                compare(view.runSceneAction("play"), true)
+                compare(settled.opacity, 0.2)
+            } finally {
+                view.visible = true
+                view.sceneActions = actions
+                view.viewData = previous
+                view.reducedMotion = reduced
+            }
+        }
+
+        function test_game_exit_plays_when_the_scene_returns() {
+            const previous = view.viewData
+            const reduced = view.reducedMotion
+            const actions = view.sceneActions
+            const shown = view.visible
+            view.reducedMotion = false
+            view.visible = true
+            view.sceneActions = ({play: true})
+            view.viewData = {id: "motion", elements: [
+                {id: "probe", kind: "text", text: "Probe",
+                 layout: {width: 0.4, height: 0.1},
+                 appearance: {opacity: 1},
+                 on: {
+                     gameEnter: [{duration: 0.05, animations: [{property: "alpha", to: 0.2}]}],
+                     gameExit: [{duration: 0.05, animations: [{property: "alpha", to: 1}]}],
+                     menuEnter: [{duration: 0.1, animations: [{property: "alpha", to: 0}]}]
+                 }}
+            ]}
+            try {
+                compare(view.unsupportedTimelines.length, 1)
+                compare(view.unsupportedTimelines[0].event, "menuEnter")
+                const node = view.elementAt(0).parent
+                view.visible = false
+                view.visible = true
+                compare(node.opacity, 1)
+                compare(view.runSceneAction("play"), true)
+                tryCompare(node, "opacity", 0.2, 1000)
+                view.visible = false
+                view.visible = true
+                tryCompare(node, "opacity", 1, 1000)
+                view.reducedMotion = true
+                compare(view.runSceneAction("play"), true)
+                compare(node.opacity, 0.2)
+                view.visible = false
+                view.visible = true
+                compare(node.opacity, 1)
+            } finally {
+                view.visible = shown
+                view.sceneActions = actions
+                view.viewData = previous
+                view.reducedMotion = reduced
+            }
+        }
+
         function test_imported_entry_timeline_plays_in_order_and_respects_reduced_motion() {
             const previous = view.viewData
             const animated = {

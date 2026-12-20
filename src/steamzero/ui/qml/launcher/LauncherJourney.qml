@@ -10,6 +10,9 @@ FocusScope {
 
     property var view: null
     property var controllerDevices: []
+    property var minecraftPlayers: []
+    property bool minecraftAvailable: false
+    property bool minecraftMatchRunning: false
     property var requestFunction: null
     property bool busy: false
     property string message: ""
@@ -66,7 +69,12 @@ FocusScope {
         return views[0]
     }
     readonly property bool showAuthoredScene: preferAuthoredScene && !!authoredView
+    readonly property bool minecraftContextRequired: showAuthoredScene
+        && authoredView.elements?.some(element => element.sceneAction === "open-minecraft-participants"
+            || element.binding?.source === "minecraftPlayers"
+            || element.contextualImage?.source === "minecraftPlayers") === true
     property var authoredExit: null
+    property bool gameReturnPending: false
     readonly property var colors: theme && theme.resolved && theme.resolved.color
         ? theme.resolved.color : ({})
     readonly property color pageColor: theme.highContrast === true ? "#000000"
@@ -80,6 +88,7 @@ FocusScope {
         ? "journey:" + String(view.menuId || "") + ":" + String(activeItem.id || "") : ""
     signal launchRequested(string gameId, string focusId)
     signal controllersRequested()
+    signal minecraftRequested(bool participants)
 
     component RouteChoices: ListView {
         id: routeStrip
@@ -244,7 +253,10 @@ FocusScope {
         if (!next || next.active !== true)
             return false
         const previousMenuId = view ? String(view.menuId || "") : ""
+        const returning = gameReturnPending && previousMenuId !== ""
+            && previousMenuId === String(next.menuId || "")
         if (previousMenuId !== String(next.menuId || "")) {
+            gameReturnPending = false
             const drawn = authoredScene.item
             authoredExit = null
             authoredExit = drawn?.elements.some(element => drawn.timeline(element, "exit")) ? {
@@ -265,6 +277,10 @@ FocusScope {
         currentIndex = restored >= 0 ? restored
             : previousMenuId !== String(next.menuId || "") ? 0
             : Math.min(currentIndex, Math.max(0, items.length - 1))
+        // A faixa de rotas pode reter Enter mesmo após ficar oculta.
+        // Mova apenas o foco local do escopo, sem roubar o foco de diálogos.
+        if (previousMenuId !== String(next.menuId || "") && resultList.visible && items.length)
+            resultList.focus = true
         Qt.callLater(function() {
             if (next.scrollPosition !== undefined)
                 resultList.contentY = Math.max(0, Number(next.scrollPosition || 0))
@@ -273,7 +289,14 @@ FocusScope {
             if (showAuthoredScene && previousMenuId !== String(next.menuId || ""))
                 authoredScene.item?.resetFocus()
         })
+        if (returning)
+            Qt.callLater(journey.playGameReturn)
         return true
+    }
+
+    function playGameReturn() {
+        gameReturnPending = false
+        authoredScene.item?.playGameExit()
     }
 
     function showLaunchError(text) {
@@ -405,7 +428,9 @@ FocusScope {
                 message = qsTr("Operação confirmada pela sessão · %1").arg(operation.state || "")
                 messageIsError = false
             } else if (result.state === "operation-pending") {
-                message = qsTr("JOURNEY-SESSION-EXIT-PENDING\nEncerramento solicitado; aguardando a confirmação real de closed.")
+                message = result.operationResult?.operation === "loadState"
+                    ? String(result.diagnosticMessage || qsTr("Confira o progresso no jogo."))
+                    : qsTr("JOURNEY-SESSION-EXIT-PENDING\nEncerramento solicitado; aguardando a confirmação real de closed.")
                 messageIsError = false
             } else if (result.diagnosticMessage) {
                 message = String(result.diagnosticCode || "") + "\n" + String(result.diagnosticMessage)
@@ -451,7 +476,10 @@ FocusScope {
     function playCurrent() {
         if (!supportsEvent("play") || !activeItem || !activeItem.gameId)
             return false
-        return sendEvent("play", activeItem)
+        const accepted = sendEvent("play", activeItem)
+        if (accepted)
+            gameReturnPending = true
+        return accepted
     }
 
     function back() {
@@ -521,7 +549,7 @@ FocusScope {
             objectName: "launcherJourneyAuthoredScene"
             viewData: journey.authoredView
             runtimeModel: ({items: journey.items, selectedIndex: journey.currentIndex,
-                controllers: journey.controllerDevices, status: {
+                controllers: journey.controllerDevices, minecraftPlayers: journey.minecraftPlayers, status: {
                     stageMessage: String(journey.view?.diagnosticMessage || ""),
                     stageGameTitle: String(journey.activeItem?.title || "")
                 }})
@@ -535,7 +563,9 @@ FocusScope {
                 back: !journey.busy && journey.view?.canGoBack === true,
                 retry: !journey.busy && journey.supportsEvent("retry") && !!journey.activeItem,
                 "open-saves": !journey.busy && journey.sessionEventAvailable("open-saves"),
-                "open-controllers": !journey.busy
+                "open-controllers": !journey.busy,
+                "open-minecraft": !journey.busy && journey.minecraftAvailable,
+                "open-minecraft-participants": !journey.busy && journey.minecraftMatchRunning
             })
             onItemFocused: function(itemId) { journey.selectAuthoredItem(itemId) }
             onItemActivated: function(itemId) {
@@ -551,6 +581,8 @@ FocusScope {
                     journey.activateCurrent()
                 else if (eventId === "open-controllers")
                     journey.controllersRequested()
+                else if (eventId === "open-minecraft" || eventId === "open-minecraft-participants")
+                    journey.minecraftRequested(eventId === "open-minecraft-participants")
                 else if (["retry", "open-saves"].includes(eventId))
                     journey.sendEvent(eventId, journey.activeItem)
             }
@@ -979,41 +1011,74 @@ FocusScope {
     }
 
     function checkpointRequest(path, payload, refresh) {
-        if (busy || !saveSessionId || !saveGameId) return
+        if (busy || !saveSessionId || !saveGameId || !saveGallery) return
         const sessionId = saveSessionId
+        const gameId = saveGameId
+        const serial = ++requestSequence
+        const original = saveGallery
+        function current() {
+            if (serial !== requestSequence || !busy) return false
+            if (sessionId === saveSessionId && gameId === saveGameId && original === saveGallery)
+                return true
+            busy = false
+            return false
+        }
+        function fail(detail) {
+            busy = false
+            message = detail
+            messageIsError = true
+        }
         busy = true
         message = ""
-        requestFunction("POST", path, Object.assign({
-            gameId: saveGameId, sessionId: sessionId
-        }, payload), (status, text) => {
-            if (sessionId !== saveSessionId) { busy = false; return }
-            let result = ({})
-            try { result = JSON.parse(text) } catch (error) {}
-            if (status !== 200 || (refresh && result.accepted !== true)) {
-                busy = false
-                message = String(result.detail || result.error || qsTr("A operação do checkpoint falhou."))
-                return
-            }
-            if (!refresh) {
-                saveGallery = result
-                busy = false
-                return
-            }
-            if (payload.actionId === "resumeCheckpoint") {
-                busy = false
-                checkpointGallery.closeGallery()
-                return
-            }
-            requestFunction("GET", "/session?gameId=" + encodeURIComponent(saveGameId) + "&overlay=1&stage=saves",
-                null, (readStatus, readText) => {
+        messageIsError = false
+        requestFunction("POST", path, Object.assign({gameId: gameId, sessionId: sessionId}, payload),
+            (status, text) => {
+                if (!current()) return
+                let result
+                try { result = JSON.parse(text) } catch (error) {}
+                if (status !== 200 || !result || (refresh && result.accepted !== true)) {
+                    fail(String(result?.detail || result?.error || qsTr("A operação do checkpoint falhou.")))
+                    return
+                }
+                if (!refresh) {
+                    if (!Array.isArray(result.entries)) {
+                        fail(qsTr("A resposta da galeria está incompleta."))
+                        return
+                    }
+                    saveGallery = result
                     busy = false
-                    if (sessionId !== saveSessionId || readStatus !== 200) return
-                    try {
-                        const model = JSON.parse(readText).overlay?.saveStates
-                        if (model) saveGallery = model
-                    } catch (error) {}
-                })
-        })
+                    return
+                }
+                const loading = payload.actionId === "resumeCheckpoint"
+                if (result.requestId !== payload.requestId || result.sessionId !== sessionId
+                        || result.gameId !== gameId || result.operation !== (loading ? "loadState" : "saveState")
+                        || !Number.isInteger(result.slot)
+                        || result.slot !== (loading ? payload.slot : original.nextSlot)
+                        || (!loading && result.confirmed !== true)) {
+                    fail(qsTr("Resposta incompatível com o pedido. Confira os saves antes de repetir."))
+                    return
+                }
+                if (loading) {
+                    busy = false
+                    message = String(result.detail || qsTr("Confira o progresso no jogo."))
+                    checkpointGallery.closeGallery()
+                    return
+                }
+                requestFunction("GET", "/session?gameId=" + encodeURIComponent(gameId) + "&overlay=1&stage=saves",
+                    null, (readStatus, readText) => {
+                        if (!current()) return
+                        let overlay
+                        try { overlay = JSON.parse(readText)?.overlay } catch (error) {}
+                        if (readStatus !== 200 || overlay?.sessionId !== sessionId || overlay.gameId !== gameId
+                                || !Array.isArray(overlay.saveStates?.entries)
+                                || !overlay.saveStates.entries.some(row => row?.slot === result.slot && row.available === true)) {
+                            fail(qsTr("Gravação enviada. Reabra a galeria para conferir o novo checkpoint."))
+                            return
+                        }
+                        saveGallery = overlay.saveStates
+                        busy = false
+                    })
+            })
     }
 
     function updateCheckpointGallery() {

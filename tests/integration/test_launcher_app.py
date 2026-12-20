@@ -823,6 +823,25 @@ def test_launcher_reads_the_canonical_library_without_being_told_where(
     )
 
 
+@pytest.mark.parametrize("indexed", [False, True])
+def test_launcher_distinguishes_missing_index_from_an_empty_library(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, indexed: bool
+) -> None:
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    index = paths.data_home() / "emulation-library-cache-v1.json"
+    if indexed:
+        index.parent.mkdir(parents=True)
+        index.write_text('{"games": []}', encoding="utf-8")
+    monkeypatch.setattr("steamzero.launcher.app._steam_catalog", lambda: ())
+
+    def check(bridge: LauncherBridge) -> int:
+        assert bridge.model()["catalogSummary"]["emulationIndexAvailable"] is indexed
+        return 0
+
+    monkeypatch.setattr("steamzero.adapters.launcher_ui.launch_launcher_ui", check)
+    assert main([]) == 0
+
+
 def test_launch_route_is_emulation_launch_not_steam_wrapper(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -1170,6 +1189,50 @@ def test_session_route_exposes_overlay_and_allowlisted_action(tmp_path: Path) ->
         rejected.value.close()
 
 
+def test_external_menu_command_and_transmission_require_a_live_session(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from steamzero.adapters.launcher_menu_trigger import (
+        publish_menu_endpoint,
+        request_session_menu,
+    )
+    from steamzero.launcher.launch import CONTEXT_OWNER
+
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    session_id = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
+    observed_state = "running"
+    opened = []
+    bridge = LauncherBridge(
+        sections=build_sections([{"id": "game", "title": "Game", "section": "nes"}]),
+        titles={"game": "Game"},
+        on_launch=lambda *_: None,
+        context_path=tmp_path / "return.json",
+        return_context={
+            "schemaVersion": 2,
+            "owner": CONTEXT_OWNER,
+            "gameId": "game",
+            "focusId": "nes:game",
+            "launchRequestId": session_id,
+        },
+        session_by_id=lambda game_id, identity: {
+            "gameId": game_id,
+            "sessionId": identity,
+            "state": observed_state,
+        },
+        open_transmission=lambda: opened.append(True),
+    )
+    with bridge.serving() as base, publish_menu_endpoint(base, bridge.token):
+        assert request_session_menu()
+        assert bridge.session("game")["sessionMenuRequest"] == 1
+        status, _ = bridge.open_session_transmission({"gameId": "game", "sessionId": session_id})
+        assert status == 200 and opened == [True]
+        observed_state = "closed"
+        assert not request_session_menu()
+        status, _ = bridge.open_session_transmission({"gameId": "game", "sessionId": session_id})
+        assert status == 409 and opened == [True]
+    assert not request_session_menu()
+
+
 def test_session_route_accepts_a_bounded_save_state_slot(tmp_path: Path) -> None:
     control = _SaveOverlayControl()
     overlay = SessionOverlayAdapter(
@@ -1225,6 +1288,7 @@ def test_session_route_accepts_a_bounded_save_state_slot(tmp_path: Path) -> None
             result = json.loads(response.read())
         assert result["accepted"] is True
         assert result["slot"] == 4
+        assert result["confirmed"] is False
 
 
 def _post_launch(base: str, token: str, game: str) -> tuple[int, dict]:
@@ -1367,16 +1431,23 @@ def test_checkpoint_route_preserves_current_game_before_loading_and_keeps_notes(
     ]
 
     class Checkpoints(_OverlayControl):
+        replace_on_save = False
+        publish_save = True
+        full = False
         refuse_save = False
 
         def list_save_states(self) -> dict[str, object]:
-            return {"entries": rows, "nextSlot": max(int(str(row["slot"])) for row in rows) + 1}
+            next_slot = None if self.full else max(int(str(row["slot"])) for row in rows) + 1
+            return {"entries": rows, "nextSlot": next_slot}
 
         def save_state(self, slot: int) -> _OverlaySession:
             commands.append(("save", slot))
             if self.refuse_save:
                 raise RuntimeError("Escrita não confirmada")
-            rows.append({"slot": slot, "timestamp": "2026-09-13T20:10:00Z"})
+            if self.replace_on_save:
+                rows[0]["timestamp"] = "2026-09-13T21:00:00Z"
+            if self.publish_save:
+                rows.append({"slot": slot, "timestamp": "2026-09-13T20:10:00Z"})
             return self.current
 
         def load_state(self, slot: int) -> _OverlaySession:
@@ -1449,7 +1520,38 @@ def test_checkpoint_route_preserves_current_game_before_loading_and_keeps_notes(
         assert _post(f"{url}/session/action", bridge.token, created) == 200
         assert commands[-1] == ("save", 6)
 
-        rows[0]["timestamp"] = "2026-09-13T21:00:00Z"
+        control.replace_on_save = True
+        for _ in range(2):
+            with pytest.raises(urllib.error.HTTPError) as changed:
+                _post(f"{url}/session/action", bridge.token, {**request, "requestId": "changed"})
+            with changed.value as response:
+                assert response.code == 409
+                refused = json.load(response)
+            assert refused["recoverySlot"] == 7
+            assert not refused["accepted"]
+        assert commands == [("save", 5), ("save", 5), ("load", 4), ("save", 6), ("save", 7)]
         replacement = _get(read_url, bridge.token)["overlay"]["saveStates"]["entries"][0]
         assert replacement["checkpointId"] != identity
         assert not replacement["favorite"] and replacement["note"] == ""
+
+        control.replace_on_save = False
+        control.full = True
+        assert not bridge.session_action(
+            "game", "session-1", "loadState", slot=4, request_id="full"
+        )["accepted"]
+        assert commands[-1] == ("save", 7)
+        control.full = False
+        control.publish_save = False
+        missing = bridge.session_action(
+            "game", "session-1", "loadState", slot=4, request_id="missing"
+        )
+        assert not missing["accepted"]
+        assert "recoverySlot" not in missing
+        assert commands[-1] == ("save", 8)
+        control.publish_save = True
+        direct = bridge.session_action(
+            "game", "session-1", "loadState", slot=4, request_id="direct"
+        )
+        assert direct["accepted"] and not direct["confirmed"]
+        assert direct["recoverySlot"] == 8
+        assert commands[-2:] == [("save", 8), ("load", 4)]

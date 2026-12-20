@@ -338,6 +338,7 @@ _CORE_DIRS = (
     "~/.var/app/org.libretro.RetroArch/config/retroarch/cores",
     "~/.config/retroarch/cores",
     "~/.local/share/retroarch/cores",
+    "~/emulation/emulator/linux/retroarch-cores",
     "/usr/lib/libretro",
     "/usr/lib64/libretro",
 )

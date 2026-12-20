@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "launcher" as LauncherUi
 
 Rectangle {
     id: panel
@@ -47,11 +48,15 @@ Rectangle {
     property int requestGeneration: 0
     property var journeyList: []
     property string activeJourneyId: ""
+    property bool launchOnStart: false
     property var catalog: ({readModels: [], themes: [], bezels: []})
     property var session: null
     property string selectedMenuId: ""
     property string selectedTab: "menus"
+    property string selectedStageId: "entryFade"
+    property var stagePreview: null
     property var previewResult: null
+    property bool previewMenuAudio: false
     property var coverageResult: null
     property var themePreviewObject: null
     property var themePreviewManifest: null
@@ -76,7 +81,8 @@ Rectangle {
     property string pendingReplacementMenuId: ""
     property string compactPane: "tree"
     signal closeRequested()
-    signal sceneRequested()
+    signal sceneRequested(string projectId, string sceneId)
+    property alias stagePreviewControl: stagePreviewDialog
     property alias importControl: importDialog
     property alias importNameControl: importNameField
     property alias deleteMenuDialogControl: deleteMenuDialog
@@ -127,13 +133,13 @@ Rectangle {
     }
     readonly property var sessionStages: [
         {id: "entryFade", label: qsTr("Fade de entrada")},
+        {id: "loading", label: qsTr("Carregando")},
         {id: "gameplay", label: qsTr("Jogo")},
+        {id: "bezel", label: qsTr("Bezel")},
+        {id: "osd", label: qsTr("Menu durante o jogo")},
         {id: "pause", label: qsTr("Pausa")},
         {id: "saves", label: qsTr("Saves")},
-        {id: "bezel", label: qsTr("Bezel")},
-        {id: "osd", label: qsTr("Avisos na tela")},
         {id: "exitFade", label: qsTr("Fade de saída")},
-        {id: "loading", label: qsTr("Carregando")},
         {id: "empty", label: qsTr("Sem resultados")},
         {id: "error", label: qsTr("Erro")},
         {id: "offline", label: qsTr("Offline")}
@@ -243,6 +249,7 @@ Rectangle {
             panel.bridgeAvailable = true
             panel.journeyList = result.journeys || []
             panel.activeJourneyId = String(result.activeJourneyId || "")
+            panel.launchOnStart = result.launchOnStart === true
             invoke("journey.studio.catalog", {}, function(catalogResult) {
                 panel.catalog = catalogResult || ({readModels: [], themes: []})
             })
@@ -270,6 +277,7 @@ Rectangle {
         invoke("journey.studio.list", {}, function(result) {
             panel.journeyList = result.journeys || []
             panel.activeJourneyId = String(result.activeJourneyId || panel.activeJourneyId)
+            panel.launchOnStart = result.launchOnStart === true
             const selected = panel.journeyDocument.id
             for (let i = 0; i < journeyList.length; ++i) {
                 if (journeyList[i].id === selected) {
@@ -322,15 +330,21 @@ Rectangle {
         })
     }
 
-    function activateJourney() {
+    function activateJourney(startup) {
         if (!session || session.isNew !== false || session.dirty === true || busy)
             return false
-        invoke("journey.studio.activate", {
+        const payload = {
             sessionId: session.sessionId,
             expectedGeneration: session.generation
-        }, function(result) {
+        }
+        if (startup !== undefined)
+            payload.launchOnStart = startup
+        invoke("journey.studio.activate", payload, function(result) {
             panel.activeJourneyId = String(result.journeyId || "")
-            panel.notice = qsTr("Jornada salva ativada no Launcher. A próxima sessão a abrirá no menu de entrada.")
+            panel.launchOnStart = result.launchOnStart === true
+            panel.notice = panel.launchOnStart
+                ? qsTr("O SteamZero abrirá nesta Jornada.")
+                : qsTr("Jornada ativa. Abra pelo botão Launcher na Central.")
             panel.noticeIsError = false
         })
         return true
@@ -354,6 +368,7 @@ Rectangle {
     function clearPreview() {
         ++panel.themePreviewGeneration
         panel.previewResult = null
+        panel.previewMenuAudio = false
         panel.coverageResult = null
         panel.themePreviewObject = null
         panel.themePreviewManifest = null
@@ -923,6 +938,33 @@ Rectangle {
         transact("set-stage-appearance", {stageId: stageId, appearance: appearance})
     }
 
+    readonly property var sessionMenu: (journeyDocument.sessionStages || [])
+        .find(stage => stage.stageId === "osd")?.sessionMenu || ({layout: "cards"})
+    readonly property var sessionActionLabels: ({
+        pause: qsTr("Pausar ou retomar"), resume: qsTr("Retomar"),
+        saveState: qsTr("Gravar save"), loadState: qsTr("Carregar save"),
+        listSaveStates: qsTr("Listar saves"), exit: qsTr("Sair do jogo"),
+        "open-controllers": qsTr("Controles"), "open-transmission": qsTr("Compartilhar tela"),
+        "open-hd-pack": qsTr("HD Pack"),
+        "record-video": qsTr("Gravar vídeo"), mute: qsTr("Silenciar"),
+        screenshot: qsTr("Capturar imagem"), fastForward: qsTr("Avançar rápido"),
+        rewind: qsTr("Rebobinar"), swapDisc: qsTr("Trocar disco"),
+        listDiscs: qsTr("Listar discos"), listPeripherals: qsTr("Listar periféricos")
+    })
+
+    function editSessionMenu(changes) {
+        return transact("set-session-menu", {sessionMenu: Object.assign({}, sessionMenu, changes)})
+    }
+
+    function moveSessionAction(action, step) {
+        const ids = (sessionMenu.actions || Object.keys(sessionActionLabels)).slice()
+        const index = ids.indexOf(action)
+        if (index < 0 || index + step < 0 || index + step >= ids.length) return
+        ids.splice(index, 1)
+        ids.splice(index + step, 0, action)
+        editSessionMenu({actions: ids})
+    }
+
     function stageBezelResource() {
         const stages = journeyDocument.sessionStages || []
         for (let i = 0; i < stages.length; ++i) {
@@ -1068,6 +1110,172 @@ Rectangle {
         })
     }
 
+    Dialog {
+        id: stagePreviewDialog
+        objectName: "journeyStagePreviewDialog"
+        anchors.centerIn: parent
+        width: Math.min(panel.width - 32, 960)
+        height: Math.min(panel.height - 32, 660)
+        modal: true
+        title: qsTr("Prévia da etapa · %1").arg((panel.sessionStages.find(stage => stage.id === panel.stagePreview?.stageId)?.label || ""))
+        standardButtons: Dialog.Close
+        onClosed: {
+            previewAudio.checked = false
+            panel.stagePreview = null
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: panel.stagePreview?.diagnostic || qsTr("Dados de exemplo. As ações ficam no Launcher.")
+            }
+            RowLayout {
+                CheckBox {
+                    id: previewAudio
+                    visible: !!panel.stagePreview?.theme?.compiledScene
+                    text: qsTr("Ouvir áudio da cena")
+                }
+                ComboBox {
+                    id: displayRatio
+                    visible: panel.stagePreview?.stageId === "bezel"
+                    Accessible.name: qsTr("Proporção da tela")
+                    model: [qsTr("Tela 16:10"), qsTr("Tela 16:9")]
+                    readonly property real ratio: currentIndex === 0 ? 16 / 10 : 16 / 9
+                }
+                ComboBox {
+                    id: gameRatio
+                    visible: panel.stagePreview?.stageId === "bezel"
+                    Accessible.name: qsTr("Proporção do jogo")
+                    model: [qsTr("Jogo 4:3"), qsTr("Jogo 3:2"), qsTr("Jogo 16:9")]
+                    readonly property real ratio: [4 / 3, 3 / 2, 16 / 9][currentIndex] || 4 / 3
+                }
+                ComboBox {
+                    id: sampleProgress
+                    visible: panel.stagePreview?.stageId === "loading"
+                    Accessible.name: qsTr("Progresso de exemplo")
+                    model: [qsTr("Indeterminado"), qsTr("50%"), qsTr("Concluído")]
+                }
+            }
+            Rectangle {
+                id: stagePreviewCanvas
+                Layout.fillHeight: true
+                Layout.fillWidth: true
+                clip: true
+                color: panel.stagePreview?.theme?.resolved?.color?.background || "#071019"
+                readonly property var display: panel.stagePreview || ({})
+                readonly property bool menuStage: ["osd", "pause"].includes(display.stageId)
+                Loader {
+                    anchors.fill: parent
+                    active: stagePreviewDialog.opened && stagePreviewCanvas.menuStage
+                    sourceComponent: LauncherUi.LauncherSessionOverlay {
+                        overlayOpen: true
+                        gameTitle: qsTr("Jogo de exemplo")
+                        allowScenePlayback: previewAudio.checked
+                        hdPackPreview: ({
+                            state: "ready", selected: "original",
+                            reason: qsTr("Pacote de exemplo para revisar a apresentação."),
+                            choices: [
+                                {id: "inherit", label: qsTr("Usar configuração do RetroArch")},
+                                {id: "original", label: qsTr("Original")},
+                                {id: "enhanced", label: qsTr("HD Pack")}
+                            ],
+                            comparison: {
+                                liveReload: false,
+                                frames: "unavailable",
+                                reason: qsTr("O jogo em execução não é recarregado. A prévia mostra onde entram as capturas observadas.")
+                            }
+                        })
+                        overlayModel: {
+                            const data = stagePreviewCanvas.display
+                            const paused = data.stageId === "pause"
+                            return {
+                                state: paused ? "suspended" : "running",
+                                sessionMenuCatalog: true,
+                                transmissionSettingsAvailable: true,
+                                hdPackNextLaunch: true,
+                                actions: Object.keys(panel.sessionActionLabels).filter(id =>
+                                    id !== "resume" && !id.startsWith("open-")).map(id => ({
+                                        id, label: id === "pause" && paused ? qsTr("Retomar")
+                                            : panel.sessionActionLabels[id],
+                                        enabled: !paused || ["pause", "exit"].includes(id)
+                                    })),
+                                journeyAppearance: data
+                            }
+                        }
+                        onCloseRequested: stagePreviewDialog.close()
+                    }
+                }
+                Loader {
+                    anchors.fill: parent
+                    active: stagePreviewDialog.opened && !stagePreviewCanvas.menuStage
+                        && !!stagePreviewCanvas.display.theme?.compiledScene?.views?.length
+                    sourceComponent: SceneEsdeView {
+                        viewData: stagePreviewCanvas.display.theme.compiledScene.views[0]
+                        reducedMotion: panel.reducedMotion
+                        mediaMuted: !previewAudio.checked
+                        runtimeModel: ({ status: {
+                            stageGameTitle: qsTr("Jogo de exemplo"),
+                            stageMessage: qsTr("Carregando…"),
+                            progress: sampleProgress.currentIndex === 0 ? null
+                                : sampleProgress.currentIndex === 1 ? 0.5 : 1,
+                            saveSlot: qsTr("Checkpoint 1"), saveNote: qsTr("Nota de exemplo")
+                        } })
+                    }
+                }
+                Item {
+                    anchors.centerIn: parent
+                    visible: !!stagePreviewCanvas.display.bezelUrl
+                    width: Math.min(parent.width, parent.height * displayRatio.ratio)
+                    height: width / displayRatio.ratio
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: Math.min(parent.width, parent.height * gameRatio.ratio)
+                        height: width / gameRatio.ratio
+                        color: "#263a49"
+                        Label {
+                            anchors.centerIn: parent
+                            text: qsTr("Quadro de jogo de exemplo")
+                        }
+                    }
+                    Image {
+                        anchors.fill: parent
+                        source: stagePreviewCanvas.display.bezelUrl || ""
+                        fillMode: Image.Stretch
+                    }
+                }
+                Label {
+                    anchors.centerIn: parent
+                    visible: !stagePreviewCanvas.menuStage && !stagePreviewCanvas.display.bezelUrl
+                        && !stagePreviewCanvas.display.theme?.compiledScene?.views?.length
+                    text: qsTr("Esta etapa usa a apresentação padrão do Launcher.")
+                }
+            }
+        }
+    }
+
+    function previewSessionStage() {
+        if (!session || busy)
+            return
+        previewMenuAudio = false
+        invoke("journey.studio.stage-preview", {
+            sessionId: session.sessionId,
+            expectedGeneration: session.generation,
+            stageId: selectedStageId
+        }, function(result) {
+            stagePreview = result
+            stagePreviewDialog.open()
+        })
+    }
+
+    function previewEntryMenu() {
+        if (!session || !journeyDocument.entryMenuId)
+            return
+        selectedMenuId = journeyDocument.entryMenuId
+        selectedTab = "menus"
+        Qt.callLater(panel.preview)
+    }
+
     function appearanceFor(stageId) {
         for (let i = 0; i < (journeyDocument.sessionStages || []).length; ++i) {
             const stage = journeyDocument.sessionStages[i]
@@ -1075,6 +1283,11 @@ Rectangle {
                 return stage.appearance || null
         }
         return null
+    }
+
+    function effectiveStageAppearance(stageId) {
+        const assigned = appearanceFor(stageId)
+        return assigned || (stageId === "pause" ? appearanceFor("osd") : null)
     }
 
     function usedCoverageStages() {
@@ -1104,7 +1317,7 @@ Rectangle {
             const menu = menus.find(function(item) { return item.id === menuId })
             return menu ? menu.appearance || null : null
         }
-        return appearanceFor(value)
+        return effectiveStageAppearance(value)
     }
 
     function implicitAuraStageIds() {
@@ -1114,6 +1327,14 @@ Rectangle {
     }
 
     function appearanceLabel(appearance) {
+        if (appearance?.mode === "authored-scene") {
+            const scene = (panel.catalog.authoredScenes || []).find(item =>
+                item.projectId === appearance.projectId && item.sceneId === appearance.sceneId)
+            return scene ? scene.projectName + " · " + scene.name
+                : appearance.projectId + " / " + appearance.sceneId
+        }
+        if (appearance?.mode === "imported-scene")
+            return String(appearance.sceneId)
         if (appearance && appearance.mode === "custom")
             return String(appearance.themeId || qsTr("tema não identificado"))
         if (appearance && appearance.mode === "inherit-aura")
@@ -1156,7 +1377,7 @@ Rectangle {
                 text: qsTr("Compor cena")
                 Accessible.name: qsTr("Abrir autoria direta de cena")
                 Layout.minimumHeight: panel.minimumInteractiveTarget
-                onClicked: panel.sceneRequested()
+                onClicked: panel.sceneRequested("", "")
             }
             Button {
                 objectName: "journeyOpenMap"
@@ -1236,6 +1457,17 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
+            CheckBox {
+                objectName: "journeyLaunchOnStart"
+                text: qsTr("Abrir SteamZero nesta Jornada")
+                enabled: !panel.busy && !!panel.session
+                    && panel.session.isNew === false && panel.session.dirty === false
+                checked: panel.launchOnStart && panel.activeJourneyId === panel.journeyDocument.id
+                nextCheckState: function() {
+                    panel.activateJourney(!checked)
+                    return checkState
+                }
+            }
             ComboBox {
                 id: journeyPicker
                 objectName: "journeyPicker"
@@ -2190,16 +2422,37 @@ Rectangle {
                             visible: panel.selectedTab === "stages"
                             Layout.fillWidth: true
                             Label {
-                                text: qsTr("Tema por etapa e capacidades operacionais")
+                                text: qsTr("Experiência do Launcher")
                                 color: panel.textColor
                                 font.pixelSize: Math.round(18 * panel.visualScale)
                                 font.weight: Font.DemiBold
                             }
-                            Label {
-                                text: qsTr("A aparência é independente da operação. O contrato da sessão decide se pausar, salvar ou retomar está disponível.")
-                                color: panel.mutedColor
-                                wrapMode: Text.WordWrap
+                            RowLayout {
                                 Layout.fillWidth: true
+                                Button {
+                                    objectName: "journeyPreviewEntryMenu"
+                                    text: qsTr("Prévia da tela inicial")
+                                    enabled: !!panel.session && !panel.busy
+                                    onClicked: panel.previewEntryMenu()
+                                }
+                                Button {
+                                    objectName: "journeyPreviewSessionStage"
+                                    text: qsTr("Prévia da etapa")
+                                    enabled: !!panel.session && !panel.busy
+                                    onClicked: panel.previewSessionStage()
+                                }
+                            }
+                            ComboBox {
+                                id: stageSelection
+                                objectName: "journeyStageSelection"
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: panel.minimumInteractiveTarget
+                                textRole: "label"
+                                valueRole: "id"
+                                model: panel.sessionStages
+                                currentIndex: panel.sessionStages.findIndex(stage => stage.id === panel.selectedStageId)
+                                onActivated: panel.selectedStageId = String(currentValue)
+                                Accessible.name: qsTr("Etapa da experiência")
                             }
                             ComboBox {
                                 id: stageThemePicker
@@ -2217,8 +2470,9 @@ Rectangle {
                                 objectName: "journeyStageAuthoredScenePicker"
                                 Layout.fillWidth: true
                                 Layout.minimumHeight: panel.minimumInteractiveTarget
-                                model: panel.catalog.authoredScenes || []
-                                textRole: "name"
+                                model: (panel.catalog.authoredScenes || []).map(scene => Object.assign(
+                                    {}, scene, {label: scene.projectName + " · " + scene.name}))
+                                textRole: "label"
                                 visible: count > 0
                                 Accessible.name: qsTr("Cena do Studio para a tela da sessão ou o bezel")
                             }
@@ -2226,6 +2480,7 @@ Rectangle {
                                 model: panel.sessionStages
                                 delegate: RowLayout {
                                     required property var modelData
+                                    visible: modelData.id === panel.selectedStageId
                                     Layout.fillWidth: true
                                     Layout.minimumHeight: 56
                                     Label {
@@ -2235,7 +2490,7 @@ Rectangle {
                                     }
                                     Label {
                                         objectName: "journeyStageAppearance_" + modelData.id
-                                        text: panel.appearanceLabel(panel.appearanceFor(modelData.id))
+                                        text: panel.appearanceLabel(panel.effectiveStageAppearance(modelData.id))
                                         color: panel.mutedColor
                                         Layout.fillWidth: true
                                         elide: Text.ElideRight
@@ -2275,59 +2530,157 @@ Rectangle {
                                     }
                                 }
                             }
-                            CheckBox {
-                                objectName: "journeyBezelFromScene"
-                                readonly property var assignment: (panel.journeyDocument.sessionStages || [])
-                                    .find(stage => stage.stageId === "bezel")
-                                visible: assignment?.appearance?.mode === "authored-scene"
+                            Button {
+                                objectName: "journeyClearStageAppearance"
+                                visible: !!panel.appearanceFor(panel.selectedStageId)
+                                text: panel.selectedStageId === "pause" ? qsTr("Herdar do menu durante o jogo")
+                                    : qsTr("Remover aparência vinculada")
                                 enabled: !panel.busy
-                                checked: assignment?.bezelFromScene === true
-                                text: qsTr("Usar imagens da cena como bezel do RetroArch")
-                                onToggled: panel.transact("set-stage-bezel-from-scene", {enabled: checked})
+                                onClicked: panel.transact("set-stage-appearance", {
+                                    stageId: panel.selectedStageId, appearance: null
+                                })
                             }
-                            Label {
-                                text: qsTr("Bezel da etapa Jogo + bezel")
-                                color: panel.textColor
-                                font.weight: Font.DemiBold
-                                Layout.fillWidth: true
-                                Layout.topMargin: 12
+                            Button {
+                                objectName: "journeyEditStageScene"
+                                readonly property var assignment: panel.effectiveStageAppearance(panel.selectedStageId)
+                                visible: assignment?.mode === "authored-scene"
+                                text: qsTr("Editar cena vinculada")
+                                enabled: !panel.busy
+                                onClicked: panel.sceneRequested(assignment.projectId, assignment.sceneId)
                             }
-                            ComboBox {
-                                id: journeyStageBezelPicker
-                                objectName: "journeyStageBezelPicker"
+                            ColumnLayout {
+                                visible: panel.selectedStageId === "osd"
                                 Layout.fillWidth: true
-                                Layout.minimumHeight: panel.minimumInteractiveTarget
-                                model: panel.bezelChoices
-                                textRole: "label"
-                                currentIndex: panel.stageBezelChoiceIndex()
-                                Accessible.name: qsTr("Bezel da etapa de jogo")
-                                Accessible.description: qsTr("Escolha um bezel AURA ou PNG compatível; a seleção vale no próximo lançamento do RetroArch Flatpak")
-                                enabled: !panel.busy && panel.session !== null
-                                onActivated: function(index) {
-                                    const choice = panel.bezelChoices[index]
-                                    if (choice)
-                                        panel.setStageBezel(choice.resourceId)
+                                Label {
+                                    text: qsTr("Menu durante o jogo")
+                                    color: panel.textColor
+                                    font.bold: true
+                                }
+                                ComboBox {
+                                    objectName: "journeySessionMenuLayout"
+                                    Layout.fillWidth: true
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    readonly property var layouts: ["horizontal", "vertical", "list", "cards"]
+                                    model: [qsTr("Horizontal"), qsTr("Vertical"), qsTr("Lista"), qsTr("Cards")]
+                                    currentIndex: layouts.indexOf(panel.sessionMenu.layout)
+                                    enabled: !!panel.session && !panel.busy
+                                    Accessible.name: qsTr("Layout do menu durante o jogo")
+                                    onActivated: panel.editSessionMenu({layout: layouts[currentIndex]})
+                                }
+                                CheckBox {
+                                    text: qsTr("Ocultar ações indisponíveis nesta sessão")
+                                    enabled: !!panel.session && !panel.busy
+                                    checked: panel.sessionMenu.hideUnavailable === true
+                                    onToggled: panel.editSessionMenu({hideUnavailable: checked})
+                                }
+                                CheckBox {
+                                    text: qsTr("Usar botões desenhados na cena do menu")
+                                    enabled: !!panel.session && !panel.busy
+                                    checked: panel.sessionMenu.useSceneControls === true
+                                    onToggled: panel.editSessionMenu({useSceneControls: checked})
+                                }
+                                Button {
+                                    objectName: "journeySessionMenuActions"
+                                    text: qsTr("Escolher e ordenar ações")
+                                    enabled: !!panel.session && !panel.busy
+                                    onClicked: sessionActionPicker.visible = !sessionActionPicker.visible
+                                }
+                                ColumnLayout {
+                                    id: sessionActionPicker
+                                    visible: false
+                                    Layout.fillWidth: true
+                                    Repeater {
+                                        model: {
+                                            const selected = panel.sessionMenu.actions || Object.keys(panel.sessionActionLabels)
+                                            return selected.concat(Object.keys(panel.sessionActionLabels).filter(id => !selected.includes(id)))
+                                        }
+                                        delegate: RowLayout {
+                                            required property string modelData
+                                            Layout.fillWidth: true
+                                            CheckBox {
+                                                text: panel.sessionActionLabels[modelData]
+                                                checked: (panel.sessionMenu.actions || Object.keys(panel.sessionActionLabels)).includes(modelData)
+                                                enabled: !panel.busy
+                                                Layout.fillWidth: true
+                                                onToggled: {
+                                                    const selected = (panel.sessionMenu.actions || Object.keys(panel.sessionActionLabels)).filter(id => id !== modelData)
+                                                    if (checked) selected.push(modelData)
+                                                    panel.editSessionMenu({actions: selected})
+                                                }
+                                            }
+                                            Button {
+                                                text: "↑"
+                                                Accessible.name: qsTr("Subir %1").arg(panel.sessionActionLabels[modelData])
+                                                enabled: !panel.busy
+                                                onClicked: panel.moveSessionAction(modelData, -1)
+                                            }
+                                            Button {
+                                                text: "↓"
+                                                Accessible.name: qsTr("Descer %1").arg(panel.sessionActionLabels[modelData])
+                                                enabled: !panel.busy
+                                                onClicked: panel.moveSessionAction(modelData, 1)
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                            Label {
-                                objectName: "journeyStageBezelStatus"
-                                text: panel.selectedBezelStatus()
-                                color: text.indexOf(qsTr("incompatível")) >= 0
-                                    || text.indexOf(qsTr("recusado")) >= 0
-                                    ? panel.amberColor : panel.mutedColor
-                                wrapMode: Text.WordWrap
+                            ColumnLayout {
+                                visible: panel.selectedStageId === "bezel"
                                 Layout.fillWidth: true
-                            }
-                            Repeater {
-                                objectName: "journeyUnavailableBezels"
-                                model: panel.unavailableBezels
-                                delegate: Label {
-                                    required property var modelData
-                                    text: String(modelData.label || qsTr("Bezel indisponível"))
-                                        + " · " + String(modelData.reason || qsTr("incompatível"))
-                                    color: panel.amberColor
+                                CheckBox {
+                                    objectName: "journeyBezelFromScene"
+                                    readonly property var assignment: (panel.journeyDocument.sessionStages || [])
+                                        .find(stage => stage.stageId === "bezel")
+                                    visible: assignment?.appearance?.mode === "authored-scene"
+                                    enabled: !panel.busy
+                                    checked: assignment?.bezelFromScene === true
+                                    text: qsTr("Usar imagens da cena como bezel do RetroArch")
+                                    onToggled: panel.transact("set-stage-bezel-from-scene", {enabled: checked})
+                                }
+                                Label {
+                                    text: qsTr("Bezel da etapa Jogo + bezel")
+                                    color: panel.textColor
+                                    font.weight: Font.DemiBold
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 12
+                                }
+                                ComboBox {
+                                    id: journeyStageBezelPicker
+                                    objectName: "journeyStageBezelPicker"
+                                    Layout.fillWidth: true
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    model: panel.bezelChoices
+                                    textRole: "label"
+                                    currentIndex: panel.stageBezelChoiceIndex()
+                                    Accessible.name: qsTr("Bezel da etapa de jogo")
+                                    Accessible.description: qsTr("Escolha um bezel AURA ou PNG compatível; a seleção vale no próximo lançamento do RetroArch Flatpak")
+                                    enabled: !panel.busy && panel.session !== null
+                                    onActivated: function(index) {
+                                        const choice = panel.bezelChoices[index]
+                                        if (choice)
+                                            panel.setStageBezel(choice.resourceId)
+                                    }
+                                }
+                                Label {
+                                    objectName: "journeyStageBezelStatus"
+                                    text: panel.selectedBezelStatus()
+                                    color: text.indexOf(qsTr("incompatível")) >= 0
+                                        || text.indexOf(qsTr("recusado")) >= 0
+                                        ? panel.amberColor : panel.mutedColor
                                     wrapMode: Text.WordWrap
                                     Layout.fillWidth: true
+                                }
+                                Repeater {
+                                    objectName: "journeyUnavailableBezels"
+                                    model: panel.unavailableBezels
+                                    delegate: Label {
+                                        required property var modelData
+                                        text: String(modelData.label || qsTr("Bezel indisponível"))
+                                            + " · " + String(modelData.reason || qsTr("incompatível"))
+                                        color: panel.amberColor
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
                                 }
                             }
                             Button {
@@ -2411,6 +2764,12 @@ Rectangle {
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
                             }
+                            CheckBox {
+                                visible: panel.themePreviewMode === "imported" || panel.themePreviewMode === "esde"
+                                text: qsTr("Ouvir áudio da prévia")
+                                checked: panel.previewMenuAudio
+                                onToggled: panel.previewMenuAudio = checked
+                            }
                             Rectangle {
                                 Layout.fillWidth: true
                                 Layout.minimumHeight: 240
@@ -2442,6 +2801,7 @@ Rectangle {
                                     anchors.fill: parent
                                     visible: panel.themePreviewMode === "esde"
                                     themeId: panel.themePreviewThemeId
+                                    mediaMuted: !panel.previewMenuAudio
                                     viewId: panel.previewViewId()
                                     runtimeModelOverride: panel.journeyRuntimeModel()
                                     requestAction: panel.requestAction
@@ -2459,6 +2819,7 @@ Rectangle {
                                     importedScene: true
                                     rendered: panel.importedScenePreview
                                     reducedMotion: panel.reducedMotion
+                                    mediaMuted: !panel.previewMenuAudio
                                     viewId: panel.previewViewId()
                                     runtimeModelOverride: panel.journeyRuntimeModel()
                                     surfaceColor: panel.surfaceColor

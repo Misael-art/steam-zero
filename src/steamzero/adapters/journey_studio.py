@@ -650,12 +650,12 @@ class JourneyStudioService:
         *,
         expected_generation: int,
         published_read_models: Mapping[str, Iterable[str] | Mapping[str, str]],
+        launch_on_start: bool | None = None,
     ) -> dict[str, Any]:
         """Select the exact saved Studio document for the next Launcher start.
 
-        Activation is explicit and refuses dirty drafts or changed files. The
-        active pointer contains only the journey ID; the document remains the
-        canonical sidecar that Studio and Launcher both reopen.
+        Activation refuses dirty drafts or changed files. Studio and Launcher
+        both reopen the canonical sidecar.
         """
         with self._lock:
             session = self._session(session_id)
@@ -666,17 +666,21 @@ class JourneyStudioService:
                 raise ValueError("salve a jornada antes de ativá-la no Launcher")
             document = self._document(session_id)
             document.ensure_activatable(published_read_models)
-            previous = self._store.set_active(document)
+            previous = self._store.set_active(document, launch_on_start=launch_on_start)
             return {
                 "status": "activated",
                 "journeyId": document.id,
                 "previousJourneyId": previous,
                 "generation": session.generation,
+                "launchOnStart": self._store.active_selection()[1],
             }
 
     def active_id(self) -> str | None:
         """Read the explicit active pointer without following symbolic links."""
         return self._store.active_id()
+
+    def active_selection(self) -> tuple[str | None, bool]:
+        return self._store.active_selection()
 
     def close(self, session_id: str) -> None:
         with self._lock:
@@ -983,7 +987,7 @@ class JourneyStudioService:
             if appearance is None:
                 if stage is not None:
                     stage.pop("appearance", None)
-                    if "bezelResource" not in stage:
+                    if "bezelResource" not in stage and "sessionMenu" not in stage:
                         data["sessionStages"].remove(stage)
             elif stage is None:
                 data["sessionStages"].append(
@@ -991,6 +995,12 @@ class JourneyStudioService:
                 )
             else:
                 stage["appearance"] = deepcopy(appearance)
+        elif operation == "set-session-menu":
+            stage = next((item for item in data["sessionStages"] if item["stageId"] == "osd"), None)
+            if stage is None:
+                stage = {"stageId": "osd"}
+                data["sessionStages"].append(stage)
+            stage["sessionMenu"] = deepcopy(payload["sessionMenu"])
         elif operation == "set-stage-bezel-from-scene":
             enabled = payload.get("enabled")
             if type(enabled) is not bool:

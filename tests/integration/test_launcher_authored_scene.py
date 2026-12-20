@@ -61,6 +61,7 @@ def _launch(
     with_content: bool = False,
     with_logo_motion: bool = False,
     with_launch_stage: bool = False,
+    with_minecraft: bool = False,
     source: str = "library.platforms",
 ) -> Any:
     isolated_root = tmp_path / "isolated-root"
@@ -71,6 +72,16 @@ def _launch(
     scenes = SceneStudioService(app_data / "scenes")
     sid = scenes.create("org.test.launcher-scene", "Oficina")["sessionId"]
     authored = scenes.transact(sid, "add-text", {"text": "Meridiano", "x": 0.1, "y": 0.1})
+    if with_minecraft:
+        scenes.transact(
+            sid,
+            "set-content",
+            {
+                "layerId": authored["selection"][0],
+                "content": {"action": "open-minecraft-participants"},
+            },
+        )
+        scenes.transact(sid, "add-minecraft-avatar", {})
     if with_launch_stage:
         scenes.transact(
             sid,
@@ -254,6 +265,22 @@ def test_launcher_runs_the_saved_wheel_with_the_preview_states(
         "side",
         "center",
     }
+
+
+def test_launcher_resolves_saved_minecraft_selector_and_avatar_without_a_master(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = "org.test.launcher-scene"
+    appearance = {"mode": "authored-scene", "projectId": project, "sceneId": "scene-1"}
+    captured = _launch(tmp_path, monkeypatch, appearance, with_minecraft=True)
+    theme = captured["bridge"].journey_current()["theme"]
+    preview = resolve_journey_authored_scene(project, "scene-1", root=captured["scenes"])
+    assert theme["sceneRevision"] == preview["revision"]
+    assert theme["compiledScene"] == preview["scene"]
+    selector, portrait = theme["compiledScene"]["views"][0]["elements"]
+    assert selector["sceneAction"] == "open-minecraft-participants"
+    assert portrait["contextualImage"]["field"] == "minecraftP1Avatar"
+    assert "source" not in portrait
 
 
 def test_launcher_cinema_delivers_the_authored_binding_and_current_public_record(

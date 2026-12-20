@@ -13,9 +13,12 @@ import contextlib
 import os
 import signal
 import subprocess
+import sys
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
+from pathlib import Path
 from types import FrameType
+from typing import IO
 
 #: A forma que ``signal.signal`` devolve: handler chamável ou uma das
 #: constantes ``SIG_DFL``/``SIG_IGN``.
@@ -47,7 +50,13 @@ def spawn_detached(argv: tuple[str, ...]) -> int:
 
 
 def spawn_supervised(
-    argv: tuple[str, ...], *, env: Mapping[str, str] | None = None
+    argv: tuple[str, ...],
+    *,
+    env: Mapping[str, str] | None = None,
+    cwd: Path | None = None,
+    stdin: int = subprocess.DEVNULL,
+    stdout: IO[bytes] | int | None = None,
+    pass_fds: tuple[int, ...] = (),
 ) -> subprocess.Popen[bytes]:
     """Cria um processo filho que o supervisor consegue encerrar por inteiro.
 
@@ -59,9 +68,27 @@ def spawn_supervised(
     return subprocess.Popen(  # noqa: S603 - argv fixo, montado por quem chama
         list(argv),
         start_new_session=True,
-        stdin=subprocess.DEVNULL,
+        stdin=stdin,
+        stdout=stdout,
+        stderr=subprocess.STDOUT if stdout is not None else None,
+        cwd=cwd,
+        pass_fds=pass_fds,
         env=dict(env) if env is not None else None,
     )
+
+
+def transmission_settings_opener() -> Callable[[], None]:
+    """Open at most one Central window dedicated to capture consent."""
+    current: subprocess.Popen[bytes] | None = None
+
+    def open_settings() -> None:
+        nonlocal current
+        if current is None or current.poll() is not None:
+            current = spawn_supervised(
+                (sys.executable, "-m", "steamzero.cli.main", "desktop", "ui", "--section", "cast")
+            )
+
+    return open_settings
 
 
 def _signal_group(process: subprocess.Popen[bytes], sig: int) -> None:

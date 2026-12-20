@@ -10,7 +10,8 @@ import re
 import stat
 import threading
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from itertools import chain
 from pathlib import Path
 from typing import Any
 
@@ -23,10 +24,15 @@ PLAYER_COUNT = 8
 _ID = re.compile(r"[0-9a-f]{24}")
 
 
-def detect_controllers(sys_class: Path = Path("/sys/class/input")) -> list[dict[str, Any]]:
-    """Collapse multiple interfaces of one physical pad without merging identical pads."""
+def detect_controllers(
+    sys_class: Path = Path("/sys/class/input"),
+    *,
+    include_nodes: bool = False,
+    evdev_gamepads: Iterable[Path] = (),
+) -> list[dict[str, Any]]:
+    """Collapse joydev and caller-classified evdev interfaces of one pad."""
     rows: dict[str, dict[str, Any]] = {}
-    for node in sorted(sys_class.glob("js[0-9]*"))[:64]:
+    for node in chain(sorted(sys_class.glob("js[0-9]*"))[:64], evdev_gamepads):
         device = node / "device"
         name = _read_small(device / "name").strip()
         if not name or any(word in name.casefold() for word in ("motion sensor", "touchpad")):
@@ -39,9 +45,20 @@ def detect_controllers(sys_class: Path = Path("/sys/class/input")) -> list[dict[
         if not location:
             location = str(device.resolve().parent)
         identity = hashlib.sha256(f"{vendor}:{product}:{location}".encode()).hexdigest()[:24]
-        rows.setdefault(
+        row = rows.setdefault(
             identity, {"id": identity, "name": name[:120], "vendor": vendor, "product": product}
         )
+        if include_nodes:
+            nodes = row.setdefault("nodes", [])
+            if re.fullmatch(r"js[0-9]+", node.name):
+                events = (
+                    item.name
+                    for item in device.glob("event*")
+                    if re.fullmatch(r"event[0-9]+", item.name)
+                )
+                nodes.extend((node.name, *events))
+            elif re.fullmatch(r"event[0-9]+", node.name) and node.name not in nodes:
+                nodes.append(node.name)
     return list(rows.values())
 
 

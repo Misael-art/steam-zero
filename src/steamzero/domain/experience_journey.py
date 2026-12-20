@@ -136,6 +136,15 @@ def uses_v3_features(raw: Mapping[str, Any]) -> bool:
     )
 
 
+def session_stage_appearance(document: Mapping[str, Any], stage_id: str) -> dict[str, Any] | None:
+    """Resolve the saved assignment, including the OSD fallback while paused."""
+    stages = {stage["stageId"]: stage for stage in document["sessionStages"]}
+    appearance = stages.get(stage_id, {}).get("appearance")
+    if stage_id == "pause" and appearance is None:
+        appearance = stages.get("osd", {}).get("appearance")
+    return dict(appearance) if isinstance(appearance, Mapping) else None
+
+
 def scene_reference_key(appearance: object) -> str | None:
     """Key of a scene appearance in the scene-state maps shared by both consumers.
 
@@ -251,7 +260,9 @@ class JourneyStore:
             )
         return JourneyDocument.parse(payload)
 
-    def set_active(self, document: JourneyDocument) -> str | None:
+    def set_active(
+        self, document: JourneyDocument, *, launch_on_start: bool | None = None
+    ) -> str | None:
         """Persist an explicit pointer to an already-saved canonical document."""
         if self.root.is_symlink() or not self.root.is_dir():
             raise ValueError("diretório das jornadas indisponível ou inseguro")
@@ -261,7 +272,9 @@ class JourneyStore:
         pointer = self.root / "active.json"
         if pointer.is_symlink():
             raise ValueError("ponteiro ativo da jornada não pode ser link simbólico")
-        previous = self.active_id()
+        previous, starts_launcher = self.active_selection()
+        if launch_on_start is not None:
+            starts_launcher = launch_on_start
         fs.write_atomic(
             pointer,
             json.dumps(
@@ -269,6 +282,7 @@ class JourneyStore:
                     "schemaVersion": 1,
                     "kind": "steamzero-active-journey-v1",
                     "journeyId": document.id,
+                    "launchOnStart": starts_launcher,
                 },
                 ensure_ascii=False,
                 sort_keys=True,
@@ -278,14 +292,17 @@ class JourneyStore:
         return previous
 
     def active_id(self) -> str | None:
-        """Read the explicit active pointer without following symbolic links."""
+        return self.active_selection()[0]
+
+    def active_selection(self) -> tuple[str | None, bool]:
+        """Read the active journey and its startup mode from the same pointer."""
         if self.root.is_symlink() or not self.root.is_dir():
-            return None
+            return None, False
         pointer = self.root / "active.json"
         try:
             descriptor = os.open(pointer, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
         except FileNotFoundError:
-            return None
+            return None, False
         except OSError as exc:
             raise ValueError("ponteiro ativo da jornada não pôde ser aberto") from exc
         with os.fdopen(descriptor, "rb") as stream:
@@ -294,15 +311,16 @@ class JourneyStore:
             raw = json.loads(stream.read(4097).decode("utf-8"))
         if (
             not isinstance(raw, dict)
-            or set(raw) != {"schemaVersion", "kind", "journeyId"}
+            or set(raw) - {"schemaVersion", "kind", "journeyId", "launchOnStart"}
             or raw.get("schemaVersion") != 1
             or raw.get("kind") != "steamzero-active-journey-v1"
             or not isinstance(raw.get("journeyId"), str)
+            or not isinstance(raw.get("launchOnStart", False), bool)
         ):
             raise ValueError("ponteiro ativo da jornada inválido")
         journey_id = str(raw["journeyId"])
         self.load(journey_id)
-        return journey_id
+        return journey_id, raw.get("launchOnStart", False)
 
     @staticmethod
     def export_copy(document: JourneyDocument) -> bytes:
@@ -1931,9 +1949,11 @@ def resolve_theme_coverage(
     omitted assignment and an explicit AURA choice remain distinguishable.
     """
     menu_appearance = {f"menu:{menu['id']}": menu.get("appearance") for menu in document.menus}
+    data = document.data
     stage_appearance = {
-        str(stage["stageId"]): stage.get("appearance") for stage in document.data["sessionStages"]
+        str(stage["stageId"]): stage.get("appearance") for stage in data["sessionStages"]
     }
+    stage_appearance["pause"] = session_stage_appearance(data, "pause")
     required_theme_capabilities = required_theme_capabilities or {}
     operation_requirements = operation_requirements or {}
     adapter_caps = None if adapter_capabilities is None else frozenset(adapter_capabilities)

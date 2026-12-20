@@ -14,6 +14,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 from collections.abc import Mapping
 from dataclasses import replace
@@ -148,6 +149,7 @@ _JOURNEY_OPERATION_FIELDS: dict[str, tuple[frozenset[str], frozenset[str]]] = {
     "set-group-by": (frozenset({"menuId", "values"}), frozenset()),
     "set-menu-appearance": (frozenset({"menuId", "appearance"}), frozenset()),
     "set-stage-appearance": (frozenset({"stageId", "appearance"}), frozenset()),
+    "set-session-menu": (frozenset({"sessionMenu"}), frozenset()),
     "set-stage-bezel-from-scene": (frozenset({"enabled"}), frozenset()),
     "set-stage-bezel": (frozenset({"stageId", "bezelResource"}), frozenset()),
     "delete-instance": (frozenset({"menuId"}), frozenset({"entryMenuId"})),
@@ -652,7 +654,20 @@ class DesktopControlServer(ThreadingHTTPServer):
         # por outra sessão Desktop.
         self.bios_source_handles = {}
         self.bios_source_lock = threading.Lock()
+        self._launcher_lock = threading.Lock()
+        self._launcher_process: subprocess.Popen[bytes] | None = None
         super().__init__(("127.0.0.1", 0), DesktopControlHandler)
+
+    def open_launcher(self) -> dict[str, Any]:
+        with self._launcher_lock:
+            if self._launcher_process is not None and self._launcher_process.poll() is None:
+                return {"status": "already-open"}
+            self._launcher_process = subprocess.Popen(
+                [sys.executable, "-m", "steamzero.launcher.app", "--desktop-return", "close"],
+                stdin=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        return {"status": "opened"}
 
     def publish_journey_read_models(self, dashboard_snapshot: Mapping[str, Any]) -> None:
         media_stamp = _media_assignment_stamp()
@@ -737,6 +752,10 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, self._dashboard().component_open_config_matrix())
         elif path == "/component/recovery/inspect":
             self._send(HTTPStatus.OK, self._dashboard().component_recovery_inspect())
+        elif path == "/minecraft/match/diagnostics":
+            self._send(HTTPStatus.OK, self._dashboard().minecraft_match_diagnostics())
+        elif path == "/roblox/favorites":
+            self._send(HTTPStatus.OK, self._dashboard().roblox_favorites())
         elif path == "/bios/status":
             self._send(HTTPStatus.OK, self._dashboard().bios_status())
         elif path == "/bios/audit":
@@ -798,11 +817,13 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             self._send(HTTPStatus.OK, result)
         elif path == "/journey/studio/list":
             try:
+                active_id, launch_on_start = self._control_server.journey_studio.active_selection()
                 self._send(
                     HTTPStatus.OK,
                     {
                         "journeys": self._control_server.journey_studio.list(),
-                        "activeJourneyId": self._control_server.journey_studio.active_id(),
+                        "activeJourneyId": active_id,
+                        "launchOnStart": launch_on_start,
                     },
                 )
             except ValueError as exc:
@@ -874,6 +895,9 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
         return loaded
 
     def _dispatch(self, path: str, payload: dict[str, Any]) -> dict[str, Any]:
+        if path == "/launcher/open":
+            self._require_exact_keys(payload, set())
+            return self._control_server.open_launcher()
         coordinator = self._control_server.coordinator
         if path == "/plan":
             requested = payload.get("profile", "auto")
@@ -917,6 +941,62 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
         if path == "/component/launch":
             (component_id,) = self._required_exact_strings(payload, "componentId")
             return self._dashboard().launch_component(component_id)
+        if path == "/minecraft/profile/create":
+            (component_id,) = self._required_exact_strings(payload, "componentId")
+            self._require_desktop_without_conflicts()
+            return self._dashboard().open_minecraft_profile(component_id)
+        if path == "/minecraft/profile/open":
+            component_id, profile_id = self._required_exact_strings(
+                payload, "componentId", "profileId"
+            )
+            self._require_desktop_without_conflicts()
+            return self._dashboard().open_minecraft_profile(component_id, profile_id)
+        if path == "/minecraft/profile/controls":
+            component_id, profile_id = self._required_exact_strings(
+                payload, "componentId", "profileId"
+            )
+            return self._dashboard().minecraft_control_preferences(component_id, profile_id)
+        if path == "/minecraft/profile/prepare":
+            self._require_exact_keys(payload, {"componentId", "jobId"}, optional={"retryOpening"})
+            retry = payload.get("retryOpening", False)
+            if not isinstance(retry, bool):
+                raise SteamZeroError("E-API-SCHEMA", detail="Pedido de reabertura inválido.")
+            if retry:
+                self._require_desktop_without_conflicts()
+            return self._dashboard().poll_minecraft_profile_preparation(
+                self._required_string(payload, "componentId"),
+                self._required_string(payload, "jobId"),
+                retry_opening=retry,
+            )
+        if path == "/minecraft/profile/controls/save":
+            self._require_exact_keys(payload, {"componentId", "profileId", "controls"})
+            return self._dashboard().save_minecraft_control_preferences(
+                self._required_string(payload, "componentId"),
+                self._required_string(payload, "profileId"),
+                payload["controls"],
+            )
+        if path == "/roblox/favorite/save":
+            (url,) = self._required_exact_strings(payload, "url")
+            return self._dashboard().save_roblox_favorite(url)
+        if path == "/roblox/favorite/remove":
+            (favorite_id,) = self._required_exact_strings(payload, "id")
+            return self._dashboard().remove_roblox_favorite(favorite_id)
+        if path == "/roblox/favorite/page":
+            (favorite_id,) = self._required_exact_strings(payload, "id")
+            return self._dashboard().open_roblox_page(favorite_id)
+        if path == "/roblox/favorite/client":
+            (favorite_id,) = self._required_exact_strings(payload, "id")
+            return self._dashboard().open_roblox_client(favorite_id)
+        if path == "/roblox/favorite/record-opening":
+            if set(payload) != {"id", "attemptId", "opened"} or not isinstance(
+                payload.get("opened"), bool
+            ):
+                raise SteamZeroError("E-API-SCHEMA", detail="Resultado de abertura inválido.")
+            return self._dashboard().record_roblox_opening(
+                self._required_string(payload, "id"),
+                self._required_string(payload, "attemptId"),
+                payload["opened"],
+            )
         if path == "/component/history":
             (component_id,) = self._required_exact_strings(payload, "componentId")
             return self._dashboard().component_operation_history(component_id)
@@ -1599,7 +1679,12 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 self._required_string(payload, "sessionId"), overwrite=overwrite
             )
         if path == "/journey/studio/activate":
-            self._require_exact_keys(payload, {"sessionId", "expectedGeneration"})
+            self._require_exact_keys(
+                payload, {"sessionId", "expectedGeneration"}, optional={"launchOnStart"}
+            )
+            launch_on_start = payload.get("launchOnStart")
+            if "launchOnStart" in payload and not isinstance(launch_on_start, bool):
+                raise SteamZeroError("E-API-SCHEMA", detail="launchOnStart precisa ser booleano")
             expected_generation = payload.get("expectedGeneration")
             if (
                 not isinstance(expected_generation, int)
@@ -1617,6 +1702,7 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
                 self._required_string(payload, "sessionId"),
                 expected_generation=expected_generation,
                 published_read_models=published,
+                launch_on_start=launch_on_start,
             )
         if path == "/journey/studio/preview":
             self._require_exact_keys(
@@ -1643,6 +1729,23 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             result, _session, _menu, _model = self._journey_preview_query(
                 session_id, menu_id, context_filters=context_filters
             )
+            return result
+        if path == "/journey/studio/stage-preview":
+            from steamzero.adapters.journey_stage_preview import preview_session_stage
+
+            self._require_exact_keys(payload, {"sessionId", "stageId", "expectedGeneration"})
+            session_id = self._required_string(payload, "sessionId")
+            stage_id = self._required_string(payload, "stageId")
+            generation = payload["expectedGeneration"]
+            studio = self._control_server.journey_studio
+            snapshot = studio.snapshot(session_id)
+            if type(generation) is not int or snapshot["generation"] != generation:
+                raise SteamZeroError("E-API-SCHEMA", detail="A Jornada mudou. Atualize a prévia.")
+            result = preview_session_stage(
+                snapshot["document"], stage_id, self._control_server.scene_studio.root
+            )
+            if studio.snapshot(session_id)["generation"] != generation:
+                raise SteamZeroError("E-API-SCHEMA", detail="A Jornada mudou. Atualize a prévia.")
             return result
         if path == "/journey/studio/engine-preview":
             self._require_exact_keys(payload, {"sessionId", "menuId", "expectedGeneration"})
@@ -2731,7 +2834,7 @@ class DesktopControlHandler(BaseHTTPRequestHandler):
             self._control_server.close_request_context()
 
 
-def launch_desktop_ui(coordinator: ExperienceCoordinator) -> int:
+def launch_desktop_ui(coordinator: ExperienceCoordinator, *, section: str = "") -> int:
     executable = shutil.which("qml6") or shutil.which("qml")
     if executable is None:
         raise SteamZeroError(
@@ -2749,6 +2852,8 @@ def launch_desktop_ui(coordinator: ExperienceCoordinator) -> int:
             capability_arguments = (
                 ["--steamzero-qtquick-effects"] if _qml_supports_quick_effects(executable) else []
             )
+            if section:
+                capability_arguments += ["--steamzero-section", section]
             process = subprocess.Popen(  # noqa: S603
                 [
                     executable,

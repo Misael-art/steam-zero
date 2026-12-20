@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from steamzero.core import fs, paths, state, transaction
+from steamzero.core import fs, ids, paths, state, transaction
 from steamzero.core.errors import SteamZeroError
 from steamzero.jobs.manager import JobContext, JobManager
 from steamzero.jobs.models import Job
@@ -168,6 +168,36 @@ def test_failure_with_operation_triggers_transaction_rollback(
     assert target.read_text() == "orig"  # transação revertida
 
 
+@pytest.mark.parametrize("phase", ["running", "failed", "rolling-back"])
+def test_component_rollback_already_confirmed_by_executor(
+    env: tuple[JobManager, state.StateStore, Path], phase: str
+) -> None:
+    mgr, store, _ = env
+    operation_id = ids.new_ulid()
+    code = "E-COMPONENT-UPDATE-ROLLEDBACK"
+    job = mgr.create("component.apply")
+    store.save_operation(operation_id, journal_path=str(paths.state_db().parent / "flatpak.json"))
+
+    def fail_after_restoring(job: Job, ctx: JobContext) -> None:
+        job.operation_id = operation_id
+        raise SteamZeroError(code, operation_id=operation_id)
+
+    if phase == "running":
+        mgr.register("component.apply", fail_after_restoring)
+        done = mgr.run(job.id)
+    else:
+        job.state = phase
+        job.operation_id = operation_id
+        job.error_code = code
+        store.save_job(job.to_row())
+        (done,) = mgr.recover()
+
+    assert done.state == "rolled-back"
+    assert done.operation_id == operation_id
+    assert done.error_code == code
+    assert mgr.recover() == []
+
+
 def test_blocked_by_gameplay(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     fs.ensure_state_layout()
@@ -236,7 +266,10 @@ def test_recover_committed_op_rolls_forward(env: tuple[JobManager, state.StateSt
     assert recovered[0].state == "completed"  # roll-forward (kept)
 
 
-def test_recover_interrupted_op_rolls_back(env: tuple[JobManager, state.StateStore, Path]) -> None:
+@pytest.mark.parametrize("phase", ["running", "failed", "rolling-back"])
+def test_recover_interrupted_op_rolls_back(
+    env: tuple[JobManager, state.StateStore, Path], phase: str
+) -> None:
     mgr, store, sandbox = env
     target = sandbox / "c"
     fs.write_atomic_text(target, "v0")
@@ -256,13 +289,30 @@ def test_recover_interrupted_op_rolls_back(env: tuple[JobManager, state.StateSto
 
     job = mgr.create("op")
     job = mgr.get(job.id)  # type: ignore[assignment]
-    job.state = "running"
+    job.state = phase
     job.operation_id = op_id
     store.save_operation(op_id, journal_path=str(paths.journal_path(op_id)))
     store.save_job(job.to_row())
     recovered = mgr.recover()
     assert recovered[0].state == "rolled-back"
     assert target.read_text() == "v0"
+
+
+def test_recover_marks_an_unreadable_rollback_journal_as_failed(
+    env: tuple[JobManager, state.StateStore, Path],
+) -> None:
+    mgr, store, _ = env
+    job = mgr.create("op")
+    operation_id = ids.new_ulid()
+    journal_path = paths.journal_path(operation_id)
+    store.save_operation(operation_id, journal_path=str(journal_path))
+    fs.write_atomic_text(journal_path, "{")
+    job.state = "rolling-back"
+    job.operation_id = operation_id
+    store.save_job(job.to_row())
+    recovered = mgr.recover()
+    assert recovered[0].state == "rollback-failed"
+    assert journal_path.read_text() == "{"
 
 
 def test_recover_is_idempotent(env: tuple[JobManager, state.StateStore, Path]) -> None:

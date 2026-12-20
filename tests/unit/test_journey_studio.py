@@ -258,6 +258,18 @@ def test_launcher_activation_requires_the_exact_saved_document_and_public_fields
     assert result["journeyId"] == "org.steamzero.launcher"
     assert result["previousJourneyId"] is None
     assert service.active_id() == "org.steamzero.launcher"
+    assert service.active_selection() == ("org.steamzero.launcher", False)
+
+    published = {"library.games": {**fields["library.games"], "year": "integer"}}
+    for startup, expected in [(True, True), (None, True), (False, False)]:
+        result = service.activate(
+            session_id,
+            expected_generation=int(snapshot["generation"]),
+            published_read_models=published,
+            launch_on_start=startup,
+        )
+        assert result["launchOnStart"] is expected
+        assert service.active_selection() == ("org.steamzero.launcher", expected)
 
 
 def test_launcher_activation_rejects_a_dirty_saved_session(tmp_path: Path) -> None:
@@ -277,6 +289,22 @@ def test_launcher_activation_rejects_a_dirty_saved_session(tmp_path: Path) -> No
             expected_generation=int(edited["generation"]),
             published_read_models={"library.games": {"id": "string"}},
         )
+
+
+def test_session_menu_survives_appearance_reset_save_and_reopen(tmp_path: Path) -> None:
+    studio = JourneyStudioService(tmp_path / "journeys")
+    created = studio.create(journey_id="org.test.session-menu")
+    layout = {
+        "layout": "list",
+        "actions": ["open-hd-pack", "exit", "saveState"],
+        "useSceneControls": True,
+    }
+    session_id = created["sessionId"]
+    studio.transact(session_id, "set-session-menu", {"sessionMenu": layout})
+    studio.transact(session_id, "set-stage-appearance", {"stageId": "osd", "appearance": None})
+    studio.save(session_id)
+    loaded = studio.load("org.test.session-menu")
+    assert loaded["document"]["sessionStages"] == [{"stageId": "osd", "sessionMenu": layout}]
 
 
 def test_schema_rejection_is_atomic_and_stale_edits_are_refused(tmp_path: Path) -> None:

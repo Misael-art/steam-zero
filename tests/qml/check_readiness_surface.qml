@@ -736,6 +736,7 @@ Window {
               + "medido em sonda: a 1360 ele está fora da tela")
         if (!objeto)
             return
+        check(objeto.openPlatformFromGlobal("switch"), "a navegação abre a plataforma bloqueada")
         objeto.syncPublishedSelection()
         check(objeto.isGameLibrary() === false,
               "o painel está na coluna de área, que é onde a caixa de bloqueios vive")
@@ -869,6 +870,7 @@ Window {
         check(objeto !== null, "a página abre no escopo onde o painel de contexto existe")
         if (!objeto)
             return
+        check(objeto.openPlatformFromGlobal("switch"), "a navegação abre a plataforma com dois impedimentos")
         objeto.syncPublishedSelection()
         const linhas = harness.itemsWithObjectName(objeto, "readinessBlockerRow")
         check(linhas.length === 1,

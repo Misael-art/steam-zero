@@ -544,6 +544,16 @@ def managed_config(home: Path | None = None) -> ManagedRetroArchConfig:
     )
 
 
+def retroarch_system_directory(home: Path | None = None) -> Path:
+    """Read the Flatpak's BIOS directory without changing its settings."""
+    root = (home or Path.home()) / _FLATPAK_CONFIG
+    text = _read_text_limited(root / "retroarch.cfg")
+    directory = _setting(text, "system_directory") if text else ""
+    if directory in ("", "default"):
+        return root / "system"
+    return Path(directory).expanduser()
+
+
 def host_controls(
     home: Path | None = None, devices: InputDevicePort | None = None
 ) -> RetroArchControls:

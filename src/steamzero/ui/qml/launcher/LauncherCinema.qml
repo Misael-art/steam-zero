@@ -477,7 +477,7 @@ Item {
                 objectName: "cinemaNativeComposition"
                 visible: cinema.nativeRecipeLayout && cinema.selectionReady
                 anchors.fill: parent
-                layout: cinema.activeLayout
+                layout: cinema.nativeRecipeLayout ? cinema.activeLayout : null
                 visualScale: cinema.textScale
             }
             Item {

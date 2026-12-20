@@ -19,6 +19,7 @@ import json
 import os
 import shutil
 import stat
+import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, cast
@@ -47,6 +48,7 @@ from steamzero.adapters.theme_catalog import resolve_bezel_resource
 from steamzero.core import fs, ids, paths
 from steamzero.core.errors import SteamZeroError
 from steamzero.core.title_variants import TITLE_VARIANT_MODES
+from steamzero.domain.nes_famicom import MesenHdPack
 from steamzero.domain.theme_scene import resolve_journey_esde_scene as _render_journey_xml_scene
 from steamzero.launcher.journey_runtime import JourneyRuntime
 from steamzero.launcher.launch import LaunchPlan, Spawn, consume_context, launch_detached
@@ -540,6 +542,7 @@ def _host_accessibility() -> dict[str, Any]:
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--session-menu", action="store_true", help="alterna o menu do jogo ativo")
     parser.add_argument("--library", type=Path, default=None)
     parser.add_argument(
         "--isolated-library",
@@ -553,6 +556,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="raiz privada fora de HOME para config/data/state/cache/runtime sintéticos",
     )
     parser.add_argument("--context", type=Path, default=None)
+    parser.add_argument("--desktop-return", choices=("close", "open"), default=None)
     parser.add_argument(
         "--title-mode",
         choices=TITLE_VARIANT_MODES,
@@ -560,6 +564,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="forma do nome exibida no launcher (as variantes também são publicadas)",
     )
     args = parser.parse_args(argv)
+    if args.session_menu:
+        from steamzero.adapters.launcher_menu_trigger import request_session_menu
+
+        if request_session_menu():
+            return 0
+        sys.stderr.write("Nenhuma sessão ativa respondeu ao atalho do menu.\n")
+        return 3
     if args.isolated_library and args.library is None:
         parser.error("--isolated-library exige um arquivo --library explícito")
     if args.isolated_library and args.isolated_root is None:
@@ -581,8 +592,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 parser.error("--context precisa ficar dentro do XDG_STATE_HOME isolado")
 
     from steamzero.adapters.controller_board import ControllerBoard
-    from steamzero.adapters.launcher_process import spawn_detached
+    from steamzero.adapters.launcher_process import spawn_detached, transmission_settings_opener
     from steamzero.adapters.launcher_ui import LauncherBridge, launch_launcher_ui
+    from steamzero.adapters.minecraft_journey import MinecraftJourney
+    from steamzero.adapters.roblox_favorites import RobloxFavorites
 
     context_path = args.context or _context_path()
     # V1 restaura foco uma vez. V2 mantém a referência até novo lançamento
@@ -650,6 +663,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         observe_session = None
         session_by_id = None
         session_overlay = None
+        hd_pack_profile = None
     else:
         from steamzero.adapters.launcher_session import observe_game_session
         from steamzero.adapters.session_control import resolve_remote_session_control
@@ -659,6 +673,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         def session_by_id(game_id: str, session_id: str) -> dict[str, Any]:
             return observe_game_session(paths.state_db(), game_id, session_id=session_id)
+
+        def hd_pack_profile(
+            game_id: str, session_id: str, mode: MesenHdPack | None
+        ) -> Mapping[str, Any]:
+            control = resolve_remote_session_control(session_id, game_id, observe=observe_session)
+            if control is None:
+                raise RuntimeError("O canal da sessão não está disponível.")
+            return control.hd_pack_profile(mode)
 
         session_overlay = SessionOverlayAdapter(
             observe=observe_session,
@@ -915,11 +937,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         readiness_observer=None if args.isolated_library else router.readiness_observation,
         accessibility=accessibility,
         return_context=return_context,
-        catalog_summary=catalog_summary(payload, catalog, library),
+        catalog_summary={
+            **catalog_summary(payload, catalog, library),
+            "emulationIndexAvailable": payload is not None,
+        },
         journey_runtime=journey_runtime,
         journey_diagnostic=journey_diagnostic,
         controllers=ControllerBoard.host(),
+        open_transmission=None if args.isolated_library else transmission_settings_opener(),
+        hd_pack_profile=hd_pack_profile,
+        minecraft=None if args.isolated_library else MinecraftJourney(persist_preparations=True),
+        roblox=None if args.isolated_library else RobloxFavorites(),
     )
+    if args.desktop_return is not None:
+        return launch_launcher_ui(bridge, desktop_return=args.desktop_return)
     return launch_launcher_ui(bridge)
 
 

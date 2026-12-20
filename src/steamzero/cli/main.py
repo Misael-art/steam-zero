@@ -92,7 +92,8 @@ Domínios (Fase 1):
   desktop reset          aplica apenas um plano safe confirmado
   desktop recover        restaura snapshot de operação interrompida
   desktop keyboard       abre o primeiro teclado virtual funcional
-  desktop ui             abre a central Qt/QML opcional
+  desktop open           abre o SteamZero conforme a preferência da Jornada
+  desktop ui             abre diretamente a central Qt/QML opcional
   emulation workspace    read model da central de emulação Switch
   emulation launch       abre um jogo escaneado (--game-id ID)
   cloud list             lista serviços declarados e estado local
@@ -1292,7 +1293,11 @@ def _cmd_desktop_ui(_args: list[str], correlation_id: str) -> tuple[dict[str, An
     from steamzero.adapters.desktop_ui import launch_desktop_ui
 
     with _desktop_coordinator() as coordinator:
-        returncode = launch_desktop_ui(coordinator)
+        returncode = (
+            launch_desktop_ui(coordinator, section="cast")
+            if _args == ["--section", "cast"]
+            else launch_desktop_ui(coordinator)
+        )
     state = "ok" if returncode == 0 else "failed"
     return (
         build_envelope(
@@ -1304,6 +1309,39 @@ def _cmd_desktop_ui(_args: list[str], correlation_id: str) -> tuple[dict[str, An
         ),
         EXIT_OK if returncode == 0 else EXIT_FAILURE,
     )
+
+
+def _cmd_desktop_open(args: list[str], correlation_id: str) -> tuple[dict[str, Any], int]:
+    from steamzero.core import paths
+    from steamzero.domain.experience_journey import JourneyStore
+    from steamzero.launcher.app import main as launch
+
+    logger = log.get_logger(correlation_id=correlation_id)
+    try:
+        _, launch_on_start = JourneyStore(paths.data_home() / "journeys").active_selection()
+    except (OSError, ValueError) as exc:
+        logger.warning("desktop.open.invalid-journey", detail=str(exc))
+        launch_on_start = False
+    if launch_on_start:
+        try:
+            status = launch(["--desktop-return", "open"])
+        except (OSError, SteamZeroError) as exc:
+            logger.warning("desktop.open.launcher-unavailable", detail=str(exc))
+        else:
+            if status == 0:
+                return (
+                    build_envelope(
+                        "desktop",
+                        "open",
+                        status="ok",
+                        data={"returnCode": 0},
+                        correlation_id=correlation_id,
+                    ),
+                    EXIT_OK,
+                )
+    result, code = _cmd_desktop_ui(args, correlation_id)
+    result["action"] = "open"
+    return result, code
 
 
 def _cmd_emulation_workspace(_args: list[str], correlation_id: str) -> tuple[dict[str, Any], int]:
@@ -2173,6 +2211,7 @@ HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("desktop", "recover"): _cmd_desktop_recover,
     ("desktop", "keyboard"): _cmd_desktop_keyboard,
     ("desktop", "ui"): _cmd_desktop_ui,
+    ("desktop", "open"): _cmd_desktop_open,
     ("emulation", "workspace"): _cmd_emulation_workspace,
     ("emulation", "launch"): _cmd_emulation_launch,
     ("emulation", "readiness"): _cmd_emulation_readiness,

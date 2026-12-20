@@ -100,6 +100,12 @@ SCENE_TEXT_FIELDS = {
 SCENE_CONTEXT_TEXT = ("indexLetter", "selectionPosition")
 CONTROLLER_NAMES = tuple(f"controllerP{player}Name" for player in range(1, 9))
 CONTROLLER_ICONS = tuple(f"controllerP{player}Icon" for player in range(1, 9))
+MINECRAFT_NAMES = tuple(f"minecraftP{player}Name" for player in range(1, 5))
+MINECRAFT_AVATARS = tuple(f"minecraftP{player}Avatar" for player in range(1, 5))
+MINECRAFT_PREVIEW_AVATAR = (
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAYAAADED76L"
+    "AAAAFUlEQVR4nGPskXP7z4AHMOGTHD4KAAJIAf9m6idrAAAAAElFTkSuQmCC"
+)
 SAVE_TEXT_FIELDS = ("saveGame", "saveSlot", "saveDate", "savePlaytime", "saveMarker", "saveNote")
 SAVE_IMAGE_FIELD = "saveThumbnail"
 STAGE_TEXT_FIELDS = ("stageGameTitle", "stageMessage")
@@ -110,11 +116,26 @@ SCENE_ACTIONS = (
     "retry",
     "open-saves",
     "open-controllers",
+    "open-minecraft",
+    "open-minecraft-participants",
     "checkpoint-new",
     "checkpoint-resume",
     "checkpoint-previous",
     "checkpoint-next",
     "checkpoint-favorite",
+    "session-pause",
+    "session-save",
+    "session-load",
+    "session-disc",
+    "session-hd-pack",
+    "session-exit",
+    "session-screenshot",
+    "session-mute",
+    "session-fast-forward",
+    "session-rewind",
+    "session-transmission",
+    "session-record-video",
+    "session-close",
 )
 _COLOR = re.compile(r"^#[0-9a-f]{6}$")
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
@@ -249,10 +270,17 @@ def authoring_controls() -> dict[str, Any]:
                 *SCENE_TEXT_FIELDS,
                 *SCENE_CONTEXT_TEXT,
                 *CONTROLLER_NAMES,
+                *MINECRAFT_NAMES,
                 *SAVE_TEXT_FIELDS,
                 *STAGE_TEXT_FIELDS,
             ],
-            "imageFields": [*sorted(IMAGE_MEDIA_FIELDS), *CONTROLLER_ICONS, SAVE_IMAGE_FIELD],
+            "imageFields": [
+                *sorted(IMAGE_MEDIA_FIELDS),
+                *CONTROLLER_ICONS,
+                *MINECRAFT_AVATARS,
+                SAVE_IMAGE_FIELD,
+            ],
+            "minecraftAvatarFields": list(MINECRAFT_AVATARS),
             "coverOffsets": list(range(-MAX_COVER_OFFSET, MAX_COVER_OFFSET + 1)),
             "titleOffsets": list(range(-MAX_COVER_OFFSET, MAX_COVER_OFFSET + 1)),
             "actions": list(SCENE_ACTIONS),
@@ -268,6 +296,11 @@ def authoring_controls() -> dict[str, Any]:
                 "saveNote": "Entrada da fortaleza",
                 "indexLetter": "M",
                 "selectionPosition": "3 / 12",
+                "minecraftP1Name": "Alex (prévia)",
+                "minecraftP2Name": "Sam (prévia)",
+                "minecraftP3Name": "Dani (prévia)",
+                "minecraftP4Name": "Rafa (prévia)",
+                "minecraftP1Avatar": MINECRAFT_PREVIEW_AVATAR,
                 "platformName": "Amiga",
                 "year": 1991,
                 "genre": "Aventura",
@@ -325,10 +358,11 @@ def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
             *SCENE_TEXT_FIELDS,
             *SCENE_CONTEXT_TEXT,
             *CONTROLLER_NAMES,
+            *MINECRAFT_NAMES,
             *SAVE_TEXT_FIELDS,
             *STAGE_TEXT_FIELDS,
         ),
-        "image": (*IMAGE_MEDIA_FIELDS, *CONTROLLER_ICONS, SAVE_IMAGE_FIELD),
+        "image": (*IMAGE_MEDIA_FIELDS, *CONTROLLER_ICONS, *MINECRAFT_AVATARS, SAVE_IMAGE_FIELD),
         "video": ("videoUrl",),
     }.get(kind, ())
     actions = SCENE_ACTIONS if kind in VISUAL_LAYERS else ()
@@ -364,6 +398,13 @@ def validate_content(raw: Any, kind: str) -> dict[str, str | int]:
 
 def _requires_master(layer: Mapping[str, Any]) -> bool:
     kind = layer.get("kind")
+    if (
+        kind == "image"
+        and "mediaId" not in layer
+        and isinstance(layer.get("content"), Mapping)
+        and layer["content"].get("field") in MINECRAFT_AVATARS
+    ):
+        return False
     if kind == "video" and "mediaId" not in layer and layer.get("content") == {"field": "videoUrl"}:
         return False
     return kind in {"image", "audio", "video"}
@@ -1428,6 +1469,30 @@ class SceneAuthoringSession:
                     "recipe": default_recipe(),
                     "content": {"field": "videoUrl"},
                     "playback": {"volume": 0, "loop": True, "delayMs": 150},
+                }
+            )
+
+        self._commit(mutate)
+        self.selection = [layer_id]
+        return layer_id
+
+    def add_minecraft_avatar(self) -> str:
+        layer_id = self._new_id("avatar", (layer["id"] for layer in self._scene()["layers"]))
+
+        def mutate(data: dict[str, Any]) -> None:
+            self._scene_layers(data).append(
+                {
+                    "id": layer_id,
+                    "kind": "image",
+                    "name": "Avatar do Minecraft",
+                    "x": 0.1,
+                    "y": 0.25,
+                    "w": 0.09,
+                    "h": 0.09 * STAGE_ASPECT,
+                    "visible": True,
+                    "locked": False,
+                    "recipe": {**default_recipe(), "fit": "contain"},
+                    "content": {"field": MINECRAFT_AVATARS[0]},
                 }
             )
 
@@ -2663,7 +2728,9 @@ def compile_scene(
                 "minimumSize": MIN_SIZE,
             }
         if layer["kind"] == "image":
-            element["source"] = master_source(str(layer["mediaId"]))
+            media_id = layer.get("mediaId")
+            if media_id is not None:
+                element["source"] = master_source(str(media_id))
             content = layer.get("content", {})
             if alternate := content.get("alternateMediaId"):
                 element["contextualImage"] = {
@@ -2679,6 +2746,8 @@ def compile_scene(
                     "source": (
                         "controllers"
                         if media_field in CONTROLLER_ICONS
+                        else "minecraftPlayers"
+                        if media_field in MINECRAFT_AVATARS
                         else "save"
                         if media_field == SAVE_IMAGE_FIELD
                         else "item"
@@ -2695,7 +2764,7 @@ def compile_scene(
                 focalY=float(recipe["focalY"]),
                 effects=recipe_effects(recipe),
             )
-            master = next((m for m in data["masters"] if m["id"] == layer["mediaId"]), None)
+            master = next((m for m in data["masters"] if m["id"] == media_id), None)
             if master is not None:
                 element["appearance"].update(
                     sourceWidth=int(master["width"]), sourceHeight=int(master["height"])
@@ -2727,6 +2796,8 @@ def compile_scene(
                         if field in SCENE_CONTEXT_TEXT
                         else "controllers"
                         if field in CONTROLLER_NAMES
+                        else "minecraftPlayers"
+                        if field in MINECRAFT_NAMES
                         else "save"
                         if field in SAVE_TEXT_FIELDS
                         else "status"

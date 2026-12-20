@@ -7,7 +7,12 @@ from pathlib import Path
 from steamzero.adapters.journey_public import journey_public_field_types, project_game_row
 from steamzero.adapters.launcher_catalog import CatalogGame
 from steamzero.core.errors import SteamZeroError
-from steamzero.domain.experience_journey import JOURNEY_ROUTE_MODEL, JourneyDocument, JourneyStore
+from steamzero.domain.experience_journey import (
+    JOURNEY_ROUTE_MODEL,
+    JourneyDocument,
+    JourneyStore,
+    migrate_journey_v2_to_v3,
+)
 from steamzero.launcher.app import _search_catalog_records
 from steamzero.launcher.journey_runtime import JourneyRuntime, _facet_field_ids
 
@@ -529,6 +534,30 @@ def test_runtime_projects_raw_rows_before_they_can_reach_launcher_or_cinema() ->
     ]
     assert not any("path" in field.casefold() for field in runtime._published["library.games"])
     assert "authToken" not in runtime._published["library.games"]
+
+
+def test_pause_inherits_the_authored_session_menu_unless_explicitly_set() -> None:
+    runtime = _runtime()
+    document = migrate_journey_v2_to_v3(runtime.document.data)
+    appearance = {"mode": "authored-scene", "projectId": "org.test.theme", "sceneId": "menu"}
+    presentation = {"layout": "horizontal", "useSceneControls": True}
+    document["sessionStages"] = [
+        {"stageId": "osd", "appearance": appearance, "sessionMenu": presentation}
+    ]
+    runtime.document = JourneyDocument.parse(document)
+    runtime._theme_resolver = lambda _key, value: {"scene": value}
+
+    paused = runtime.stage_appearance("pause")
+    assert paused["stageId"] == "pause"
+    assert paused["appearance"] == appearance
+    assert paused["theme"]["scene"] == appearance
+    assert paused["sessionMenu"] == presentation
+
+    inherited_aura = {"mode": "inherit-aura"}
+    document["sessionStages"].append({"stageId": "pause", "appearance": inherited_aura})
+    runtime.document = JourneyDocument.parse(document)
+    assert runtime.stage_appearance("pause")["appearance"] == inherited_aura
+    assert runtime.stage_appearance("pause")["sessionMenu"] == presentation
 
 
 def test_stage_bezel_distinguishes_inheritance_missing_incompatible_and_available() -> None:

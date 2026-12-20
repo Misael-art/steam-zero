@@ -407,6 +407,14 @@ def test_dashboard_snapshot_keeps_eol_component_honest(
     components = snapshot["components"]
     assert isinstance(components, list)
     assert [row["id"] for row in components] == ["dolphin", "duckstation", "retroarch"]
+    assert {
+        row["id"]: (row["state"], row["action"]["kind"], row["action"]["enabled"])
+        for row in snapshot["minecraftComponents"]
+    } == {
+        "minecraft-bedrock": ("missing", "component-plan", True),
+        "minecraft-java": ("missing", "component-plan", True),
+    }
+    assert all(row["profilesCanPrepare"] for row in snapshot["minecraftComponents"])
     duckstation = components[1]
     assert duckstation["state"] == "unsupported"
     assert duckstation["action"]["enabled"] is False
