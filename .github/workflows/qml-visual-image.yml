@@ -1,13 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 name: qml-visual-image
 
-# Reconstrói quando a DEFINIÇÃO da imagem muda, e só então. Isso não torna o
-# ambiente móvel: o gate continua fixando um digest, e um digest novo só passa a
-# valer quando alguém o escreve em ci.yml deliberadamente.
-#
-# `workflow_dispatch` sozinho não bastaria: o GitHub só despacha workflow que
-# exista na branch PADRÃO, e a padrão deste repositório ainda é a antiga
-# `codex/steam-gameplay-readiness-ui`.
+# O push verifica o build. Apenas o despacho manual publica a imagem validada.
 on:
   workflow_dispatch:
   push:
@@ -21,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    name: Publicar imagem canônica do gate visual
+    name: Verificar imagem canônica do gate visual
     runs-on: ubuntu-latest
     env:
       # GHCR exige nome de repositório em minúsculas, e o dono deste é
@@ -33,8 +27,6 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-      - name: Autenticar na GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
       - name: Construir
         run: |
           docker build -f ci/qml-visual/Containerfile \
@@ -47,7 +39,11 @@ jobs:
           docker run --rm "$IMAGE:build" \
             cat /opt/steamzero-visual/environment.txt | tee /tmp/actual.txt
           python tools/check_qml_environment.py /tmp/actual.txt
+      - name: Autenticar na GHCR
+        if: github.event_name == 'workflow_dispatch'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
       - name: Publicar e imprimir o digest
+        if: github.event_name == 'workflow_dispatch'
         run: |
           docker push "$IMAGE:build"
           digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:build")
