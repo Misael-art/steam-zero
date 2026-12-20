@@ -6,6 +6,8 @@ import re
 import socket
 import subprocess
 import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -37,7 +39,6 @@ def test_retroarch_restores_frames_from_the_requested_slot(tmp_path: Path) -> No
         state_slot="0",
     )
     (tmp_path / "probe.cfg").write_text("".join(f'{k} = "{v}"\n' for k, v in config.items()))
-    adapter = RetroArchSessionPeripheral(content, tmp_path, command_port=55355, managed_slots=True)
     output = tmp_path / "events"
     command = [
         "bwrap",
@@ -91,47 +92,71 @@ def test_retroarch_restores_frames_from_the_requested_slot(tmp_path: Path) -> No
         "/probe/probe.so",
         "/probe/counter.bin",
     ]
-    with (
-        output.open("w") as stream,
-        subprocess.Popen(command, stdout=stream, stderr=stream) as proc,
-    ):
 
-        def wait_for(pattern: str) -> int:
-            deadline = time.monotonic() + 5
-            while time.monotonic() < deadline and proc.poll() is None:
-                matches = re.findall(pattern, output.read_text(errors="replace"))
-                if matches:
-                    return int(matches[-1])
-                time.sleep(0.03)
-            pytest.fail(output.read_text(errors="replace")[-2200:])
+    @contextmanager
+    def frontend() -> Iterator[tuple[RetroArchSessionPeripheral, Callable[[str], int]]]:
+        adapter = RetroArchSessionPeripheral(
+            content, tmp_path, command_port=55355, managed_slots=True
+        )
+        with (
+            output.open("w") as stream,
+            subprocess.Popen(command, stdout=stream, stderr=stream) as proc,
+        ):
 
-        try:
-            # Let the frontend finish initialization before the first hotkey.
-            wait_for(r"probe run ([1-9]\d+)")
-            with pytest.raises(RuntimeError, match="ainda não existe"):
-                adapter.load_state(1)
-            adapter.save_state(0)
-            saved = wait_for(r"probe save (\d+)")
-            state = adapter.state_path(0).read_bytes()
-            adapter.save_state(1)
-            assert wait_for(r"probe save (\d+)") > saved
-            adapter.load_state(0)
-            loaded = wait_for(r"probe load (\d+)\s+probe run")
-            before = wait_for(r"probe before (\d+)")
-            resumed = wait_for(r"probe load \d+\s+probe run (\d+)")
-            print(f"{saved=} {before=} {loaded=} {resumed=}")
-            assert before > saved == loaded and resumed == saved + 1
-            assert adapter.state_path(0).read_bytes() == state
-        except RuntimeError:
-            print(
-                [
-                    line
-                    for line in output.read_text(errors="replace").splitlines()
-                    if "state" in line.lower() or "probe save" in line
-                ]
-            )
-            raise
-        finally:
-            if proc.poll() is None:
-                proc.terminate()
-                proc.wait(timeout=5)
+            def wait_for(pattern: str) -> int:
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline and proc.poll() is None:
+                    matches = re.findall(pattern, output.read_text(errors="replace"))
+                    if matches:
+                        return int(matches[-1])
+                    time.sleep(0.03)
+                pytest.fail(output.read_text(errors="replace")[-2200:])
+
+            try:
+                # Let the frontend finish initialization before the first hotkey.
+                wait_for(r"probe run ([1-9]\d+)")
+                yield adapter, wait_for
+            except RuntimeError:
+                print(
+                    [
+                        line
+                        for line in output.read_text(errors="replace").splitlines()
+                        if "state" in line.lower() or "probe save" in line
+                    ]
+                )
+                raise
+            finally:
+                if proc.poll() is None:
+                    proc.terminate()
+                    proc.wait(timeout=5)
+
+    with frontend() as (adapter, wait_for):
+        with pytest.raises(RuntimeError, match="ainda não existe"):
+            adapter.load_state(1)
+        adapter.save_state(0)
+        saved = wait_for(r"probe save (\d+)")
+        state = adapter.state_path(0).read_bytes()
+        adapter.save_state(1)
+        second = wait_for(r"probe save (\d+)")
+        assert second > saved
+        second_state = adapter.state_path(1).read_bytes()
+        adapter.load_state(0)
+        loaded = wait_for(r"probe load (\d+)\s+probe run")
+        before = wait_for(r"probe before (\d+)")
+        resumed = wait_for(r"probe load \d+\s+probe run (\d+)")
+        print(f"{saved=} {before=} {loaded=} {resumed=}")
+        assert before > saved == loaded and resumed == saved + 1
+        assert adapter.state_path(0).read_bytes() == state
+
+    # A new process starts at frame one and has no in-memory slot cursor from the first.
+    with frontend() as (reopened, wait_for):
+        assert wait_for(r"probe run (1)\n") == 1
+        gallery = reopened.list_save_states()
+        assert [entry["slot"] for entry in gallery["entries"]] == [0, 1]
+        reopened.load_state(1)
+        restored = wait_for(r"probe load (\d+)\s+probe run")
+        next_frame = wait_for(r"probe load \d+\s+probe run (\d+)")
+        print(f"{second=} {restored=} {next_frame=}")
+        assert restored == second and next_frame == second + 1
+        assert reopened.state_path(0).read_bytes() == state
+        assert reopened.state_path(1).read_bytes() == second_state
