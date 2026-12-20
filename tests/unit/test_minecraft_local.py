@@ -1244,6 +1244,28 @@ def test_memory_diagnostics_keep_the_peak_when_current_samples_fall_or_disappear
     assert view["serverRssBytes"] is None and view["serverPeakRssBytes"] == 300
     assert view["players"][0]["pane"] == 1 and view["players"][0]["peakRssBytes"] == 260
 
+    # The sampled process can leave while the client list is unlocked.
+    replacement = replace(client, process=object(), rss_bytes=None, peak_rss_bytes=None)
+    match.clients[profile.id] = replacement
+    samples[process] = 500
+    local._sample_client_diagnostics(match, server, peers)
+    assert client.peak_rss_bytes == 260
+    assert replacement.rss_bytes is None and replacement.peak_rss_bytes is None
+
+
+def test_tree_rss_ignores_children_without_a_resident_sample(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    process = SimpleNamespace(pid=123, poll=lambda: None)
+    monkeypatch.setattr(minecraft_local, "_child_tree", lambda pid: [pid, 456])
+    monkeypatch.setattr(minecraft_local, "Path", lambda _: tmp_path)
+    for pid in ("123", "456"):
+        (tmp_path / pid).mkdir()
+        (tmp_path / pid / "status").write_text("State: Z (zombie)\n")
+    assert minecraft_local._process_tree_rss(process) is None
+    (tmp_path / "123/status").write_text("VmRSS: 24 kB\n")
+    assert minecraft_local._process_tree_rss(process) == 24 * 1024
+
 
 def test_bedrock_supervisor_uses_spawn_events_and_updates_four_profile_roster(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
