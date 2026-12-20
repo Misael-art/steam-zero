@@ -218,8 +218,15 @@
     "tests/integration/test_minecraft_journey.py",
     "tests/unit/test_core_net.py",
     "docs/WORKLOG.md",
-    "docs/status/COVERAGE.md"
+    "docs/status/COVERAGE.md",
+    "docs/09-operations/evidence/2026-12-20-studio-preview",
+    "src/steamzero/ui/qml/ModernIcon.qml",
+    "tests/integration/test_retroarch_state_live.py",
+    "src/steamzero/adapters/scraping/cache.py",
+    "tests/unit/scraping/test_cache.py",
+    "docs/status/items/media-scraping.json",
+    "tests/fixtures/retroarch_probe.c"
   ],
-  "nextAction": "20/12, integração 8096609c. Catálogo reconciliado, integral e visual locais verdes. PR 269 permanece no SHA remoto anterior. Resolver publicação automática da imagem antes do push. Próximo aceite de sessão exige prova de carga efetiva no RetroArch.",
+  "nextAction": "Integração a0a0ec77, 7.883 testes aprovados após repetir três casos interrompidos. Conferir SHA e CI no PR 269. Próxima prova física do Studio e da galeria depende de release autorizada.",
   "updatedAt": "2026-12-20"
 }

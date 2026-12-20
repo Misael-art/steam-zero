@@ -25,9 +25,12 @@
     "docs/09-operations/evidence/2026-09-16-aura-retroarch-session-fix",
     "docs/09-operations/evidence/2026-09-20-aura-session-osd-installed",
     "tests/qml/launcher/check_launcher_save_state_gallery.qml",
-    "src/steamzero/adapters/save_journal.py"
+    "src/steamzero/adapters/save_journal.py",
+    "tests/integration/test_retroarch_state_live.py",
+    "tests/fixtures/retroarch_probe.c",
+    "docs/09-operations/evidence/2026-12-20-studio-preview/retroarch.sh"
   ],
-  "scopeDigest": "4b32072e412e4a49fdebd6b1cf29d54f420cbe3bf3410b257264a8ea03644a58",
+  "scopeDigest": "751834429e096b8d393842fd1eb265ce482f6e1e27fc5215db0bcfc0431d35da",
   "dependsOn": [
     "SZ-AURA-SESSION-OSD",
     "SZ-AURA-LAUNCHER"
@@ -41,6 +44,12 @@
     "Backup e restauração permanecem responsabilidade do adapter concreto e só são promovidos após prova física instalada."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_retroarch_state_live.py",
+      "command": "20/12/2026, fonte sobre 8fda3886. RetroArch Flatpak 1.22.2 em namespace isolado. Três execuções com núcleo instrumentado. Slots 0 e 1 gravados, LOAD_STATE_SLOT 0 restaurou 11, 12 e 12 e retomou em 12, 13 e 13. Slot ausente recusado.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_launcher_app.py",
@@ -186,7 +195,7 @@
       "result": "passed"
     }
   ],
-  "nextAction": "Validar em hardware a miniatura e a confirmação nativa do carregamento; o recibo em fonte observa o checkpoint de proteção e o despacho do LOAD_STATE_SLOT. Instalação e boot no aceite final.",
+  "nextAction": "Validar miniatura e carga pelo OSD instalado com jogo legítimo no hardware. A prova do núcleo instrumentado não concede confirmação genérica ao adaptador.",
   "activeWorkstreams": [
     "WS-2026-09-AURA-SAVE-STATE-GALLERY"
   ],

@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "265d5a0d42ed775d4bb4bbfd6429c1cef2eaeeb3ebe397cc18341c4f8be87844",
+  "scopeDigest": "c1e88cffe28114ce6be55f3aeb346fe7997aac65db401808740f06a6d1fbfbfe",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -82,7 +82,9 @@
     "tests/integration/test_experience_journey_bridge_e2e.py",
     "tests/qml/check_main_theme_draft_close.qml",
     "src/steamzero/adapters/journey_stage_preview.py",
-    "tests/qml/check_scene_reconnect.qml"
+    "tests/qml/check_scene_reconnect.qml",
+    "src/steamzero/ui/qml/ModernIcon.qml",
+    "docs/09-operations/evidence/2026-12-20-studio-preview"
   ],
   "dependsOn": [
     "SZ-THEME-STUDIO",
@@ -131,6 +133,12 @@
     "A biblioteca agrupa por categoria e a camada pode ser inserida fixa ou vinculada ao jogo, à plataforma ou à hora local, com original de reserva e edição posterior no inspetor."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_studio_scene_authoring_e2e.py",
+      "command": "20/12/2026, fonte sobre 8fda3886. Qt 6.11.2 offscreen na imagem canônica. StudioSceneAuthoring com a bridge real, alinhamento de ferramentas em 1024×560 e 1440×900, Play, F5, expansão e atualização da miniprévia, sem alteração de revisão ao reproduzir. Evidência de editor compartilhado.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-qml/README.md",
@@ -378,7 +386,7 @@
       "result": "passed"
     }
   ],
-  "nextAction": "Comparar a mesma revisão salva no Studio e no Launcher instalado, incluindo o inspetor compacto, foco e efeitos no hardware.",
+  "nextAction": "Conferir barra, miniprévia, Play, foco e desempenho no hardware com a mesma revisão no Studio e no Launcher instalados.",
   "activeWorkstreams": [
     "WS-2026-11-STUDIO-VISUAL-AUTHORING"
   ],

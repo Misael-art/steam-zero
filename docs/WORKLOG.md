@@ -20889,3 +20889,9 @@ adicionais. Verificados os PNGs e textos e a atribuição dos 344 caminhos
 do conjunto acumulado desde a ponta remota. Zero caminhos sem responsável.
 O gate de status e os 13 testes do catálogo passaram. As imagens de 12/12
 permanecem históricas, sem promoção dos aceites.
+
+## 2026-12-20 · Studio, RetroArch e continuidade do PR 269
+
+Na linha codex/product-recovery-2026-10-16, origem local 8fda3886, PR 269 anteriormente em c588cc2b. O commit addb054c separou a validação da imagem no push da publicação manual. O 89bb8e84 validou a restauração real no RetroArch com núcleo instrumentado. O a18e16cc corrigiu o erro original do SQLite após contenção, com 22 testes focados. O a0a0ec77 integra ferramentas do Studio, reprodução e miniprévia. [Capturas e reprodução](09-operations/evidence/2026-12-20-studio-preview/README.md).
+
+Fôlego, um job, 1.560 MiB de RAM e 4.500 MiB de disco estimados para a integral. Runner isolado na imagem canônica, tests -q com cobertura, 7.880 aprovados, 72 pulados e três erros de setup no mesmo cenário interrompido pela pausa da sessão. Retomada do contêiner original a 28%. Os três casos de test_ui_control_identity.py passaram isolados em 117,78 s com o mesmo limite de 400 s. JUnit allD.xml e retryD.xml conferidos por identificador. Total combinado de 7.883 aprovados e 72 pulados. Cobertura de 85,7272%, acima de 85,7211%. Dos 442 casos visuais, 423 aprovados e 19 pulados na imagem. Ruff, formato, mypy, independência, fronteiras, component-lock, capability-matrix e status-check passaram. Nenhuma alteração de perfil pessoal, instalação, boot ou publicação de imagem. Próximo passo remoto pelo PR 269, com confirmação do SHA e dos checks antes de qualquer release.

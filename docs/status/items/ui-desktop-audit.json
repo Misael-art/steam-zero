@@ -105,7 +105,7 @@
     "tools/ui_dialog_probe.qml",
     "tools/ui_scenario_fixtures.py"
   ],
-  "scopeDigest": "d8b61ee16225dbe247ef3356cd4837bd515f58be6c0f80849a7b7fb8a797dda6",
+  "scopeDigest": "1f4989a1b2f445d594db25ef09c78bd6cb223c03440ae998e9422a1e0b21b7b8",
   "dependsOn": [],
   "knownGaps": [
     "GAP-UI-LIVE-LAUNCHER-ROUTING",
@@ -153,6 +153,12 @@
     "O primeiro alvo acionavel da Home cabe inteiro na dobra no pior caso alcancavel: faixa de fase, banner e cartao do mesmo codigo de falha somados, em 100 % e na escala de 150 %. Quem duplica o anuncio se curva (forma compacta com a prosa atras do Ver detalhes); conteudo nao e cortado nem apagado."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-studio-preview/README.md",
+      "command": "20/12/2026, fonte sobre 8fda3886. Qt 6.11.2 offscreen na imagem canônica. StudioSceneAuthoring com a bridge real, alinhamento de ferramentas em 1024×560 e 1440×900, Play, F5, expansão e atualização da miniprévia, sem alteração de revisão ao reproduzir. Evidência de editor compartilhado.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-qml/README.md",

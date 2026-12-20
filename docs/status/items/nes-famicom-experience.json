@@ -40,7 +40,7 @@
     "tests/qml/launcher/check_launcher_session_osd.qml",
     "tests/unit/test_nes_famicom.py"
   ],
-  "scopeDigest": "0c0186838fd181a629c42c29f171d4aa89ec935cff907730df8c4c125233cc05",
+  "scopeDigest": "989c9662a201ec03dc35f0a13ff204e1c8f702b10ef9cf38c4d6741101786899",
   "dependsOn": [
     "SZ-FAMICOM-DISK-EXPERIENCE"
   ],
@@ -58,6 +58,12 @@
     "Provar controle, mira em jogos compatíveis, composição e retorno no Steam Deck."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_studio_scene_authoring_e2e.py",
+      "command": "20/12/2026, fonte sobre 8fda3886. Qt 6.11.2 offscreen na imagem canônica. StudioSceneAuthoring com a bridge real, alinhamento de ferramentas em 1024×560 e 1440×900, Play, F5, expansão e atualização da miniprévia, sem alteração de revisão ao reproduzir. Evidência de editor compartilhado.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "src/steamzero/ui/qml/StudioSceneEditor.qml",

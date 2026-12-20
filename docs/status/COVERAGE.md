@@ -17,7 +17,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-AGG-PRIVILEGED | 7 | 0 | 0 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-AGG-SCHEMAS | 57 | 2 | 0 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-AGG-SERVICE-API | 11 | 0 | 0 | none | custodia declarada; nenhuma capacidade provada |
-| SZ-AGG-TESTS | 656 | 10 | 4 | none | custodia declarada; nenhuma capacidade provada |
+| SZ-AGG-TESTS | 658 | 10 | 4 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-AGG-TOOLS | 48 | 1 | 0 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-ATARI-2600-EXPERIENCE | 8 | 4 | 4 | dev |  |
 | SZ-AURA-ASSET-SANITIZACAO | 2 | 4 | 1 | unit |  |
@@ -34,7 +34,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-AURA-PLATFORM-MEDIA-SCOPE | 3 | 2 | 2 | unit |  |
 | SZ-AURA-RETROFE-MEDIA-INGESTION | 9 | 4 | 2 | hw |  |
 | SZ-AURA-RICH-MEDIA-PROJECTION | 9 | 6 | 3 | hw |  |
-| SZ-AURA-SAVE-STATE-GALLERY | 23 | 24 | 16 | dev |  |
+| SZ-AURA-SAVE-STATE-GALLERY | 26 | 25 | 17 | dev |  |
 | SZ-AURA-SEARCH-CONTRACT | 5 | 15 | 7 | dev |  |
 | SZ-AURA-SESSION-OSD | 52 | 34 | 14 | dev |  |
 | SZ-AURA-UI | 16 | 17 | 9 | unit |  |
@@ -75,7 +75,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-GAME-GEAR-SCREEN-EXPERIENCE | 7 | 3 | 3 | dev |  |
 | SZ-GAMEMODE-READINESS | 9 | 9 | 4 | hw |  |
 | SZ-GBA-SOLAR-EXPERIENCE | 7 | 4 | 4 | dev |  |
-| SZ-GOVERNANCE-STATUS | 36 | 39 | 22 | dev |  |
+| SZ-GOVERNANCE-STATUS | 36 | 40 | 23 | dev |  |
 | SZ-HOST-UPDATE-TRANSACTIONAL | 18 | 16 | 13 | dev |  |
 | SZ-JOB-RECOVERY-DOCTOR | 10 | 6 | 4 | dev |  |
 | SZ-LAUNCH-READINESS-PREPARATION | 72 | 10 | 7 | dev |  |
@@ -87,13 +87,13 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-MEDIA-AUDIT-PLATFORM-SCOPE | 4 | 10 | 4 | hw |  |
 | SZ-MEDIA-PIPELINE-PLATFORM-SCOPE | 3 | 12 | 7 | hw |  |
 | SZ-MEDIA-PROVIDER-PLATFORM-FILTER | 10 | 9 | 6 | unit |  |
-| SZ-MEDIA-SCRAPING | 30 | 10 | 7 | hw |  |
+| SZ-MEDIA-SCRAPING | 30 | 11 | 8 | hw |  |
 | SZ-MEGA-DRIVE-PORT-EXPERIENCE | 5 | 5 | 5 | dev |  |
-| SZ-MINECRAFT-PLATFORM | 134 | 383 | 311 | unit |  |
+| SZ-MINECRAFT-PLATFORM | 134 | 384 | 312 | unit |  |
 | SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION | 15 | 13 | 13 | dev |  |
 | SZ-MULTIDISC-MATERIALIZATION-INGESTION | 4 | 10 | 6 | unit |  |
 | SZ-MULTIDISC-SESSION-DISC-IDENTITY | 9 | 5 | 4 | dev |  |
-| SZ-NES-FAMICOM-EXPERIENCE | 29 | 13 | 13 | dev |  |
+| SZ-NES-FAMICOM-EXPERIENCE | 29 | 14 | 14 | dev |  |
 | SZ-NEW-HOST-DEVELOPMENT-BOOTSTRAP | 23 | 16 | 8 | dev |  |
 | SZ-ONLINE-P2P | 37 | 2 | 1 | none |  |
 | SZ-PHYSICAL-VALIDATION-UNBLOCK-PLAN | 205 | 4 | 0 | none |  |
@@ -117,7 +117,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-ROBLOX-FAVORITES | 19 | 38 | 29 | dev |  |
 | SZ-SHARPEMU-COMPONENT-SMOKE-CONTRACT | 3 | 3 | 3 | unit |  |
 | SZ-SNES-MSU-EXPERIENCE | 5 | 3 | 3 | dev |  |
-| SZ-STUDIO-VISUAL-AUTHORING | 107 | 41 | 41 | dev |  |
+| SZ-STUDIO-VISUAL-AUTHORING | 115 | 42 | 42 | dev |  |
 | SZ-SYSTEM-DIAGNOSTICS-GUIDANCE | 5 | 11 | 6 | dev |  |
 | SZ-TEST-STATE-ISOLATION | 4 | 10 | 9 | dev |  |
 | SZ-THEME-ENGINE | 248 | 95 | 68 | dev |  |
@@ -126,7 +126,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-THEME-IMPORT-RETROFE | 16 | 39 | 24 | dev |  |
 | SZ-THEME-IMPORT-SURFACE | 10 | 25 | 13 | unit |  |
 | SZ-THEME-STUDIO | 232 | 100 | 72 | dev |  |
-| SZ-UI-DESKTOP-AUDIT | 860 | 213 | 121 | dev |  |
+| SZ-UI-DESKTOP-AUDIT | 860 | 214 | 122 | dev |  |
 | SZ-UI-PACKAGED-ICONS | 59 | 5 | 3 | unit |  |
 | SZ-V2-HARMONIZED-FUNCTIONAL-RELEASE | 2 | 1 | 0 | none |  |
 

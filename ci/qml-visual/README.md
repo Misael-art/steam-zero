@@ -67,7 +67,8 @@ deve reprovar a construção da imagem, não virar um teste pulado.
 gh workflow run qml-visual-image.yml
 ```
 
-O workflow constrói, publica em `ghcr.io/misael-art/steamzero-qml-visual` e
+No push, o workflow constrói e verifica o lock sem login nem publicação.
+Com despacho manual, ele também publica em `ghcr.io/misael-art/steamzero-qml-visual` e
 imprime o digest. Fixe-o em `.github/workflows/ci.yml`, no job
 `qml-visual-linux`. **Nunca referencie por tag** — tag é mutável, e a autoridade
 do gate é o digest.
