@@ -146,6 +146,55 @@ Item {
             editor.edit("drop", {mediaId: editor.masters[1].id, x: 0.75, y: 0.7, width: 0.2})
             tryVerify(function() { return editor.layers.length === 2 }, 5000)
 
+            const revision = editor.snapshot.revision
+            const miniButton = find("sceneMiniToggle")
+            mouseClick(miniButton)
+            tryVerify(() => !!find("sceneMiniRenderer") && !!editor.miniView, 5000)
+            for (const size of [[1024, 560], [1440, 900]]) {
+                loader.width = size[0]
+                loader.height = size[1]
+                waitForRendering(editor)
+                const first = find("sceneUndo")
+                let edge = 0
+                for (const key of ["Undo", "Redo", "AddText", "MiniToggle", "Play",
+                                   "Save", "Projects", "Reopen", "Close"]) {
+                    const tool = find("scene" + key)
+                    verify(tool.visible && tool.text.length > 0)
+                    compare(tool.height, first.height)
+                    compare(tool.y, first.y)
+                    verify(tool.width >= editor.minimumInteractiveTarget)
+                    verify(tool.x >= edge)
+                    edge = tool.x + tool.width
+                }
+                verify(edge <= editor.width)
+                const mini = find("sceneMiniRenderer")
+                verify(mini.mediaMuted && !mini.interactive)
+                verify(Math.abs(mini.width / mini.height - editor.previewRatio) < 0.03)
+                if (bridgeConfig.evidenceDir)
+                    grabImage(editor).save(bridgeConfig.evidenceDir + "/studio-toolbar-" + size[0] + ".png")
+            }
+            mouseClick(find("scenePlay"))
+            const previewDialog = find("sceneMediaPreviewDialog")
+            tryVerify(() => previewDialog.opened)
+            verify(!find("sceneMiniRenderer"))
+            const playback = find("sceneMediaPreviewRenderer")
+            compare(playback.viewData.elements.length, 2)
+            tryVerify(() => playback.height > previewDialog.height * 0.6)
+            compare(previewDialog.standardButton(Dialog.Close).text, "Fechar")
+            if (bridgeConfig.evidenceDir)
+                grabImage(harness.Window.window.contentItem).save(bridgeConfig.evidenceDir + "/studio-play.png")
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => !previewDialog.visible && !!find("sceneMiniRenderer"))
+            compare(editor.snapshot.revision, revision)
+            mouseClick(find("sceneMiniExpand"))
+            tryVerify(() => previewDialog.opened)
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => !previewDialog.visible && !!find("sceneMiniRenderer"))
+            keyClick(Qt.Key_F5)
+            tryVerify(() => previewDialog.opened)
+            keyClick(Qt.Key_Escape)
+            tryVerify(() => !previewDialog.visible && !!find("sceneMiniRenderer"))
+            const previousView = editor.miniView
             const stage = find("sceneStage")
             const first = editor.layers[0]
             const layerItem = find("sceneLayer-" + first.id)
@@ -157,6 +206,10 @@ Item {
             mouseMove(stage, startX + stage.width * 0.1, startY, 20, Qt.LeftButton)
             mouseRelease(stage, startX + stage.width * 0.1, startY)
             tryVerify(function() { return Math.abs(editor.layers[0].x - (first.x + 0.1)) < 0.02 }, 5000)
+
+            tryVerify(() => !!editor.miniView && editor.miniView !== previousView, 5000)
+            mouseClick(miniButton)
+            tryVerify(() => !find("sceneMiniRenderer") && !editor.miniView)
 
             // Select by click, then resize through the south-east handle.
             mouseClick(find("sceneLayer-" + first.id), 10, 10)

@@ -46,7 +46,124 @@ Canvas {
         context.lineCap = "round"
         context.lineJoin = "round"
 
-        if (iconName === "view-dashboard") {
+        if (iconName.startsWith("align-")) {
+            const edge = iconName.slice(6)
+            if (["top", "bottom", "vcenter"].includes(edge)) {
+                context.translate(w, 0)
+                context.rotate(Math.PI / 2)
+            }
+            const offset = ["right", "bottom"].includes(edge) ? 1
+                : ["left", "top"].includes(edge) ? 0 : 0.5
+            for (const [y, length] of [[0.25, 0.78], [0.60, 0.48]])
+                context.fillRect(w * (0.11 + (0.78 - length) * offset), h * y, w * length, h * 0.15)
+            const x = w * (0.11 + 0.78 * offset)
+            context.beginPath()
+            context.moveTo(x, h * 0.1)
+            context.lineTo(x, h * 0.9)
+            context.stroke()
+        } else if (iconName === "edit-copy" || iconName === "edit-duplicate") {
+            roundedRect(context, w * 0.34, h * 0.34, w * 0.54, h * 0.54, w * 0.08)
+            context.beginPath()
+            context.moveTo(w * 0.12, h * 0.64)
+            context.lineTo(w * 0.12, h * 0.12)
+            context.lineTo(w * 0.64, h * 0.12)
+            if (iconName === "edit-duplicate") {
+                context.moveTo(w * 0.61, h * 0.49)
+                context.lineTo(w * 0.61, h * 0.73)
+                context.moveTo(w * 0.49, h * 0.61)
+                context.lineTo(w * 0.73, h * 0.61)
+            }
+            context.stroke()
+        } else if (iconName === "edit-paste") {
+            roundedRect(context, w * 0.18, h * 0.19, w * 0.64, h * 0.70, w * 0.08)
+            context.fillRect(w * 0.33, h * 0.08, w * 0.34, h * 0.22)
+        } else if (iconName === "edit-delete") {
+            context.fillRect(w * 0.35, h * 0.1, w * 0.3, h * 0.14)
+            context.fillRect(w * 0.1, h * 0.23, w * 0.8, h * 0.09)
+            roundedRect(context, w * 0.22, h * 0.3, w * 0.56, h * 0.58, w * 0.06)
+        } else if (iconName === "document-revert") {
+            context.beginPath()
+            context.arc(cx, cy, w * 0.36, Math.PI, Math.PI * 0.78)
+            context.moveTo(w * 0.14, h * 0.24)
+            context.lineTo(w * 0.14, cy)
+            context.lineTo(w * 0.36, cy)
+            context.moveTo(cx, h * 0.3)
+            context.lineTo(cx, cy)
+            context.lineTo(w * 0.64, h * 0.6)
+            context.stroke()
+        } else if (iconName === "flip-horizontal" || iconName === "flip-vertical") {
+            context.translate(cx, cy)
+            if (iconName === "flip-vertical") context.rotate(Math.PI / 2)
+            context.beginPath()
+            context.moveTo(0, -h * 0.42)
+            context.lineTo(0, h * 0.42)
+            for (const side of [-1, 1]) {
+                context.moveTo(side * w * 0.15, -h * 0.28)
+                context.lineTo(side * w * 0.41, h * 0.28)
+                context.lineTo(side * w * 0.15, h * 0.28)
+                context.closePath()
+            }
+            context.stroke()
+        } else if (iconName === "rotate") {
+            context.beginPath()
+            context.arc(cx, cy, w * 0.34, 0, Math.PI * 1.8)
+            context.lineTo(w * 0.78, h * 0.09)
+            context.moveTo(w * 0.78, h * 0.30)
+            context.lineTo(w * 0.57, h * 0.30)
+            context.stroke()
+        } else if (iconName === "edit-undo" || iconName === "edit-redo") {
+            if (iconName === "edit-redo") {
+                context.translate(w, 0)
+                context.scale(-1, 1)
+            }
+            context.beginPath()
+            context.moveTo(w * 0.38, h * 0.12)
+            context.lineTo(w * 0.12, h * 0.38)
+            context.lineTo(w * 0.38, h * 0.64)
+            context.moveTo(w * 0.12, h * 0.38)
+            context.lineTo(w * 0.58, h * 0.38)
+            context.quadraticCurveTo(w * 0.87, h * 0.38, w * 0.87, h * 0.81)
+            context.stroke()
+        } else if (iconName === "insert-text") {
+            context.beginPath()
+            context.moveTo(w * 0.15, h * 0.32)
+            context.lineTo(w * 0.15, h * 0.16)
+            context.lineTo(w * 0.85, h * 0.16)
+            context.lineTo(w * 0.85, h * 0.32)
+            context.moveTo(cx, h * 0.16)
+            context.lineTo(cx, h * 0.84)
+            context.moveTo(w * 0.33, h * 0.84)
+            context.lineTo(w * 0.67, h * 0.84)
+            context.stroke()
+        } else if (iconName === "window-close") {
+            context.beginPath()
+            context.moveTo(w * 0.2, h * 0.2)
+            context.lineTo(w * 0.8, h * 0.8)
+            context.moveTo(w * 0.8, h * 0.2)
+            context.lineTo(w * 0.2, h * 0.8)
+            context.stroke()
+        } else if (iconName === "folder-open") {
+            context.beginPath()
+            context.moveTo(w * 0.1, h * 0.82)
+            context.lineTo(w * 0.1, h * 0.18)
+            context.lineTo(w * 0.4, h * 0.18)
+            context.lineTo(cx, h * 0.3)
+            context.lineTo(w * 0.9, h * 0.3)
+            context.lineTo(w * 0.9, h * 0.82)
+            context.closePath()
+            context.stroke()
+        } else if (iconName === "view-mini") {
+            roundedRect(context, w * 0.08, h * 0.16, w * 0.84, h * 0.68, w * 0.09)
+            context.fillRect(w * 0.48, h * 0.46, w * 0.32, h * 0.25)
+        } else if (iconName === "snap") {
+            context.beginPath()
+            context.moveTo(w * 0.2, h * 0.15)
+            context.lineTo(w * 0.2, h * 0.55)
+            context.arc(cx, h * 0.55, w * 0.3, Math.PI, 0, true)
+            context.lineTo(w * 0.8, h * 0.15)
+            context.lineWidth = w * 0.18
+            context.stroke()
+        } else if (iconName === "view-dashboard") {
             context.strokeRect(w * 0.12, h * 0.14, w * 0.29, h * 0.29)
             context.strokeRect(w * 0.58, h * 0.14, w * 0.29, h * 0.29)
             context.strokeRect(w * 0.12, h * 0.57, w * 0.29, h * 0.29)

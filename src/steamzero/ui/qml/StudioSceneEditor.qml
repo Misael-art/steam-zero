@@ -314,6 +314,77 @@ Item {
     readonly property var imageMasters: masters.filter(item => item.mediaType.startsWith("image/"))
     readonly property var fontMasters: masters.filter(item => item.mediaType.startsWith("font/"))
     readonly property bool selectedPlayback: !!selectedLayer && !!selectedLayer.playback
+    component SceneTool: Button {
+        id: tool
+        required property string symbol
+        property string hint: text
+        readonly property bool selected: checked || highlighted
+        readonly property bool primary: symbol === "media-playback-start"
+        readonly property real target: Math.max(40, editor.minimumInteractiveTarget)
+        Layout.preferredWidth: target
+        Layout.minimumWidth: target
+        Layout.preferredHeight: target
+        Layout.minimumHeight: target
+        Accessible.name: text
+        ToolTip.visible: hovered || visualFocus
+        ToolTip.delay: 350
+        ToolTip.text: hint
+        hoverEnabled: true
+        background: Rectangle {
+            radius: 8
+            color: tool.primary ? editor.accentColor
+                : tool.down || tool.hovered ? editor.borderColor : editor.raisedColor
+            border.color: tool.visualFocus ? editor.textColor : tool.selected ? editor.accentColor : "transparent"
+            border.width: 2
+            opacity: tool.enabled ? 1 : 0.45
+        }
+        contentItem: Item {
+            ModernIcon {
+                anchors.centerIn: parent
+                width: Math.min(tool.target - 12, Math.round(22 * editor.visualScale))
+                height: width
+                iconName: tool.symbol
+                iconColor: !tool.enabled ? editor.mutedColor
+                    : tool.primary ? editor.surfaceColor : tool.selected ? editor.accentColor : editor.textColor
+                Accessible.ignored: true
+            }
+        }
+    }
+
+    // A miniprévia é somente leitura. Não bloqueia a edição nem altera o histórico.
+    property var miniView: null
+    property string miniError: ""
+    property int miniGeneration: 0
+    function scheduleMini() {
+        ++miniGeneration
+        miniView = null
+        miniError = ""
+        miniDelay.stop()
+        if (miniToggle && miniToggle.checked && snapshot && visible)
+            miniDelay.restart()
+    }
+    onSnapshotChanged: scheduleMini()
+    onVisibleChanged: if (miniToggle) scheduleMini()
+    Timer {
+        id: miniDelay
+        interval: 240
+        onTriggered: {
+            const generation = editor.miniGeneration
+            const fail = () => {
+                if (generation === editor.miniGeneration)
+                    editor.miniError = qsTr("Tentar novamente")
+            }
+            const sent = editor.requestAction("studio.scene.transact", {
+                sessionId: editor.snapshot.sessionId, operation: "preview-motion", payload: {}
+            }, result => {
+                if (generation !== editor.miniGeneration) return
+                if (result?.view) editor.miniView = result.view
+                else fail()
+            }, fail)
+            if (sent === false) fail()
+        }
+    }
+
     property var playbackPreview: null
     property var playbackLibrary: null
     property var playbackControllers: []
@@ -1001,7 +1072,6 @@ Item {
                     id: sceneTitle
                     objectName: "sceneTitleField"
                     Layout.fillWidth: true
-                    Layout.maximumWidth: 420
                     modelText: editor.currentScene ? editor.currentScene.name : ""
                     font.pixelSize: Math.round(24 * editor.visualScale)
                     font.bold: true
@@ -1033,55 +1103,87 @@ Item {
                 Accessible.role: Accessible.StaticText
                 Accessible.name: statusLabel.text
             }
-            Button {
+            SceneTool {
+                symbol: "edit-undo"
                 objectName: "sceneUndo"; text: qsTr("Desfazer")
                 enabled: !!editor.snapshot && editor.snapshot.history.canUndo
-                implicitHeight: editor.minimumInteractiveTarget
-                ToolTip.visible: hovered; ToolTip.text: qsTr("Desfazer (Ctrl+Z)")
+                hint: qsTr("Desfazer (Ctrl+Z)")
                 onClicked: editor.edit("undo")
             }
-            Button {
+            SceneTool {
+                symbol: "edit-redo"
                 objectName: "sceneRedo"; text: qsTr("Refazer")
                 enabled: !!editor.snapshot && editor.snapshot.history.canRedo
-                implicitHeight: editor.minimumInteractiveTarget
-                ToolTip.visible: hovered; ToolTip.text: qsTr("Refazer (Ctrl+Shift+Z)")
+                hint: qsTr("Refazer (Ctrl+Shift+Z)")
                 onClicked: editor.edit("redo")
             }
-            Button {
-                objectName: "sceneAddText"; text: qsTr("+ Texto")
-                implicitHeight: editor.minimumInteractiveTarget
+            SceneTool {
+                symbol: "insert-text"
+                objectName: "sceneAddText"; text: qsTr("Adicionar texto")
                 enabled: !!editor.snapshot
                 onClicked: editor.edit("add-text", {text: qsTr("Título"), x: 0.1, y: 0.1})
             }
-            Button {
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: 26
+                color: editor.borderColor
+            }
+            SceneTool {
+                id: miniToggle
+                objectName: "sceneMiniToggle"
+                symbol: "view-mini"
+                text: qsTr("Miniprévia")
+                checkable: true
+                onToggled: editor.scheduleMini()
+            }
+            SceneTool {
+                id: playButton
+                objectName: "scenePlay"
+                symbol: "media-playback-start"
+                text: qsTr("Reproduzir cena")
+                hint: qsTr("Reproduzir cena (F5)")
+                highlighted: true
+                enabled: !!editor.snapshot && !editor.busy && !playbackPreviewDialog.visible
+                onClicked: editor.openPlaybackPreview(false)
+                Shortcut {
+                    sequence: "F5"
+                    enabled: editor.visible && playButton.enabled
+                    onActivated: editor.openPlaybackPreview(false)
+                }
+            }
+            Rectangle {
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: 26
+                color: editor.borderColor
+            }
+            SceneTool {
+                symbol: "document-save"
                 objectName: "sceneSave"; text: qsTr("Salvar")
-                implicitHeight: editor.minimumInteractiveTarget
                 enabled: !!editor.snapshot
                 highlighted: editor.dirty
-                ToolTip.visible: hovered; ToolTip.text: qsTr("Salvar (Ctrl+S)")
+                hint: qsTr("Salvar (Ctrl+S)")
                 onClicked: editor.save()
             }
-            Button {
+            SceneTool {
+                symbol: "folder-open"
                 objectName: "sceneProjects"; text: qsTr("Projetos")
-                implicitHeight: editor.minimumInteractiveTarget
                 enabled: !editor.busy
                 onClicked: editor.call("studio.scene.list", {}, function(result) {
                     editor.savedProjects = result.projects || []
                     projectPicker.open()
                 })
             }
-            Button {
+            SceneTool {
+                symbol: "document-revert"
                 objectName: "sceneReopen"; text: qsTr("Reabrir")
-                implicitHeight: editor.minimumInteractiveTarget
                 enabled: !!editor.snapshot && editor.snapshot.saved
-                ToolTip.visible: hovered
-                ToolTip.text: editor.dirty ? qsTr("Reabre a última versão salva; as alterações atuais ficam no rascunho.")
+                hint: editor.dirty ? qsTr("Reabre a última versão salva; as alterações atuais ficam no rascunho.")
                                            : qsTr("Reabre a última versão salva")
                 onClicked: editor.open(false)
             }
-            Button {
+            SceneTool {
+                symbol: "window-close"
                 objectName: "sceneClose"; text: qsTr("Fechar")
-                implicitHeight: editor.minimumInteractiveTarget
                 onClicked: editor.requestClose()
             }
         }
@@ -1467,26 +1569,28 @@ Item {
                             Layout.fillWidth: true
                             Layout.margins: 8
                             spacing: 6
-                            Label { text: qsTr("%1 × %2").arg(editor.referenceWidth).arg(editor.referenceHeight); color: editor.mutedColor }
+                            Label { visible: editor.canvasPanelWidth >= 580; text: qsTr("%1 × %2").arg(editor.referenceWidth).arg(editor.referenceHeight); color: editor.mutedColor }
                             Item { Layout.fillWidth: true }
-                            Button {
+                            SceneTool {
+                                symbol: "view-dashboard"
                                 objectName: "sceneGridToggle"
                                 text: qsTr("Grade")
                                 checkable: true
                                 checked: editor.gridVisible
                                 onToggled: editor.gridVisible = checked
                             }
-                            Button {
+                            SceneTool {
+                                symbol: "snap"
                                 objectName: "sceneSnapToggle"
                                 text: qsTr("Encaixe")
                                 checkable: true
                                 checked: editor.snapEnabled
-                                ToolTip.visible: hovered
-                                ToolTip.text: qsTr("Encaixar nas bordas, no centro e nas outras camadas")
+                                hint: qsTr("Encaixar nas bordas, no centro e nas outras camadas")
                                 onToggled: editor.snapEnabled = checked
                             }
                             ComboBox {
                                 objectName: "sceneAspect"
+                                Layout.minimumHeight: editor.minimumInteractiveTarget
                                 model: [qsTr("16:9 · Full HD"), qsTr("16:10 · Deck"), qsTr("21:9 · ultrawide")]
                                 readonly property var values: ["16:9", "16:10", "21:9"]
                                 currentIndex: Math.max(0, values.indexOf(editor.previewAspect))
@@ -1497,6 +1601,7 @@ Item {
                             }
                             ComboBox {
                                 objectName: "sceneZoom"
+                                Layout.minimumHeight: editor.minimumInteractiveTarget
                                 model: [qsTr("Ajustar à janela"), "50%", "100%", "150%", "200%"]
                                 readonly property var values: [0, 0.5, 1, 1.5, 2]
                                 currentIndex: Math.max(0, values.indexOf(editor.zoom))
@@ -2123,7 +2228,7 @@ Item {
                                         horizontalAlignment: Text.AlignHCenter
                                         wrapMode: Text.WordWrap
                                         color: editor.mutedColor
-                                        text: qsTr("Cena vazia. Arraste uma foto da biblioteca ou um arquivo do gerenciador para começar, ou use “+ Texto”.")
+                                        text: qsTr("Cena vazia. Arraste uma foto da biblioteca ou um arquivo do gerenciador para começar, ou use T para adicionar texto.")
                                     }
                                 }
                             }
@@ -2182,6 +2287,7 @@ Item {
                             }
                             Button {
                                 objectName: "sceneCollectionSettings"
+                                Layout.preferredWidth: 96
                                 text: qsTr("Coleção…")
                                 enabled: !!editor.currentScene && !editor.busy
                                 onClicked: {
@@ -2203,47 +2309,100 @@ Item {
                                 onClicked: editor.edit("add-scene", {name: qsTr("Nova cena")})
                             }
                         }
-                        ListView {
-                            objectName: "sceneScenePicker"
+                        RowLayout {
                             Layout.fillWidth: true
-                            implicitHeight: 56
-                            orientation: ListView.Horizontal
-                            spacing: 6
-                            clip: true
-                            model: editor.documentData ? editor.documentData.scenes : []
-                            delegate: Button {
-                                required property var modelData
-                                required property int index
-                                objectName: "sceneTab-" + modelData.id
-                                height: 52
-                                width: 150
-                                highlighted: !!editor.snapshot && modelData.id === editor.snapshot.sceneId
-                                Accessible.name: qsTr("Cena %1: %2").arg(index + 1).arg(modelData.name)
-                                ToolTip.visible: hovered && !!modelData.collection
-                                ToolTip.text: modelData.collection || ""
-                                onClicked: editor.edit("open-scene", {sceneId: modelData.id})
-                                contentItem: RowLayout {
-                                    spacing: 6
-                                    Rectangle {
-                                        Layout.preferredWidth: 48
-                                        Layout.preferredHeight: 27
-                                        color: "#0b1620"
-                                        radius: 3
-                                        Image {
-                                            anchors.fill: parent
-                                            source: editor.sceneThumbnail(modelData)
-                                            fillMode: Image.PreserveAspectCrop
-                                            sourceSize.width: 96
-                                            asynchronous: true
+                            spacing: 8
+                            ListView {
+                                objectName: "sceneScenePicker"
+                                Layout.fillWidth: true
+                                implicitHeight: 56
+                                orientation: ListView.Horizontal
+                                spacing: 6
+                                clip: true
+                                model: editor.documentData ? editor.documentData.scenes : []
+                                delegate: Button {
+                                    required property var modelData
+                                    required property int index
+                                    objectName: "sceneTab-" + modelData.id
+                                    height: 52
+                                    width: 150
+                                    highlighted: !!editor.snapshot && modelData.id === editor.snapshot.sceneId
+                                    Accessible.name: qsTr("Cena %1: %2").arg(index + 1).arg(modelData.name)
+                                    ToolTip.visible: hovered && !!modelData.collection
+                                    ToolTip.text: modelData.collection || ""
+                                    onClicked: editor.edit("open-scene", {sceneId: modelData.id})
+                                    contentItem: RowLayout {
+                                        spacing: 6
+                                        Rectangle {
+                                            Layout.preferredWidth: 48
+                                            Layout.preferredHeight: 27
+                                            color: "#0b1620"
+                                            radius: 3
+                                            Image {
+                                                anchors.fill: parent
+                                                source: editor.sceneThumbnail(modelData)
+                                                fillMode: Image.PreserveAspectCrop
+                                                sourceSize.width: 96
+                                                asynchronous: true
+                                            }
+                                        }
+                                        ColumnLayout {
+                                            Layout.minimumWidth: 0
+                                            spacing: 0
+                                            Layout.fillWidth: true
+                                            Label { text: String(index + 1).padStart(2, "0"); color: editor.mutedColor; font.pixelSize: 11 }
+                                            Label { text: modelData.collection || modelData.name; color: editor.textColor; elide: Text.ElideRight; Layout.fillWidth: true }
                                         }
                                     }
-                                    ColumnLayout {
-                                        Layout.minimumWidth: 0
-                                        spacing: 0
-                                        Layout.fillWidth: true
-                                        Label { text: String(index + 1).padStart(2, "0"); color: editor.mutedColor; font.pixelSize: 11 }
-                                        Label { text: modelData.collection || modelData.name; color: editor.textColor; elide: Text.ElideRight; Layout.fillWidth: true }
+                                }
+                            }
+                            Rectangle {
+                                id: mini
+                                objectName: "sceneMiniPanel"
+                                visible: miniToggle.checked
+                                Layout.preferredWidth: Math.min(210, editor.canvasPanelWidth * 0.28)
+                                Layout.preferredHeight: Math.min(210, editor.canvasPanelWidth * 0.28) / editor.previewRatio
+                                clip: true
+                                radius: 6
+                                color: editor.surfaceColor
+                                border.color: editor.accentColor
+                                border.width: 2
+                                Loader {
+                                    anchors.centerIn: parent
+                                    width: parent.width - 8
+                                    height: width / editor.previewRatio
+                                    active: mini.visible && !!editor.miniView && !playbackPreviewDialog.visible
+                                    sourceComponent: SceneEsdeView {
+                                        objectName: "sceneMiniRenderer"
+                                        viewData: editor.miniView
+                                        runtimeModel: ({
+                                            minecraftPlayers: editor.minecraftPreviewPlayers,
+                                            items: [{id: "studio-preview-1"}, {id: "studio-preview-2"}],
+                                            selectedIndex: 0
+                                        })
+                                        interactive: false
+                                        mediaPlaybackEnabled: visible
+                                        mediaMuted: true
+                                        reducedMotion: editor.reducedMotion
                                     }
+                                }
+                                Label {
+                                    anchors.centerIn: parent
+                                    visible: !editor.miniView || playbackPreviewDialog.visible
+                                    color: editor.textColor
+                                    text: playbackPreviewDialog.visible ? qsTr("Prévia ampliada")
+                                        : editor.miniError || qsTr("Preparando…")
+                                }
+                                AbstractButton {
+                                    objectName: "sceneMiniExpand"
+                                    anchors.fill: parent
+                                    Accessible.name: editor.miniError || qsTr("Ampliar miniprévia")
+                                    background: Rectangle {
+                                        color: "transparent"
+                                        border.color: parent.visualFocus ? editor.textColor : "transparent"
+                                        border.width: 2
+                                    }
+                                    onClicked: editor.miniError ? editor.scheduleMini() : editor.openPlaybackPreview(false)
                                 }
                             }
                         }
@@ -2446,14 +2605,14 @@ Item {
                             enabled: !editor.busy && (editor.selectedGroup ? editor.canTransformGroup : editor.canTransformLayer)
                             Repeater {
                                 model: [["rotate", qsTr("Girar 90°"), "sceneRotateLayer"],
-                                        ["flip-horizontal", qsTr("Espelhar ↔"), "sceneFlipHorizontal"],
-                                        ["flip-vertical", qsTr("Espelhar ↕"), "sceneFlipVertical"]]
-                                delegate: Button {
+                                        ["flip-horizontal", qsTr("Espelhar horizontalmente"), "sceneFlipHorizontal"],
+                                        ["flip-vertical", qsTr("Espelhar verticalmente"), "sceneFlipVertical"]]
+                                delegate: SceneTool {
+                                    symbol: modelData[0]
                                     required property var modelData
                                     objectName: modelData[2]
                                     visible: modelData[0] !== "rotate" || !editor.selectedGroup
                                     Layout.fillWidth: true
-                                    Layout.minimumWidth: 0
                                     Layout.minimumHeight: editor.minimumInteractiveTarget
                                     text: modelData[1]
                                     onClicked: editor.transformSelected(modelData[0], 90)
@@ -2619,7 +2778,8 @@ Item {
                                 Repeater {
                                     model: [["left", qsTr("Esquerda")], ["hcenter", qsTr("Centro H")], ["right", qsTr("Direita")],
                                             ["top", qsTr("Topo")], ["vcenter", qsTr("Centro V")], ["bottom", qsTr("Base")]]
-                                    delegate: Button {
+                                    delegate: SceneTool {
+                                        symbol: "align-" + modelData[0]
                                         required property var modelData
                                         objectName: "sceneAlign-" + modelData[0]
                                         Layout.fillWidth: true
@@ -2657,18 +2817,19 @@ Item {
                                     }
                                 }
                             }
-                            Flow {
+                            GridLayout {
+                                columns: width >= 4 * editor.minimumInteractiveTarget + 12 ? 4 : 2
                                 Layout.minimumWidth: 0
                                 Layout.fillWidth: true
-                                spacing: 4
-                                Button { objectName: "sceneDuplicate"; text: qsTr("Duplicar"); onClicked: editor.edit("duplicate", {layerIds: editor.selection}, qsTr("Camadas duplicadas.")) }
-                                Button { objectName: "sceneCopy"; text: qsTr("Copiar"); onClicked: editor.edit("copy", {layerIds: editor.selection}, qsTr("%n camada(s) copiada(s).", "", editor.selection.length)) }
-                                Button {
+                                columnSpacing: 4
+                                SceneTool { symbol: "edit-duplicate"; Layout.fillWidth: true; objectName: "sceneDuplicate"; text: qsTr("Duplicar"); onClicked: editor.edit("duplicate", {layerIds: editor.selection}, qsTr("Camadas duplicadas.")) }
+                                SceneTool { symbol: "edit-copy"; Layout.fillWidth: true; objectName: "sceneCopy"; text: qsTr("Copiar"); onClicked: editor.edit("copy", {layerIds: editor.selection}, qsTr("%n camada(s) copiada(s).", "", editor.selection.length)) }
+                                SceneTool { symbol: "edit-paste"; Layout.fillWidth: true;
                                     objectName: "scenePaste"; text: qsTr("Colar")
                                     enabled: !!editor.snapshot && editor.snapshot.clipboard > 0
                                     onClicked: editor.edit("paste", {}, qsTr("Camadas coladas."))
                                 }
-                                Button {
+                                SceneTool { symbol: "edit-delete"; Layout.fillWidth: true;
                                     objectName: "sceneRemoveSelection"; text: qsTr("Remover")
                                     onClicked: editor.edit("remove-layers", {layerIds: editor.selection}, qsTr("Camadas removidas. Desfazer está disponível."))
                                 }
@@ -3900,6 +4061,8 @@ Item {
         closePolicy: history.length ? Popup.NoAutoClose : Popup.CloseOnEscape
         readonly property bool hasTracks: playbackRenderer.elements.some(layer => !!layer.playback)
         onAboutToShow: {
+            const closeButton = standardButton(Dialog.Close)
+            if (closeButton) closeButton.text = qsTr("Fechar")
             playing = true
             previewSound.checked = false
             previewSelection = 0
@@ -4050,6 +4213,8 @@ Item {
             }
             RowLayout {
                 Layout.fillWidth: true
+                visible: playbackPreviewDialog.hasTracks || !!editor.playbackLibrary
+                    || playbackPreviewDialog.history.length > 0 || playbackPreviewDialog.acceptsIndex
                 Button {
                     objectName: "scenePreviewBack"
                     text: qsTr("Voltar")
