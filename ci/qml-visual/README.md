@@ -67,8 +67,15 @@ deve reprovar a construção da imagem, não virar um teste pulado.
 gh workflow run qml-visual-image.yml
 ```
 
-No push, o workflow constrói e verifica o lock sem login nem publicação.
-Com despacho manual, ele também publica em `ghcr.io/misael-art/steamzero-qml-visual` e
+No push, o BuildKit usa como base o digest de `qml-visual-linux` em
+`.github/workflows/ci.yml`. Um digest ausente, duplicado ou malformado interrompe
+o build. A etapa final mede novamente o executável e os pacotes dentro da
+imagem e confere o inventário com o lock, sem login nem publicação.
+
+No despacho manual, a etapa `refresh` parte da base Manjaro e executa a
+atualização completa. A mesma verificação bloqueia publicação se as versões
+mudarem. Revise qualquer atualização de ambiente antes do despacho.
+Somente após a conferência, o workflow publica em `ghcr.io/misael-art/steamzero-qml-visual` e
 imprime o digest. Fixe-o em `.github/workflows/ci.yml`, no job
 `qml-visual-linux`. **Nunca referencie por tag** — tag é mutável, e a autoridade
 do gate é o digest.

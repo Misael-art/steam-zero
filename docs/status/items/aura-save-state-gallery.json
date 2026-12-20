@@ -30,7 +30,7 @@
     "tests/fixtures/retroarch_probe.c",
     "docs/09-operations/evidence/2026-12-20-studio-preview/retroarch.sh"
   ],
-  "scopeDigest": "751834429e096b8d393842fd1eb265ce482f6e1e27fc5215db0bcfc0431d35da",
+  "scopeDigest": "93d355c8edd1d757674c4ce405e460ffb923e3b13d745f0b0f0b2c8adc8ce6e0",
   "dependsOn": [
     "SZ-AURA-SESSION-OSD",
     "SZ-AURA-LAUNCHER"
@@ -44,6 +44,12 @@
     "Backup e restauração permanecem responsabilidade do adapter concreto e só são promovidos após prova física instalada."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_retroarch_state_live.py",
+      "command": "20/12/2026, fonte sobre b37425f3. RetroArch 1.22.2, núcleo instrumentado em rede privada. Três ciclos de gravação, saída e reabertura em outro processo. A galeria recuperou slots 0 e 1, retomou o segundo em 27→28, 26→27 e 27→28 e preservou os dois arquivos.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_retroarch_state_live.py",

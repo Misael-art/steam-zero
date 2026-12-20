@@ -198,6 +198,7 @@
     "docs/status/items/theme-studio.json",
     "docs/status/items/ui-desktop-audit.json",
     "ci/qml-visual/environment.lock.json",
+    "ci/qml-visual/Containerfile",
     "ci/qml-visual/README.md",
     ".github/workflows/ci.yml",
     ".github/workflows/qml-visual-image.yml",
@@ -227,6 +228,6 @@
     "docs/status/items/media-scraping.json",
     "tests/fixtures/retroarch_probe.c"
   ],
-  "nextAction": "Integração a0a0ec77, 7.883 testes aprovados após repetir três casos interrompidos. Conferir SHA e CI no PR 269. Próxima prova física do Studio e da galeria depende de release autorizada.",
+  "nextAction": "PR 269 em b37425f3. CI 50656907538 verde. Imagem 50656903902 recusou Qt 6.12.1. Conferir a reconstrução com digest fixo no novo SHA. Retomada de slot em outro processo comprovada com núcleo instrumentado. Validar OSD e Studio instalados quando autorizados.",
   "updatedAt": "2026-12-20"
 }

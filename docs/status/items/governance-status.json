@@ -42,9 +42,10 @@
     "tests/unit/test_qml_environment.py",
     ".github/workflows/qml-visual-image.yml",
     "ci/qml-visual/environment.lock.json",
-    "ci/qml-visual/README.md"
+    "ci/qml-visual/README.md",
+    "ci/qml-visual/Containerfile"
   ],
-  "scopeDigest": "a3beb48429a91bd51772982dc3cd9202776d8dcae936c8114a29793fe65b4bb8",
+  "scopeDigest": "151c6499fbe0676090381c0fd7833a7521186eb60b4e9d4f149b1fc8d5fd72bd",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -54,6 +55,12 @@
     "As visoes Markdown sao reproduzidas pelo catalogo JSON."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_qml_environment.py",
+      "command": "20/12/2026, fonte sobre b37425f3. CI de imagem 50656903902 recusou Qt 6.12.1. Rebuild local com o digest do gate e inventário recalculado concorda com Qt 6.11.2, SHA do QML e lock. 14 testes passaram. Atualização de pacotes e publicação seguem restritas ao despacho manual.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_qml_environment.py",

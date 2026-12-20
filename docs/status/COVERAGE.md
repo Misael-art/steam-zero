@@ -34,7 +34,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-AURA-PLATFORM-MEDIA-SCOPE | 3 | 2 | 2 | unit |  |
 | SZ-AURA-RETROFE-MEDIA-INGESTION | 9 | 4 | 2 | hw |  |
 | SZ-AURA-RICH-MEDIA-PROJECTION | 9 | 6 | 3 | hw |  |
-| SZ-AURA-SAVE-STATE-GALLERY | 26 | 25 | 17 | dev |  |
+| SZ-AURA-SAVE-STATE-GALLERY | 26 | 26 | 18 | dev |  |
 | SZ-AURA-SEARCH-CONTRACT | 5 | 15 | 7 | dev |  |
 | SZ-AURA-SESSION-OSD | 52 | 34 | 14 | dev |  |
 | SZ-AURA-UI | 16 | 17 | 9 | unit |  |
@@ -75,7 +75,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-GAME-GEAR-SCREEN-EXPERIENCE | 7 | 3 | 3 | dev |  |
 | SZ-GAMEMODE-READINESS | 9 | 9 | 4 | hw |  |
 | SZ-GBA-SOLAR-EXPERIENCE | 7 | 4 | 4 | dev |  |
-| SZ-GOVERNANCE-STATUS | 36 | 40 | 23 | dev |  |
+| SZ-GOVERNANCE-STATUS | 37 | 41 | 24 | dev |  |
 | SZ-HOST-UPDATE-TRANSACTIONAL | 18 | 16 | 13 | dev |  |
 | SZ-JOB-RECOVERY-DOCTOR | 10 | 6 | 4 | dev |  |
 | SZ-LAUNCH-READINESS-PREPARATION | 72 | 10 | 7 | dev |  |
@@ -89,7 +89,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-MEDIA-PROVIDER-PLATFORM-FILTER | 10 | 9 | 6 | unit |  |
 | SZ-MEDIA-SCRAPING | 30 | 11 | 8 | hw |  |
 | SZ-MEGA-DRIVE-PORT-EXPERIENCE | 5 | 5 | 5 | dev |  |
-| SZ-MINECRAFT-PLATFORM | 134 | 384 | 312 | unit |  |
+| SZ-MINECRAFT-PLATFORM | 134 | 385 | 313 | unit |  |
 | SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION | 15 | 13 | 13 | dev |  |
 | SZ-MULTIDISC-MATERIALIZATION-INGESTION | 4 | 10 | 6 | unit |  |
 | SZ-MULTIDISC-SESSION-DISC-IDENTITY | 9 | 5 | 4 | dev |  |
