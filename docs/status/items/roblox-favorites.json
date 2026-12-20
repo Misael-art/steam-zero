@@ -24,7 +24,11 @@
     "tests/unit/test_desktop_contracts.py",
     "tests/integration/test_roblox_favorites.py",
     "tests/qml/launcher/check_launcher_roblox.qml",
-    "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/01-sober-boas-vindas.png"
+    "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/01-sober-boas-vindas.png",
+    "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/02-sober-antes-da-atualizacao.png",
+    "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/03-sober-depois-da-atualizacao.png",
+    "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/04-sober-link-compartilhado.png",
+    "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/README.md"
   ],
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL"
@@ -38,6 +42,12 @@
     "Comprovar no cliente existente que o link abre a experiência correta sem seletor, antes de apresentar Abre direto."
   ],
   "evidence": [
+    {
+      "kind": "diagnostic",
+      "reference": "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/02-sober-antes-da-atualizacao.png",
+      "command": "20/12/2026. Conferência do diff acumulado e da integridade dos PNGs e textos de 12/12. 4 arquivos históricos incorporados ao escopo. Atribuição documental sem nova prova de instalação ou gameplay.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_roblox_favorites.py",
@@ -265,5 +275,5 @@
   "activeWorkstreams": [],
   "updatedAt": "2026-12-20",
   "notes": "Sober ausente nos escopos usuário e sistema do Deck. Links públicos por lugar são encaminhados ao Sober Flatpak detectado no escopo correto. Links de compartilhamento usam a página oficial. A operação não exige alterar a associação geral do desktop. A tentativa de abrir uma experiência numérica encaminha para o navegador se o sistema recusar iniciar o processo do cliente. O texto do Launcher diferencia o fallback de um pedido enviado ao cliente. O nome Abre direto depende de confirmação do jogo real. O Launcher observa a saída inicial do processo por até 500 ms. Se a abertura for recusada nesse intervalo ou o cliente ficar indisponível entre a listagem e a abertura, usa a página pública quando houver navegador. O início do processo ainda significa pedido enviado. A instalação Sober continua ausente em ambos os escopos verificados. A abertura usa a arquitetura e a branch do ref detectado, junto com o escopo de instalação. O Flatpak 1.18.4 deste Deck recebeu o comando completo e informou ausência do ref Sober. As consultas por usuário e sistema também indicaram ausência do aplicativo. Links públicos de campanha do Creator Hub em /join e ExperienceAffiliate preservam o endereço da campanha. O navegador recebe o link quando solicitado e o Launcher não o converte em destino numérico. A entrada direta pelo cliente segue sem prova. Quando o Sober recebe uma tentativa e o launcher identifica o deployment, o jogador pode registrar se entrou na experiência certa sem passar pelo seletor. A confirmação fica salva no estado privado do usuário para aquele favorito e escopo, arquitetura, branch e commit Flatpak. A alternativa Abrir página continua disponível. Os testes usam um cliente simulado. A entrada em jogo no Sober real continua pendente. Favoritos ExperienceDetails já salvos podem tentar o cliente pela URI do aplicativo publicada no redirecionamento do Roblox. A página pública permanece disponível. O rótulo Abre direto segue condicionado à confirmação em jogo.",
-  "scopeDigest": "774d35677bda42a2833b3b30e9ee871c398785fbd99e41c118f343bad33935c9"
+  "scopeDigest": "c064cb8ae2adfd2be62906691326d334f6c6f393d6727a7dac046bd96bc8c25c"
 }

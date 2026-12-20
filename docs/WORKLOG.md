@@ -20879,3 +20879,13 @@ no mesmo PR. No próximo aceite de sessão, medir o efeito real de
 `LOAD_STATE_SLOT` no RetroArch e conferir a recuperação do jogo. O recibo
 de envio do comando não comprova a restauração. Instalação, VM M10,
 hardware, boot e multiplayer real seguem com aceites independentes.
+
+### Adendo de 20/12 — custódia das evidências históricas
+
+Após c8d36552, a comparação do commit documental revelou 31 arquivos de
+12/12 que ainda não participavam da comparação do Git quando eram novos.
+Os itens Minecraft e Roblox agora incluem respectivamente 27 e 4 arquivos
+adicionais. Verificados os PNGs e textos e a atribuição dos 344 caminhos
+do conjunto acumulado desde a ponta remota. Zero caminhos sem responsável.
+O gate de status e os 13 testes do catálogo passaram. As imagens de 12/12
+permanecem históricas, sem promoção dos aceites.

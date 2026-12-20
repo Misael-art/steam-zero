@@ -89,7 +89,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-MEDIA-PROVIDER-PLATFORM-FILTER | 10 | 9 | 6 | unit |  |
 | SZ-MEDIA-SCRAPING | 30 | 10 | 7 | hw |  |
 | SZ-MEGA-DRIVE-PORT-EXPERIENCE | 5 | 5 | 5 | dev |  |
-| SZ-MINECRAFT-PLATFORM | 107 | 382 | 310 | unit |  |
+| SZ-MINECRAFT-PLATFORM | 134 | 383 | 311 | unit |  |
 | SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION | 15 | 13 | 13 | dev |  |
 | SZ-MULTIDISC-MATERIALIZATION-INGESTION | 4 | 10 | 6 | unit |  |
 | SZ-MULTIDISC-SESSION-DISC-IDENTITY | 9 | 5 | 4 | dev |  |
@@ -114,7 +114,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-RETROACHIEVEMENTS | 41 | 2 | 1 | none |  |
 | SZ-RETROARCH-FLATPAK-PRESERVATION | 3 | 5 | 3 | dev |  |
 | SZ-ROADMAP-CONTINUATION | 121 | 44 | 16 | dev |  |
-| SZ-ROBLOX-FAVORITES | 15 | 37 | 28 | dev |  |
+| SZ-ROBLOX-FAVORITES | 19 | 38 | 29 | dev |  |
 | SZ-SHARPEMU-COMPONENT-SMOKE-CONTRACT | 3 | 3 | 3 | unit |  |
 | SZ-SNES-MSU-EXPERIENCE | 5 | 3 | 3 | dev |  |
 | SZ-STUDIO-VISUAL-AUTHORING | 107 | 41 | 41 | dev |  |
