@@ -16,7 +16,7 @@
     "tests/integration/test_emulation_storage.py",
     "tests/integration/test_emulation_storage_platform_scope.py"
   ],
-  "scopeDigest": "e9d3e8efad85931525a12f53785bf3b382f59a7899a7bd130e364c4fa377ada9",
+  "scopeDigest": "01cfb028426831e9caaa1c4ecdea20126f61bf97d1d9a3e0e0ec8bf1c3e6b2d3",
   "dependsOn": [
     "SZ-EMULATION-STORAGE-READMODEL",
     "SZ-EMULATION-PLATFORM-SCOPE"
@@ -33,6 +33,18 @@
     "A resposta publica o escopo efetivo para a UI não apresentar estatística global como se fosse da plataforma."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_emulation_storage.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/integration/test_emulation_storage.py tests/integration/test_emulation_storage_platform_scope.py tests/unit/test_storage_summary.py — 5 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_storage_summary.py",
+      "command": "2026-12-19, fonte sobre 0e914255. Revalidação nos lotes de 19 e 115 testes aprovados. Seleção aplicável em .venv/bin/python tools/run_tests_isolated.py tests/unit/test_storage_summary.py tests/integration/test_emulation_storage_platform_scope.py tests/integration/test_emulation_storage.py tests/integration/test_emulation_platform_scope.py -q --tb=short Após a restrição de tipo no ramo de controles de Mega Drive em emulation.py, nova validação com 7 casos de portas e FDS, 83 de plataforma e armazenamento e 194 de mídia e rede.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_emulation_storage_platform_scope.py",
@@ -78,6 +90,6 @@
   ],
   "nextAction": "Integrar a apresentação visual por plataforma e validar o resumo na release instalada.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-10-19",
+  "updatedAt": "2026-12-20",
   "notes": "A filtragem de jogos já existe, mas a coleta de armazenamento ainda varre raízes completas. Esta frente alinha a métrica física ao mesmo contexto canônico usado por saves e mídia."
 }

@@ -6,8 +6,8 @@
   "domain": "ui",
   "implementation": "partial",
   "integration": "integrated",
-  "verification": "hw",
-  "operation": "ready",
+  "verification": "dev",
+  "operation": "unknown",
   "distribution": "not-packaged",
   "scopePaths": [
     "src/steamzero/domain/multidisc_artifacts.py",
@@ -16,7 +16,7 @@
     "tests/unit/test_session_peripherals.py",
     "docs/09-operations/evidence/2026-09-20-aura-multidisc-physical"
   ],
-  "scopeDigest": "9e029284b309d6aee2256dcefed639bc4762022aa0f46802fba877d3520791d7",
+  "scopeDigest": "566ab30b8ded0404f6ea6a4fe78829cfd0630685533722a9fc8649594b406676",
   "dependsOn": [
     "SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION",
     "SZ-AURA-SESSION-OSD"
@@ -32,6 +32,12 @@
     "A operação física só é promovida após um jogo multidisco legítimo e um adapter real confirmarem eject/insert/retorno."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_multidisc_artifacts.py",
+      "command": "19–20/12/2026, fonte sobre 0e914255. session_peripherals mudou a resolução de mídia e o tratamento de sessão. tools/run_tests_isolated.py tests/unit/test_multidisc_artifacts.py tests/unit/test_session_peripherals.py -q (módulos verificados em lotes, resultados JUnit sem duplicatas). 36 aprovados, 0 pulados nos módulos relacionados. Sem promoção de aceite instalado.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_multidisc_artifacts.py",
@@ -60,7 +66,7 @@
   "activeWorkstreams": [
     "WS-2026-09-MULTIDISC-SESSION-DISC-IDENTITY"
   ],
-  "nextAction": "Promover a branch em release governada e repetir a mesma captura pelo Launcher instalado; o adapter e o ciclo físico já foram comprovados.",
-  "updatedAt": "2026-10-04",
-  "notes": "Prova física concluída com o conjunto real Street Fighter II (4 ADFs), PUAE 5.3.1 e Kickstart A1200: o adapter publicou ids estáveis e confirmou 1→2→1 com capturas PNG. A release instalada ainda não contém o checkout 3acc2104, portanto a promoção no Launcher instalado permanece aberta."
+  "nextAction": "Confirmar no emulador e no Launcher instalado a identidade do disco após troca e retomada. Promover a branch em release governada e repetir a mesma captura pelo Launcher instalado; o adapter e o ciclo físico já foram comprovados.",
+  "updatedAt": "2026-12-20",
+  "notes": "Prova física concluída com o conjunto real Street Fighter II (4 ADFs), PUAE 5.3.1 e Kickstart A1200: o adapter publicou ids estáveis e confirmou 1→2→1 com capturas PNG. A release instalada ainda não contém o checkout 3acc2104, portanto a promoção no Launcher instalado permanece aberta.\n20/12/2026. Escopo anterior 8a08dbca6c8e23eed006604226834dd0f0900bedfefde0b7c4c497b22fc00fa5, verificação hw, operação ready, distribuição not-packaged. Esta revisão mudou código funcional. Os aceites e os registros físicos anteriores continuam preservados e não certificam o novo código."
 }

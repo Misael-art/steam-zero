@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "updatedAt": "2026-12-20",
+  "id": "SZ-ATARI-2600-EXPERIENCE",
+  "title": "Atari 2600: apresentação e controles por cartucho",
+  "scopePaths": [
+    "src/steamzero/domain/atari2600.py",
+    "src/steamzero/adapters/emulation.py",
+    "src/steamzero/adapters/session_peripherals.py",
+    "src/steamzero/adapters/desktop_contracts.py",
+    "src/steamzero/ui/qml/Emulation.qml",
+    "src/steamzero/ui/qml/Main.qml",
+    "tests/unit/test_emulation_controller.py",
+    "tests/qml/check_emulation.qml"
+  ],
+  "dependsOn": [
+    "SZ-PLATFORM-CORE-PER-SYSTEM",
+    "SZ-EXPERIENCE-PLATFORM-CATALOG"
+  ],
+  "knownGaps": [
+    "GAP-ATARI-2600-CONTROLS-HARDWARE",
+    "GAP-ATARI-2600-JOURNEY-HARDWARE"
+  ],
+  "acceptanceCriteria": [
+    "Salvar vídeo e tipo de controle por cartucho, com opções independentes nas portas 1 e 2.",
+    "Configurar a sessão do RetroArch existente sem alterar a configuração permanente.",
+    "Manter as opções restritas ao Atari 2600 com Stella.",
+    "Provar no Deck a operação dos controles, áudio, bezel, retomada e retorno ao Launcher."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_controller.py — 168 aprovados. Qt offscreen com check_emulation.qml. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "Runner isolado verifica leitura da preferência, preservação da entrada legada, opções por sessão, IDs das portas, limite por sistema e limpeza.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/qml/check_emulation.qml",
+      "command": "Qt 6.11.2 offscreen lê PAL, emite pedido para a porta selecionada e esconde os campos do Stella no Atari 7800.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/EXPERIENCIAS-POR-PLATAFORMA.md",
+      "command": "RetroArch Flatpak 1.22.2 com o Stella 8.0_pre existente e cartucho local em perfil isolado: NTSC 60 Hz, PAL 50 Hz, volta a 60 Hz ao herdar. Libretro publica os IDs de ambas as portas; a sonda de input confirma chamadas de mouse/analógico ao selecionar Paddles.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "Validar botões, paddle, keypad, bezel, áudio e retorno no Deck no aceite final. Avançar em fonte pelas demais variantes e famílias, começando pelo NES/Famicom.",
+  "activeWorkstreams": [
+    "WS-2026-12-ATARI-2600-EXPERIENCE"
+  ],
+  "notes": "A escolha usa os recursos fornecidos pelo Stella Libretro. Os tipos de controle não alteram a atribuição de jogadores do host. No teste headless, o log inicial ainda mostra o controle do banco de cartuchos; ele não prova entrada física nem o keypad em gameplay.",
+  "scopeDigest": "7b05982f58a86324c01fffc07897e448aa20c5dc2c3a1703cfd47637e03190f2"
+}

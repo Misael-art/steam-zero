@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "id": "SZ-NES-FAMICOM-EXPERIENCE",
+  "title": "NES/Famicom: apresentação e HD Pack por cartucho no Mesen",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "scopePaths": [
+    "src/steamzero/platform_manifests/03-nes-famicom.platform.json",
+    "src/steamzero/domain/nes_famicom.py",
+    "src/steamzero/adapters/emulation.py",
+    "src/steamzero/adapters/multidisc_materializer.py",
+    "src/steamzero/adapters/session_control.py",
+    "src/steamzero/adapters/launcher_session.py",
+    "src/steamzero/adapters/launcher_ui.py",
+    "src/steamzero/launcher/app.py",
+    "src/steamzero/domain/scene_authoring.py",
+    "src/steamzero/schemas/experience-journey-v2.schema.json",
+    "src/steamzero/schemas/experience-journey-v3.schema.json",
+    "src/steamzero/adapters/session_peripherals.py",
+    "src/steamzero/adapters/desktop_contracts.py",
+    "src/steamzero/ui/qml/Emulation.qml",
+    "src/steamzero/ui/qml/Main.qml",
+    "src/steamzero/ui/qml/launcher/LauncherMain.qml",
+    "src/steamzero/ui/qml/launcher/LauncherSessionOverlay.qml",
+    "src/steamzero/ui/qml/ExperienceJourneyPanel.qml",
+    "src/steamzero/ui/qml/StudioSceneEditor.qml",
+    "src/steamzero/ui/qml/SceneEsdeView.qml",
+    "tests/unit/test_emulation_controller.py",
+    "tests/unit/test_multidisc_materializer.py",
+    "tests/unit/test_session_control.py",
+    "tests/unit/test_journey_studio.py",
+    "tests/integration/test_launcher_readiness.py",
+    "tests/integration/test_qml_handheld_offscreen.py",
+    "tests/qml/check_emulation.qml",
+    "tests/qml/launcher/check_launcher_session_osd.qml",
+    "tests/unit/test_nes_famicom.py"
+  ],
+  "scopeDigest": "0c0186838fd181a629c42c29f171d4aa89ec935cff907730df8c4c125233cc05",
+  "dependsOn": [
+    "SZ-FAMICOM-DISK-EXPERIENCE"
+  ],
+  "knownGaps": [
+    "GAP-NES-HD-PACK-LIVE",
+    "GAP-NES-FAMICOM-ZAPPER",
+    "GAP-NES-FAMICOM-HARDWARE"
+  ],
+  "acceptanceCriteria": [
+    "Escolher e salvar vídeo por cartucho no Mesen, com opção de herdar o RetroArch.",
+    "Escolher entre Original e HD Pack por cartucho solto ou compactado em ZIP/7z com um único cartucho e verificar a imagem no lançamento.",
+    "Consultar e salvar a preferência do próximo lançamento no menu de pausa sem retomar a sessão e posicionar a ação HD Pack pelo Studio.",
+    "Comparar quadros reais do modo Original e HD Pack no menu de pausa, retomar o mesmo ponto e editar essa apresentação no Studio.",
+    "Provar os modos em runtime com o core instalado e as opções isoladas da sessão.",
+    "Provar controle, mira em jogos compatíveis, composição e retorno no Steam Deck."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "src/steamzero/ui/qml/StudioSceneEditor.qml",
+      "command": "20/12/2026. Imagem canônica Qt 6.11.2 offscreen, python tools/run_tests_isolated.py tests/integration/test_studio_scene_authoring_e2e.py --tb=short -q, 5 aprovados em 57,42 s. test_26 escolhe NES/Famicom no editor e verifica o filtro por plataforma. Sem aceite de instalação ou hardware.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_launcher_readiness.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/integration/test_launcher_readiness.py tests/unit/test_emulation_controller.py tests/unit/test_journey_studio.py tests/unit/test_multidisc_materializer.py tests/unit/test_nes_famicom.py tests/unit/test_session_control.py — 246 aprovados. Qt offscreen com check_emulation.qml, check_launcher_session_osd.qml. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "Runner isolado confirma RGB no arquivo de opções do Mesen e a limpeza ao final; FDS segue o fluxo BIOS.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/EXPERIENCIAS-POR-PLATAFORMA.md",
+      "command": "RetroArch Flatpak 1.22.2 com core Mesen existente e cartucho 7z: composto 60,10 Hz, PAL 50,01 Hz, herança 60,10 Hz em perfil privado.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "O runner isolado verifica seleção do HD Pack, revalidação antes de spawn, volta ao Original, herança e rejeição de referência fora da pasta ou patch.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_multidisc_materializer.py",
+      "command": "A listagem técnica do 7z lê nomes com espaços e recusa os vínculos. O teste do controller cobre ZIP com um cartucho, ausência de cópia extraída e recusa de um pacote com cartucho e disco FDS.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/EXPERIENCIAS-POR-PLATAFORMA.md",
+      "command": "Capturas do RetroArch Flatpak existente com conteúdos sintéticos. O quadro original tem 256×240. O quadro com HD Pack tem 512×480 e a cor criada para a prova. Libretro direto produziu original → HD → original no mesmo processo.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/EXPERIENCIAS-POR-PLATAFORMA.md",
+      "command": "O ZIP e o 7z sintéticos com nome externo diferente do nome da ROM produziram o quadro HD 512×480 com a cor do pacote associado ao nome externo no RetroArch Flatpak existente.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/qml/check_emulation.qml",
+      "command": "Qt offscreen em 2026-12-14: check_emulation.qml passou com a suíte 1 e 2. Sem captura, os dois painéis dizem que ela não foi observada e não abrem imagem. Com o par publicado, cada modo mostra a própria URI e as dimensões 256×240 e 512×480. A lista pode ser sequência do Qt, não só Array JS.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_launcher_readiness.py",
+      "command": "A ponte HTTP autentica o pedido de perfil e recusa sessão antiga ou encerrada. O teste do socket exercita a preferência durante a pausa e verifica que ela não gera comandos ou sinais de retomada.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/qml/launcher/check_launcher_session_osd.qml",
+      "command": "Qt offscreen em 2026-12-14: o menu de pausa só oferece HD Pack quando a sessão o publica. Sem par, os painéis de 96 px avisam e não abrem imagem. Com o par, cada modo mostra a própria captura e as dimensões.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/EXPERIENCIAS-POR-PLATAFORMA.md",
+      "command": "RetroArch Flatpak existente em perfil isolado com cartucho sintético. Pausa canônica por SIGSTOP, leitura e alteração pelo HTTP e socket do dono, processo permaneceu suspenso, retomou com o mesmo PID e encerrou pelo ciclo canônico.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_nes_famicom.py",
+      "command": "Runner isolado em 2026-12-14: 5 testes. O perfil transporta mesen_hdpacks, mantém liveReload falso e só publica o par de quadros quando os dois lançamentos observados têm URI pública e SHA-256 distintos.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "Os painéis de pausa e da Central foram provados em Qt offscreen em 2026-12-14, inclusive o par observado. O domínio não lê pixels. Provar a captura real no RetroArch sem recarregar o core. Zapper e a troca de lado do Famicom Disk System continuam dependentes de conteúdo próprio.",
+  "activeWorkstreams": [],
+  "updatedAt": "2026-12-20",
+  "notes": "O HD Pack entra no próximo lançamento com opções temporárias. O perfil publica as linhas mesen_hdpacks de Original e HD Pack e mantém liveReload falso: o jogo em execução não é recarregado. Um par de quadros só substitui frames=unavailable quando os dois modos trazem source=observed-launch, dimensões, SHA-256 distintos e uma URI aceita por public_media_uri. A função não abre o arquivo nem confirma que o RetroArch o gravou. Pausa, Central e a prévia do Studio desenham os dois painéis; sem par, o texto é Sem captura observada. O perfil cobre pacotes gráficos locais sem patch ou áudio. Para ZIP/7z, o Mesen procura a pasta pelo nome do arquivo externo. O Studio posiciona a ação do menu de sessão; o seletor grava a preferência. O RetroArch 1.22.2 deste host não exporta SET_CORE_OPTION e a prova headless não confirmou GET_STATUS na porta de comandos. GAP-NES-HD-PACK-LIVE continua aberto. Os comandos de mídia do Famicom Disk System têm aceite próprio."
+}

@@ -20,7 +20,7 @@
     "tests/unit/test_desktop_dashboard.py",
     "docs/09-operations/evidence/2026-09-22-gamemode-readonly"
   ],
-  "scopeDigest": "83997df30ea75533c2667abb5801875aadaf730ff7e202b0990bdaaa6c6c5c9e",
+  "scopeDigest": "fd762217875e76652c31737cbd52620dbf03775cc22c8065cff4eb2004c6bf6c",
   "dependsOn": [
     "SZ-JOB-RECOVERY-DOCTOR"
   ],
@@ -35,6 +35,12 @@
     "O plano administrativo é validado, auditável e nunca executa mutação administrativa automática."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_cli.py",
+      "command": "19–20/12/2026, fonte sobre 0e914255. Na CLI, a única função existente alterada foi _cmd_desktop_ui. O diff de Main.qml não toca GameMode. tools/run_tests_isolated.py tests/integration/test_cli.py tests/unit/test_desktop_dashboard.py tests/unit/test_gamemode_probe.py -q (módulos verificados em lotes, resultados JUnit sem duplicatas). 131 aprovados, 0 pulados nos módulos relacionados. Sem promoção de aceite instalado.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_gamemode_probe.py",
@@ -88,6 +94,6 @@
   "activeWorkstreams": [
     "WS-2026-09-GAMEMODE-READINESS-G29"
   ],
-  "updatedAt": "2026-10-09",
-  "notes": "O software está integrado e instalado. A leitura no host encontrou o binário, mas não conseguiu provar daemon, autorização ou efeitos; portanto a capacidade permanece unknown/degraded. Nenhuma mutação administrativa foi executada.\n\n2026-10-20: scopeDigest renovado por mudança alheia a este item (commit 7ab1b76e, lote R0/R1): Emulation.qml/Main.qml/SteamComboBox.qml corrigem viewport, legibilidade do seletor, contraste sobre ciano e subtítulo do cabeçalho compacto achados no aceite instalado em 1280×800. Revalidação de escopo, não carimbo; nenhum eixo deste item promovido nem evidência reexecutada."
+  "updatedAt": "2026-12-20",
+  "notes": "O software está integrado e instalado. A leitura no host encontrou o binário, mas não conseguiu provar daemon, autorização ou efeitos; portanto a capacidade permanece unknown/degraded. Nenhuma mutação administrativa foi executada.\n\n2026-10-20: scopeDigest renovado por mudança alheia a este item (commit 7ab1b76e, lote R0/R1): Emulation.qml/Main.qml/SteamComboBox.qml corrigem viewport, legibilidade do seletor, contraste sobre ciano e subtítulo do cabeçalho compacto achados no aceite instalado em 1280×800. Revalidação de escopo, não carimbo; nenhum eixo deste item promovido nem evidência reexecutada.\n20/12/2026. Escopo anterior 51eb3db7093240614f7819b440c6118f8456e75330dd2fe63eca29d2558dea67, verificação hw, operação degraded, distribuição installed. Alteração compartilhada. O nível histórico se refere apenas ao comportamento já exercitado. Sem nova prova física."
 }

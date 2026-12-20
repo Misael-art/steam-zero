@@ -48,6 +48,12 @@
   ],
   "evidence": [
     {
+      "kind": "test",
+      "reference": "tests/integration/test_core_service.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/integration/test_core_service.py tests/integration/test_host_installer.py tests/unit/test_bootstrap_dev.py tests/unit/test_fs.py tests/unit/test_host_handoff_export.py tests/unit/test_service_core.py tests/unit/test_test_state_isolation.py — 203 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
       "kind": "diagnostic",
       "reference": "docs/09-operations/evidence/2026-10-24-new-host-handoff/CHECKPOINT.md",
       "command": "Inventario e instrucao expressa de migracao; fonte R3 preservada, resultado integral temporario perdido nao aprovado.",
@@ -140,7 +146,7 @@
   ],
   "nextAction": "Seguir o guia de 22/11 para reconstruir o ambiente na branch do PR #269 e rodar o teste focado do Studio. Preservar em destino privado externo os dados que precisarem sobreviver à formatação.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-11-22",
+  "updatedAt": "2026-12-20",
   "notes": "Bootstrap e ferramentas de handoff recuperados do WIP e testados por runner isolado; backup privado local verificado. Raiz e governanca alinhadas com Projects. Ambiente herdado preservado sem adocao ficticia; instalacao limpa do SO, ownership futuro, upload privado e produto instalado mantem aceites independentes. Ambiente herdado isolado in-place dos pacotes globais;13dependencias faltantes instaladas pelo lock com hashes, pip check aprovado, sem recriar ambiente nem inventar ownership. Corrigido PYTEST_DEBUG_TEMPROOT herdado no runner, com regressao de subprocesso real e130testes focados aprovados. 28/10: nomes historicos Port_Steam/Port_Steam-claude explicitados no README/handoff; revisao exclusivamente documental, estados e evidencias funcionais anteriores preservados.\n\n2026-10-31: escopo compartilhado renovado pelo incremento nativo d9392bec. Integral oficial7181passed/48skipped/26warnings, cobertura com branches85,72395128552097%>=85,71972259810555%, guardas/hashes/perfil preservados. Provas de fonte/Qt e PCM virtual; sem revalidar instalação/hardware deste item, promover eixos ou fechar gaps. Histórico preservado.\n\n02/11/2026: reconciliação serial após testes focados contexto/Qt25, importador/renderer57 e tema/herança118 (rodada final111). Recibo studio-native-context.json separa fonte, CI e instalação. Integral inicial cancelada para corrigir integração UI identificada por revisão; sem aprovação parcial. Goldens preservados. Provas instaladas/físicas anteriores são históricas e não certificam esta candidata.\n02/11: Central primary/copy e duas regressões Launcher corrigidas;54 focados aprovados.131 testes de segurança/tema e127 Dashboard/bootstrap/Qt/renderer aprovados. Integral final pendente; sem alterar goldens.\n02/11 atualização corrente: r2 concluída7219/48/3 somente imagens antigas; três referências autorizadas/revisadas em1f6be082,22 focados verdes, r3 final em execução. Notas anteriores de espera de autorização/log403 descrevem etapas superadas; recibo atual distingue log histórico acessível via helper existente sem login de símbolo SSL ainda não observado. Nenhuma promoção instalada/física.\n02/11 resultado r3:7221pass/48skip/1falha documental, cobertura85,74876854203798% acima da base e171 guardas passam. Falha por atualização documental durante execução; resultado original preservado e correção restrita de status conforme AGENTS§6. Sem selo de integral verde nem novo aceite instalado.",
-  "scopeDigest": "a6617b644e5362ea985ebfd604c58b206167bf0560293208d707273166c72f90"
+  "scopeDigest": "23a9d15530efd9b855a10029e0386ffce63cec87eed6b2dcd4fd96bbfeaf9893"
 }

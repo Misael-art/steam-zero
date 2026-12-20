@@ -19,7 +19,7 @@
     "tests/unit/test_ps3_firmware.py",
     "tests/unit/test_emulation_controller.py"
   ],
-  "scopeDigest": "5e6a99760938830e8144391a119750f3862498bcc4a8cfd699c5c0586ce4c163",
+  "scopeDigest": "564d9c2057b9fa4798854bab059e8785fa738f266ec8349814239177e57ff634",
   "dependsOn": [
     "SZ-PLATFORM-REQUIREMENT-SCOPE",
     "SZ-EMULATION-REAL-DUMP-VALIDATION"
@@ -38,6 +38,18 @@
     "A política source-verified não alega hash-pinned enquanto a Sony não publicar um SHA-256 revisado pelo mantenedor."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_controller.py tests/unit/test_ps3_firmware.py — 175 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_ps3_firmware.py",
+      "command": "19/12/2026, runner isolado de fonte em 0e914255 com alterações locais. 10 aprovados em test_ps3_firmware e test_emulation_controller com -k \"ps3_firmware or firmware_download\". Sem transferência de firmware real.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_ps3_firmware.py",
@@ -109,6 +121,6 @@
   "activeWorkstreams": [
     "WS-2026-09-PS3-OFFICIAL-FIRMWARE-DOWNLOAD"
   ],
-  "updatedAt": "2026-10-19",
+  "updatedAt": "2026-12-20",
   "notes": "O fluxo de importação local continua disponível para firmware fornecido pelo usuário. A automação é deliberadamente limitada ao artefato oficial da Sony e não altera um console PS3 físico.\n\n2026-10-20: scopeDigest renovado por mudança alheia a este item (commit 7ab1b76e, lote R0/R1): Emulation.qml/Main.qml/SteamComboBox.qml corrigem viewport, legibilidade do seletor, contraste sobre ciano e subtítulo do cabeçalho compacto achados no aceite instalado em 1280×800. Revalidação de escopo, não carimbo; nenhum eixo deste item promovido nem evidência reexecutada."
 }

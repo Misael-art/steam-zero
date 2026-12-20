@@ -16,7 +16,7 @@
     "tests/unit/test_emulation_runtime_remediation.py",
     "docs/09-operations/evidence/2026-09-20-high-end-runtime-readiness"
   ],
-  "scopeDigest": "11c4d559079d3f17c9a739d37f5a6e0197b863099a2fcfa3c65dbbdc2a993b59",
+  "scopeDigest": "c32f9aff3e3560dd8d193dd291a4c8ae78d51219f2e1082ed4e944ba1d435071",
   "dependsOn": [
     "SZ-PLATFORM-PS4-CATALOG",
     "SZ-PLATFORM-PS5-CATALOG",
@@ -39,6 +39,18 @@
     "Cada bloqueio físico remanescente tem evidência read-only e próxima ação explícita, sem mutação do host."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_console_runtime_readiness.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_console_runtime_readiness.py tests/unit/test_emulation_runtime_remediation.py — 16 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_console_runtime_readiness.py",
+      "command": "2026-12-19, fonte sobre 0e914255. Revalidação em lotes focados aprovados, com estado XDG preservado. Seleção aplicável em .venv/bin/python tools/run_tests_isolated.py tests/unit/test_console_runtime_readiness.py tests/unit/test_emulation_runtime_remediation.py -q --tb=short Após a restrição de tipo no ramo de controles de Mega Drive em emulation.py, nova validação com 7 casos de portas e FDS, 83 de plataforma e armazenamento e 194 de mídia e rede.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_console_runtime_readiness.py",
@@ -92,6 +104,6 @@
     "WS-2026-09-HIGH-END-RUNTIME-READINESS"
   ],
   "nextAction": "Aguardar integração das frentes PS4/PS5 e do contrato X68000; com autorização, instalar release governada, importar somente firmware/dumps legais e repetir provas físicas. Enquanto isso, materializar archives pelo job assíncrono e manter Xbox/Xbox 360 em preflight seguro.",
-  "updatedAt": "2026-10-19",
+  "updatedAt": "2026-12-20",
   "notes": "A ausência de firmware/arquivos de máquina Xbox, SharpEmu no host, conteúdo PS4/PS5 jogável e suporte M3U PX68K não é mascarada como erro genérico. O contrato X68000 pertence a outra frente; o handoff é SOFT-COORDINATION e a execução segura continua nos demais sistemas."
 }

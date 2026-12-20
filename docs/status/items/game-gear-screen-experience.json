@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "id": "SZ-GAME-GEAR-SCREEN-EXPERIENCE",
+  "title": "Game Gear: tela portátil e alternativa expandida por cartucho",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "scopePaths": [
+    "src/steamzero/domain/game_gear.py",
+    "src/steamzero/adapters/emulation.py",
+    "src/steamzero/adapters/session_peripherals.py",
+    "src/steamzero/adapters/desktop_contracts.py",
+    "src/steamzero/ui/qml/Emulation.qml",
+    "src/steamzero/ui/qml/Main.qml",
+    "tests/unit/test_emulation_controller.py"
+  ],
+  "scopeDigest": "1090013ac330d0b2e8562ac155d5aa69c324a454b502785ce4385b3280b478af",
+  "dependsOn": [
+    "SZ-EXPERIENCE-PLATFORM-CATALOG"
+  ],
+  "knownGaps": [
+    "GAP-GAME-GEAR-LCD-HARDWARE",
+    "GAP-GAME-GEAR-LINK-RUNTIME"
+  ],
+  "acceptanceCriteria": [
+    "Salvar e reabrir o modo de tela por cartucho com opção de herdar.",
+    "Observar 160×144 e 256×192 no núcleo instalado com o mesmo cartucho.",
+    "Validar pixels da persistência LCD, bezel e link em runtime compatível."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_controller.py — 168 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "Runner isolado confirma perfil expandido, conteúdo do arquivo de sessão e que o Master System mantém suas opções.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/EXPERIENCIAS-POR-PLATAFORMA.md",
+      "command": "RetroArch Flatpak e Genesis Plus GX existentes renderizaram 160×144 e 256×192 a 59,92 Hz em modo headless privado.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "Provar pixels de LCD e bezel e verificar runtime para link. Continuar nos sistemas seguintes da fila.",
+  "activeWorkstreams": [],
+  "updatedAt": "2026-12-20",
+  "notes": "Área expandida é experimental e pode expor bordas que cartuchos não desenham integralmente."
+}

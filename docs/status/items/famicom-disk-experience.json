@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "unit",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "updatedAt": "2026-12-20",
+  "id": "SZ-FAMICOM-DISK-EXPERIENCE",
+  "title": "Famicom Disk System: prontidão do Mesen por jogo",
+  "scopePaths": [
+    "src/steamzero/adapters/input_devices.py",
+    "src/steamzero/adapters/emulation.py",
+    "src/steamzero/adapters/session_peripherals.py",
+    "tests/unit/test_emulation_controller.py"
+  ],
+  "dependsOn": [
+    "SZ-EXPERIENCE-PLATFORM-CATALOG"
+  ],
+  "knownGaps": [
+    "GAP-FAMICOM-DISK-REAL-ROM",
+    "GAP-FAMICOM-DISK-SIDE-CONTROLS"
+  ],
+  "acceptanceCriteria": [
+    "Bloquear somente discos FDS que exigem uma BIOS ausente ou incompatível.",
+    "Reusar o diretório de sistema existente do RetroArch, com diagnóstico e sem cópia automática.",
+    "Provar inserção e troca de lado de disco com a BIOS e o conteúdo do usuário."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_controller.py tests/unit/test_session_peripherals.py — 199 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "19/12/2026, runner isolado sobre 0e914255. Após recusar slot vazio no adaptador compartilhado, três casos de Famicom Disk passaram com -k famicom_disk. Sem BIOS real.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "2026-12-19, fonte sobre 0e914255. Revalidação nos lotes de 3 testes FDS e 57 de renderer e painel aprovados. Seleção aplicável em .venv/bin/python tools/run_tests_isolated.py tests/unit/test_emulation_controller.py -k famicom_disk -q --tb=short Após a restrição de tipo no ramo de controles de Mega Drive em emulation.py, nova validação com 7 casos de portas e FDS, 83 de plataforma e armazenamento e 194 de mídia e rede.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "Runner isolado em 2026-12-14: 3 testes. BIOS ausente ou incompatível bloqueia o .fds solto e o ZIP nativo com um único .fds não vazio, sem extrair o arquivo. Cartucho ZIP, arquivo misto e .fds vazio não entram nesse gate.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "Runner isolado em 2026-12-15: o detalhe de um .fds e de um ZIP com um único disco publica os botões L e R, com discSwap falso e sem ação swapDisc. Cartucho, ZIP de cartucho e caminho .7z não publicam o detalhe. O ZIP não é reescrito.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_session_peripherals.py",
+      "command": "19/12/2026 · runner isolado, 93 testes de sessão e saves e 3 famicom_disk aprovados. Mudança durante a seleção e backup por link recusados em fixture. Sem hardware.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "Os botões L e R do controle 1 aparecem no detalhe do disco solto e do ZIP. A inserção e a troca efetivas continuam dependentes de BIOS e disco próprios. O 7z não é lido na lista da biblioteca.",
+  "activeWorkstreams": [],
+  "notes": "Valida FDS direto, materializado ou identificado pela lista de membros. Um contêiner conta como disco só quando há um único .fds não vazio e nenhum cartucho; a função não extrai. O 7z usa o mesmo leitor no lançamento e não é aberto ao montar a lista. O Mesen exige disksys.rom. No controle 1, L insere o próximo disco e R troca o lado. O detalhe só nomeia esses botões: discSwap fica falso e nenhuma ação swapDisc é publicada. O efeito na partida continua sem prova.",
+  "scopeDigest": "e245c9ec3ee9bb2bfe827768aca33ca94b540b9c6104951291062ba835ec10bb"
+}

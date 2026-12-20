@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "id": "SZ-GBA-SOLAR-EXPERIENCE",
+  "title": "GBA: preferência de luz para sensor solar",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "scopePaths": [
+    "src/steamzero/domain/gba_solar.py",
+    "src/steamzero/adapters/emulation.py",
+    "src/steamzero/adapters/session_peripherals.py",
+    "src/steamzero/adapters/desktop_contracts.py",
+    "src/steamzero/ui/qml/Emulation.qml",
+    "src/steamzero/ui/qml/Main.qml",
+    "tests/unit/test_emulation_controller.py"
+  ],
+  "scopeDigest": "1c598bebe0dd5771fb69fa0b065804f28b0083dbef749a66bad9979fd32a9980",
+  "dependsOn": [
+    "SZ-EXPERIENCE-PLATFORM-CATALOG"
+  ],
+  "knownGaps": [
+    "GAP-GBA-SOLAR-TITLE",
+    "GAP-GBA-NUMBERED-STATES"
+  ],
+  "acceptanceCriteria": [
+    "Salvar nível 0–10 por cartucho GBA e manter a opção de herança.",
+    "Encaminhar a opção ao mGBA instalado com configuração própria da sessão.",
+    "Confirmar um jogo compatível reage à luz escolhida e revalidar os slots de save."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_controller.py tests/unit/test_session_peripherals.py — 199 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "Runner isolado confirma nível 7, rejeição do 11, herança e ausência da opção em GBC.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/EXPERIENCIAS-POR-PLATAFORMA.md",
+      "command": "RetroArch Flatpak e mGBA existentes abriram cartucho local e usaram o arquivo isolado de sessão no nível 7; herança retornou às opções do perfil.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_session_peripherals.py",
+      "command": "Runner isolado: os slots 7 e 8 recebem um prazo novo a cada passo e o log udp-commands.log registra os comandos. Um link no lugar do log não é seguido. A limpeza da sessão remove o log.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "Provar sensor em cartucho compatível. Repetir os slots 7 e 8 numa sessão RetroArch observável; a fonte já separa o prazo de cada passo e grava udp-commands.log. O efeito no núcleo continua em aberto.",
+  "activeWorkstreams": [],
+  "updatedAt": "2026-12-20",
+  "notes": "O teste de lançamento e opções não comprova mudança de luminância em jogo. O teste em fonte dos saves numerados teve respostas instáveis do canal UDP no ambiente headless atual. Em 2026-12-15 o prazo deixou de ser um único intervalo de 5 s para a caminhada inteira. Uma falha de resposta ainda deixa o cursor incerto até reabrir o jogo. GAP-GBA-NUMBERED-STATES permanece aberto."
+}

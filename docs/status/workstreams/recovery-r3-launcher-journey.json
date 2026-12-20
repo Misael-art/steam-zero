@@ -8,10 +8,10 @@
   "owner": "codex-central-executor",
   "state": "active",
   "exclusivePaths": [
-    "src/steamzero/ui/qml/launcher/LauncherJourney.qml",
     "docs/09-operations/evidence/2026-10-23-r3-refresh-recovery"
   ],
   "sharedPaths": [
+    "src/steamzero/ui/qml/launcher/LauncherJourney.qml",
     "docs/STATUS.md",
     "docs/ACTIVE-WORK.md",
     "docs/status/COVERAGE.md",

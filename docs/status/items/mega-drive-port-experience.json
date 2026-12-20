@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "id": "SZ-MEGA-DRIVE-PORT-EXPERIENCE",
+  "title": "Mega Drive/Genesis: controles de três e seis botões e Team Player",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "scopePaths": [
+    "src/steamzero/domain/mega_drive.py",
+    "src/steamzero/adapters/emulation.py",
+    "src/steamzero/ui/qml/Emulation.qml",
+    "src/steamzero/ui/qml/Main.qml",
+    "tests/unit/test_emulation_controller.py"
+  ],
+  "scopeDigest": "f3e4d732941a5049722028b68c7b51a6d962845a0c07627360c444b48ef354f9",
+  "dependsOn": [
+    "SZ-EXPERIENCE-PLATFORM-CATALOG"
+  ],
+  "knownGaps": [
+    "GAP-MEGA-DRIVE-TEAMPLAYER-HARDWARE",
+    "GAP-MEGA-DRIVE-4-WAYPLAY-HARDWARE"
+  ],
+  "acceptanceCriteria": [
+    "Persistir cada porta emulada de forma independente por cartucho.",
+    "Enviar à sessão os IDs do Genesis Plus GX e preservar a herança do RetroArch.",
+    "Provar jogadores adicionais em jogo compatível e tratar 4-Way Play separadamente."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_controller.py — 168 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "19/12/2026, runner isolado sobre 0e914255. A seleção por instância de MegaDriveController preservou as portas e o conflito 4-Way Play em 7 casos de Sega, Atari e FDS.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "Runner isolado confirma plano, leitura, argumentos de ambas as portas e ausência da opção para Sega CD.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/EXPERIENCIAS-POR-PLATAFORMA.md",
+      "command": "A sonda do Genesis Plus GX existente observa dois IDs e as consultas novas de botões e jogadores após a troca.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "Runner isolado em 2026-12-14: 4-Way Play de 3 botões envia --device=1:1025 e --device=2:1025; o de 6 botões envia 1281 nas duas portas. Um pad ou o outro adaptador na porta restante é recusado e a preferência anterior permanece.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "Provar Team Player e o 4-Way Play em hardware. A fonte já repete o mesmo ID nas duas portas e recusa um segundo dispositivo diferente. BIOS, disco e cartão do PlayStation continuam dependentes de conteúdo próprio.",
+  "activeWorkstreams": [],
+  "updatedAt": "2026-12-20",
+  "notes": "O Team Player continua por porta. O 4-Way Play é um adaptador só: o núcleo reescreve as duas portas e os quatro jogadores a partir do último dispositivo compatível. A preferência pode deixar a outra porta em herança; o lançamento ainda envia o mesmo ID nas duas. A prova física do adaptador permanece aberta. O digest do item não foi regravado."
+}

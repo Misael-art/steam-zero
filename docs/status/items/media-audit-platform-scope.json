@@ -15,7 +15,7 @@
     "src/steamzero/adapters/emulation.py",
     "tests/integration/test_media_audit_platform_scope.py"
   ],
-  "scopeDigest": "fb5dcc93af5f206eacbdacccb42227a48f9549f8b3adbb6995d51f43df45b56e",
+  "scopeDigest": "c71f12ae95bdf80d6dcfeef0d87ba8f469ab4cc556852812e585077cba0495de",
   "dependsOn": [
     "SZ-MEDIA-PIPELINE-PLATFORM-SCOPE"
   ],
@@ -31,6 +31,12 @@
     "A auditoria continua somente leitura e não apaga nem altera mídia."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_media_audit_platform_scope.py",
+      "command": "19–20/12/2026, fonte sobre 0e914255. Mudança compartilhada em emulation.py. A comparação da árvore sintática com HEAD preserva _media_audit_path, _media_pipeline_summary e _media_scope_from_payload. tools/run_tests_isolated.py tests/integration/test_media_audit_platform_scope.py -q (módulos verificados em lotes, resultados JUnit sem duplicatas). 2 aprovados, 0 pulados nos módulos relacionados. Sem promoção de aceite instalado.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_media_audit_platform_scope.py",
@@ -88,6 +94,6 @@
   ],
   "nextAction": "Completar o contrato de qualidade: score perceptual e política de melhor candidato por kind, auditoria de hero/logo/icon/screenshot/manual/video e prova física de publicação/rollback Steam; só então promover a auditoria de integridade a qualidade garantida.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-10-31",
-  "notes": "A auditoria por plataforma está integrada e foi executada na release instalada em Switch. Ela prova integridade, dimensões, ausência de órfãos e consistência do registry; não prova que a melhor mídia foi escolhida, nem cobre todos os kinds ou publicação/rollback. Operação permanece degraded até esse contrato de qualidade ser medido.\n\n2026-10-31: escopo compartilhado renovado pelo incremento nativo d9392bec. Integral oficial7181passed/48skipped/26warnings, cobertura com branches85,72395128552097%>=85,71972259810555%, guardas/hashes/perfil preservados. Provas de fonte/Qt e PCM virtual; sem revalidar instalação/hardware deste item, promover eixos ou fechar gaps. Histórico preservado."
+  "updatedAt": "2026-12-20",
+  "notes": "A auditoria por plataforma está integrada e foi executada na release instalada em Switch. Ela prova integridade, dimensões, ausência de órfãos e consistência do registry; não prova que a melhor mídia foi escolhida, nem cobre todos os kinds ou publicação/rollback. Operação permanece degraded até esse contrato de qualidade ser medido.\n\n2026-10-31: escopo compartilhado renovado pelo incremento nativo d9392bec. Integral oficial7181passed/48skipped/26warnings, cobertura com branches85,72395128552097%>=85,71972259810555%, guardas/hashes/perfil preservados. Provas de fonte/Qt e PCM virtual; sem revalidar instalação/hardware deste item, promover eixos ou fechar gaps. Histórico preservado.\n20/12/2026. Escopo anterior cede6bb38bc3728667237ee027d3568ceb1c78f61a543fafdc6affb1777812cd, verificação hw, operação degraded, distribuição installed. Alteração compartilhada. O nível histórico se refere apenas ao comportamento já exercitado. Sem nova prova física."
 }

@@ -21,7 +21,7 @@
     "tests/unit/test_core_net.py",
     "tests/unit/test_media_multiprovider.py"
   ],
-  "scopeDigest": "3788e80a706d6360bca56240bbf4501ae96352d00e32f5987fd21391ab77f75f",
+  "scopeDigest": "695275143e5e0bec068f96b3030fa77db2cfc59f0d50d791e6aeec38ae96994b",
   "dependsOn": [
     "SZ-MEDIA-SCRAPING"
   ],
@@ -32,6 +32,24 @@
     "HTTP 403 do ScreenScraper é classificado pelo corpo sanitizado sem persistir corpo, URL ou credencial."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_core_net.py",
+      "command": "20/12/2026. .venv/bin/python tools/run_tests_isolated.py tests/unit/test_core_net.py -q, 20 aprovados. A fixture produz a mesma URL com credenciais fictícias por urlunsplit. O cliente continua exigindo E-NET-INSECURE-URL.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/scraping/test_base.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/scraping/test_base.py tests/unit/scraping/test_registry.py tests/unit/scraping/test_screenscraper.py tests/unit/test_core_net.py tests/unit/test_media_multiprovider.py — 135 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_core_net.py",
+      "command": "2026-12-19, fonte sobre 0e914255. Revalidação em lotes focados aprovados, com estado XDG preservado. Seleção aplicável em .venv/bin/python tools/run_tests_isolated.py tests/unit/test_core_net.py tests/unit/scraping tests/unit/test_media_multiprovider.py -q --tb=short Após a restrição de tipo no ramo de controles de Mega Drive em emulation.py, nova validação com 7 casos de portas e FDS, 83 de plataforma e armazenamento e 194 de mídia e rede.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_core_net.py",
@@ -71,6 +89,6 @@
   ],
   "nextAction": "Restaurar ssid/sspassword do operador no Secret Service e repetir busca real em uma release futura; não há download a tentar sem essa credencial.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-10-19",
+  "updatedAt": "2026-12-20",
   "notes": "supported_platforms era um contrato morto: cada adapter o declarava, mas ProviderRegistry filtrava somente media_kind. A preferência por cobertura declarada preserva fallback amplo para plataformas sem declaração. A prova física revelou que BaseMediaProvider transformava qualquer HTTP 403 em quota antes de ScreenScraperAdapter ler o motivo retornado pelo servidor. A consulta real sem expor segredo confirmou credencial recusada e cofre sem ssid/sspassword; não foi demonstrada quota nem usuário fictício. Digest renovado pela correcao de perda de plataforma no cache canonico; nenhum estagio deste item foi promovido. Os tres produtores de platform_slug pararam de adivinhar Switch (2026-09-01): o consumidor de media.search, a varredura em lote e a busca de um jogo so — esta ultima nao declarava plataforma alguma, entao TODA busca interativa era feita como se o jogo fosse de Switch. O vazio e seguro porque providers_for_kind refaz a busca sem filtro quando nenhum provider declara o slug; o palpite nao degradava, filtrava para a plataforma errada. Nenhum estagio promovido. Digest renovado pelo suporte a container nativo (2026-09-01); nenhum estagio deste item foi promovido. Digest renovado por mudança compartilhada em emulation.py para reconciliação do catálogo; nenhuma capacidade de mídia foi promovida."
 }

@@ -21,7 +21,7 @@
     "tests/unit/test_emulation_controller.py",
     "docs/09-operations/evidence/2026-09-01-ux-release-audit-rerun"
   ],
-  "scopeDigest": "54e41c7e314c447b9998b37474031f12b8937a0fd85c9a74f56e22b43bcc346a",
+  "scopeDigest": "f1dbf56ec329d871f34eb614822c422724fd53bb532327c5d9d06907f43521d4",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL",
     "SZ-AGG-PLATFORM-MANIFESTS"
@@ -38,6 +38,18 @@
     "A capacidade permanece navegável quando um core específico ainda não está instalado."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_controller.py tests/unit/test_launch_profile.py tests/unit/test_platform_composer.py — 227 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "19/12/2026, runner isolado de fonte em 0e914255 com alterações locais. 75 aprovados em test_launch_profile, test_platform_composer, test_emulation_workspace e seleção de core por sistema, recusa por ausência e overlay de core no controlador.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_launch_profile.py",
@@ -89,6 +101,6 @@
   ],
   "nextAction": "Publicar/instalar release autorizada e provar no host Atari 5200/7800/Lynx/Jaguar e Sega 32X; cobrir adapters de cores ainda ausentes.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-10-19",
+  "updatedAt": "2026-12-20",
   "notes": "Defeito reproduzido na auditoria: atari-classics agrupava sete systems sob stella, embora o catálogo editorial declare atari800/prosystem/beetle-lynx/virtual-jaguar para parte deles; sega-cd-32x também agrupava Sega CD e 32X sob genesis_plus_gx, embora 32X exija picodrive. systemId já é preservado no cache canônico; falta fazê-lo participar da escolha do core no lançamento. A correção não baixa nem instala cores: quando o core específico não estiver presente, o jogo fica bloqueado com a causa verificável."
 }

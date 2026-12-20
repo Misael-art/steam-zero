@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "id": "SZ-SNES-MSU-EXPERIENCE",
+  "title": "SNES/Super Famicom: diagnóstico de áudio MSU-1",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "scopePaths": [
+    "src/steamzero/domain/snes_msu.py",
+    "src/steamzero/adapters/emulation.py",
+    "src/steamzero/ui/qml/Emulation.qml",
+    "tests/unit/test_emulation_controller.py",
+    "tests/qml/check_emulation.qml"
+  ],
+  "scopeDigest": "28ef1b3d9bfc90cd9f6b54a96c78d52bfb1ea5c36e4d1849d07fa3b61ed2bbcc",
+  "dependsOn": [
+    "SZ-EXPERIENCE-PLATFORM-CATALOG"
+  ],
+  "knownGaps": [
+    "GAP-SNES-MSU-LIBRARY",
+    "GAP-SNES-MSU-HARDWARE"
+  ],
+  "acceptanceCriteria": [
+    "Identificar MSU-1 junto ao cartucho sem copiar e publicar a contagem PCM verificada.",
+    "Diferenciar pasta sem faixas, cabeçalho incorreto e conjunto detectado.",
+    "Provar a reprodução pelo Snes9x no perfil real e tratar patches, versões e formatos de pacote."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_controller.py — 168 aprovados. Qt offscreen com check_emulation.qml. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "Runner isolado cobre arquivos irmãos, trilha válida, prefixo diferente, loop inválido e symlink; o cartucho segue lançável.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/EXPERIENCIAS-POR-PLATAFORMA.md",
+      "command": "Snes9x Libretro existente, cartucho original sintético: pico PCM 0 sem sidecars e 9000 com .msu e uma faixa PCM, em 30 frames de execução.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "Validar cartucho e patch do acervo e diagnosticar pacotes MSU-1. Implementar seleção reversível de versão e seguir controles e expansões do SNES.",
+  "activeWorkstreams": [],
+  "updatedAt": "2026-12-20",
+  "notes": "A detecção superficial de arquivos está separada da compatibilidade do cartucho e da reprodução observada."
+}

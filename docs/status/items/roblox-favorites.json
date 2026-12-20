@@ -1,0 +1,269 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "id": "SZ-ROBLOX-FAVORITES",
+  "title": "Favoritos de experiências Roblox no Launcher",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "scopePaths": [
+    "src/steamzero/adapters/roblox_favorites.py",
+    "src/steamzero/adapters/launcher_ui.py",
+    "src/steamzero/launcher/app.py",
+    "src/steamzero/ui/qml/launcher/LauncherMain.qml",
+    "src/steamzero/ui/qml/launcher/LauncherRoblox.qml",
+    "src/steamzero/ui/qml/Emulation.qml",
+    "src/steamzero/ui/qml/Main.qml",
+    "src/steamzero/adapters/desktop_dashboard.py",
+    "src/steamzero/adapters/desktop_ui.py",
+    "src/steamzero/adapters/desktop_contracts.py",
+    "tests/qml/check_emulation.qml",
+    "tests/unit/test_desktop_contracts.py",
+    "tests/integration/test_roblox_favorites.py",
+    "tests/qml/launcher/check_launcher_roblox.qml",
+    "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/01-sober-boas-vindas.png"
+  ],
+  "dependsOn": [
+    "SZ-LIBRARY-CANONICAL"
+  ],
+  "knownGaps": [
+    "GAP-ROBLOX-DIRECT-LAUNCH-HOST"
+  ],
+  "acceptanceCriteria": [
+    "Salvar e remover links públicos de experiências como favoritos na coleção canônica do Launcher.",
+    "Oferecer Abrir página mesmo sem cliente e uma tentativa no Sober Flatpak quando houver uma instalação detectada.",
+    "Comprovar no cliente existente que o link abre a experiência correta sem seletor, antes de apresentar Abre direto."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/integration/test_roblox_favorites.py tests/unit/test_desktop_contracts.py — 49 aprovados. Qt offscreen com check_emulation.qml, check_launcher_roblox.qml. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "19/12/2026, runner isolado sobre 0e914255. Revalidação do compartilhamento de launcher_ui.py com a galeria. 50 aprovações em test_roblox_favorites, test_desktop_contracts e check_launcher_roblox.qml. Abertura no Sober e retorno reais permanecem sem nova prova.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "Runner isolado, 8 testes aprovados. Grava a página pública de Adopt Me! (https://www.roblox.com/games/920587237/Adopt-Me) na coleção canônica, preserva outros favoritos, recusa links privados e verifica despacho web/cliente com processo substituído.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/qml/launcher/check_launcher_roblox.qml",
+      "command": "Qt offscreen verifica Abrir página e a ausência do botão de tentativa quando o cliente não está disponível.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "10 testes focados. Fixture deteta Sober no escopo system sem xdg-open, encaminha o link canônico como argumento ao Flatpak e verifica o fallback e a superfície Qt. A consulta local encontrou o Sober ausente nos dois escopos.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "11 testes focados de favoritos Roblox e sobreposição de sessão Qt passaram após a integração da sessão Bedrock no Launcher compartilhado. Entrada real no Sober continua pendente.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "18 testes focados de favoritos e QML. Página pública, URL games/start só com placeId e URI roblox://placeId convergem no mesmo favorito e tentativa de cliente. ExperienceDetails com stamp é normalizado para a página oficial. A fixture recusa tentativas com dados privados, números duplicados e timestamp inválido, e confirma fallback web quando a criação do processo Sober falha.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "18 testes da ponte de favoritos e da cena Qt offscreen passaram após a alteração de inicialização Minecraft no entry point compartilhado do Launcher.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "20 testes do adaptador e da cena Qt offscreen. Um processo descartável recebe a URI real como argumento e apresenta saída imediata aceita ou rejeitada. A saída rejeitada e o desaparecimento do cliente encaminham à página pública. O Qt mantém Abrir página disponível após o cliente aceitar o pedido e reserva o texto de confirmação para a tentativa.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "20 testes focados de favoritos e cena Qt offscreen. A sonda rejeita um ref de usuário incompleto e usa a instalação válida de sistema com a arquitetura e branch retornadas por flatpak info. O teste verifica o destino numérico, o despacho e o fallback.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "25 testes focados de favoritos e cena Qt. O Launcher salva links públicos de campanha /join e ExperienceAffiliate e repassa o destino oficial à ação de navegador. Testes rejeitam convites privados, parâmetros privados no /join e separador de caminho codificado. Uma consulta web pública mostrou a rota /join redirecionar para código de campanha, sem placeId na URI final.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "25 testes de integração e um harness Qt offscreen. A entrega ao Sober não promove o favorito. A confirmação observada fica vinculada ao favorito e ao deployment Flatpak. Recusa do cliente, remoção do favorito, resposta negativa e versão diferente desativam a indicação no cenário aplicável.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "Duas URLs ExperienceDetails publicadas por criadores retornaram HTTP 302 de www.roblox.com. Os parâmetros af_dp e deep_link_value das duas respostas contêm a mesma URI de aplicativo que o adaptador gera. Sober ausente nos escopos de usuário e sistema.",
+      "result": "recorded"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "27 testes de favoritos e seis verificações Qt offscreen do Roblox e do Minecraft. Uma confirmação positiva é recusada sem cliente em execução, diante de outro processo com a mesma versão ou após troca da instância durante a tentativa. O cenário frio permite registro posterior do processo lançado, e o cenário de cliente aberto valida a mesma instância. Abrir página permaneceu disponível. A entrada na experiência foi simulada.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "src/steamzero/adapters/roblox_favorites.py",
+      "command": "Com o gerenciador da sessão responsivo, a sonda de três segundos do runtime KDE Platform 6.10 publicou um ID de instância numérico e o PID do processo iniciado. O Sober estava ausente, portanto a sonda comprovou as colunas do Flatpak e o vínculo do PID.",
+      "result": "recorded"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "26 testes de integração passaram, incluindo envio da URI pública de compartilhamento ao cliente simulado, fallback por página e confirmação associada ao favorito e deployment. O harness Qt offscreen verificou a interface de tentativa, confirmação e fallback.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "27 testes dos favoritos e da cena Qt offscreen passaram após a mudança compartilhada no Launcher. O cliente Roblox permanece simulado.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "27 verificações de favoritos e interface offscreen. Pedido enviado a uma versão do Sober sem confirmação derruba Abre direto imediatamente. Recusa de uma confirmação antiga também retira o rótulo do diálogo aberto. As verificações usam cliente simulado.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "src/steamzero/adapters/roblox_favorites.py",
+      "command": "No Deck, o Flathub informou Sober com download de 15,1 MB e dependência org.gnome.Platform 51. A dependência ausente tinha download de 435,0 MB. A consulta leu metadados do remoto; cliente e runtime não foram instalados.",
+      "result": "recorded"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/qml/launcher/check_launcher_roblox.qml",
+      "command": "27 verificações de favoritos Roblox e Qt offscreen. O painel reaberto mostra o nome do mesmo favorito e reaproveita a tentativa enquanto a ponte está ativa. O backend deixa de expor a tentativa após confirmação, abertura pelo navegador ou mudança de deployment. A prova usa um cliente simulado.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "28 verificações de favoritos e Qt. Processos descartáveis confirmaram que a entrega ao cliente conserva o URI, que a rejeição inicial usa somente a URL oficial no abridor do navegador e que o código de saída não zero do abridor causa erro tanto após fallback quanto em Abrir página. O metadata Flathub indica que o comando padrão do Sober é sober. O aplicativo permanece ausente no Deck.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "28 verificações de favoritos Roblox e Qt offscreen. Uma nova instância da ponte recupera a tentativa anterior do estado privado e permite registrar a observação. A tentativa vence em 30 minutos, é substituída por uma nova abertura e exige o mesmo favorito e deployment. Dois lançadores concorrem pelo mesmo lock. O cliente do jogo foi simulado.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/qml/launcher/check_launcher_roblox.qml",
+      "command": "Os testes de favoritos Roblox e a cena Qt passaram no lote de 100 verificações após a atualização do modelo de painéis Minecraft no Launcher compartilhado. O teste em Sober real permanece pendente.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "28 verificações de favoritos e Qt offscreen. O comando seleciona o commit observado. Uma instância de outro commit, presente antes ou surgida durante a abertura, impede solicitar confirmação de entrada direta. A tentativa ainda pode ser enviada ao Sober, e o fallback web continua disponível. A troca de versão e a entrega foram simuladas.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "src/steamzero/adapters/roblox_favorites.py",
+      "command": "Flatpak 1.18.4 no Deck expôs --commit e aceitou a consulta ps com colunas de aplicativo, arquitetura, branch e commit completo. Sober ausente. Uma sonda inerte de sandbox em aplicativo instalado atingiu o limite de espera antes de iniciar, também sem fixar commit. A prova de execução continua pendente.",
+      "result": "recorded"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "src/steamzero/adapters/roblox_favorites.py",
+      "command": "Deck em 08/12/2026, Flatpak 1.18.4. A listagem respondeu. Uma sonda inerte do runtime KDE 6.10 não entregou o identificador da instância em quatro segundos e flatpak ps permaneceu vazio. O processo próprio foi encerrado. O portal de documentos respondeu a Ping, enquanto SystemState do gerenciador de usuário excedeu o tempo de resposta. Ambos os processos systemd estavam em espera ininterruptível nas leituras. A causa interna da espera permanece indeterminada.",
+      "result": "recorded"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/qml/launcher/check_launcher_roblox.qml",
+      "command": "28 testes de favoritos e Qt offscreen. Se o Sober deixar de estar disponível depois que o painel abriu, o fallback abre a página pública e atualiza a disponibilidade de todos os favoritos na mesma resposta. Quando o cliente permanece instalado após uma recusa, a tentativa continua disponível. A consulta Flatpak no Deck confirmou ausência do Sober nos escopos de usuário e sistema.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "src/steamzero/adapters/roblox_favorites.py",
+      "command": "No Deck, Flatpak 1.18.4 publicou o ID da instância e concluiu a sonda inerte sem rede no KDE 6.10. Um aplicativo já instalado também publicou o ID e executou o comando de sonda com a implantação atual e com commit explícito, em 0,30 s e 0,27 s. O gerenciador de usuário respondeu em estado degradado. Prism, Bedrock e Sober continuam ausentes.",
+      "result": "recorded"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "src/steamzero/adapters/roblox_favorites.py",
+      "command": "Deck, rede autorizada e Fôlego com 1400 MiB de RAM e 4096 MiB de disco. Flatpak privado de QA instalou org.vinegarhq.Sober no commit 1a6c532f7b03b14e15e97fae97d728fd4fc6f2e307860c671f6390d724696b52 com GNOME Platform 51 e extensões. Uma sonda sem rede encontrou /app/bin/sober executável no sandbox. O adaptador real identificou o commit e preparou a URI do favorito de teste com o processo de abertura substituído. Abre direto permaneceu desativado. Nenhuma sessão Roblox aberta.",
+      "result": "recorded"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "28 testes no runner isolado. A fixture que reproduz a listagem abreviada do Flatpak 1.18.4 exige o commit completo do arquivo info da mesma instância. Ausência do arquivo, mesmo prefixo com sufixo distinto e ID divergente impedem a associação.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/01-sober-boas-vindas.png",
+      "command": "Deck, Flatpak 1.18.4 e Sober s0129-22294, Flatpak privado de QA com KWin virtual/XWayland. Um favorito por placeId atravessou o adaptador sem substituir o subprocesso e abriu a tela de boas-vindas e termos. Sem rede, o Sober saiu por falta do manifesto remoto. Na rede autorizada, a listagem real abreviou o commit mesmo com :full. Após corrigir a leitura do arquivo info, o Launcher reconheceu a instância correta em 3,43 s e recuperou a tentativa em uma nova instância do adaptador. O indicador Abre direto continuou desligado. Nenhum aceite, login ou entrada no Roblox.",
+      "result": "recorded"
+    },
+    {
+      "kind": "hardware",
+      "reference": "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/README.md",
+      "command": "Deck, Flatpak 1.18.4, dois commits assinados do Sober em instalação privada com KWin/XWayland. A atualização conservou o processo anterior e invalidou a tentativa de abertura. Enquanto esse processo ficou aberto, o pedido usou o commit novo, sem oferecer confirmação. Após seu encerramento, o novo commit abriu e registrou uma tentativa que pôde ser recuperada. Ambas as aberturas chegaram aos termos, sem login, aceite ou entrada na experiência.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_roblox_favorites.py",
+      "command": "31 testes de favoritos. URLs de jogos em português e com idioma regional convergem para o mesmo ID usado na página canônica e no URI do cliente. Uma URL localizada com parâmetro de servidor privado continua rejeitada.",
+      "result": "passed"
+    },
+    {
+      "kind": "hardware",
+      "reference": "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/README.md",
+      "command": "Deck e navegador Brave com perfil privado na rede home. O xdg-open recebeu o destino canônico do favorito copiado em português, e o navegador chegou à experiência 920587237. A página ExperienceDetails redirecionou para login. No Flatpak 1.18.4 do Sober, ExperienceDetails abriu a tela de termos e preservou a tentativa sem indicar entrada direta.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/qml/launcher/check_launcher_roblox.qml",
+      "command": "Runner isolado, 32 testes. A sessão correspondente habilita a confirmação enquanto ativa. A abertura pendente é recuperada ao reabrir o Launcher, atualiza durante a espera, perde a habilitação se a sessão sair e continua oferecendo Abrir página.",
+      "result": "passed"
+    },
+    {
+      "kind": "hardware",
+      "reference": "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/README.md",
+      "command": "Steam Deck, Flatpak privado e KWin virtual sem rede. Confirmou abertura solicitada, indisponibilidade inicial, habilitação quando a instância correspondente apareceu e indisponibilidade após encerrá-la. Offline, o cliente exibiu uma janela de erro. Nenhuma entrada em experiência confirmada.",
+      "result": "partial"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_desktop_contracts.py",
+      "command": "A Central publica consulta, salvamento, remoção, página, cliente e confirmação de abertura do Roblox na tela de emuladores. 18 testes de contrato passaram. O harness Qt offscreen confirma Roblox no seletor de plataforma da Emulação, separado do catálogo técnico.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "Após o responsável aceitar os termos do Sober e preparar uma sessão de teste autorizada, verificar no Launcher a entrada real de um favorito com ID de lugar e de outro com link ExperienceDetails. Registrar a versão e se cada tentativa entra na experiência certa sem passar pelo seletor. Repetir Abrir página para ExperienceDetails com autenticação autorizada, após o redirecionamento público ao login. Quando houver entrada direta, reabrir o Launcher para recuperar a tentativa antes de confirmar e verificar a persistência por favorito. A invalidade da tentativa anterior após atualização com o processo antigo aberto foi confirmada até a tela de termos. Repetir após a entrada real na experiência. Repetir a confirmação com a versão instalada em execução. Confirmar com o Sober fechado e com ele já aberto. Interromper a sessão entre o pedido e a confirmação para validar a recusa.",
+  "activeWorkstreams": [],
+  "updatedAt": "2026-12-20",
+  "notes": "Sober ausente nos escopos usuário e sistema do Deck. Links públicos por lugar são encaminhados ao Sober Flatpak detectado no escopo correto. Links de compartilhamento usam a página oficial. A operação não exige alterar a associação geral do desktop. A tentativa de abrir uma experiência numérica encaminha para o navegador se o sistema recusar iniciar o processo do cliente. O texto do Launcher diferencia o fallback de um pedido enviado ao cliente. O nome Abre direto depende de confirmação do jogo real. O Launcher observa a saída inicial do processo por até 500 ms. Se a abertura for recusada nesse intervalo ou o cliente ficar indisponível entre a listagem e a abertura, usa a página pública quando houver navegador. O início do processo ainda significa pedido enviado. A instalação Sober continua ausente em ambos os escopos verificados. A abertura usa a arquitetura e a branch do ref detectado, junto com o escopo de instalação. O Flatpak 1.18.4 deste Deck recebeu o comando completo e informou ausência do ref Sober. As consultas por usuário e sistema também indicaram ausência do aplicativo. Links públicos de campanha do Creator Hub em /join e ExperienceAffiliate preservam o endereço da campanha. O navegador recebe o link quando solicitado e o Launcher não o converte em destino numérico. A entrada direta pelo cliente segue sem prova. Quando o Sober recebe uma tentativa e o launcher identifica o deployment, o jogador pode registrar se entrou na experiência certa sem passar pelo seletor. A confirmação fica salva no estado privado do usuário para aquele favorito e escopo, arquitetura, branch e commit Flatpak. A alternativa Abrir página continua disponível. Os testes usam um cliente simulado. A entrada em jogo no Sober real continua pendente. Favoritos ExperienceDetails já salvos podem tentar o cliente pela URI do aplicativo publicada no redirecionamento do Roblox. A página pública permanece disponível. O rótulo Abre direto segue condicionado à confirmação em jogo.",
+  "scopeDigest": "774d35677bda42a2833b3b30e9ee871c398785fbd99e41c118f343bad33935c9"
+}

@@ -13,7 +13,7 @@
     "src/steamzero/adapters/emulation.py",
     "tests/integration/test_emulation_platform_scope.py"
   ],
-  "scopeDigest": "7eb35d0f9c67f5963d7f0cd29fdc5a285c45b89b29f624ff407b6fa02f8a746e",
+  "scopeDigest": "1564df5d3df9f567d36b86c7403cacd327cfa108b7fac23d97f4b2a27acc5c34",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL"
   ],
@@ -29,6 +29,18 @@
     "Uma biblioteca mista mantém os arquivos de outras plataformas intactos e fora do fluxo do Switch."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_desktop_ui_bridge.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/integration/test_desktop_ui_bridge.py tests/integration/test_emulation_platform_scope.py tests/unit/test_emulation_controller.py — 206 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_emulation_platform_scope.py",
+      "command": "2026-12-19, fonte sobre 0e914255. Revalidação em lotes focados aprovados, com estado XDG preservado. Seleção aplicável em .venv/bin/python tools/run_tests_isolated.py tests/integration/test_emulation_platform_scope.py tests/integration/test_emulation_storage.py tests/integration/test_preservation_controller.py -q --tb=short Após a restrição de tipo no ramo de controles de Mega Drive em emulation.py, nova validação com 7 casos de portas e FDS, 83 de plataforma e armazenamento e 194 de mídia e rede.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_emulation_platform_scope.py",
@@ -86,6 +98,6 @@
   ],
   "nextAction": "Validar a experiência na release instalada; a execução física do jogo e a correção QML dos cards Keys/Firmware continuam nas frentes proprietárias.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-10-19",
+  "updatedAt": "2026-12-20",
   "notes": "A área de emulação do Switch recebia a lista mista retornada pelo cache canônico. Isso fazia Saves e mídia apresentarem jogos de NES/PSP e o botão Atualizar todas varrer o acervo inteiro. A correção mantém Gestão geral/editorial separadas e restringe a área operacional ao contexto da plataforma. Correcao em 2026-09-03: `test_global_media_job_processes_only_switch_games` construia o controlador SEM `secret_store`, caindo no `SecretServiceStore` real, que shela para o `secret-tool` do host. Passava em toda maquina com chaveiro e reprovava no CI nas tres versoes de Python — o job de midia constroi os providers a partir do cofre, a chamada estourava e o job terminava `rolled-back` em vez de `completed`. Reproduzido localmente removendo `secret-tool` do PATH. Conferido que os outros 7 arquivos de teste sem `secret_store` nao alcancam esse caminho (38 passed na mesma condicao)."
 }

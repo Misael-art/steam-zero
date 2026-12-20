@@ -15,13 +15,13 @@ host, que vive nos relatórios de certificação.
 
 | dimensão | valor |
 |---|---|
-| adapters declarados | 36 |
-| adapters instaláveis pelo lifecycle | 36 de 36 |
+| adapters declarados | 38 |
+| adapters instaláveis pelo lifecycle | 38 de 38 |
 | plataformas declaradas | 64 |
 | plataformas com bloqueio | 24 de 64 |
 | cores libretro exigidos | 41 |
 | cores libretro com instalador | 17 |
-| ações de UI publicadas | 171 |
+| ações de UI publicadas | 185 |
 | ações declaradas indisponíveis | 6 |
 
 ## Adapters e roteamento de lifecycle
@@ -56,6 +56,8 @@ Capacidade declarada no manifesto não implica execução verificada: a coluna
 | libretro-stella | core | archive | não | libretro | sim | 7 | — |
 | libretro-vice-x64 | core | archive | não | libretro | sim | 7 | — |
 | melonds | emulator | flatpak | não | flatpak | sim | 10 | — |
+| minecraft-bedrock | frontend | flatpak | não | flatpak | sim | 7 | — |
+| minecraft-java | frontend | flatpak | não | flatpak | sim | 7 | — |
 | pcsx2 | emulator | flatpak | não | flatpak | sim | 10 | — |
 | ppsspp | emulator | flatpak | não | flatpak | sim | 10 | — |
 | retroarch | emulator | flatpak | não | flatpak | sim | 10 | — |

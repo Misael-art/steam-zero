@@ -21,7 +21,7 @@
     "tests/unit/test_doctor.py",
     "tests/unit/test_service_core.py"
   ],
-  "scopeDigest": "0618d2c2ad1fa9bd66da645e297ddfe3ce9c0988c79f069a334a9643009358b5",
+  "scopeDigest": "bd55dedf19029f80d9672ea7cc871e0cb5accf0de04ab63505eb66b2c30a53b0",
   "dependsOn": [
     "SZ-TEST-STATE-ISOLATION"
   ],
@@ -34,6 +34,12 @@
     "A operação real só é declarada limpa após um ciclo autorizado de recovery no host."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_jobs.py",
+      "command": "38 testes de jobs e do serviço de componentes. O gerenciador preserva os estados terminais e registra a causa da interrupção para os jobs de instalação Flatpak de Minecraft selecionados pelo serviço. A nova tentativa é coordenada pela Jornada após verificar o cliente.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_jobs.py",
@@ -51,12 +57,24 @@
       "reference": "docs/09-operations/evidence/2026-09-22-system-diagnostics-guidance/README.md",
       "command": "/usr/local/bin/steamzero doctor --json (release ativa 2.0.0rc1-13c933c30ace)",
       "result": "partial"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_jobs.py",
+      "command": "306 testes da Jornada, ciclo de componentes, jobs, serviço e Doctor. Um job interrompido durante failed ou rolling-back retoma a reversão e alcança estado terminal. Um journal interrompido e ilegível é preservado e termina como rollback-failed. Um estado interrupted com commit confirmado converge para completed. Nenhum teste executou recovery do host.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_jobs.py",
+      "command": "28 testes do JobManager e 32 em conjunto de jobs de componentes, sua apresentação e Doctor passaram no runner isolado. A retomada dos estados failed e rolling-back respeita o rollback já confirmado pelo executor.",
+      "result": "passed"
     }
   ],
   "nextAction": "HARD-EXTERNAL-SUBITEM: rechecagem read-only observou staleJobs=0, mas nenhum ciclo governado de recovery/convergência é atribuível a esta sessão; preservar degraded e não executar restart ou cleanup no host.",
   "activeWorkstreams": [
     "WS-2026-09-JOB-RECOVERY-G25"
   ],
-  "updatedAt": "2026-09-21",
+  "updatedAt": "2026-12-08",
   "notes": "O software de G25 está integrado e verificado em ambiente isolado. A rechecagem somente leitura de 2026-09-22 observou staleJobs=0, pendingOperations=0 e nenhum órfão; como nenhum restart/convergência governado foi executado ou atribuído a esta sessão, a operação não é promovida e o host permanece fora da prova física completa. Nenhum arquivo ou serviço do host foi alterado."
 }

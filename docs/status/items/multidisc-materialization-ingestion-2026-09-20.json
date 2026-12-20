@@ -15,7 +15,7 @@
     "tests/unit/test_multidisc_materializer.py",
     "docs/09-operations/evidence/2026-09-20-multidisc-materialization-ingestion"
   ],
-  "scopeDigest": "189c8f6b31f5ab60e3340b909a3e043246a7bb2bdc361cf8730f2ba32b56b894",
+  "scopeDigest": "7d3e45667cd7e3733f2f0e3dd6c3f9fca9fefd440553a95e58e24a5f3f991b21",
   "dependsOn": [
     "SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION",
     "SZ-LIBRARY-CANONICAL"
@@ -34,6 +34,18 @@
     "RAR/7z são classificados com backend explícito; sem backend seguro disponível o estado é acionável e não é promovido a jogo lançável."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_runtime_remediation.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_runtime_remediation.py tests/unit/test_multidisc_materializer.py — 35 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_multidisc_materializer.py",
+      "command": "2026-12-19, fonte sobre 0e914255. Revalidação em lotes focados aprovados, com estado XDG preservado. Seleção aplicável em .venv/bin/python tools/run_tests_isolated.py tests/unit/test_multidisc_materializer.py tests/unit/test_emulation_runtime_remediation.py -q --tb=short Após a restrição de tipo no ramo de controles de Mega Drive em emulation.py, nova validação com 7 casos de portas e FDS, 83 de plataforma e armazenamento e 194 de mídia e rede.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_multidisc_materializer.py",
@@ -87,6 +99,6 @@
     "WS-2026-09-MULTIDISC-MATERIALIZATION-INGESTION"
   ],
   "nextAction": "Promover uma release governada e executar a prova física de materialização, lançamento M3U e retorno; exercitar também archive.materialize para PS4/PS5; manter X68000 em contrato pendente.",
-  "updatedAt": "2026-10-19",
+  "updatedAt": "2026-12-20",
   "notes": "A playlist Amiga observada no host é preservada como evidência externa desta frente; não será sobrescrita nem usada para alegar gameplay da release ativa. A integração atual expõe archives extract-only como archive-needs-extraction, oferece o job assíncrono archive.materialize com staging/rollback e faz refresh do catálogo após publicação atômica. A suíte integral da integração excedeu o timeout operacional de cinco minutos; os testes focados passaram."
 }

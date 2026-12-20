@@ -16,7 +16,7 @@
     "tests/qml/check_main_handheld_sections.qml",
     "docs/09-operations/evidence/2026-09-22-system-diagnostics-guidance/README.md"
   ],
-  "scopeDigest": "513d24f09db94a84f0731f27ce71691273ae283d8f30277d261c2edf52a9343f",
+  "scopeDigest": "08cdff059ff0342a6168187ed2db6f6bd88be9cb6555ba36feb1f40f3a9250b8",
   "dependsOn": [],
   "knownGaps": [
     "GAP-EMULATION-PHYSICAL-LAUNCH"
@@ -28,6 +28,18 @@
     "O contrato continua read-only e permanece compatível com consumidores que usam apenas name, status e message."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_doctor.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_doctor.py — 18 aprovados. Qt offscreen com check_main_handheld_sections.qml. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_doctor.py",
+      "command": "Runner isolado 19/12/2026 em fonte sobre 0e914255. 19 aprovações em test_doctor.py e no check_main_handheld_sections.qml pelo harness offscreen, sem atualizar evidência instalada.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_doctor.py",
@@ -85,6 +97,6 @@
   ],
   "nextAction": "HARD-EXTERNAL-SUBITEM: repetir a jornada na release instalada com um estado de atenção e confirmar foco/ação pelo operador; não executar recovery no host sem autorização.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-10-09",
+  "updatedAt": "2026-12-20",
   "notes": "O Doctor publica guidance estruturado sem caminhos pessoais nos checks, e a tela Sistema renderiza observado, impacto, orientação e ações allowlisted. Ações de tarefas e exportação apenas abrem rotas já publicadas; nenhum recovery é executado automaticamente. A prova física na release instalada continua externa.\n\n2026-10-20: scopeDigest renovado por mudança alheia a este item (commit 7ab1b76e, lote R0/R1): Emulation.qml/Main.qml/SteamComboBox.qml corrigem viewport, legibilidade do seletor, contraste sobre ciano e subtítulo do cabeçalho compacto achados no aceite instalado em 1280×800. Revalidação de escopo, não carimbo; nenhum eixo deste item promovido nem evidência reexecutada."
 }

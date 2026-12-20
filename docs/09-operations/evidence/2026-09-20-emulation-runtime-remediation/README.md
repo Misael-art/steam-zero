@@ -40,3 +40,25 @@ SOFT-COORDINATION/ação do operador, não como parada da frente.
 - Ruff check/format nos arquivos alterados: passed.
 
 Fonte oficial para o firmware do PS3: <https://www.playstation.com/pt-br/support/hardware/ps3/system-software/>.
+
+## 2026-12-02 — Reaproveitamento de emuladores do host
+
+Em **Emulação**, o inventário distingue gerenciados, externos com rota de
+abertura, externos sem integração, origens ambíguas, ausentes e sondagens
+indisponíveis. O Launcher consulta a mesma origem antes de lançar um jogo.
+O Flatpak do usuário tem precedência sobre o Flatpak do sistema quando os dois
+estão disponíveis. A aplicação revalida o plano antes de instalar, atualizar,
+reparar ou desinstalar um componente que surgiu externamente.
+
+No host de desenvolvimento foram observados dez Flatpaks do usuário e o
+AppImage existente do DuckStation com rota de reaproveitamento. Eden,
+shadPS4 e Vita3K ficaram como externos sem integração. O AppImage só é
+selecionado por nome declarado, assinatura, permissão e caminho direto.
+O atalho de desenvolvimento repassa o XDG original ao DuckStation. Os
+runtimes externos não recebem a projeção automática de BIOS nem as melhorias
+gerenciadas do SteamZero. O RetroArch conserva a configuração por sessão para
+controles, saves e bezel.
+
+A inspeção usou os arquivos presentes e não executou instaladores. O
+lançamento do DuckStation foi provado com captura de argv em teste isolado.
+A execução gráfica do binário e o teste físico continuam no aceite final.

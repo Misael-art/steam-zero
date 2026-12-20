@@ -463,6 +463,26 @@ Depois de inserir a camada, abra a configuração no inspetor para revisar
 o vínculo. A camada continua disponível para ajuste de posição, tamanho
 e tratamento. O vínculo ao jogo usa os papéis publicados pelo catálogo.
 
+## Abrir o SteamZero com uma Jornada do Studio
+
+Na Central, **Temas** abre o **Studio de temas** em **Cenas e projetos**.
+Use **Projetos** para reabrir uma cena e **Jornadas** para editar os menus
+e as etapas. **Editar aparência** dá acesso aos ajustes de cores,
+tipografia, mídia e demais propriedades do pacote.
+
+Salve a Jornada e escolha **Ativar no Launcher**. A Central passa a abrir
+esse projeto pelo botão **Launcher**. Para começar diretamente no tema pelo
+atalho de desenvolvimento ou pelo comando `steamzero desktop open`, marque
+**Abrir SteamZero nesta Jornada**. Desmarque para voltar a iniciar na Central
+e manter o mesmo tema disponível pelo botão.
+
+Em tela cheia, **Voltar à Central** ou **F3** retorna à Central. Enquanto um
+jogo estiver ativo, encerre a sessão pelo painel **F1** para voltar primeiro
+ao tema. O comando `steamzero desktop ui` sempre abre diretamente a Central.
+
+O Launcher lê a biblioteca indexada no mesmo perfil da Central. Se faltar
+o índice, abra **Emulação**, use **Varrer** e reabra o Launcher ao concluir.
+
 ## Apresentação dos controles
 
 No Launcher, pressione **F2** para ver os dispositivos conectados e
@@ -562,3 +582,64 @@ nativa aceita enquadramento, recorte, transformação e opacidade. Vídeo,
 texto, máscaras, filtros e animação continuam disponíveis nas cenas do
 Launcher. A composição física e o alinhamento com a janela do jogo
 permanecem sujeitos à prova em hardware.
+
+## Menu durante o jogo
+
+Em **Temas → Jornadas → Etapas do emulador → Menu durante o jogo**,
+escolha a apresentação horizontal, vertical, em lista ou em cartões. A
+seleção e a ordem das ações são salvas na Jornada. Marque **Ocultar opções
+indisponíveis** para exibir somente ações que a sessão oferece naquele
+momento. A configuração do menu pode ser salva sem associar uma cena.
+
+Para desenhar os próprios botões, associe uma cena à etapa e ligue as
+camadas às ações em **Evento da camada → Sessão**. Ative **Usar botões da
+cena** na etapa. O jogador pode abrir as opções padrão da sessão pela
+própria sobreposição. Os botões da cena passam pelo mesmo verificador de
+capacidades, identificação de sessão e confirmação de saída do Launcher.
+
+F1 ou a tecla Menu alternam a sobreposição quando o Launcher tem foco.
+Um atalho do compositor ou um perfil de controle que execute
+`steamzero-launcher --session-menu` também pode solicitar a alternância
+com o emulador em execução. A abertura do menu preserva a execução do
+jogo. A ação **Pausar** suspende a sessão. **Voltar ao jogo**, Esc e o
+atalho de menu retomam uma sessão pausada antes de fechar a sobreposição.
+Se houver uma cena só para o menu, ela também é usada durante a pausa.
+Uma aparência explicitamente configurada na etapa **Pausa** prevalece.
+A ativação da janela com um jogo em primeiro plano depende do compositor.
+
+**Controles** abre a gestão dos dispositivos. **Compartilhar tela** abre
+a página Transmissão para selecionar o destino e autorizar a captura.
+**Iniciar ou encerrar gravação** alterna a captura no RetroArch Flatpak
+quando a variante que abriu o jogo publica suporte a FFmpeg. Os arquivos
+ficam no diretório de dados do SteamZero em `recordings/<sessão>/`. O
+Launcher informa o envio do comando. O estado da gravação é observado
+pelo indicador do emulador.
+
+## Revisar a experiência do Launcher no Studio
+
+Em **Temas → Jornadas → Etapas**, use **Prévia da tela inicial** para
+conferir o menu ou a transição definidos como entrada da Jornada. A
+prévia de cena tem a opção **Ouvir áudio da prévia**.
+
+No seletor **Etapa da experiência**, escolha o fade de entrada, o
+carregamento, o menu durante o jogo, a pausa, os saves, o bezel ou o fade
+de saída. **Usar cena** associa a cena salva à etapa. **Editar cena
+vinculada** abre o projeto e a cena correspondentes no canvas, com a
+proteção normal de rascunho ao trocar de projeto. Salve a cena para
+atualizar a revisão usada na prévia e pelo Launcher.
+
+**Prévia da etapa** usa dados de exemplo e a composição salva. O menu
+usa os mesmos componentes e a ordem das ações do Launcher. No
+carregamento, experimente uma barra indeterminada, em 50% ou concluída.
+Use a camada **Barra de carregamento**, a timeline, os vínculos de
+contexto e as camadas de áudio ou vídeo para compor a transição. O
+Launcher usa uma barra indeterminada quando a sessão não publica uma
+fração real. O fade de saída pode tocar após o encerramento de um jogo
+rápido, dentro do limite do tempo de apresentação.
+
+A prévia de bezel usa o PNG derivado da cena salva ou o recurso
+selecionado. Compare a tela em 16:10 ou 16:9 com um quadro de jogo
+de proporção 4:3, 3:2 ou 16:9. Essa composição ajuda a posicionar
+a arte antes do teste do viewport real. O bezel nativo permanece
+dependente do adapter e das capacidades do emulador. As camadas de
+áudio e vídeo do menu e dos saves acompanham a exibição de suas cenas.

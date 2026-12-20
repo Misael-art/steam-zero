@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "kind": "steamzero-experience-planning-catalog",
-  "updatedAt": "2026-10-16",
+  "updatedAt": "2026-12-20",
   "sourceCommit": "52131b87",
   "publicationPolicy": "Somente planejamento. Não carregar este catálogo como capability de runtime. Estados operacionais em docs/status/items e nos adapters observados.",
   "commonCapabilities": [
@@ -248,6 +248,31 @@
       "url": "https://github.com/moonlight-stream/moonlight-docs/wiki/Setup-Guide",
       "supports": "Papéis de host e cliente e configuração de conexão; não prova descoberta reversa de clientes pelo SteamZero.",
       "checkedAt": "2026-10-16"
+    },
+    "stella-libretro": {
+      "url": "https://docs.libretro.com/library/stella/",
+      "supports": "Opções de padrão de vídeo, sinal da TV, dispositivos por porta e suporte a save-state.",
+      "checkedAt": "2026-12-02"
+    },
+    "mesen-libretro": {
+      "url": "https://docs.libretro.com/library/mesen/",
+      "supports": "BIOS exigida pelo FDS, filtros de vídeo, região e controles do disco e da mira.",
+      "checkedAt": "2026-12-02"
+    },
+    "snes9x-libretro": {
+      "url": "https://docs.libretro.com/library/snes9x/",
+      "supports": "MSU-1, arquivos ao lado do cartucho e modos Super Nintendo/Super Famicom.",
+      "checkedAt": "2026-12-03"
+    },
+    "genesis-plus-gx": {
+      "url": "https://docs.libretro.com/library/genesis_plus_gx/",
+      "supports": "Tipos de controle, Team Player e 4-Way Play no núcleo Genesis Plus GX.",
+      "checkedAt": "2026-12-03"
+    },
+    "duckstation-bios": {
+      "url": "https://github.com/stenzek/duckstation/blob/master/src/core/bios.cpp",
+      "supports": "Resolução de BIOS e tratamento de região pelo DuckStation.",
+      "checkedAt": "2026-12-03"
     }
   },
   "platforms": [
@@ -308,11 +333,13 @@
         "mira e calibração em títulos compatíveis",
         "perfis de periféricos e paleta por jogo"
       ],
-      "sourceRefs": [],
-      "evidenceClass": "design-hypothesis",
+      "sourceRefs": [
+        "mesen-libretro"
+      ],
+      "evidenceClass": "upstream-reference-plus-design",
       "deliveryState": "not-validated",
       "publishAsAvailable": false,
-      "validationNext": "Confirmar variante de hardware, runtime e versão; provar a ação e consumo pelo tema no host; registrar limites por jogo."
+      "validationNext": "Validar cartuchos NES e Famicom, Zapper em jogo compatível e a BIOS existente do FDS. Provar inserção e troca de lado em disco real. Veja SZ-FAMICOM-DISK-EXPERIENCE."
     },
     {
       "platformId": "snes",
@@ -328,11 +355,13 @@
         "expansão MSU-1 como opção compatível e reversível",
         "mouse/multitap por título"
       ],
-      "sourceRefs": [],
-      "evidenceClass": "design-hypothesis",
+      "sourceRefs": [
+        "snes9x-libretro"
+      ],
+      "evidenceClass": "upstream-reference-plus-design",
       "deliveryState": "not-validated",
       "publishAsAvailable": false,
-      "validationNext": "Confirmar variante de hardware, runtime e versão; provar a ação e consumo pelo tema no host; registrar limites por jogo."
+      "validationNext": "Validar música MSU-1 em cartucho e patch compatíveis, depois Super Game Boy e perfis de controle."
     },
     {
       "platformId": "mega-drive",
@@ -348,11 +377,13 @@
         "apresentação por região e proporção",
         "perfis de áudio e melhorias compatíveis"
       ],
-      "sourceRefs": [],
-      "evidenceClass": "design-hypothesis",
+      "sourceRefs": [
+        "genesis-plus-gx"
+      ],
+      "evidenceClass": "upstream-reference-plus-design",
       "deliveryState": "not-validated",
       "publishAsAvailable": false,
-      "validationNext": "Confirmar variante de hardware, runtime e versão; provar a ação e consumo pelo tema no host; registrar limites por jogo."
+      "validationNext": "Validar os controles de três e seis botões e Team Player em jogo real; provar 4-Way Play separadamente."
     },
     {
       "platformId": "arcade",
@@ -388,11 +419,13 @@
         "memory cards por jogo ou coleção",
         "multitap e perfil de melhoria visual por título"
       ],
-      "sourceRefs": [],
-      "evidenceClass": "design-hypothesis",
+      "sourceRefs": [
+        "duckstation-bios"
+      ],
+      "evidenceClass": "upstream-reference-plus-design",
       "deliveryState": "not-validated",
       "publishAsAvailable": false,
-      "validationNext": "Confirmar variante de hardware, runtime e versão; provar a ação e consumo pelo tema no host; registrar limites por jogo."
+      "validationNext": "Verificar região e BIOS existente, executar conjunto M3U com troca de disco e preservar cartões de memória por jogo."
     },
     {
       "platformId": "geforce-now",
@@ -551,11 +584,13 @@
         "teclado/paddle quando aplicável",
         "rotação e link apenas nos sistemas compatíveis"
       ],
-      "sourceRefs": [],
-      "evidenceClass": "design-hypothesis",
+      "sourceRefs": [
+        "stella-libretro"
+      ],
+      "evidenceClass": "upstream-reference-plus-design",
       "deliveryState": "not-validated",
       "publishAsAvailable": false,
-      "validationNext": "Confirmar variante de hardware, runtime e versão; provar a ação e consumo pelo tema no host; registrar limites por jogo."
+      "validationNext": "Testar apresentação NTSC/PAL, controles Stella por cartucho, save/load, bezel e retorno no Deck. Homologar 5200, 7800, Lynx e Jaguar separadamente. Veja SZ-ATARI-2600-EXPERIENCE."
     },
     {
       "platformId": "neo-geo-pocket",

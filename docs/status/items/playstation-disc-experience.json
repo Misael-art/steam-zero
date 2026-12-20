@@ -1,0 +1,55 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "id": "SZ-PLAYSTATION-DISC-EXPERIENCE",
+  "title": "PlayStation: validação de listas de discos e trilhas",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "scopePaths": [
+    "src/steamzero/domain/playstation_discs.py",
+    "src/steamzero/adapters/emulation.py",
+    "tests/unit/test_emulation_controller.py"
+  ],
+  "scopeDigest": "4d2b169c862bb22639e1d9dcad191e585d19ff5d2ba295617787f393ccd81105",
+  "dependsOn": [
+    "SZ-EXPERIENCE-PLATFORM-CATALOG"
+  ],
+  "knownGaps": [
+    "GAP-PLAYSTATION-DUCKSTATION-BIOS",
+    "GAP-PLAYSTATION-DISC-RUNTIME",
+    "GAP-PLAYSTATION-MEMORY-CARDS"
+  ],
+  "acceptanceCriteria": [
+    "Validar referências CUE e M3U antes de abrir o emulador.",
+    "Recusar trilha ausente ou referência fora da biblioteca sem modificar o acervo.",
+    "Validar BIOS, seleção de disco, persistência e retorno em sessão real."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_controller.py — 168 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "Runner isolado verifica M3U com CUE, trilha de áudio removida e caminho que escapa da biblioteca.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/EXPERIENCIAS-POR-PLATAFORMA.md",
+      "command": "A M3U local existente teve suas referências verificadas em fonte; nenhum emulador foi iniciado para essa medição.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "Resolver BIOS existente do DuckStation sem cópias, provar troca de disco e gestão de cartões de memória. Seguir a fila nos itens independentes.",
+  "activeWorkstreams": [],
+  "updatedAt": "2026-12-20",
+  "notes": "O preflight roda antes do spawn e volta a verificar a estrutura quando arquivo dependente muda após a indexação."
+}

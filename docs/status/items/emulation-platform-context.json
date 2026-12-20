@@ -14,7 +14,7 @@
     "tests/unit/test_platform_composer.py",
     "tests/unit/test_workspace_composition.py"
   ],
-  "scopeDigest": "9a457a2a46d4c40bd04fab19ac0d7af34c7531bd8e1027a95ff65abde1ddedb6",
+  "scopeDigest": "c64459f072c9cd7f76f0b2db7b204780f4b796dda42f05e09b6b72b1b47478d1",
   "dependsOn": [
     "SZ-AGG-PLATFORM-MANIFESTS",
     "SZ-LIBRARY-CANONICAL"

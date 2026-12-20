@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "fbf7a9a862cd49e3d2b46d4f564c9c48f6cc6645fbb736d414003954e56cff13",
+  "scopeDigest": "40c684d9150921567da5d8680de0705dd9c0055d123794fe4cc3add0a5e30a91",
   "scopePaths": [
     "src/steamzero/domain/session_overlay.py",
     "tests/unit/test_session_overlay.py",
@@ -37,7 +37,11 @@
     "tests/unit/test_emulation_controller.py",
     "tests/unit/test_session_peripherals.py",
     "tests/qml/launcher/check_launcher_session_overlay_trigger.qml",
-    "docs/09-operations/evidence/2026-10-04-session-exit-wayland-bezel"
+    "docs/09-operations/evidence/2026-10-04-session-exit-wayland-bezel",
+    "src/steamzero/adapters/launcher_menu_trigger.py",
+    "src/steamzero/adapters/launcher_process.py",
+    "src/steamzero/domain/scene_surfaces.py",
+    "src/steamzero/schemas/scene-surfaces-v1.schema.json"
   ],
   "dependsOn": [
     "SZ-AURA-CONTRACTS",
@@ -57,6 +61,12 @@
     "Pause, OSD, save-state gallery e retorno seguro só são promovidos após adapter, integração e evidência física."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_launcher_app.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/integration/test_launcher_app.py tests/integration/test_launcher_session_composition.py tests/unit/test_emulation_controller.py tests/unit/test_session_control.py tests/unit/test_session_overlay.py tests/unit/test_session_overlay_adapter.py tests/unit/test_session_peripherals.py — 311 aprovados. Qt offscreen com check_launcher_session_osd.qml, check_launcher_session_overlay_trigger.qml. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
     {
       "kind": "hardware",
       "reference": "docs/09-operations/evidence/2026-09-13-aura-session-composition/README.md",
@@ -224,10 +234,40 @@
       "reference": "docs/09-operations/evidence/2026-11-05-retrofe-exit-locale/README.md",
       "command": "05/11/2026 lote 2 (92c79da5/8331fa87/a0d5f422): integral 7354passed/48skipped; cobertura 85,8737% >= 85,8721%; pt-BR/ruff/format/mypy/independence verdes. Fonte + Qt offscreen; sem promoção de eixos.",
       "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/qml/launcher/check_launcher_session_overlay_trigger.qml",
+      "command": "Qt 6.11.2 offscreen com runner isolado: abre e fecha OSD por tecla, ordena e navega ações e valida botões desenhados contra capacidades e pedidos pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "tests/integration/test_launcher_app.py",
+      "command": "Fonte: ROM Atari 2600 no RetroArch Flatpak já presente. A ponte recebeu o atalho duas vezes com sessão running, leu a apresentação horizontal e observou closed com retorno a Jogos. Sem compositor no teste, sem arquivo de vídeo confirmado.",
+      "result": "partial"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/WORKLOG.md",
+      "command": "Aeon Nox em fonte, 02/12/2026. ROMs locais em Atari 2600, NES, SNES, GBA e Sega Genesis com pausa e retomada confirmadas, save em disco, load registrado pelo RetroArch e retorno ao menu de origem. Deck jogador 1 antes, durante e depois. MKV H.264 confirmado em GBA. Prova headless, sem compositor e sem instalação.",
+      "result": "partial"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/qml/launcher/check_launcher_session_overlay_trigger.qml",
+      "command": "Qt 6.11.2 offscreen, em fonte: Voltar ao jogo exige retomada confirmada e preserva o menu se o backend recusar. Navegação, controles e menu padrão passaram juntamente com os testes de aparência e sessão.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/WORKLOG.md",
+      "command": "Capturas Qt a 1280×800 do componente de menu com o read model da sessão de GBA real, em execução e pausada. Acionamento e foco físico, moldura e transmissão ficam no aceite do compositor.",
+      "result": "partial"
     }
   ],
-  "nextAction": "Exit confirmado a partir de pausa continua validado somente por processo descartável. Depois da release candidata autorizada, executar a jornada real e o retorno; preservação de saves, captura e input físico continuam pendentes.",
+  "nextAction": "Reproduzir a recusa intermitente de save numerado do RetroArch. Provar retorno de foco, bezel, botão físico e transmissão no compositor. Instalação e boot no aceite final.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-11-05",
+  "updatedAt": "2026-12-20",
   "notes": "A10 da execução AURA. O contrato semântico continua impedindo que o tema invente pausa, volume ou saves. A release 2.0.0rc1-3acc2104dd5a adiciona prova física do OSD e da galeria de saves pelo Launcher instalado sobre jogo real; ações sem adapter permanecem visíveis e desabilitadas. Troca de disco segue dependente de um jogo multi-disc legítimo. Recuperacao26/10: fonte compartilhada inclui WIP R3; evidencia instalada/fisica anterior permanece historica e nao certifica os bytes atuais. Verificacao corrente de fonte/fixtures, sem nova promocao de hardware.\n\n2026-10-31: escopo compartilhado renovado pelo incremento nativo d9392bec. Integral oficial7181passed/48skipped/26warnings, cobertura com branches85,72395128552097%>=85,71972259810555%, guardas/hashes/perfil preservados. Provas de fonte/Qt e PCM virtual; sem revalidar instalação/hardware deste item, promover eixos ou fechar gaps. Histórico preservado.\n\n02/11/2026: reconciliação serial após testes focados contexto/Qt25, importador/renderer57 e tema/herança118 (rodada final111). Recibo studio-native-context.json separa fonte, CI e instalação. Integral inicial cancelada para corrigir integração UI identificada por revisão; sem aprovação parcial. Goldens preservados. Provas instaladas/físicas anteriores são históricas e não certificam esta candidata.\n02/11: Central primary/copy e duas regressões Launcher corrigidas;54 focados aprovados.131 testes de segurança/tema e127 Dashboard/bootstrap/Qt/renderer aprovados. Integral final pendente; sem alterar goldens.\n02/11 atualização corrente: r2 concluída7219/48/3 somente imagens antigas; três referências autorizadas/revisadas em1f6be082,22 focados verdes, r3 final em execução. Notas anteriores de espera de autorização/log403 descrevem etapas superadas; recibo atual distingue log histórico acessível via helper existente sem login de símbolo SSL ainda não observado. Nenhuma promoção instalada/física.\n02/11 resultado r3:7221pass/48skip/1falha documental, cobertura85,74876854203798% acima da base e171 guardas passam. Falha por atualização documental durante execução; resultado original preservado e correção restrita de status conforme AGENTS§6. Sem selo de integral verde nem novo aceite instalado.\n02/11/2026: lote serial de consumidores/recuperação validado por182 focados e integral7260passed/48skipped/22warnings/3310,94s; cobertura85,75618340013686%>=85,74876854203798%.3747 arquivos congelados e estado pessoal inalterados;172 casos críticos passam sem skips. Recibo studio-native-context.json explicita uma aresta incidental perdida em301módulos inalterados, sem regressão agregada. Eixos/aceites específicos anteriores preservados; pacote não editable deste delta ainda pendente."
 }

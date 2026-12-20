@@ -12,9 +12,17 @@
   "scopePaths": [
     "src/steamzero/adapters/emulation.py",
     "tests/unit/test_emulation_runtime_remediation.py",
-    "docs/09-operations/evidence/2026-09-20-emulation-runtime-remediation"
+    "docs/09-operations/evidence/2026-09-20-emulation-runtime-remediation",
+    "src/steamzero/adapters/host_emulators.py",
+    "src/steamzero/adapters/lifecycle.py",
+    "src/steamzero/adapters/flatpak.py",
+    "src/steamzero/domain/platform_composer.py",
+    "src/steamzero/schemas/emulation-workspace-v1.schema.json",
+    "src/steamzero/ui/qml/Emulation.qml",
+    "tests/unit/test_emulation_controller.py",
+    "tests/integration/test_component_lifecycle.py"
   ],
-  "scopeDigest": "f26b240fc77d49d32743a025014d048744b8d403134b049cbb512bdeae7f2d8b",
+  "scopeDigest": "91fc70c04fb44edca005e391230d032ffbb3884c4c1efa30b1b88bec1adba474",
   "dependsOn": [
     "SZ-EMULATION-REAL-DUMP-VALIDATION",
     "SZ-COMPONENT-LIFECYCLE",
@@ -30,9 +38,22 @@
     "RPCS3 recusa o lançamento antes do spawn quando PS3UPDAT.PUP não está validado e publica orientação de primeira execução acionável.",
     "O fluxo de firmware não baixa nem instala conteúdo proprietário sem confirmação explícita e mantém o importador local existente.",
     "A flag incompatível do PCSX2 fica registrada como handoff de coordenação, sem quebrar o teste pertencente ao catálogo de erros.",
-    "Save-state, load-state e troca de disco permanecem escopados aos adapters que os suportam; ausência de dump multidisco completo fica explícita."
+    "Save-state, load-state e troca de disco permanecem escopados aos adapters que os suportam; ausência de dump multidisco completo fica explícita.",
+    "Uma origem externa observada impede duplicação e recebe lançamento apenas com contrato de execução conhecido."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_component_lifecycle.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/integration/test_component_lifecycle.py tests/integration/test_keys_firmware.py tests/unit/test_emulation_controller.py tests/unit/test_emulation_runtime_remediation.py — 289 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_runtime_remediation.py",
+      "command": "19/12/2026, runner isolado de fonte em 0e914255 com alterações locais. 60 aprovados em test_emulation_runtime_remediation, test_keys_firmware, test_component_lifecycle e test_emulation_controller com -k \"emulation_runtime_remediation or keys_firmware or flatpak or external_duckstation or launch_reuses or runtime_prepare or ps3_firmware\".",
+      "result": "passed"
+    },
     {
       "kind": "diagnostic",
       "reference": "docs/09-operations/evidence/2026-09-19-real-dump-inventory/README.md",
@@ -86,12 +107,18 @@
       "reference": "docs/09-operations/evidence/2026-10-16-r0-r1-central/35-performance-status-reconciliation.json",
       "command": "Reconciliação de escopo R0/R1: sondagem de instalação compartilhada somente na composição/thread; oito testes novos e 261 regressões passaram, snapshot real 1145 jogos em 13,725 s. Eixos históricos preservados; novo diff ainda não homologado no host.",
       "result": "recorded"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/09-operations/evidence/2026-09-20-emulation-runtime-remediation/README.md",
+      "command": "Sondagem local no perfil de desenvolvimento. Onze origens reutilizáveis e três AppImages cuja integração de lançamento continua pendente.",
+      "result": "passed"
     }
   ],
   "activeWorkstreams": [
     "WS-2026-09-EMULATION-RUNTIME-REMEDIATION"
   ],
   "nextAction": "Promover uma release governada para provar PCSX2, materialização archive/multidisco, M3U, save/load e retorno físico; manter firmware e conteúdo proprietário sob confirmação explícita.",
-  "updatedAt": "2026-10-19",
+  "updatedAt": "2026-12-20",
   "notes": "O firmware oficial Sony só pode ser obtido mediante confirmação explícita do operador e verificação; nenhuma instalação de host, download proprietário ou reboot foi executado. A integração de archives mantém a origem intacta, recusa destino sem ownership e atualiza o catálogo somente após publicação atômica."
 }

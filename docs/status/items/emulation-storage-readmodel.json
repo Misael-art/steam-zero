@@ -17,7 +17,7 @@
     "tests/integration/test_emulation_storage.py",
     "tests/integration/test_cli_emulation.py"
   ],
-  "scopeDigest": "9c98f230425c63700ad8977eaa7a66c7186444c96c88ef0792ce8ce290141f8a",
+  "scopeDigest": "b6f7eb4042cfe912cceb5323576a934ed969a66643c87b07dcbd3803b3c337d9",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL"
   ],
@@ -34,6 +34,18 @@
     "O resumo é validado pelo schema e não altera o estado real durante a leitura."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_cli_emulation.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/integration/test_cli_emulation.py tests/integration/test_emulation_storage.py tests/integration/test_flatpak_executor.py tests/unit/test_emulation_controller.py tests/unit/test_storage_summary.py — 228 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_storage_summary.py",
+      "command": "2026-12-19, fonte sobre 0e914255. Revalidação em lotes focados aprovados, com estado XDG preservado. Seleção aplicável em .venv/bin/python tools/run_tests_isolated.py tests/unit/test_storage_summary.py tests/integration/test_emulation_storage.py tests/integration/test_preservation_controller.py tests/integration/test_cli_emulation.py -q --tb=short Após a restrição de tipo no ramo de controles de Mega Drive em emulation.py, nova validação com 7 casos de portas e FDS, 83 de plataforma e armazenamento e 194 de mídia e rede.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_storage_summary.py",
@@ -97,6 +109,6 @@
   ],
   "nextAction": "Validar a superfície física dos contratos restantes na release: destino para mover raiz, seleção/lote de compressão e ciclo de lançamento.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-10-19",
+  "updatedAt": "2026-12-20",
   "notes": "O read model entrega observabilidade read-only por categoria, volume e integridade. Mover raiz e compactar ROMs possuem contratos transacionais e testes, mas ainda não têm seletor/jornada visual provados na release. O uninstall também é exposto no cartão de gerenciamento e preserva ROMs, saves e mídia: o executor Flatpak remove somente o deployment, sem --delete-data, com evidência em tests/integration/test_flatpak_executor.py e test_component_lifecycle.py. O ciclo físico de lançamento permanece separado."
 }

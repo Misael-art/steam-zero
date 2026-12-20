@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "id": "SZ-MASTER-SYSTEM-PORT-EXPERIENCE",
+  "title": "Master System: periféricos emulados por cartucho",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "scopePaths": [
+    "src/steamzero/domain/master_system.py",
+    "src/steamzero/adapters/emulation.py",
+    "src/steamzero/ui/qml/Emulation.qml",
+    "src/steamzero/ui/qml/Main.qml",
+    "tests/unit/test_emulation_controller.py"
+  ],
+  "scopeDigest": "b3e63bbcedb54ffdfc5d139ceb19668f102e278984fc5955af701571af44ba73",
+  "dependsOn": [
+    "SZ-EXPERIENCE-PLATFORM-CATALOG"
+  ],
+  "knownGaps": [
+    "GAP-MASTER-SYSTEM-LIGHT-PHASER-HARDWARE",
+    "GAP-MASTER-SYSTEM-ANALOG-HARDWARE"
+  ],
+  "acceptanceCriteria": [
+    "Salvar tipos emulados nas duas portas sem mudar Game Gear, Mega Drive ou Sega CD.",
+    "Provar entrega de Light Phaser e paddle ao core existente e observar o tipo de consulta de entrada.",
+    "Provar mira, paddle e Sports Pad em jogo compatível e com controle físico."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_controller.py — 168 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "Runner isolado valida persistência e IDs de Light Phaser e paddle com isolamento por plataforma.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/EXPERIENCIAS-POR-PLATAFORMA.md",
+      "command": "Sonda Libretro observa consultas de ponteiro na porta 1 e analógico na porta 2 com Genesis Plus GX instalado.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "Provar Light Phaser e paddle em gameplay real; seguir no Game Gear e demais plataformas em fonte.",
+  "activeWorkstreams": [],
+  "updatedAt": "2026-12-20",
+  "notes": "A configuração de dispositivo não altera o cadastro físico de jogadores. Sports Pad foi identificado no catálogo de dispositivos do core."
+}

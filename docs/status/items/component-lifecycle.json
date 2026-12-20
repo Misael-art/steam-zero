@@ -6,7 +6,7 @@
   "domain": "platform",
   "implementation": "complete",
   "integration": "integrated",
-  "verification": "hw",
+  "verification": "dev",
   "operation": "degraded",
   "distribution": "installed",
   "scopePaths": [
@@ -30,7 +30,7 @@
     "tests/qml/check_component_job_presentation.qml",
     "docs/status/workstreams/r05-component-operation-trace-2026-10-05.json"
   ],
-  "scopeDigest": "7ad136a803f16c7366e51149ad1a38d310253ce2c2ef62b38426dda3903bab12",
+  "scopeDigest": "62265667023e484885f0bb7b32e7fd1de32aa52f7998fcb0800ae792117ea3a9",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -43,6 +43,30 @@
     "Cancelamento e falha publicam estado terminal e preservam dados do usuario."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_component_job_presentation.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/integration/test_component_job_presentation.py tests/integration/test_component_lifecycle.py tests/integration/test_jobs.py tests/integration/test_minecraft_journey.py tests/unit/test_component_jobs.py tests/unit/test_lifecycle_routing.py tests/unit/test_minecraft_runtime.py — 262 aprovados. Qt offscreen com check_component_job_presentation.qml. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_minecraft_journey.py",
+      "command": "A consulta de observação do serviço de tarefas lista instalações do Minecraft com a recuperação desativada. O banco isolado confirma que ler o estado na Jornada não inicia um executor. O supervisor continua recuperando e observando a tarefa existente pelo fluxo comum.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_minecraft_runtime.py",
+      "command": "182 testes do executor Flatpak, Minecraft, jobs e ciclo de componentes. O recovery preserva planos e reparos associados a uma operação Flatpak que permanece com o recurso reservado. O rollback continua operante se a verificação falhar após a atualização.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_minecraft_journey.py",
+      "command": "A recuperação no ComponentJobService distingue a perda do executor de um cancelamento registrado durante a instalação Flatpak de Minecraft. A Jornada retoma o pedido original uma vez. Passaram os testes focados da Jornada e os 38 testes de jobs e do serviço de componentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_component_jobs.py",
@@ -186,13 +210,175 @@
       "reference": "tools/run_tests_isolated.py",
       "command": "LC_ALL=C.UTF-8 .venv/bin/python tools/run_tests_isolated.py tests -q sobre o código de 5c085750 (2026-10-09): 6708 passed, 47 skipped, 1 failed; a única falha é a consistência de digests do catálogo. Revalidação do escopo após a branch codex/d5-studio-draft-history-2026-10-09, cujo delta neste escopo se limita a ThemeEditorPanel.qml, à guarda de fechamento em Main.qml e a arquivos de status; nenhum comportamento deste item mudou. Não promove eixo nem fecha gap, e não substitui prova na release instalada.",
       "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_component_jobs.py",
+      "command": "129 testes focados de jobs, ciclo de componentes, apresentação e artefato da ponte. Dois serviços ligados ao mesmo banco preservam o job ativo. O teste de planejamento conta 38 componentes, incluindo Minecraft Java e Bedrock, e mantém as verificações de cada plano sem I/O remoto.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_component_lifecycle.py",
+      "command": "146 testes de jobs, lifecycle, apresentação de operações, bridge Desktop e inventário de ações após integrar o seletor de controles Minecraft à Central. O fluxo de componentes e seus contratos seguem verificados no código-fonte. A preparação em instalação real exige evidência própria.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_component_lifecycle.py",
+      "command": "167 testes de jornada Minecraft, jobs, ciclo de componentes, UI de operações, bridge e inventário de ações após ligar a adição de contas ao instalador destacado. A integração atravessou o auxiliar real com implantação simulada; a verificação de instalação física continua independente.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_minecraft_runtime.py",
+      "command": "76 testes focados de runtime, executor e jobs após ligar a retomada automática do Minecraft ao observador canônico. Verificações incluem cancelamento após implantação, restauração do commit anterior, interrupção durante a transferência, rejeição de erro permanente e preservação da implantação concorrente. A sonda isolada também concluiu um Flatpak de teste após uma transferência incompleta real.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_minecraft_runtime.py",
+      "command": "79 testes focados e prova com Flatpak real isolado da consulta ao commit pinado durante HTTP 503. A preparação só prossegue após a validação do mesmo commit. Prova de rollback em fixture real distinguiu sucesso do processo e convergência do digest. Sem o commit anterior no cache, a restauração depende de sua disponibilidade remota.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_minecraft_runtime.py",
+      "command": "80 testes focados e 4 testes Qt após ativar bundle temporário de recuperação por operação para Minecraft. O binário Flatpak em escopo descartável restaurou um app assinado com o servidor parado. O rollback só é concluído após verificar o commit e o remote anteriores.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_component_job_presentation.py",
+      "command": "100 testes de lifecycle, tarefas e apresentação de resultados passaram após a Central ganhar uma consulta GET independente para o diagnóstico de partidas Minecraft no Main.qml compartilhado.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_component_job_presentation.py",
+      "command": "122 testes de lifecycle, tarefas e apresentação passaram após a Central ganhar retomada do perfil Minecraft no Main.qml compartilhado. Inclui as rotas de acompanhamento e os estados terminais das tarefas de componentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_minecraft_runtime.py",
+      "command": "155 testes do runtime Minecraft, Jornada e lifecycle. Um plano de instalação Flatpak do Minecraft é recusado antes de aplicar se o plano delegado detectar um deployment concorrente e passar a propor atualização. O teste verifica que o commit anterior do Flatpak fica intacto.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_minecraft_journey.py",
+      "command": "155 testes da Jornada, runtime e lifecycle. A abertura de perfis Minecraft observa a saída inicial do processo e registra como erro um código não zero. O teste executou um cliente mínimo que saiu com código 75. O teste de handoff do daemon mantém suas propriedades de isolamento.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_component_lifecycle.py",
+      "command": "90 testes do ciclo de componentes e da apresentação de jobs após o ajuste do tratamento HTTP compartilhado da Central Desktop. A prova Qt do cartão de erro transacional também passou.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_minecraft_runtime.py",
+      "command": "306 testes dos componentes, incluindo a reversão do Flatpak após uma falha de transporte. O resultado terminal preserva o código de rede e o ID da operação. O service de jobs não aplica um segundo rollback ao deployment já restaurado. A validação deste recorte ocorreu em fixtures e não altera a evidência da release instalada.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_minecraft_journey.py",
+      "command": "Recorte da abertura de perfis Minecraft. A checagem opcional da conta roda após a montagem dos argumentos e antes do spawn. Passaram nove verificações de perfil e Jornada e três regressões do lifecycle, incluindo handoff do daemon, detecção de commit divergente e recusa de executável inválido.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_jobs.py",
+      "command": "28 testes do JobManager e 32 em conjunto de jobs de componentes, sua apresentação e Doctor passaram no runner isolado. Uma reversão confirmada pelo Flatpak preserva o identificador e o estado rolled-back.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_minecraft_runtime.py",
+      "command": "73 testes no runner isolado com tests/integration/test_jobs.py. Em Java e Bedrock, o serviço de componentes reporta a restauração do commit anterior após uma falha na verificação, vincula o journal Flatpak e conclui uma nova tentativa. Flatpak simulado.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_minecraft_journey.py",
+      "command": "Três testes focados da Jornada e do Launcher Qt offscreen. Lista e detalhe de perfil Bedrock concordam sobre o nome. O Launcher mostra o novo nome ao recarregar e volta ao rótulo genérico na ausência de nome, preservando a seleção. Fixtures sem login.",
+      "result": "passed"
+    },
+    {
+      "kind": "hardware",
+      "reference": "docs/01-product/MINECRAFT-MULTIPLAYER-ACCEPTANCE.md",
+      "command": "Deck, Flatpak 1.18.4 privado, Bedrock 1.8.5 commit 9aed27dcc365dbf250846ac3d97d4b930dab19c40c4cb1351f312b574d3ccaa1. Instalação sem tela falhou no GTK em 12,01 s, deixou o cliente ausente e registrou rolled-back no job e no journal. Retentativa vinculada, com KWin virtual e XWayland, confirmou o commit em 10,90 s e o pedido repetido retornou noop. Sem login.",
+      "result": "passed"
+    },
+    {
+      "kind": "hardware",
+      "reference": "docs/01-product/MINECRAFT-MULTIPLAYER-ACCEPTANCE.md",
+      "command": "Deck, Flatpak privado 1.18.4. A atualização Bedrock 1.8.4 para 1.8.5 foi interrompida durante a cópia de reversão e a recuperação preservou o commit anterior. A nova tentativa falhou no smoke GTK sem tela e restaurou exatamente ce7913847af37bfba2b8c419148c3e574e5116bd0f5c6e0193770d6ad3530786. Job e journal rolled-back em 265,63 s, com rede disponível.",
+      "result": "passed"
+    },
+    {
+      "kind": "hardware",
+      "reference": "docs/01-product/MINECRAFT-MULTIPLAYER-ACCEPTANCE.md",
+      "command": "Deck, Flatpak privado 1.18.4. Após a falha GTK na atualização Bedrock 1.8.4 para 1.8.5, os comandos de rollback executaram em namespace sem rede. A instalação da cópia --bundle --no-pull teve código zero e não acionou fallback remoto. Commit 1.8.4 ce7913847af37bfba2b8c419148c3e574e5116bd0f5c6e0193770d6ad3530786 restaurado, job e journal rolled-back. Ciclo de 279,72 s.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_minecraft_runtime.py",
+      "command": "116 testes do runtime Minecraft, do executor Flatpak e do JobManager passaram. Cobertura nova de cópia OSTree, restauração de app ausente, repetição após importação, conflito externo e referência divergente. Cópia .flatpak legada também verificada.",
+      "result": "passed"
+    },
+    {
+      "kind": "hardware",
+      "reference": "docs/01-product/MINECRAFT-MULTIPLAYER-ACCEPTANCE.md",
+      "command": "Deck, Flatpak 1.18.4 privado. O serviço atualizou Bedrock 1.8.4 para 1.8.5, falhou no GTK sem tela e restaurou a origem assinada sem rede pelo OSTree em um ciclo de 7,47 s. Outra execução interrompida após a importação assinada retomou sem rede, restaurou o commit da 1.8.4 em 1,00 s e registrou rolled-back no journal.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_minecraft_runtime.py",
+      "command": "120 testes focados do runtime Minecraft, do executor Flatpak e do JobManager. A matriz de restauração OSTree foi executada no Prism e no Bedrock para retomada após importação, instalação ausente, atualização externa e referência divergente.",
+      "result": "passed"
+    },
+    {
+      "kind": "hardware",
+      "reference": "docs/01-product/MINECRAFT-MULTIPLAYER-ACCEPTANCE.md",
+      "command": "Deck, Prism em Flatpak privado 1.18.4. A atualização até o commit fixado do Prism 12.0.0 falhou com plugin Qt deliberadamente indisponível. Reimportação assinada e restauração sem rede do commit cccaf1e00e0e4826d615a206f71099fb8da104f5754247ccc69e094d92a37cf6 confirmadas em ciclo de 4,80 s. A retomada da primeira sonda incompleta restaurou o commit em 1,78 s.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_component_lifecycle.py",
+      "command": "91 testes da suíte de integração do lifecycle. Se a abertura falhar após uma mudança externa no deployment, o executor aborta o plano em vez de reverter o commit externo. A regressão cobre instalação e atualização com uma porta Flatpak controlada.",
+      "result": "passed"
+    },
+    {
+      "kind": "hardware",
+      "reference": "docs/01-product/MINECRAFT-MULTIPLAYER-ACCEPTANCE.md",
+      "command": "Deck, Flatpak 1.18.4 privado sem rede. Instalação local do Bedrock 1.8.5. O teste de abertura falhou no GTK e, antes de retornar, outro processo Flatpak ativou a 1.8.4 assinada. O executor abortou o plano, preservou a 1.8.4 e o arquivo de teste e não deixou recuperação pendente.",
+      "result": "passed"
+    },
+    {
+      "kind": "hardware",
+      "reference": "docs/01-product/MINECRAFT-MULTIPLAYER-ACCEPTANCE.md",
+      "command": "Deck, Flatpak 1.18.4 privado e offline. Na atualização Bedrock 1.8.4 para 1.8.5, após falha de abertura do GTK, um Flatpak externo ativou a 1.8.8 assinada. O serviço abortou o plano com E-TX-STALE-PLAN. O commit da 1.8.8 e os dados do perfil persistiram e a recuperação não encontrou operações pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "hardware",
+      "reference": "docs/01-product/MINECRAFT-MULTIPLAYER-ACCEPTANCE.md",
+      "command": "Deck e Flatpak 1.18.4 offline com KWin virtual e XWayland. Um perfil Bedrock abriu na 1.8.4 pela Jornada e manteve janela, PID e commit durante a atualização gerenciada para 1.8.5. Outro perfil abriu em 1.8.5. O anterior reabriu em 1.8.5 ao fechar, foi lembrado pelo Launcher e os arquivos de QA foram preservados. Duas capturas da coexistência, sem login ou partida.",
+      "result": "passed"
     }
   ],
-  "nextAction": "R05 implementado em 36ea2a8a e integrado em 31f29963; testes focados e gates completos registrados. O status gate permanece vermelho por cinco digests externos; release instalada ainda não contém o patch.",
+  "nextAction": "R05 implementado em 36ea2a8a e integrado em 31f29963; testes focados e gates completos registrados. O status gate permanece vermelho por cinco digests externos; release instalada ainda não contém o patch. Verificar em uma release instalada a retomada de uma instalação Flatpak do Minecraft após queda do executor.",
   "activeWorkstreams": [
     "WS-2026-08-COMPONENT-MATRIZ",
     "WS-2026-10-R05-COMPONENT-OPERATION-TRACE"
   ],
-  "updatedAt": "2026-10-09",
-  "notes": "A matriz read-only da release instalada revelou uma falha historica E-TX-VERIFY-FAILED/rolled-back sem operationId na public view. A branch de R05 corrige a perda de operation_id, expõe metadados publicos de artefato e diferencia rollback confirmado de falha sem operacao vinculada na UI. A release instalada nao foi atualizada nesta tarefa. 2026-10-07: R05 foi dividido em commit core e integração compartilhada. Full suite 6676/47/1 com falha somente no catálogo/digests; não instalado.\n\n2026-10-20: scopeDigest renovado por mudança alheia a este item (commit 7ab1b76e, lote R0/R1): Emulation.qml/Main.qml/SteamComboBox.qml corrigem viewport, legibilidade do seletor, contraste sobre ciano e subtítulo do cabeçalho compacto achados no aceite instalado em 1280×800. Revalidação de escopo, não carimbo; nenhum eixo deste item promovido nem evidência reexecutada."
+  "updatedAt": "2026-12-20",
+  "notes": "A matriz read-only da release instalada revelou uma falha historica E-TX-VERIFY-FAILED/rolled-back sem operationId na public view. A branch de R05 corrige a perda de operation_id, expõe metadados publicos de artefato e diferencia rollback confirmado de falha sem operacao vinculada na UI. A release instalada nao foi atualizada nesta tarefa. 2026-10-07: R05 foi dividido em commit core e integração compartilhada. Full suite 6676/47/1 com falha somente no catálogo/digests; não instalado.\n\n2026-10-20: scopeDigest renovado por mudança alheia a este item (commit 7ab1b76e, lote R0/R1): Emulation.qml/Main.qml/SteamComboBox.qml corrigem viewport, legibilidade do seletor, contraste sobre ciano e subtítulo do cabeçalho compacto achados no aceite instalado em 1280×800. Revalidação de escopo, não carimbo; nenhum eixo deste item promovido nem evidência reexecutada. O serviço compartilha a reserva de execução e recuperação entre Central Desktop e Launcher. Fonte verificada com dois serviços e banco descartável."
 }

@@ -6,9 +6,9 @@
   "domain": "ui",
   "implementation": "partial",
   "integration": "integrated",
-  "verification": "hw",
-  "operation": "ready",
-  "distribution": "installed",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
   "scopePaths": [
     "src/steamzero/launcher/cinema.py",
     "src/steamzero/ui/qml/launcher/LauncherCinema.qml",
@@ -16,7 +16,7 @@
     "tests/qml/launcher/check_launcher_focus_bootstrap.qml",
     "docs/09-operations/evidence/2026-09-20-aura-session-osd-installed"
   ],
-  "scopeDigest": "2b05332b7074750f7f1b187cfb7ce8ebd41bf66d895cc1c1dd59bfd761d1584f",
+  "scopeDigest": "91d643eb2d753001e07b2ae1dcb7463258ecb6a21d76ad567d17a9cad338aa3b",
   "dependsOn": [
     "SZ-AURA-VISUAL-COMPLETION",
     "SZ-AURA-SAVE-STATE-GALLERY",
@@ -35,6 +35,18 @@
     "High contrast e reducedMotion prevalecem sobre vídeo, blur e transições."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_launcher_cinema.py",
+      "command": "19–20/12/2026, fonte sobre 0e914255. LauncherCinema deixa de encaminhar o layout ativo quando a receita nativa está inativa. tools/run_tests_isolated.py tests/integration/test_launcher_focus_bootstrap.py tests/integration/test_launcher_journey_e2e.py tests/unit/test_launcher_cinema.py -q (módulos verificados em lotes, resultados JUnit sem duplicatas). 22 aprovados, 0 pulados nos módulos relacionados. Sem promoção de aceite instalado.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_launcher_journey_e2e.py",
+      "command": "19/12/2026, runner isolado sobre 0e914255. Cinema não instancia composição de receitas para uma lista de capas comum. Cinco testes da Jornada e 17 de Cinema e foco aprovados em fonte e Qt offscreen. Digest histórico preservado até repetir a prova de hardware.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_launcher_cinema.py",
@@ -135,7 +147,7 @@
   "activeWorkstreams": [
     "WS-2026-09-AURA-VISUAL-RICH-SURFACE"
   ],
-  "nextAction": "Repetir a troca de disco pelo Launcher instalado com um jogo multi-disc legítimo; OSD e galeria já estão capturados na release atual.",
-  "updatedAt": "2026-11-05",
-  "notes": "A release instalada prova a superfície Cinema rica, ingestão de fanart/capa, medição física dentro do orçamento, OSD e galeria de saves sobre jogo real. A sessão real comprovou save-state, pausa/retomada, bezel e fade pelo contrato; o ciclo multidisco foi comprovado fora da release. Troca de disco pelo Launcher instalado permanece aberta.\n\n2026-10-31: escopo compartilhado renovado pelo incremento nativo d9392bec. Integral oficial7181passed/48skipped/26warnings, cobertura com branches85,72395128552097%>=85,71972259810555%, guardas/hashes/perfil preservados. Provas de fonte/Qt e PCM virtual; sem revalidar instalação/hardware deste item, promover eixos ou fechar gaps. Histórico preservado.\n\n02/11/2026: reconciliação serial após testes focados contexto/Qt25, importador/renderer57 e tema/herança118 (rodada final111). Recibo studio-native-context.json separa fonte, CI e instalação. Integral inicial cancelada para corrigir integração UI identificada por revisão; sem aprovação parcial. Goldens preservados. Provas instaladas/físicas anteriores são históricas e não certificam esta candidata.\n02/11: Central primary/copy e duas regressões Launcher corrigidas;54 focados aprovados.131 testes de segurança/tema e127 Dashboard/bootstrap/Qt/renderer aprovados. Integral final pendente; sem alterar goldens.\n02/11 atualização corrente: r2 concluída7219/48/3 somente imagens antigas; três referências autorizadas/revisadas em1f6be082,22 focados verdes, r3 final em execução. Notas anteriores de espera de autorização/log403 descrevem etapas superadas; recibo atual distingue log histórico acessível via helper existente sem login de símbolo SSL ainda não observado. Nenhuma promoção instalada/física.\n02/11 resultado r3:7221pass/48skip/1falha documental, cobertura85,74876854203798% acima da base e171 guardas passam. Falha por atualização documental durante execução; resultado original preservado e correção restrita de status conforme AGENTS§6. Sem selo de integral verde nem novo aceite instalado."
+  "nextAction": "Verificar a troca entre receita nativa e composição padrão no Launcher instalado, incluindo retorno de jogo. Repetir a troca de disco pelo Launcher instalado com um jogo multi-disc legítimo; OSD e galeria já estão capturados na release atual.",
+  "updatedAt": "2026-12-20",
+  "notes": "A release instalada prova a superfície Cinema rica, ingestão de fanart/capa, medição física dentro do orçamento, OSD e galeria de saves sobre jogo real. A sessão real comprovou save-state, pausa/retomada, bezel e fade pelo contrato; o ciclo multidisco foi comprovado fora da release. Troca de disco pelo Launcher instalado permanece aberta.\n\n2026-10-31: escopo compartilhado renovado pelo incremento nativo d9392bec. Integral oficial7181passed/48skipped/26warnings, cobertura com branches85,72395128552097%>=85,71972259810555%, guardas/hashes/perfil preservados. Provas de fonte/Qt e PCM virtual; sem revalidar instalação/hardware deste item, promover eixos ou fechar gaps. Histórico preservado.\n\n02/11/2026: reconciliação serial após testes focados contexto/Qt25, importador/renderer57 e tema/herança118 (rodada final111). Recibo studio-native-context.json separa fonte, CI e instalação. Integral inicial cancelada para corrigir integração UI identificada por revisão; sem aprovação parcial. Goldens preservados. Provas instaladas/físicas anteriores são históricas e não certificam esta candidata.\n02/11: Central primary/copy e duas regressões Launcher corrigidas;54 focados aprovados.131 testes de segurança/tema e127 Dashboard/bootstrap/Qt/renderer aprovados. Integral final pendente; sem alterar goldens.\n02/11 atualização corrente: r2 concluída7219/48/3 somente imagens antigas; três referências autorizadas/revisadas em1f6be082,22 focados verdes, r3 final em execução. Notas anteriores de espera de autorização/log403 descrevem etapas superadas; recibo atual distingue log histórico acessível via helper existente sem login de símbolo SSL ainda não observado. Nenhuma promoção instalada/física.\n02/11 resultado r3:7221pass/48skip/1falha documental, cobertura85,74876854203798% acima da base e171 guardas passam. Falha por atualização documental durante execução; resultado original preservado e correção restrita de status conforme AGENTS§6. Sem selo de integral verde nem novo aceite instalado.\n20/12/2026. Escopo anterior 2b05332b7074750f7f1b187cfb7ce8ebd41bf66d895cc1c1dd59bfd761d1584f, verificação hw, operação ready, distribuição installed. Esta revisão mudou código funcional. Os aceites e os registros físicos anteriores continuam preservados e não certificam o novo código."
 }

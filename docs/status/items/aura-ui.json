@@ -9,7 +9,7 @@
   "verification": "unit",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "f0fbacfa0c57e7a3df8f61b98fe8eead7004e0796d5839e6e1378a7e59e4865d",
+  "scopeDigest": "691cb6ffb5beb8377cb5d443892f2afbcfa179983bb7bdba68c0ed98454cebb8",
   "scopePaths": [
     "src/steamzero/domain/default_theme.py",
     "src/steamzero/domain/theme_preferences.py",
@@ -34,6 +34,18 @@
     "Nenhuma evidencia deste item pode ser usada para declarar o AURA Launcher implementado ou instalado."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_default_theme.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_default_theme.py tests/unit/test_theme_aura.py tests/unit/test_theme_preferences.py — 50 aprovados. Qt offscreen com check_theme_editor_aura.qml. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_theme_aura.py",
+      "command": "19/12/2026, runner isolado em fonte sobre 0e914255. 51 aprovados em test_default_theme, test_theme_aura, test_theme_preferences e check_theme_editor_aura.qml no Qt offscreen.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_theme_aura.py",
@@ -127,6 +139,6 @@
   ],
   "nextAction": "A nova árvore corrigida passou na integral instrumentada de 2026-10-05 (6675 passed, 47 skipped, 0 failed); a atribuição do state guard ficou degradada devido a escritor externo pré-existente. Manter GAP-AURA-UI-CENTRAL-LOADING-6-VS-5 aberto e o log 04 como vermelho histórico sem causa. O passe não promove AURA Launcher, Theme Engine ou Theme Studio nem substitui validação física.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-11-05",
+  "updatedAt": "2026-12-20",
   "notes": "Renomeado de SZ-THEME-AURA para eliminar ambiguidade. AURA UI e o tema/sistema visual instalado na central; nao e a experiencia fullscreen de biblioteca. O digest foi renovado porque o escopo compartilhado de temas recebeu a fixture de layouts; testes AURA e QML permaneceram verdes, sem promocao de estado. Nao ha certificacao visual/hardware deste item. Digest renovado porque o harness QML compartilhado passou a exercitar o caminho avancado de midia (--steamzero-qtquick-effects); nenhum estado do AURA UI foi promovido. Digest renovado por mudança compartilhada de reconciliação do catálogo; nenhuma capacidade visual foi promovida. Ativação do tema já ativo agora é no-op informativo, sem plano, confirmação ou emissão de E-THEME-ACTIVE. A prova física do editor e do ciclo alternativo pertence ao SZ-UI-DESKTOP-AUDIT; ela não certifica AURA UI, AURA Launcher, Theme Engine ou Theme Studio.\n02/11/2026: lote serial de consumidores/recuperação validado por182 focados e integral7260passed/48skipped/22warnings/3310,94s; cobertura85,75618340013686%>=85,74876854203798%.3747 arquivos congelados e estado pessoal inalterados;172 casos críticos passam sem skips. Recibo studio-native-context.json explicita uma aresta incidental perdida em301módulos inalterados, sem regressão agregada. Eixos/aceites específicos anteriores preservados; pacote não editable deste delta ainda pendente."
 }

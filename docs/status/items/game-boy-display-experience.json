@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "id": "SZ-GAME-BOY-DISPLAY-EXPERIENCE",
+  "title": "Game Boy e Game Boy Color: modelo por cartucho e borda SGB",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "scopePaths": [
+    "src/steamzero/domain/game_boy.py",
+    "src/steamzero/adapters/emulation.py",
+    "src/steamzero/adapters/session_peripherals.py",
+    "src/steamzero/ui/qml/Emulation.qml",
+    "src/steamzero/ui/qml/Main.qml",
+    "tests/unit/test_emulation_controller.py",
+    "tests/qml/check_emulation.qml"
+  ],
+  "scopeDigest": "da88b730cc5e30d97b67ce3ae0266a5d8224e60985b5f52456286eecf6907292",
+  "dependsOn": [
+    "SZ-EXPERIENCE-PLATFORM-CATALOG"
+  ],
+  "knownGaps": [
+    "GAP-GAME-BOY-DECK-DISPLAY",
+    "GAP-GAME-BOY-LINK-RUNTIME"
+  ],
+  "acceptanceCriteria": [
+    "Salvar o modelo por cartucho e manter as opções separadas entre GB e GBC.",
+    "Observar a resolução do mesmo cartucho com e sem a borda SGB usando o mGBA existente.",
+    "Validar as opções em gameplay no Deck e verificar link em runtime compatível."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_controller.py — 168 aprovados. Qt offscreen com check_emulation.qml. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "Runner isolado verifica persistência e entrega do modelo e borda ao mGBA e recusa a opção SGB em GBC.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/EXPERIENCIAS-POR-PLATAFORMA.md",
+      "command": "No mGBA existente, um cartucho GB em perfil privado foi de 160×144 no modelo original para 256×224 com borda SGB. Um cartucho GBC abriu a 160×144 com o modelo Color explícito e com as opções herdadas. Somente o modelo explícito gerou opções temporárias.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/qml/check_emulation.qml",
+      "command": "O ensaio integral da tela de Emulação passou no Qt 6.11.2 offscreen com o backend padrão e o limite de 30 segundos do subprocesso. Os cenários incluem persistência, troca de cartucho e foco ao recriar o painel.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "Revisar o painel em fonte e conferir apresentação e link no Deck no aceite.",
+  "activeWorkstreams": [],
+  "updatedAt": "2026-12-20",
+  "notes": "A borda depende do cartucho. A geometria vem do núcleo executado em perfil isolado. Desempenho e fidelidade no Deck aguardam prova física."
+}

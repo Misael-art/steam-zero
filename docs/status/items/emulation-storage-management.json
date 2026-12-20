@@ -13,7 +13,7 @@
     "src/steamzero/adapters/emulation.py",
     "tests/integration/test_emulation_storage_management.py"
   ],
-  "scopeDigest": "49eaf1030614b87a738073b81a4a414b68aa8787f305a46b3694f3fc50cb1541",
+  "scopeDigest": "7c1ad15f42531086b530eec746e930eff807cf8858df6f9f4de9b34c4506c1d7",
   "dependsOn": [
     "SZ-EMULATION-STORAGE-READMODEL"
   ],
@@ -30,6 +30,18 @@
     "A operação deixa evidência de plano, confirmação, rollback e arquivos preservados."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_emulation_storage_management.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/integration/test_emulation_storage_management.py — 3 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_emulation_storage_management.py",
+      "command": "2026-12-19, fonte sobre 0e914255. Revalidação nos lotes de 19 e 115 testes aprovados. Seleção aplicável em .venv/bin/python tools/run_tests_isolated.py tests/integration/test_emulation_storage_management.py tests/integration/test_emulation_platform_scope.py tests/integration/test_emulation_storage.py -q --tb=short Após a restrição de tipo no ramo de controles de Mega Drive em emulation.py, nova validação com 7 casos de portas e FDS, 83 de plataforma e armazenamento e 194 de mídia e rede.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_emulation_storage_management.py",
@@ -75,6 +87,6 @@
   ],
   "nextAction": "Integrar seletor visual de destino e seleção em lote no frontend proprietário e validar na release instalada.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-10-19",
+  "updatedAt": "2026-12-20",
   "notes": "O read model de armazenamento já publica estatísticas e atalhos de gestão. A compactação NSZ agora possui caminho individual e lote transacional; o seletor visual de destino e a validação física continuam pendentes."
 }
