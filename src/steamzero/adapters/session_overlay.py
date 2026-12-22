@@ -75,6 +75,8 @@ MAX_DETAIL_LENGTH = 240
 # D-21: convenção do emulador — a miniatura nasce ao lado do arquivo canônico
 # do estado, com o sufixo .png acrescentado ao nome dado por ``state_path``.
 SAVE_STATE_THUMBNAIL_SUFFIX = ".png"
+# A thumbnail older than its state belongs to an earlier save in that slot.
+THUMBNAIL_CLOCK_TOLERANCE_NS = 2_000_000_000
 
 
 def _state_thumbnail_url(resolver: Callable[[int], Path], slot: int) -> str | None:
@@ -94,7 +96,10 @@ def _state_thumbnail_url(resolver: Callable[[int], Path], slot: int) -> str | No
     try:
         if candidate.is_symlink() or not candidate.is_file():
             return None
-        if candidate.stat().st_size <= 0:
+        thumbnail = candidate.stat()
+        if thumbnail.st_size <= 0:
+            return None
+        if thumbnail.st_mtime_ns + THUMBNAIL_CLOCK_TOLERANCE_NS < state_file.stat().st_mtime_ns:
             return None
     except OSError:
         return None
@@ -617,7 +622,11 @@ class SessionOverlayAdapter:
         return gallery, gallery.save_available, gallery.load_available
 
     @staticmethod
-    def _publish_written_thumbnails(control: SessionControl, gallery: Any) -> Any:
+    def _publish_written_thumbnails(control: Any, gallery: Any) -> Any:
+        return publish_written_thumbnails(control, gallery)
+
+    @staticmethod
+    def _publish_written_thumbnails_impl(control: Any, gallery: Any) -> Any:
         """D-21: where the emulator already wrote the PNG, publish its real URL.
 
         O domínio mantém o allowlist (``asset://``, ``qrc:/``, ``data:image/``)
@@ -739,3 +748,9 @@ class SessionOverlayAdapter:
 
 
 __all__ = ["SaveStateControl", "SessionActionDispatch", "SessionOverlayAdapter"]
+
+
+def publish_written_thumbnails(control: Any, gallery: Any) -> Any:
+    """Publish thumbnails the emulator wrote, for the OSD and the pre-launch gallery."""
+
+    return SessionOverlayAdapter._publish_written_thumbnails_impl(control, gallery)

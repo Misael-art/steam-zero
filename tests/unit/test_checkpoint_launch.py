@@ -332,3 +332,35 @@ def test_gallery_reports_when_startup_restore_is_unavailable(
     # Profiles without a core keep the existing behavior.
     preflight.pop("core_path")
     assert controller.checkpoint_gallery("game")["startupRestoreAvailable"] is True
+
+
+def test_pre_launch_gallery_publishes_only_current_thumbnails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import os
+
+    monkeypatch.setattr(paths, "saves_dir", lambda: tmp_path / "saves")
+    monkeypatch.setattr(paths, "state_home", lambda: tmp_path / "state")
+    root = tmp_path / "saves" / "states"
+    root.mkdir(parents=True)
+    fresh, stale = root / "Game.state1", root / "Game.state2"
+    for state in (fresh, stale):
+        state.write_bytes(b"state")
+        Path(str(state) + ".png").write_bytes(b"\x89PNG\r\n\x1a\n thumbnail")
+    # The second slot was saved again after its thumbnail was written.
+    old = stale.stat().st_mtime_ns - 60_000_000_000
+    os.utime(Path(str(stale) + ".png"), ns=(old, old))
+    preflight = {
+        "source_type": "flatpak-user",
+        "flatpak_ref": "org.libretro.RetroArch",
+        "rom": tmp_path / "Game.rom",
+    }
+    controller = EmulationController.__new__(EmulationController)
+    monkeypatch.setattr(controller, "_launch_preflight", lambda _game: preflight)
+    rows = {
+        row["slot"]: row for row in controller.checkpoint_gallery("game")["saveStates"]["entries"]
+    }
+    assert rows[1]["thumbnailUrl"] == Path(str(fresh) + ".png").as_uri()
+    assert rows[1]["thumbnailFallback"] is False
+    assert rows[2]["thumbnailUrl"] == ""
+    assert rows[2]["thumbnailFallback"] is True
