@@ -26,7 +26,7 @@
     "docs/status/workstreams/main-reconciliation-2026-09-26.json",
     "docs/WORKLOG.md"
   ],
-  "scopeDigest": "aacda700d1a47835f0e8d36a5c361204b527040a1fe9cccb1ead88e29de80ba6",
+  "scopeDigest": "ed602326658a9d54014ec5d17905f005369af674f91f38a150673761ca5a20b5",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL",
     "SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION",
@@ -47,6 +47,12 @@
     "Os diretórios de worktree são removidos somente após cada tip e cada alteração local relevante ter referência de recuperação verificável; conteúdo sem revisão de mérito não é integrado por arrasto."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

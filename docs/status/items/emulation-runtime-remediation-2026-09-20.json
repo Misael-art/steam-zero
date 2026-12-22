@@ -22,7 +22,7 @@
     "tests/unit/test_emulation_controller.py",
     "tests/integration/test_component_lifecycle.py"
   ],
-  "scopeDigest": "abd793b95e917cd29ab8aa2377b26eb40a91f7a0bbefb7e177f9bee70d761b65",
+  "scopeDigest": "2b91f6bf26a740e7a56c4b16395b88caa600ae131546306b69299ce06e07b36a",
   "dependsOn": [
     "SZ-EMULATION-REAL-DUMP-VALIDATION",
     "SZ-COMPONENT-LIFECYCLE",
@@ -42,6 +42,12 @@
     "Uma origem externa observada impede duplicação e recebe lançamento apenas com contrato de execução conhecido."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

@@ -14,7 +14,7 @@
     "src/steamzero/adapters/emulation.py",
     "tests/unit/test_emulation_controller.py"
   ],
-  "scopeDigest": "d8d584ada477db70d9c503eb99dafebabb25cfeb662a0924359ba7943a0ec7d8",
+  "scopeDigest": "0f5392419f65f8b3234bde17e4556c4255497771f8274d429af6a8be7b74313a",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -29,6 +29,12 @@
     "Validar BIOS, seleção de disco, persistência e retorno em sessão real."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

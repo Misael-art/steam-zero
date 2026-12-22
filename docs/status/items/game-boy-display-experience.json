@@ -18,7 +18,7 @@
     "tests/unit/test_emulation_controller.py",
     "tests/qml/check_emulation.qml"
   ],
-  "scopeDigest": "3361d33fb3c3baa62b7159a302fccd1ed33f90ddf60c9f4f390b3d8484bbc8f1",
+  "scopeDigest": "19cd9ff5a4c0b253d718e99ad72e439d84caa5e93aac1a7cd7aeb669536a233c",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -32,6 +32,12 @@
     "Validar as opções em gameplay no Deck e verificar link em runtime compatível."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

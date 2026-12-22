@@ -16,7 +16,7 @@
     "tests/qml/check_main_handheld_sections.qml",
     "docs/09-operations/evidence/2026-09-22-system-diagnostics-guidance/README.md"
   ],
-  "scopeDigest": "0401e7dd9c80c5fa81e1e0203a0b8e3e10236610d6b09c9cff08dcdc13242470",
+  "scopeDigest": "a9fa154f67187098bc86f5953897bfa060dab9ce0daa6cf5628f818610ba8a84",
   "dependsOn": [],
   "knownGaps": [
     "GAP-EMULATION-PHYSICAL-LAUNCH"
@@ -28,6 +28,12 @@
     "O contrato continua read-only e permanece compatível com consumidores que usam apenas name, status e message."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
@@ -109,6 +115,6 @@
   ],
   "nextAction": "HARD-EXTERNAL-SUBITEM: repetir a jornada na release instalada com um estado de atenção e confirmar foco/ação pelo operador; não executar recovery no host sem autorização.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "notes": "O Doctor publica guidance estruturado sem caminhos pessoais nos checks, e a tela Sistema renderiza observado, impacto, orientação e ações allowlisted. Ações de tarefas e exportação apenas abrem rotas já publicadas; nenhum recovery é executado automaticamente. A prova física na release instalada continua externa.\n\n2026-10-20: scopeDigest renovado por mudança alheia a este item (commit 7ab1b76e, lote R0/R1): Emulation.qml/Main.qml/SteamComboBox.qml corrigem viewport, legibilidade do seletor, contraste sobre ciano e subtítulo do cabeçalho compacto achados no aceite instalado em 1280×800. Revalidação de escopo, não carimbo; nenhum eixo deste item promovido nem evidência reexecutada."
 }

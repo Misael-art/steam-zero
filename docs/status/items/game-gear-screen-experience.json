@@ -18,7 +18,7 @@
     "src/steamzero/ui/qml/Main.qml",
     "tests/unit/test_emulation_controller.py"
   ],
-  "scopeDigest": "6c580823c2647aae77d3c12cfdb88df2e48604ebf66fa8c3d163ede52e1758e6",
+  "scopeDigest": "afb4ec8d4a4ff9d4727212ea07494b7a4e0b79b3c9d57be926de6af24d26ca70",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -32,6 +32,12 @@
     "Validar pixels da persistência LCD, bezel e link em runtime compatível."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

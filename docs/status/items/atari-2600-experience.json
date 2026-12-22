@@ -38,6 +38,12 @@
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
       "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
       "result": "passed"
     },
@@ -125,5 +131,5 @@
     "WS-2026-12-ATARI-2600-EXPERIENCE"
   ],
   "notes": "A escolha usa os recursos fornecidos pelo Stella Libretro. Os tipos de controle não alteram a atribuição de jogadores do host. No teste headless, o log inicial ainda mostra o controle do banco de cartuchos; ele não prova entrada física nem o keypad em gameplay.",
-  "scopeDigest": "abf4592e0096a043577763a073f982554caf0b4d23de28044f62dbf5545476ca"
+  "scopeDigest": "23f9e5060794995669a0f9ffe5d521190ef7a68e212095882d628815a2937266"
 }

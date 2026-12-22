@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "28a59cbf0e50e76127aa64ac05b3db25738b8a963430dd22b95c21c028d089c5",
+  "scopeDigest": "8f116de293adece1cda39a7a715a04de9026453c869f597bcb9a1802fced21b7",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -133,6 +133,12 @@
     "A biblioteca agrupa por categoria e a camada pode ser inserida fixa ou vinculada ao jogo, à plataforma ou à hora local, com original de reserva e edição posterior no inspetor."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

@@ -17,7 +17,7 @@
     "tests/integration/test_emulation_storage.py",
     "tests/integration/test_cli_emulation.py"
   ],
-  "scopeDigest": "26f835606c152956a274c3b1997052abca7fd73ecb754cc3ac5e1f28dcb6ba95",
+  "scopeDigest": "0b1ad615fc378b1d25dbd0812b82df7b8947df866c47be103052ae5957745f6c",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL"
   ],
@@ -34,6 +34,12 @@
     "O resumo é validado pelo schema e não altera o estado real durante a leitura."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

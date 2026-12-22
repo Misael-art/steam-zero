@@ -18,7 +18,7 @@
     "src/steamzero/schemas/platform-manifest-v1.schema.json",
     "tests/unit/test_platform_requirements.py"
   ],
-  "scopeDigest": "0e4482f6ab5cdfbb0f39e6a6c311727fd0db13934854338b2f97e46a674201db",
+  "scopeDigest": "d9828ef94ac83f8dfd05d101f483b014b920e583646bd36cc82e98ac26b039b7",
   "dependsOn": [
     "SZ-AGG-PLATFORM-MANIFESTS"
   ],
@@ -34,6 +34,12 @@
     "O estado não verificado de PS3 não é apresentado como pronto nem como ausente."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

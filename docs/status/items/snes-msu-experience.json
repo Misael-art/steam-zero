@@ -16,7 +16,7 @@
     "tests/unit/test_emulation_controller.py",
     "tests/qml/check_emulation.qml"
   ],
-  "scopeDigest": "8e78d0ec545f268bbcec44de415701b0a2da93608b82b586d73a72cce3ee9027",
+  "scopeDigest": "c5ab53368a8e75f2e3934dbdf4aee13a0955bb94b05ea53d8519f9639499a72c",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -30,6 +30,12 @@
     "Provar a reprodução pelo Snes9x no perfil real e tratar patches, versões e formatos de pacote."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

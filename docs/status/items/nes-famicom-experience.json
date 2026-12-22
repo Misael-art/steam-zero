@@ -40,7 +40,7 @@
     "tests/qml/launcher/check_launcher_session_osd.qml",
     "tests/unit/test_nes_famicom.py"
   ],
-  "scopeDigest": "a0ba75ddc5436ad8fde3a308327b8c5e560077b27291cd11da6adf34b3c1d30e",
+  "scopeDigest": "35176305ef88f584aa70b3e28e1abda325ea6b1c882606e1e86233db18a3b4e9",
   "dependsOn": [
     "SZ-FAMICOM-DISK-EXPERIENCE"
   ],
@@ -58,6 +58,12 @@
     "Provar controle, mira em jogos compatíveis, composição e retorno no Steam Deck."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

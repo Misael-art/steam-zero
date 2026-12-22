@@ -105,7 +105,7 @@
     "tools/ui_dialog_probe.qml",
     "tools/ui_scenario_fixtures.py"
   ],
-  "scopeDigest": "d824058573da44135e15820b17fc9f0656602765b49803abd6a2731cf206f7cb",
+  "scopeDigest": "a8a41033b704105e7f6a6c3cd69f7a588d03ec416a121d84164e38d3b9d05ea2",
   "dependsOn": [],
   "knownGaps": [
     "GAP-UI-LIVE-LAUNCHER-ROUTING",
@@ -153,6 +153,12 @@
     "O primeiro alvo acionavel da Home cabe inteiro na dobra no pior caso alcancavel: faixa de fase, banner e cartao do mesmo codigo de falha somados, em 100 % e na escala de 150 %. Quem duplica o anuncio se curva (forma compacta com a prosa atras do Ver detalhes); conteudo nao e cortado nem apagado."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

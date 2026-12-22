@@ -13,7 +13,7 @@
     "src/steamzero/adapters/emulation.py",
     "tests/integration/test_emulation_platform_scope.py"
   ],
-  "scopeDigest": "6b60e0a426c7bf5b3399576dcdd277c6135f5c4e714782e1ad3e988e578cee60",
+  "scopeDigest": "ce68f9e0c38b8906e141186f9950a10eff48ec62912a7c9a4437caf6afbeb66d",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL"
   ],
@@ -29,6 +29,12 @@
     "Uma biblioteca mista mantém os arquivos de outras plataformas intactos e fora do fluxo do Switch."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

@@ -21,7 +21,7 @@
     "tests/unit/test_core_net.py",
     "tests/unit/test_media_multiprovider.py"
   ],
-  "scopeDigest": "bd2438c62a31065c02e12360ac1826054cabff6ca934fd4bd781a1595882d4bf",
+  "scopeDigest": "4afdad82240c55aa942e30c293fe84725d23d72b3fbf055638c3c08022dc0633",
   "dependsOn": [
     "SZ-MEDIA-SCRAPING"
   ],
@@ -32,6 +32,12 @@
     "HTTP 403 do ScreenScraper é classificado pelo corpo sanitizado sem persistir corpo, URL ou credencial."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

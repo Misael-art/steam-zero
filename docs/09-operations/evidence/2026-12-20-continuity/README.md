@@ -320,3 +320,50 @@ operação por propriedade de consumidores desconhecida e preservou os
 temporários. A suíte integral local continuou adiada. As baterias focadas
 foram executadas em série, uma por vez, e o estado XDG observado pelo
 runner permaneceu inalterado.
+
+### CI do checkpoint e regressões da candidata
+
+O primeiro run do checkpoint falhou no status-check porque esta evidência
+não tinha item responsável. A pasta foi atribuída a `SZ-AURA-SAVE-STATE-GALLERY`.
+O run seguinte expôs dois erros de mypy da candidata: `hashlib.file_digest`
+com o fluxo do ZIP e um `Mapping` atribuído a `dict` na rota de checkpoints.
+O ZIP agora é lido em blocos de 1 MiB e a rota publica uma cópia do resultado.
+
+Duas regressões da candidata apareceram nas suítes locais relacionadas.
+O teste de delegação esperava a varredura síncrona; agora verifica que a Central
+usa a tarefa em segundo plano. O `trackLibraryScan` tratava qualquer resposta
+sem `jobId` como falha e deixava de atualizar o status após uma varredura já
+concluída. As duas respostas agora são tratadas, e os casos RC-01 passaram.
+
+O job de wheel falhou na auditoria OSV por GHSA-rr9w-vmjp-9cg9
+(CVE-2026-137940), publicado em 22/12/2026 às 00:26 UTC para Pillow até
+13.0.0. A versão 13.0.0 é a mais recente no PyPI e não há correção. A falha
+afeta `ImageMath`, que o código do SteamZero não usa. O gate não foi alterado;
+o job permanece vermelho até existir versão corrigida para atualizar o lock.
+
+### Adicionar arquivo individual
+
+A página da plataforma na Central oferece `Adicionar arquivo`. O seletor usa
+as extensões declaradas pela plataforma, e a plataforma da página identifica o
+arquivo. O caminho resolvido entra em `files` na configuração da biblioteca.
+O original é apenas lido; não é copiado, renomeado nem movido, e a pasta dele
+não vira raiz. As gravações de raízes preservam essa lista.
+
+O arquivo passa pela mesma classificação da varredura. Recusas cobrem formato
+não aceito pela plataforma, plataforma desconhecida, link simbólico, arquivo
+ausente, arquivo gerenciado pelo SteamZero, registro repetido e arquivo já
+publicado por uma pasta. A varredura cria o registro com a mesma função usada
+para as pastas. Um arquivo ausente conserva o registro como indisponível,
+bloqueia o lançamento e sobrevive ao reparo da projeção. A reconexão restaura
+o mesmo identificador.
+
+Jogos adicionados assim oferecem `Remover da biblioteca`, que só apaga o
+registro. A exclusão do original não é oferecida, e o backend a recusa.
+A resolução de origem aceita o arquivo registrado, mas não os vizinhos dele.
+
+Cinco testes novos cobrem esse ciclo. Também passaram 321 casos de controlador,
+contratos, cartões de armazenamento, plataformas, QML offscreen e checkpoints,
+além dos seis casos QML de varredura e mutação. A primeira rodada mostrou
+que `_current_game` recusava arquivos fora das pastas; a correção está coberta.
+A seleção nativa de arquivo, a jornada visual e a release instalada continuam
+sem prova.

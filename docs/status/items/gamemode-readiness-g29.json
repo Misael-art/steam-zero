@@ -20,7 +20,7 @@
     "tests/unit/test_desktop_dashboard.py",
     "docs/09-operations/evidence/2026-09-22-gamemode-readonly"
   ],
-  "scopeDigest": "9d8d495efe361958ccf64e9a24fac90d6fd60b5f0ff0a4b454100e48cdba12be",
+  "scopeDigest": "1f3fc647932ff919e5a7d06aa070e346c5751798efbf65efdffbbb224a63e21b",
   "dependsOn": [
     "SZ-JOB-RECOVERY-DOCTOR"
   ],
@@ -35,6 +35,12 @@
     "O plano administrativo é validado, auditável e nunca executa mutação administrativa automática."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
@@ -112,6 +118,6 @@
   "activeWorkstreams": [
     "WS-2026-09-GAMEMODE-READINESS-G29"
   ],
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "notes": "O software está integrado e instalado. A leitura no host encontrou o binário, mas não conseguiu provar daemon, autorização ou efeitos; portanto a capacidade permanece unknown/degraded. Nenhuma mutação administrativa foi executada.\n\n2026-10-20: scopeDigest renovado por mudança alheia a este item (commit 7ab1b76e, lote R0/R1): Emulation.qml/Main.qml/SteamComboBox.qml corrigem viewport, legibilidade do seletor, contraste sobre ciano e subtítulo do cabeçalho compacto achados no aceite instalado em 1280×800. Revalidação de escopo, não carimbo; nenhum eixo deste item promovido nem evidência reexecutada.\n20/12/2026. Escopo anterior 51eb3db7093240614f7819b440c6118f8456e75330dd2fe63eca29d2558dea67, verificação hw, operação degraded, distribuição installed. Alteração compartilhada. O nível histórico se refere apenas ao comportamento já exercitado. Sem nova prova física."
 }

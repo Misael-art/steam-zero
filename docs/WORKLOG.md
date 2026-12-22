@@ -21045,3 +21045,15 @@ recusou a operação por propriedade de consumidores desconhecida. A integral e
 o mypy locais foram delegados ao CI da branch. Não houve instalação, release,
 alteração de boot ou do Fôlego. Evidência:
 `docs/09-operations/evidence/2026-12-20-continuity/README.md`.
+
+## 2026-12-22 · Adicionar arquivo individual e correções do CI
+
+A Central registra um arquivo de jogo no lugar, com a plataforma da página.
+O original não é copiado nem movido. A varredura, o reparo, a indisponibilidade
+e o lançamento usam as mesmas regras das pastas, e a remoção da biblioteca
+não apaga o arquivo. O CI do checkpoint expôs evidência sem item responsável
+e dois erros de mypy. As suítes locais expuseram duas regressões da candidata
+na varredura em segundo plano. Todos foram corrigidos com testes focados.
+O job de wheel segue bloqueado pela GHSA-rr9w-vmjp-9cg9 do Pillow 13.0.0,
+ainda sem versão corrigida. Integral local e mypy local continuam adiados
+pelo Fôlego; o CI da branch é o gate integral desta rodada.
