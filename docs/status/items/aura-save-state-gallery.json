@@ -32,9 +32,10 @@
     "src/steamzero/adapters/save_journal.py",
     "tests/integration/test_retroarch_state_live.py",
     "tests/fixtures/retroarch_probe.c",
-    "docs/09-operations/evidence/2026-12-20-studio-preview/retroarch.sh"
+    "docs/09-operations/evidence/2026-12-20-studio-preview/retroarch.sh",
+    "docs/09-operations/evidence/2026-12-20-continuity"
   ],
-  "scopeDigest": "453cbdd091ff663e01fb1e8d5fdddd619f7c01dacfaff49b86044e575db0d511",
+  "scopeDigest": "0a2737fc5889a46774453af16d001a9d0694e8d705793c60dd72ae7dfeda9a72",
   "dependsOn": [
     "SZ-AURA-SESSION-OSD",
     "SZ-AURA-LAUNCHER"

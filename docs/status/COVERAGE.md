@@ -34,7 +34,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-AURA-PLATFORM-MEDIA-SCOPE | 3 | 2 | 2 | unit |  |
 | SZ-AURA-RETROFE-MEDIA-INGESTION | 9 | 4 | 2 | hw |  |
 | SZ-AURA-RICH-MEDIA-PROJECTION | 9 | 6 | 3 | hw |  |
-| SZ-AURA-SAVE-STATE-GALLERY | 30 | 35 | 27 | dev |  |
+| SZ-AURA-SAVE-STATE-GALLERY | 31 | 35 | 27 | dev |  |
 | SZ-AURA-SEARCH-CONTRACT | 5 | 22 | 14 | dev |  |
 | SZ-AURA-SESSION-OSD | 52 | 46 | 26 | dev |  |
 | SZ-AURA-UI | 16 | 17 | 9 | unit |  |
