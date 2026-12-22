@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "5f8cf862c785998215eb910a3bb337dc7624aae9ea31c0b96462e9be3c1eddd3",
+  "scopeDigest": "1e969d75e11515c2d5ef550d97c4a4b0b2d473ba5d70d4c41fc6341e35455374",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -133,6 +133,12 @@
     "A biblioteca agrupa por categoria e a camada pode ser inserida fixa ou vinculada ao jogo, à plataforma ou à hora local, com original de reserva e edição posterior no inspetor."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: o teste do painel de controles aguarda a linha habilitada antes do clique; no CI Qt 6.11.2 uma leitura periódica pendente desabilitava a linha. Duas execuções locais passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",

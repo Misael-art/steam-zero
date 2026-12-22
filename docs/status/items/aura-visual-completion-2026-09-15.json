@@ -28,7 +28,7 @@
     "tests/unit/test_component_jobs.py",
     "tests/unit/test_launcher_ui_backend.py"
   ],
-  "scopeDigest": "19aba1cc892f5eaae28730a3f0489e9d44e726954fa3a0ae6bb5ceab5a41917e",
+  "scopeDigest": "324b9f8300710ad8863ba2dfe58e278f5a423964379317e48f2c94e793cd538c",
   "dependsOn": [
     "SZ-AURA-CINEMA-COMPLETION",
     "SZ-AURA-SAVE-STATE-GALLERY",
@@ -50,6 +50,12 @@
     "Save-state e troca de disco continuam declarados somente quando o adapter concreto fornece a capacidade; fallback não inventa sucesso."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: o teste do painel de controles aguarda a linha habilitada antes do clique; no CI Qt 6.11.2 uma leitura periódica pendente desabilitava a linha. Duas execuções locais passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",

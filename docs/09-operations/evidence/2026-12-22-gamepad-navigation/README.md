@@ -64,3 +64,13 @@ Central. O teste agora segue esse contrato.
   fechado, na janela real.
 - Captura visual da legenda e da ilustração no Launcher.
 - Comportamento com o Steam no modo Jogo, em que o serviço fica inativo.
+
+## CI de 64e7591c
+
+O gate visual QML falhou em seis casos. Cinco eram os de perda de dono, já
+alinhados em `b7ea8e30`. O sexto, `test_controller_board_opens_on_frontend_and_from_session`,
+clicava na linha do controle enquanto a leitura periódica de `/controllers`
+estava pendente. Com a leitura pendente, a linha fica desabilitada. O teste agora
+aguarda a linha habilitada e a ausência de leitura pendente antes do clique;
+a seleção esperada não mudou. O job de wheel segue bloqueado pela
+GHSA-rr9w-vmjp-9cg9 do Pillow 13.0.0, ainda sem versão corrigida.
