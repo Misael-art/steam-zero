@@ -43,7 +43,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-CAST-INTERNET | 44 | 2 | 1 | none |  |
 | SZ-CAST-LAN | 6 | 4 | 3 | unit |  |
 | SZ-COMPONENT-LIFECYCLE | 30 | 59 | 55 | dev |  |
-| SZ-CONTROLS-INPUT-PROFILES | 23 | 12 | 8 | dev |  |
+| SZ-CONTROLS-INPUT-PROFILES | 23 | 13 | 9 | dev |  |
 | SZ-EMULATION-ENHANCEMENTS | 24 | 24 | 20 | unit |  |
 | SZ-EMULATION-HIGH-END-RUNTIME-READINESS | 5 | 17 | 12 | unit |  |
 | SZ-EMULATION-KEYS-IMPORT-UNIFICATION | 1 | 1 | 0 | none |  |

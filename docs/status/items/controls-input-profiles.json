@@ -31,7 +31,7 @@
     "tests/integration/test_gamepad_navigation_live.py",
     "docs/09-operations/evidence/2026-12-22-gamepad-navigation"
   ],
-  "scopeDigest": "c252881a55d51ba08999a681548f8a4cbba212922e2f0873ebb221f7159eeca5",
+  "scopeDigest": "dc5b817669cc6b9026767b42d09068a23041a4a65cd89f7acbb499d32bbc6ca1",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -44,6 +44,12 @@
     "Qualquer gamepad navega o Launcher sem configuração, só com a janela em primeiro plano, sem duplicar o Steam Input, e a legenda mostra o modelo e os botões do controle em uso."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: evidência da navegação por controle acrescida da correção do teste do painel no gate visual; sem mudança de código nem de estágio.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
