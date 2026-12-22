@@ -1520,6 +1520,11 @@ Item {
         return rows
     }
 
+    function openLibraryFolder() {
+        dispatchAction({"id": "library.root.add", "label": qsTr("Adicionar pasta"),
+                        "enabled": true, "requiresConfirmation": true})
+    }
+
     function dispatchAction(action) {
         if (!action || action.enabled !== true) {
             page.actionRequested(action)

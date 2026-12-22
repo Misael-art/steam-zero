@@ -83,6 +83,7 @@ from steamzero.adapters.ps5_runtime import Ps5RuntimeReadiness, check_ps5_runtim
 from steamzero.adapters.registry import AdapterRegistry
 from steamzero.adapters.resource_probe import parse_stat as parse_proc_stat
 from steamzero.adapters.rom_metadata.emulator_cache import EmulatorCacheReader
+from steamzero.adapters.save_journal import SaveJournal
 from steamzero.adapters.scraping.registry import ProviderRegistry
 from steamzero.adapters.scraping.screenscraper import ScreenScraperAdapter
 from steamzero.adapters.scraping.steamgriddb import SteamGridDbAdapter
@@ -93,7 +94,9 @@ from steamzero.adapters.session_control import (
     control_path,
 )
 from steamzero.adapters.session_peripherals import (
+    DEFAULT_COMMAND_PORT,
     RetroArchSessionPeripheral,
+    allocate_retroarch_command_port,
     cleanup_retroarch_session_artifacts,
     default_retroarch_runtime_log_root,
     famicom_disk_detail,
@@ -196,6 +199,7 @@ from steamzero.domain.ps3_firmware import (
 )
 from steamzero.domain.readiness import proportion
 from steamzero.domain.readiness import readiness as build_readiness
+from steamzero.domain.save_states import resolve_save_state_gallery
 from steamzero.domain.scraping_providers import PROVIDERS, allowed_external_url, provider_by_id
 from steamzero.domain.snes_msu import inspect_msu_audio
 from steamzero.domain.switch_cheats import (
@@ -654,6 +658,7 @@ class EmulationController:
         self._library_cache_memo: tuple[tuple[int, int], list[dict[str, Any]], int] | None = None
         self._read_model_installations = threading.local()
         self._background_lock = threading.Lock()
+        self._scan_queue_lock = threading.Lock()
         self._background_runners: dict[str, JobManager] = {}
         self._background_threads: dict[str, threading.Thread] = {}
         # DesktopControlServer atende cada pedido numa thread diferente. Uma
@@ -1764,6 +1769,132 @@ class EmulationController:
         except (SteamZeroError, OSError, KeyError, ValueError):
             return
 
+    def _checkpoint_gallery_for(self, game_id: str, preflight: Mapping[str, Any]) -> dict[str, Any]:
+        flatpak_ref = preflight.get("flatpak_ref")
+        if not (
+            preflight.get("source_type") in _FLATPAK_RUNTIMES
+            and isinstance(flatpak_ref, str)
+            and input_devices.RETROARCH_REF in flatpak_ref
+        ):
+            raise SteamZeroError(
+                "E-COMPONENT-DEGRADED",
+                detail="galeria anterior ao lançamento disponível para RetroArch Flatpak",
+            )
+        peripheral = RetroArchSessionPeripheral(
+            preflight["rom"], paths.saves_dir() / "states", managed_slots=True
+        )
+        raw_gallery = peripheral.list_save_states()
+        gallery = resolve_save_state_gallery(
+            raw_gallery, save_available=False, load_available=True
+        ).to_dict()
+        gallery["backupRecoveryAvailable"] = type(raw_gallery.get("nextSlot")) is int
+        return SaveJournal(paths.state_home() / "save-journal").decorate(
+            game_id, gallery, core_identity=SaveJournal.core_identity(preflight.get("core_path"))
+        )
+
+    def checkpoint_gallery(self, game_id: str) -> dict[str, Any]:
+        """Read the selected game's checkpoints without starting an emulator."""
+        preflight = self._launch_preflight(game_id)
+        core_path = preflight.get("core_path")
+        startup_restore = not isinstance(
+            core_path, Path
+        ) or input_devices.retroarch_core_info_present(core_path)
+        return {
+            "gameId": game_id,
+            "saveStates": self._checkpoint_gallery_for(game_id, preflight),
+            "startupRestoreAvailable": startup_restore,
+            "startupRestoreReason": None
+            if startup_restore
+            else (
+                "O núcleo não tem arquivo de informações do RetroArch. Abra o jogo e "
+                "carregue o checkpoint pela galeria da partida."
+            ),
+        }
+
+    def recover_checkpoint_backup(
+        self, game_id: str, checkpoint_id: str, backup_revision: str, *, confirmed: bool
+    ) -> dict[str, Any]:
+        if confirmed is not True or not all(
+            isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
+            for value in (checkpoint_id, backup_revision)
+        ):
+            raise SteamZeroError("E-API-SCHEMA", detail="confirmação ou identidade inválida")
+        preflight = self._launch_preflight(game_id)
+        with self._store_factory() as store:
+            store.migrate()
+            if any(
+                row.get("game_id") == game_id for row in store.active_game_sessions(SESSION_OWNER)
+            ):
+                raise SteamZeroError(
+                    "E-CONTENT-BUSY", detail="encerre a sessão antes de recuperar o backup"
+                )
+        gallery = self._checkpoint_gallery_for(game_id, preflight)
+        matches = [
+            row
+            for row in gallery["entries"]
+            if row.get("checkpointId") == checkpoint_id
+            and row.get("backupRevision") == backup_revision
+        ]
+        if len(matches) != 1:
+            raise SteamZeroError("E-TX-STALE-PLAN", detail="o backup mudou; atualize a galeria")
+        peripheral = RetroArchSessionPeripheral(
+            preflight["rom"], paths.saves_dir() / "states", managed_slots=True
+        )
+        slot = peripheral.recover_backup(int(matches[0]["slot"]), backup_revision)
+        return {"gameId": game_id, "slot": slot}
+
+    def _checkpoint_slot(
+        self, game_id: str, preflight: Mapping[str, Any], checkpoint_id: str
+    ) -> int:
+        if (
+            not isinstance(checkpoint_id, str)
+            or re.fullmatch(r"[0-9a-f]{64}", checkpoint_id) is None
+        ):
+            raise SteamZeroError("E-API-SCHEMA", detail="identidade de checkpoint inválida")
+        gallery = self._checkpoint_gallery_for(game_id, preflight)
+        matches = [
+            row
+            for row in gallery["entries"]
+            if row.get("checkpointId") == checkpoint_id and row.get("available") is True
+        ]
+        if len(matches) != 1:
+            raise SteamZeroError("E-TX-STALE-PLAN", detail="o checkpoint mudou; atualize a galeria")
+        return int(matches[0]["slot"])
+
+    def _restore_selected_checkpoint(
+        self,
+        game_id: str,
+        preflight: Mapping[str, Any],
+        checkpoint_id: str,
+        slot: int,
+        peripheral: RetroArchSessionPeripheral,
+        owner: SessionControlOwner,
+    ) -> None:
+        """Request a load only after the owned frontend reports the expected content.
+
+        The RetroArch command does not attest that the core restored the state.
+        """
+        core_path = preflight.get("core_path")
+        if isinstance(core_path, Path) and not input_devices.retroarch_core_info_present(core_path):
+            # Querying the frontend for this core would stop the running game.
+            owner.checkpoint_restore_result("failed")
+            _log.warning(
+                "restauração não enviada na sessão %s: núcleo sem arquivo de informações",
+                owner.session_id,
+            )
+            return
+        try:
+            peripheral.wait_for_content()
+            owner.restore_checkpoint(
+                slot, lambda: self._checkpoint_slot(game_id, preflight, checkpoint_id) == slot
+            )
+            _log.info(
+                "restauração solicitada para a sessão %s; núcleo não confirmou", owner.session_id
+            )
+        except (OSError, RuntimeError, ValueError, SteamZeroError):
+            owner.checkpoint_restore_result("failed")
+            _log.warning("restauração não enviada na sessão %s", owner.session_id, exc_info=True)
+
     def _launch_preflight(self, game_id: str, *, projection_ready: bool = False) -> dict[str, Any]:
         """Resolve e valida tudo que o lançamento exige, sem spawnar nada.
 
@@ -1971,6 +2102,7 @@ class EmulationController:
         *,
         bezel_resource: str = "aura-default",
         launch_request_id: str | None = None,
+        checkpoint_id: str | None = None,
     ) -> dict[str, Any]:
         # A fase de PREPARAÇÃO precede sessão e spawn: qualquer SteamZeroError
         # aqui é comprovadamente anterior ao spawn e vira LaunchNotStartedError,
@@ -1979,6 +2111,7 @@ class EmulationController:
         # ela já finaliza a sessão canônica e não ganha garantia inventada.
         session_artifact_id: str | None = None
         retroarch_artifacts_created = False
+        retroarch_command_port = DEFAULT_COMMAND_PORT
         configured_bezel: Mapping[str, Any] | None = None
         bezel_catalog: list[dict[str, Any]] = []
         recording_directory: Path | None = None
@@ -2000,6 +2133,15 @@ class EmulationController:
                 request_available = True
             self._prepare_launch(game_id)
             preflight = self._launch_preflight(game_id)
+            checkpoint_slot = None
+            if checkpoint_id is not None:
+                if self._process_waiter is None or not getattr(
+                    self, "_session_control_enabled", False
+                ):
+                    raise SteamZeroError(
+                        "E-COMPONENT-DEGRADED", detail="controle da sessão indisponível"
+                    )
+                checkpoint_slot = self._checkpoint_slot(game_id, preflight, checkpoint_id)
             game = preflight["game"]
             game_settings = preflight["game_settings"]
             emulator_id = str(preflight["emulator_id"])
@@ -2121,6 +2263,14 @@ class EmulationController:
                                 "E-CONTENT-UNSUPPORTED", detail=FOUR_WAY_PORT_CONFLICT
                             ) from exc
                 session_artifact_id = launch_request_id or ids.new_ulid()
+                if getattr(self, "_session_control_enabled", False):
+                    try:
+                        retroarch_command_port = allocate_retroarch_command_port()
+                    except OSError as exc:
+                        raise SteamZeroError(
+                            "E-COMPONENT-DEGRADED",
+                            detail="não foi possível reservar a porta de controle do RetroArch",
+                        ) from exc
                 try:
                     configured_bezel = resolve_bezel_resource(bezel_resource)
                     bezel_catalog = list_bezel_resources()
@@ -2139,6 +2289,7 @@ class EmulationController:
                         session_id=session_artifact_id,
                         resolved_bezel=configured_bezel,
                         recording_directory=recording_directory,
+                        command_port=retroarch_command_port,
                         presentation=presentation,
                         mesen_hd_pack=preflight.get("mesen_hd_pack", MesenHdPack.INHERIT),
                     )
@@ -2167,6 +2318,9 @@ class EmulationController:
 
         session_id: str | None = None
         control_server: SessionControlServer | None = None
+        session_core_identity = (
+            SaveJournal.core_identity(core_path) if retroarch_artifacts_created else None
+        )
         started_monotonic = self._monotonic()
         if self._process_waiter is not None:
             try:
@@ -2224,6 +2378,7 @@ class EmulationController:
                             peripheral_control = RetroArchSessionPeripheral(
                                 rom,
                                 paths.saves_dir() / "states",
+                                command_port=retroarch_command_port,
                                 runtime_log_root=default_retroarch_runtime_log_root(),
                                 managed_slots=retroarch_artifacts_created,
                                 bezel_resource=configured_bezel,
@@ -2235,6 +2390,20 @@ class EmulationController:
                                     else None
                                 ),
                             )
+
+                        def record_checkpoint(slot: int, seconds: int) -> None:
+                            if peripheral_control is None:
+                                return
+                            rows = peripheral_control.list_save_states().get("entries", [])
+                            matches = [row for row in rows if row.get("slot") == slot]
+                            if len(matches) == 1:
+                                SaveJournal(paths.state_home() / "save-journal").record_playtime(
+                                    str(game["id"]),
+                                    matches[0],
+                                    seconds,
+                                    core_identity=session_core_identity,
+                                )
+
                         owner = SessionControlOwner(
                             session_id,
                             str(game["id"]),
@@ -2243,6 +2412,19 @@ class EmulationController:
                             store_factory=self._store_factory,
                             read_start_ticks=self._read_start_ticks,
                             peripheral_control=peripheral_control,
+                            checkpoint_recorded=record_checkpoint if peripheral_control else None,
+                            checkpoint_gallery=(
+                                lambda gallery: SaveJournal(
+                                    paths.state_home() / "save-journal"
+                                ).decorate(
+                                    str(game["id"]), gallery, core_identity=session_core_identity
+                                )
+                            )
+                            if peripheral_control
+                            else None,
+                            checkpoint_restore_pending=checkpoint_id is not None,
+                            started_monotonic=started_monotonic,
+                            monotonic=self._monotonic,
                             hd_pack_profile=(
                                 (lambda mode: self._session_hd_pack_profile(game_id, mode))
                                 if hd_pack_profile_available
@@ -2256,6 +2438,24 @@ class EmulationController:
                             candidate.close()
                             raise
                         control_server = candidate
+                        if (
+                            checkpoint_id is not None
+                            and checkpoint_slot is not None
+                            and peripheral_control is not None
+                        ):
+                            threading.Thread(
+                                target=self._restore_selected_checkpoint,
+                                args=(
+                                    game_id,
+                                    preflight,
+                                    checkpoint_id,
+                                    checkpoint_slot,
+                                    peripheral_control,
+                                    owner,
+                                ),
+                                name=f"steamzero-checkpoint-{session_id[-8:]}",
+                                daemon=True,
+                            ).start()
                     except (OSError, ValueError):
                         _log.warning("controle da sessão %s indisponível", session_id)
                 watcher = threading.Thread(
@@ -2815,6 +3015,40 @@ class EmulationController:
         result.update({"jobId": completed.id, "job": self._job_view(completed)})
         return result
 
+    def queue_library_scan(self) -> dict[str, Any]:
+        """Start one cancellable scan and return its persisted job immediately."""
+        with self._scan_queue_lock:
+            roots = self.library_roots()
+            active = next(
+                (
+                    job
+                    for job in self._jobs.list_jobs(
+                        states=["created", "queued", "blocked", "running", "paused", "cancelling"]
+                    )
+                    if job.type == "library.scan"
+                ),
+                None,
+            )
+            if active is not None:
+                if active.params.get("roots") != roots:
+                    raise SteamZeroError(
+                        "E-CONTENT-BUSY", detail="uma varredura anterior ainda está ativa"
+                    )
+                return {"status": "queued", "jobId": active.id, "job": self._job_view(active)}
+            job = self._jobs.create(
+                "library.scan", params={"roots": roots}, priority="background", created_by="ui"
+            )
+            try:
+                self._start_background_job(job.id)
+            except (OSError, RuntimeError, SteamZeroError):
+                self._jobs.cancel(job.id)
+                raise
+            return {
+                "status": "queued",
+                "jobId": job.id,
+                "job": self._job_view(self._jobs.get(job.id) or job),
+            }
+
     def library_health(self) -> dict[str, Any]:
         active = [
             self._job_view(job)
@@ -2901,6 +3135,11 @@ class EmulationController:
         unidentified = 0
         errors: list[str] = []
         roots = self.library_roots()
+        unavailable_roots = {
+            root
+            for root in self.registered_library_roots()
+            if not any(root.is_relative_to(Path(active)) for active in roots)
+        }
         scanned_at = datetime.now(UTC).isoformat()
         root_stats: dict[str, dict[str, Any]] = {}
         directory_report: list[dict[str, Any]] = []
@@ -2928,9 +3167,14 @@ class EmulationController:
                     current_item=root.name,
                 )
             try:
+                # Alguns percursos de diretório ignoram erros de leitura.
+                # Verifique a raiz antes de substituir seu catálogo.
+                with os.scandir(root):
+                    pass
                 matches = scanner.inventory(root)
             except (OSError, SteamZeroError) as exc:
                 errors.append(f"{root}: {exc}")
+                unavailable_roots.add(root)
                 counts["errors"] += 1
                 root_stats[root_id(root)] = {"counts": counts, "lastScan": scanned_at}
                 continue
@@ -2951,7 +3195,9 @@ class EmulationController:
             # significava que TODA plataforma cujo base é achado no nível de
             # cima ficava sem update e sem DLC — o Wii U com `updates/` ao lado
             # do `.wud` reportava updateCount 0.
-            directory_rows = directory_inventory.inventory(root)
+            directory_rows = directory_inventory.inventory(
+                root, safepoint=ctx.safepoint if ctx is not None else None
+            )
             managed_by_set: dict[str, Any] = {}
             managed_source_paths: set[str] = set()
             managed_titles: dict[str, str] = {}
@@ -3383,6 +3629,11 @@ class EmulationController:
                 parent["dlcCount"] = int(parent["dlcCount"]) + 1
         for game in discovered.values():
             game.pop("updateVersionNumber", None)
+        # Uma unidade removida não equivale à remoção dos jogos. Preserve apenas
+        # registros anteriores sob raízes ainda registradas, até uma nova leitura.
+        unavailable_games = self._unavailable_library_games(unavailable_roots)
+        for game in unavailable_games:
+            discovered.setdefault(str(game["path"]), game)
         game_rows = sorted(discovered.values(), key=lambda game: str(game["name"]).casefold())
         # O resultado da varredura publica o denominador, não só o numerador.
         # Sem isto, uma raiz cujo conteúdo nenhum scanner reivindicou devolvia
@@ -3431,6 +3682,8 @@ class EmulationController:
             "ignoredReasons": ignored_reasons,
             "platformCounts": platform_counts,
             "roots": len(roots),
+            "unavailableRoots": len(unavailable_roots),
+            "unavailableGames": len(unavailable_games),
             "materializationCandidates": [
                 {
                     **candidate,
@@ -3453,6 +3706,10 @@ class EmulationController:
             "scanSummary": scan_summary,
             "scannedAt": scanned_at,
         }
+        if ctx is not None:
+            ctx.safepoint()
+        if roots != self.library_roots():
+            raise SteamZeroError("E-TX-STALE-PLAN", detail="as raízes mudaram durante a varredura")
         fs.write_atomic_text(
             self._library_cache_path,
             json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")),
@@ -3474,7 +3731,45 @@ class EmulationController:
             "ignoredReasons": ignored_reasons,
             "platformCounts": platform_counts,
             "roots": len(roots),
+            "unavailableRoots": len(unavailable_roots),
+            "unavailableGames": len(unavailable_games),
         }
+
+    def _unavailable_library_games(self, roots: set[Path]) -> list[dict[str, Any]]:
+        """Recupera metadados para exibição sem autorizar acesso à mídia offline."""
+        if not roots or self._library_cache_path.is_symlink():
+            return []
+        try:
+            data = json.loads(self._library_cache_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        if not isinstance(data, dict) or data.get("schemaVersion") != 1:
+            return []
+        games = data.get("games")
+        if not isinstance(games, list):
+            return []
+        result = []
+        for game in games:
+            if not isinstance(game, dict) or not isinstance(game.get("path"), str):
+                continue
+            path = Path(game["path"])
+            if not path.is_absolute() or ".." in path.parts:
+                continue
+            root = next((root for root in roots if path.is_relative_to(root)), None)
+            if root is None or path == root or game.get("contentKind", "base") != "base":
+                continue
+            if not all(isinstance(game.get(key), str) for key in ("id", "name", "platform")):
+                continue
+            result.append(
+                {
+                    **game,
+                    "state": "unavailable",
+                    "statusLabel": "Unidade da biblioteca indisponível",
+                    "sourceUnavailable": True,
+                    "unavailableRoot": str(root),
+                }
+            )
+        return result
 
     def plan_action(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         action = self._required_string(payload, "actionId")
@@ -3561,12 +3856,14 @@ class EmulationController:
             )
             resolved_derived = derived_root.resolve(strict=False)
             try:
-                resolved_derived.relative_to(resolved_root)
+                resolved_derived.relative_to(resolved_root / ".steamzero" / "derived")
             except ValueError as exc:
                 raise SteamZeroError(
                     "E-CONTENT-UNSAFE-PATH", detail="destino Vita fora da raiz registrada"
                 ) from exc
-            package_plan = plan_from_app(resolved_source, derived_root=resolved_derived)
+            package_plan = plan_from_app(
+                resolved_source, derived_root=resolved_derived, allow_existing=True
+            )
             plan = transaction.plan_write_files(
                 {},
                 root=paths.data_home(),
@@ -3579,6 +3876,7 @@ class EmulationController:
                     "sourceBytes": package_plan.source_bytes,
                     "estimatedOutputBytes": package_plan.estimated_output_bytes,
                     "packageSpaceBytes": package_plan.required_space_bytes,
+                    "verifyExisting": package_plan.existing,
                 },
             )
             self._pending[plan.plan_id] = _PendingMutation(
@@ -3586,6 +3884,8 @@ class EmulationController:
                 {
                     "sourcePath": str(package_plan.source_app),
                     "derivedRoot": str(resolved_derived),
+                    "libraryRoot": str(resolved_root),
+                    "existing": package_plan.existing,
                 },
             )
             plan_extra["preview"] = (
@@ -3596,6 +3896,12 @@ class EmulationController:
                 f"{package_plan.required_space_bytes:,} bytes livres antes de iniciar. "
                 f"Destino: {package_plan.destination}"
             )
+            if package_plan.existing:
+                plan_extra["preview"] = (
+                    "Um ZIP Vita já existe. A tarefa comparará todos os membros e seus hashes "
+                    "com a origem antes de registrar o vínculo. Nenhum arquivo existente "
+                    "será substituído."
+                )
         elif action == "multidisc.materialize":
             platform_id = self._required_string(payload, "platformId")
             system_id = self._required_string(payload, "systemId")
@@ -3637,8 +3943,9 @@ class EmulationController:
         elif action == "library.projection.repair":
             plan, removed, total = self._projection_repair_plan()
             plan_extra["preview"] = (
-                f"Reparo de projeção: {removed} de {total} jogos cujo arquivo sumiu "
-                "do disco deixam o catálogo. Apenas o cache do SteamZero é reescrito; "
+                f"Reparo de projeção: {removed} de {total} registros ausentes em raízes "
+                "acessíveis deixam o catálogo. Raízes indisponíveis são preservadas. "
+                "Apenas o cache do SteamZero é reescrito; "
                 "nenhum arquivo seu é apagado ou movido."
             )
         elif action == "bios.link":
@@ -4563,7 +4870,9 @@ class EmulationController:
             raise SteamZeroError("E-API-SCHEMA", detail="ação de emulação não permitida")
         return self._plan_view(plan, action, **plan_extra)
 
-    def apply_action(self, plan_id: str, confirm_token: str) -> dict[str, Any]:
+    def apply_action(
+        self, plan_id: str, confirm_token: str, *, background_scan: bool = False
+    ) -> dict[str, Any]:
         """Aplica o plano confirmado e liquida os efeitos colaterais da operação.
 
         Erro levantado DEPOIS do commit da transação (persistência de import,
@@ -4573,7 +4882,7 @@ class EmulationController:
         """
         result, plan = self._apply_transaction(plan_id, confirm_token)
         try:
-            return self._settle_apply(plan_id, plan, result)
+            return self._settle_apply(plan_id, plan, result, background_scan=background_scan)
         except SteamZeroError as exc:
             if exc.operation_id is None:
                 exc.operation_id = result.operation_id
@@ -4634,7 +4943,12 @@ class EmulationController:
         return result, plan
 
     def _settle_apply(
-        self, plan_id: str, plan: transaction.Plan, result: transaction.ApplyResult
+        self,
+        plan_id: str,
+        plan: transaction.Plan,
+        result: transaction.ApplyResult,
+        *,
+        background_scan: bool = False,
     ) -> dict[str, Any]:
         """Efeitos colaterais pós-commit. A transação já está comitada: falha
         aqui não sofre rollback automático, apenas herda o operationId."""
@@ -4783,7 +5097,7 @@ class EmulationController:
             elif pending.kind == "library-root-open":
                 response.update(self._open_library_root(Path(str(pending.metadata["root"]))))
             elif pending.kind == "library-root-scan":
-                response.update(self._scan_library_now())
+                response.update(self.queue_library_scan())
             elif pending.kind == "library-root-audit":
                 if pending.metadata.get("deferAudit") is True:
                     job = self._jobs.create(
@@ -4876,11 +5190,22 @@ class EmulationController:
             response["jobId"] = completed.id
             response["job"] = self._job_view(completed)
             response["health"] = self.library_health()
-        if plan.kind == "emulation.library-roots" or plan.kind.startswith("emulation.game-delete:"):
-            response["library"] = self.scan_library()
-        if pending is not None and pending.kind.startswith("media-"):
-            response["library"] = self.scan_library()
+        if (
+            plan.kind == "emulation.library-roots"
+            or plan.kind.startswith("emulation.game-delete:")
+            or (pending is not None and pending.kind.startswith("media-"))
+        ):
+            response["library"] = self._refresh_library_after_change(background_scan)
         return response
+
+    def _refresh_library_after_change(self, background: bool) -> dict[str, Any]:
+        if not background:
+            return self.scan_library()
+        try:
+            return self.queue_library_scan()
+        except SteamZeroError as exc:
+            # A alteração já foi comitada. Informe que a atualização ficou pendente.
+            return {"status": "not-started", "reason": str(exc)}
 
     def get_job_status(self, job_id: str) -> dict[str, Any] | None:
         job = self._jobs.get(job_id)
@@ -4956,6 +5281,7 @@ class EmulationController:
             "multidisc.materialize",
             "archive.materialize",
             "library.audit",
+            "library.scan",
             "vita.package",
             "firmware.download",
         }:
@@ -4987,6 +5313,7 @@ class EmulationController:
             runner.register("mod.catalog.prepare", self._mod_catalog_prepare_job_handler)
             runner.register("multidisc.materialize", self._multidisc_materialize_job_handler)
             runner.register("library.audit", self._library_audit_job_handler)
+            runner.register("library.scan", self._library_scan_job_handler)
             runner.register("archive.materialize", self._archive_materialize_job_handler)
             runner.register("vita.package", self._vita_package_job_handler)
             runner.register("firmware.download", self._firmware_download_job_handler)
@@ -5341,7 +5668,9 @@ class EmulationController:
             ) from exc
         return {"provider": provider, "link": link, "opened": True}
 
-    def rollback_action(self, operation_id: str) -> dict[str, Any]:
+    def rollback_action(
+        self, operation_id: str, *, background_scan: bool = False
+    ) -> dict[str, Any]:
         if not ids.is_ulid(operation_id):
             raise SteamZeroError("E-API-SCHEMA", detail="operationId inválido")
         records = journal.read_records(operation_id)
@@ -5373,7 +5702,7 @@ class EmulationController:
             "restored": result.restored,
         }
         if kind.startswith("emulation.game-delete:") or kind == "switch-library.rename":
-            response["library"] = self.scan_library()
+            response["library"] = self._refresh_library_after_change(background_scan)
         return response
 
     def _emulator_rows(self, *, platform_id: str | None = None) -> list[dict[str, Any]]:
@@ -7496,9 +7825,9 @@ class EmulationController:
     def _projection_repair_plan(self) -> tuple[transaction.Plan, int, int]:
         """Reconcilia o cache de biblioteca com o disco sem tocar na origem.
 
-        Jogos cujo arquivo sumiu ou virou symlink deixam a projeção; o cache é
-        reescrito de forma transacional (rollback automático restaura o cache
-        anterior). Nenhum arquivo do usuário é apagado, movido ou reescrito.
+        Jogos cujo arquivo sumiu de uma raiz acessível deixam a projeção.
+        Raízes indisponíveis conservam seus registros até a nova varredura.
+        O cache é reescrito de forma transacional e pode ser restaurado.
         """
         cache_path = self._library_cache_path
         if not cache_path.is_file() or cache_path.is_symlink():
@@ -7521,12 +7850,46 @@ class EmulationController:
             )
         ghosts: list[str] = []
         kept: list[dict[str, Any]] = []
+        unavailable_roots = set()
+        registered_roots = set(self.registered_library_roots())
+        for root in registered_roots:
+            try:
+                if root.is_symlink():
+                    raise OSError("raiz é symlink")
+                with os.scandir(root):
+                    pass
+            except OSError:
+                unavailable_roots.add(root)
         for game in games:
             if not isinstance(game, dict):
                 ghosts.append("<inválido>")
                 continue
             path_value = game.get("path")
             candidate = Path(path_value) if isinstance(path_value, str) else None
+            if (
+                candidate is not None
+                and candidate.is_absolute()
+                and ".." not in candidate.parts
+                and (
+                    any(candidate.is_relative_to(root) for root in unavailable_roots)
+                    or (
+                        game.get("sourceUnavailable") is True
+                        and isinstance(game.get("unavailableRoot"), str)
+                        and Path(game["unavailableRoot"]) in registered_roots
+                        and candidate.is_relative_to(Path(game["unavailableRoot"]))
+                    )
+                )
+            ):
+                kept.append(game)
+                continue
+            if (
+                candidate is not None
+                and game.get("format") == "vita3k-app"
+                and candidate.is_dir()
+                and not candidate.is_symlink()
+            ):
+                kept.append(game)
+                continue
             if candidate is None or candidate.is_symlink() or not candidate.is_file():
                 ghosts.append(str(path_value))
                 continue
@@ -8015,7 +8378,9 @@ class EmulationController:
 
     # --- Job handler para busca de mídia (executado via JobManager) ---
 
-    def _library_scan_job_handler(self, _job: Job, ctx: JobContext) -> dict[str, Any]:
+    def _library_scan_job_handler(self, job: Job, ctx: JobContext) -> dict[str, Any]:
+        if job.params.get("roots") != self.library_roots():
+            raise SteamZeroError("E-TX-STALE-PLAN", detail="as raízes da biblioteca mudaram")
         return self._scan_library_now(ctx)
 
     def _library_audit_job_handler(self, job: Job, ctx: JobContext) -> dict[str, Any]:
@@ -8112,8 +8477,14 @@ class EmulationController:
         source_path = Path(str(job.params["sourcePath"]))
         derived_root = Path(str(job.params["derivedRoot"]))
         ctx.set_progress("inspect", current=0, total=1, unit="files")
-        package_plan = plan_from_app(source_path, derived_root=derived_root)
-        result = package_vita_app(package_plan)
+        package_plan = plan_from_app(
+            source_path, derived_root=derived_root, allow_existing=bool(job.params.get("existing"))
+        )
+        if package_plan.existing != bool(job.params.get("existing")):
+            raise SteamZeroError("E-TX-STALE-PLAN", detail="destino Vita mudou desde o plano")
+        result = package_vita_app(
+            package_plan, library_root=Path(str(job.params["libraryRoot"])), safepoint=ctx.safepoint
+        )
         result["sourceBytes"] = package_plan.source_bytes
         result["estimatedOutputBytes"] = package_plan.estimated_output_bytes
         ctx.set_progress("done", current=1, total=1, unit="files")
@@ -10121,8 +10492,13 @@ class EmulationController:
                     firmware_ready = platform_firmware_versions[platform_id] is not None
                 else:
                     firmware_ready = firmware.get("status") == "ok"
-                launch_ready = emulator_ready and keys_ready and firmware_ready
-                if emulator_state == "unconfigured":
+                source_unavailable = game.get("sourceUnavailable") is True
+                launch_ready = (
+                    emulator_ready and keys_ready and firmware_ready and not source_unavailable
+                )
+                if source_unavailable:
+                    play_reason = "Reconecte a biblioteca e atualize a varredura."
+                elif emulator_state == "unconfigured":
                     play_reason = "Selecione um emulador para este jogo."
                 elif emulator_state == "degraded":
                     play_reason = f"Repare o {emulator_id} antes de jogar."
@@ -10679,6 +11055,10 @@ class EmulationController:
         if len(matches) != 1:
             raise SteamZeroError("E-TX-STALE-PLAN", detail="jogo não encontrado na biblioteca")
         game = matches[0]
+        if game.get("sourceUnavailable") is True:
+            raise SteamZeroError(
+                "E-TX-STALE-PLAN", detail="reconecte a biblioteca e atualize a varredura"
+            )
         try:
             source = Path(str(game["path"]))
             if source.is_symlink() or not source.is_file():
@@ -10743,6 +11123,8 @@ class EmulationController:
                 ]
             )
             valid = []
+            active_roots = [Path(root) for root in self.library_roots()]
+            registered_roots = set(self.registered_library_roots())
             for game in games:
                 if not isinstance(game, dict):
                     continue
@@ -10758,11 +11140,7 @@ class EmulationController:
                     continue
                 candidate_path = Path(path_value)
                 candidate_root = next(
-                    (
-                        Path(root)
-                        for root in self.library_roots()
-                        if candidate_path.is_relative_to(Path(root))
-                    ),
+                    (Path(root) for root in active_roots if candidate_path.is_relative_to(root)),
                     candidate_path.parent,
                 )
                 fmt = str(game.get("format", candidate_path.suffix.lstrip(".").casefold()))
@@ -10773,6 +11151,29 @@ class EmulationController:
                 try:
                     platform_registry.get(resolved_platform)
                 except SteamZeroError:
+                    continue
+                if game.get("sourceUnavailable") is True:
+                    root_value = game.get("unavailableRoot")
+                    if not isinstance(root_value, str):
+                        continue
+                    offline_root = Path(root_value)
+                    if (
+                        not candidate_path.is_absolute()
+                        or ".." in candidate_path.parts
+                        or candidate_path == offline_root
+                        or not candidate_path.is_relative_to(offline_root)
+                        or offline_root not in registered_roots
+                        or game.get("contentKind", "base") != "base"
+                    ):
+                        continue
+                    valid.append(
+                        {
+                            **game,
+                            "state": "unavailable",
+                            "statusLabel": "Unidade da biblioteca indisponível",
+                            "platformId": resolved_platform,
+                        }
+                    )
                     continue
                 if resolved_platform == "switch":
                     kind, _parent, _version, _source = SwitchLibraryScanner.classify(

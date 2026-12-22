@@ -482,6 +482,16 @@ Item {
                     gameId: "game", saveStates: {entries: [{slot: 0, available: true}], nextSlot: 1}}}))
                 compare(journey.saveGallery.nextSlot, 1)
                 verify(!journey.busy && !journey.messageIsError)
+
+                const load = {actionId: "resumeCheckpoint", requestId: "load", slot: 0}
+                const currentGallery = journey.saveGallery
+                journey.checkpointRequest("/session/action", load, true)
+                callbacks.shift()(200, JSON.stringify({requestId: "load", accepted: true,
+                    gameId: "game", sessionId: "session", operation: "loadState", slot: 0,
+                    confirmed: false, detail: "Confira o progresso."}))
+                compare(journey.saveGallery, currentGallery)
+                compare(journey.message, "Confira o progresso.")
+                verify(!journey.busy)
             } finally {
                 harness.checkpointTransport = null
                 journey.saveGallery = null
@@ -642,6 +652,7 @@ Item {
                 "items": [{"id": "emulation:celeste", "gameId": "celeste", "title": "Celeste"}],
                 "availableEvents": [{"event": "exit", "action": "exit", "label": "Sair do jogo"}],
                 "sessionCapabilities": {"exit": {"available": true, "reason": ""}},
+                "saveBeforeExitAvailable": true,
                 "facets": []
             })
             const beforeExit = harness.requests.length
@@ -655,10 +666,13 @@ Item {
             confirmation.reject()
             compare(harness.requests.length, beforeExit)
             mouseClick(exitButton)
-            confirmation.accept()
+            const saveExit = findChild(journey, "journeySaveAndExit")
+            verify(saveExit !== null && saveExit.visible)
+            saveExit.clicked()
             compare(harness.requests.length, beforeExit + 1)
             compare(harness.requests[harness.requests.length - 1].event, "exit")
             compare(harness.requests[harness.requests.length - 1].confirmed, true)
+            compare(harness.requests[harness.requests.length - 1].saveBeforeExit, true)
             compare(journey.message.indexOf("aguardando") >= 0, true)
         }
 

@@ -384,9 +384,10 @@ class SessionOverlayAdapter:
         # updates but refuse a changed slot list before handing off to the owner.
         if expected_gallery is not None and action_id in {"saveState", "loadState"}:
 
-            def versions(gallery: Mapping[str, Any]) -> list[tuple[int, str, bool]]:
+            def versions(gallery: Mapping[str, Any]) -> list[tuple[int, str, bool, str]]:
                 return [
-                    (row["slot"], row["timestamp"], row["available"]) for row in gallery["entries"]
+                    (row["slot"], row["timestamp"], row["available"], row.get("stateRevision", ""))
+                    for row in gallery["entries"]
                 ]
 
             current_gallery = model["saveStates"]

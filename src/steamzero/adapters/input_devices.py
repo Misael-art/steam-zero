@@ -373,6 +373,37 @@ def steamzero_autoconfig_directory() -> Path | None:
     return _STEAMZERO_BUNDLED if _STEAMZERO_BUNDLED.is_dir() else None
 
 
+_FLATPAK_CORE_INFO = Path("share/libretro/info")
+_SYSTEM_CORE_INFO = (Path("/usr/share/libretro/info"),)
+
+
+def retroarch_core_info_present(core_path: Path, home: Path | None = None) -> bool:
+    """Whether RetroArch can describe ``core_path`` from a core info file.
+
+    RetroArch 1.22.2 stops answering ``GET_STATUS`` for a core it cannot
+    describe; the reply reads the ``system_id`` of a placeholder entry. The
+    file is looked up beside the core and in the info directories bundled with
+    the Flatpak and with system packages. Presence is not proof that the
+    frontend loaded it, so callers still need the reply itself.
+    """
+    name = f"{core_path.stem}.info"
+    base = home or Path.home()
+    directories = [core_path.parent, *_SYSTEM_CORE_INFO]
+    for root in _FLATPAK_ROOTS:
+        absolute = root if root.is_absolute() else base / root
+        try:
+            directories.extend(sorted(absolute.glob(f"*/*/active/files/{_FLATPAK_CORE_INFO}")))
+        except OSError:
+            continue
+    for directory in directories:
+        try:
+            if (directory / name).is_file():
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def bundled_autoconfig_directories(home: Path | None = None) -> list[Path]:
     """Diretórios de autoconfig empacotados pelo RetroArch e pelo SteamZero.
 

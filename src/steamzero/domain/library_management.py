@@ -14,6 +14,7 @@ from typing import Any
 
 from steamzero.core import fs, ids, transaction
 from steamzero.core.errors import SteamZeroError
+from steamzero.domain import managed_derivatives
 from steamzero.domain.library import PlatformDirectoryInventory
 from steamzero.domain.platforms import PlatformRegistry
 from steamzero.domain.switch_roots import root_id, sanitize_display_path, validate_rom_root
@@ -145,6 +146,22 @@ class LibraryRootManager:
             categories["unknown"].append(
                 self._item(path, self.root, category="unknown", relation="unclaimed")
             )
+        for group in managed_derivatives.discover(self.root, safepoint=safepoint):
+            if safepoint is not None:
+                safepoint()
+            item = self._item(
+                group["primary"],
+                self.root,
+                category="related",
+                relation="managed-derived",
+                owner_path=group["owners"][0],
+            )
+            item["ownerPaths"] = [
+                path.relative_to(self.root).as_posix() for path in group["owners"]
+            ]
+            item["sizeBytes"] = sum(path.stat().st_size for path in group["outputs"])
+            item["fileCount"] = len(group["outputs"])
+            categories["related"].append(item)
         return {
             "schemaVersion": 2,
             "rootId": root_id(self.root),
@@ -152,7 +169,7 @@ class LibraryRootManager:
             "auditedAt": datetime.now(UTC).isoformat(),
             "categories": categories,
             "counts": {key: len(value) for key, value in categories.items()},
-            "relationshipPolicy": "manifest-directory-and-auxiliary-v1",
+            "relationshipPolicy": "manifest-directory-auxiliary-and-derived-v2",
             "errors": [],
         }
 
@@ -248,6 +265,7 @@ class LibraryRootManager:
         quarantine = self.root / ".steamzero-quarantine" / operation_id
         moves: dict[Path, Path] = {}
         entries: list[dict[str, Any]] = []
+        derived_groups: dict[Path, dict[str, Any]] | None = None
         for raw_relative in approved_paths:
             relative = fs.validate_relative_entry(raw_relative)
             key = relative.as_posix()
@@ -257,21 +275,33 @@ class LibraryRootManager:
                     "E-CONTENT-UNSAFE-PATH", detail=f"arquivo não aprovado pelo preview: {key}"
                 )
             source = fs.resolve_within(self.root, self.root / relative)
-            if source.is_symlink() or not source.is_file():
-                raise SteamZeroError("E-TX-STALE-PLAN", detail=f"arquivo mudou: {key}")
-            digest = fs.hash_file(source, algo="sha256")
-            moves[source] = quarantine / relative
-            entries.append(
-                {
-                    "relativePath": key,
-                    "quarantinePath": relative.as_posix(),
-                    "category": item.get("category", "related"),
-                    "relation": item.get("relation"),
-                    "ownerPath": item.get("ownerPath"),
-                    "sha256": digest,
-                    "sizeBytes": source.stat().st_size,
-                }
-            )
+            sources = [source]
+            if item.get("relation") == "managed-derived":
+                if derived_groups is None:
+                    derived_groups = {
+                        g["primary"]: g for g in managed_derivatives.discover(self.root)
+                    }
+                group = derived_groups.get(source)
+                if group is None:
+                    raise SteamZeroError("E-TX-STALE-PLAN", detail=f"derivado mudou: {key}")
+                sources = managed_derivatives.verified_files(group)
+            for member in sources:
+                if member.is_symlink() or not member.is_file():
+                    raise SteamZeroError("E-TX-STALE-PLAN", detail=f"arquivo mudou: {key}")
+                member_relative = member.relative_to(self.root)
+                digest = fs.hash_file(member, algo="sha256")
+                moves[member] = quarantine / member_relative
+                entries.append(
+                    {
+                        "relativePath": member_relative.as_posix(),
+                        "quarantinePath": member_relative.as_posix(),
+                        "category": item.get("category", "related"),
+                        "relation": item.get("relation"),
+                        "ownerPath": item.get("ownerPath"),
+                        "sha256": digest,
+                        "sizeBytes": member.stat().st_size,
+                    }
+                )
         if not moves:
             raise SteamZeroError("E-API-SCHEMA", detail="selecione conteúdo não-base no preview")
         manifest = {

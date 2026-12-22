@@ -16,9 +16,10 @@
     "nextSlot": {"type": "integer", "minimum": 0, "maximum": 999},
     "checkpoints": {"type": "boolean"},
     "annotationsEditable": {"type": "boolean"},
+    "restoreStatus": {"enum": ["waiting", "requested", "failed", "cancelled"]},
     "entries": {
       "type": "array",
-      "maxItems": 32,
+      "maxItems": 1000,
       "items": {"$ref": "#/$defs/entry"}
     }
   },
@@ -36,6 +37,9 @@
         "compatibility": {"enum": ["native", "emulated", "unknown"]},
         "available": {"type": "boolean"},
         "backupAvailable": {"type": "boolean"},
+        "playtimeSeconds": {"type": "integer", "minimum": 0, "maximum": 2147483647},
+        "stateRevision": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "backupRevision": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
         "reason": {"type": "string", "maxLength": 240},
         "checkpointId": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
         "favorite": {"type": "boolean"},

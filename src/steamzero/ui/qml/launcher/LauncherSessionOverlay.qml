@@ -31,6 +31,14 @@ Item {
         ? _visibleActions(overlayModel.actions) : []
     readonly property var saveStates: overlayModel && overlayModel.saveStates
         ? overlayModel.saveStates : null
+    readonly property string checkpointRestoreMessage: saveStates?.restoreStatus === "waiting"
+        ? qsTr("Aguardando o jogo para solicitar a restauração.")
+        : saveStates?.restoreStatus === "requested"
+            ? qsTr("Restauração solicitada. O núcleo não confirmou o progresso carregado.")
+            : saveStates?.restoreStatus === "failed"
+                ? qsTr("Não foi possível solicitar a restauração. Confira os checkpoints.")
+                : saveStates?.restoreStatus === "cancelled"
+                    ? qsTr("A restauração inicial foi cancelada.") : ""
     readonly property var peripherals: overlayModel && overlayModel.peripherals
         ? overlayModel.peripherals : null
     readonly property var criticalError: overlayModel?.criticalError || null
@@ -83,6 +91,12 @@ Item {
     readonly property string activeSurfaceSlot: journeyAppearance.stageId === "saves"
         ? "saveStates" : journeyAppearance.stageId === "bezel" ? "bezel" : "osd"
     readonly property var activeSurface: _surfaceComponent(activeSurfaceSlot)
+    readonly property int actionPageSize: !Array.isArray(menuPresentation.actions)
+        && Number(activeSurface?.maxItems) > 0 ? Math.max(1, Math.floor(Number(activeSurface.maxItems)))
+        : Math.max(1, actions.length)
+    readonly property int actionPageStart: Math.floor(selectedIndex / actionPageSize) * actionPageSize
+    readonly property int actionPageCount: Math.max(1, Math.ceil(actions.length / actionPageSize))
+    readonly property var visibleActions: actions.slice(actionPageStart, actionPageStart + actionPageSize)
     readonly property color backgroundColor: highContrast ? "#000000"
         : _safeColor(themeColors.background, "#071019")
     readonly property color panelColor: highContrast ? "#000000"
@@ -158,8 +172,6 @@ Item {
                 return activeSurface.items.indexOf(String(action.id || "")) >= 0
             })
         }
-        if (!Array.isArray(menuPresentation.actions) && activeSurface && Number(activeSurface.maxItems) > 0)
-            result = result.slice(0, Number(activeSurface.maxItems))
         if (menuPresentation.hideUnavailable === true)
             result = result.filter(action => action.enabled === true)
         return result
@@ -247,6 +259,7 @@ Item {
         if (menuLayout === "cards" && (direction === "up" || direction === "down"))
             step *= actionGrid.columns
         step %= actions.length
+        if (step === 0) step = direction === "left" || direction === "up" ? -1 : 1
         let next = overlay.selectedIndex
         for (let count = 0; count < actions.length; ++count) {
             next = (next + step + actions.length) % actions.length
@@ -489,14 +502,14 @@ Item {
                 width: overlay.menuLayout === "horizontal"
                     ? Math.max(innerWidth, columns * itemWidth + (columns - 1) * columnSpacing)
                     : innerWidth
-                columns: overlay.menuLayout === "horizontal" ? Math.max(1, overlay.actions.length)
-                    : overlay.menuLayout === "cards" ? (actionViewport.width < 540 ? 2 : 4) : 1
+                columns: overlay.menuLayout === "horizontal" ? Math.max(1, overlay.visibleActions.length)
+                    : overlay.menuLayout === "cards" ? Math.min(overlay.actionPageSize, actionViewport.width < 540 ? 2 : 4) : 1
                 rowSpacing: 10
                 columnSpacing: 10
 
                 Repeater {
                     id: actionRepeater
-                    model: overlay.actions
+                    model: overlay.visibleActions
                     delegate: Rectangle {
                         required property var modelData
                         required property int index
@@ -507,11 +520,11 @@ Item {
                         // confirmação: o preenchimento de destaque deixava o
                         // rótulo branco sobre azul claro.
                         color: modelData.enabled === true
-                            ? (index === overlay.selectedIndex ? overlay.backgroundColor : overlay.panelColor)
-                            : (index === overlay.selectedIndex ? "#3b2f20" : overlay.backgroundColor)
+                            ? (index + overlay.actionPageStart === overlay.selectedIndex ? overlay.backgroundColor : overlay.panelColor)
+                            : (index + overlay.actionPageStart === overlay.selectedIndex ? "#3b2f20" : overlay.backgroundColor)
                         opacity: modelData.enabled === true ? 1 : 0.62
-                        border.width: index === overlay.selectedIndex ? 3 : 1
-                        border.color: index === overlay.selectedIndex
+                        border.width: index + overlay.actionPageStart === overlay.selectedIndex ? 3 : 1
+                        border.color: index + overlay.actionPageStart === overlay.selectedIndex
                             ? (modelData.enabled === true ? overlay.accentColor : "#fbbf24")
                             : overlay.borderColor
                         Accessible.name: String(modelData.label || modelData.id || "")
@@ -534,12 +547,12 @@ Item {
                             wrapMode: Text.Wrap
                         }
                         Accessible.onPressAction: {
-                            overlay.selectedIndex = index
+                            overlay.selectedIndex = index + overlay.actionPageStart
                             overlay.activateFocused()
                         }
                         TapHandler {
                             onTapped: {
-                                overlay.selectedIndex = index
+                                overlay.selectedIndex = index + overlay.actionPageStart
                                 overlay.activateFocused()
                             }
                         }
@@ -550,6 +563,26 @@ Item {
 
             // O motivo aparece com o foco, não só depois do Enter: a ação
             // esmaecida sem explicação parecia defeito.
+            Row {
+                visible: overlay.actionPageCount > 1
+                spacing: 12
+                Button {
+                    text: qsTr("Página anterior")
+                    enabled: overlay.actionPageStart > 0 && !overlay.requestPending
+                    onClicked: overlay.selectedIndex = Math.max(0, overlay.actionPageStart - overlay.actionPageSize)
+                }
+                Text {
+                    text: qsTr("Página %1 de %2").arg(Math.floor(overlay.actionPageStart / overlay.actionPageSize) + 1)
+                        .arg(overlay.actionPageCount)
+                    color: overlay.mutedTextColor
+                }
+                Button {
+                    text: qsTr("Próxima página")
+                    enabled: overlay.actionPageStart + overlay.actionPageSize < overlay.actions.length && !overlay.requestPending
+                    onClicked: overlay.selectedIndex = overlay.actionPageStart + overlay.actionPageSize
+                }
+            }
+
             Text {
                 objectName: "launcherSessionOverlayFocusedReason"
                 width: parent.width
@@ -560,6 +593,15 @@ Item {
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
+            }
+
+            Text {
+                width: parent.width
+                visible: overlay.checkpointRestoreMessage !== ""
+                text: overlay.checkpointRestoreMessage
+                color: overlay.mutedTextColor
+                font.pixelSize: 14 * overlay.visualScale
+                wrapMode: Text.Wrap
             }
 
             Rectangle {
@@ -849,12 +891,15 @@ Item {
         padding: 20
         title: qsTr("Sair do jogo?")
         parent: Overlay.overlay
-        // 0 = Cancelar, 1 = Sair. O foco nasce em Cancelar: Enter repetido por
-        // engano não pode encerrar a sessão.
+        // O foco nasce em Cancelar para evitar encerramentos acidentais.
         property int choice: 0
-        readonly property var choices: [qsTr("Cancelar"), qsTr("Sair do jogo")]
+        readonly property bool canSave: overlay.overlayModel?.state === "running"
+            && overlay.saveStates?.saveAvailable === true && Number.isInteger(overlay.saveStates?.nextSlot)
+        readonly property var choices: canSave
+            ? [qsTr("Cancelar"), qsTr("Sair sem checkpoint"), qsTr("Salvar checkpoint e sair")]
+            : [qsTr("Cancelar"), qsTr("Sair do jogo")]
         function activateChoice() {
-            if (exitConfirmation.choice === 1)
+            if (exitConfirmation.choice > 0 && exitConfirmation.choice < exitConfirmation.choices.length)
                 exitConfirmation.accept()
             else
                 exitConfirmation.reject()
@@ -865,7 +910,8 @@ Item {
         }
         onAccepted: {
             overlay.localError = ""
-            overlay.actionRequested("exit")
+            overlay.actionRequested(exitConfirmation.choice === 2 && exitConfirmation.canSave
+                ? "saveAndExit" : "exit")
             overlay.forceActiveFocus()
         }
         onRejected: overlay.forceActiveFocus()
@@ -890,8 +936,10 @@ Item {
             objectName: "launcherSessionExitChoices"
             implicitHeight: exitColumn.implicitHeight
             focus: true
-            Keys.onLeftPressed: exitConfirmation.choice = 0
-            Keys.onRightPressed: exitConfirmation.choice = 1
+            Keys.onLeftPressed: exitConfirmation.choice = Math.max(0, exitConfirmation.choice - 1)
+            Keys.onRightPressed: exitConfirmation.choice = Math.min(exitConfirmation.choices.length - 1, exitConfirmation.choice + 1)
+            Keys.onUpPressed: exitConfirmation.choice = Math.max(0, exitConfirmation.choice - 1)
+            Keys.onDownPressed: exitConfirmation.choice = Math.min(exitConfirmation.choices.length - 1, exitConfirmation.choice + 1)
             Keys.onReturnPressed: exitConfirmation.activateChoice()
             Keys.onEnterPressed: exitConfirmation.activateChoice()
             Keys.onSpacePressed: exitConfirmation.activateChoice()
@@ -902,22 +950,24 @@ Item {
                 spacing: 16
                 Text {
                     width: parent.width
-                    text: qsTr("Confirme que não há progresso pendente. O SteamZero enviará um pedido de encerramento e aguardará a confirmação real da sessão; não forçará o fechamento.")
+                    text: exitConfirmation.canSave
+                        ? qsTr("Salvar e sair cria um checkpoint em um slot livre antes de encerrar a sessão.")
+                        : qsTr("Confirme que o progresso está salvo antes de encerrar a sessão.")
                     color: overlay.primaryTextColor
                     font.pixelSize: 14 * overlay.visualScale
                     wrapMode: Text.WordWrap
                 }
-                Row {
-                    anchors.right: parent.right
-                    spacing: 12
+                Column {
+                    width: parent.width
+                    spacing: 8
                     Repeater {
                         model: exitConfirmation.choices
                         delegate: Rectangle {
                             required property string modelData
                             required property int index
                             objectName: index === 1 ? "launcherSessionExitConfirm"
-                                                    : "launcherSessionExitCancel"
-                            width: Math.max(140, choiceText.implicitWidth + 32)
+                                : index === 2 ? "launcherSessionSaveAndExit" : "launcherSessionExitCancel"
+                            width: parent.width
                             height: Math.max(48, 40 * overlay.visualScale)
                             radius: 8
                             color: overlay.backgroundColor
@@ -957,7 +1007,7 @@ Item {
     }
 
     onSelectedIndexChanged: Qt.callLater(function() {
-        const item = actionRepeater.itemAt(overlay.selectedIndex)
+        const item = actionRepeater.itemAt(overlay.selectedIndex - overlay.actionPageStart)
         if (!item || !actionViewport.visible) return
         const right = item.x + item.width + 2 * actionViewport.inset
         const bottom = item.y + item.height + 2 * actionViewport.inset
@@ -1030,7 +1080,7 @@ Item {
             && overlay.journeyAppearance.appearance?.mode === "authored-scene"
         gameTitle: overlay.gameTitle
         busy: overlay.requestPending
-        message: overlay.localError || overlay.bridgeError
+        message: overlay.localError || overlay.bridgeError || overlay.checkpointRestoreMessage
         onAnnotationRequested: (identity, changes) => overlay.checkpointAnnotationRequested(identity, changes)
         onSlotRequested: function(actionId, slot, checkpointId) {
             overlay.saveStateRequested(actionId, slot, checkpointId)

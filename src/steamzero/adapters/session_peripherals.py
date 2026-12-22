@@ -94,6 +94,17 @@ class SessionPeripheralControl(Protocol):
 SendCommand = Callable[[str], None]
 
 
+def allocate_retroarch_command_port() -> int:
+    """Choose a currently available UDP port for one managed RetroArch session.
+
+    RetroArch binds the port after launch. The reservation ends here, so a
+    competing process can still claim it before the frontend starts.
+    """
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        return int(reservation.getsockname()[1])
+
+
 def default_retroarch_runtime_log_root() -> Path:
     """Return the host-visible per-content log root used by RetroArch Flatpak."""
 
@@ -292,6 +303,7 @@ def prepare_retroarch_session_config(
     session_id: str | None = None,
     resolved_bezel: Mapping[str, Any] | None = None,
     recording_directory: Path | None = None,
+    command_port: int = DEFAULT_COMMAND_PORT,
     presentation: StellaPresentation
     | MesenPresentation
     | GameGearScreen
@@ -301,6 +313,8 @@ def prepare_retroarch_session_config(
 ) -> Path:
     """Create a per-session RetroArch config with the selected validated PNG."""
 
+    if type(command_port) is not int or not 1024 <= command_port <= 65535:
+        raise ValueError("porta RetroArch inválida")
     session_id = session_id or ids.new_ulid()
     if not _SESSION_ID.fullmatch(session_id):
         raise ValueError("identificador de sessão inválido para a configuração RetroArch")
@@ -429,7 +443,7 @@ def prepare_retroarch_session_config(
                 "# SteamZero-Session-Managed: true",
                 'network_cmd_enable = "true"',
                 'pause_nonactive = "false"',
-                f'network_cmd_port = "{DEFAULT_COMMAND_PORT}"',
+                f'network_cmd_port = "{command_port}"',
                 f'savestate_directory = "{state_root}"',
                 'savestate_thumbnail_enable = "true"',
                 'state_slot = "0"',
@@ -568,34 +582,75 @@ class RetroArchSessionPeripheral:
         directory = self._state_directory()
         for slot in range(MAX_SLOT + 1):
             path = directory / self._state_filename(slot)
+            backup_revision = self._backup_revision(slot)
             try:
-                stat = path.stat()
+                info = path.lstat()
             except FileNotFoundError:
-                if not path.is_symlink():
+                if backup_revision is None:
                     free_slots.append(slot)
+                else:
+                    orphan = self._backup_only_entry(slot, backup_revision)
+                    if orphan is not None:
+                        entries.append(orphan)
                 continue
             except OSError:
                 continue
-            if path.is_symlink() or not path.is_file() or stat.st_size <= 0:
+            if not stat.S_ISREG(info.st_mode) or info.st_size <= 0:
+                if backup_revision is not None:
+                    orphan = self._backup_only_entry(slot, backup_revision)
+                    if orphan is not None:
+                        entries.append(orphan)
                 continue
+            revision = hashlib.sha256(
+                f"{info.st_dev}:{info.st_ino}:{info.st_size}:{info.st_mtime_ns}:{info.st_ctime_ns}".encode()
+            ).hexdigest()
             entries.append(
                 {
                     "slot": slot,
-                    "timestamp": datetime.fromtimestamp(stat.st_mtime, UTC).isoformat(),
+                    "timestamp": datetime.fromtimestamp(info.st_mtime, UTC).isoformat(),
+                    "stateRevision": revision,
                     "playtimeSeconds": 0,
                     "thumbnailUrl": "",
-                    "compatibility": "native",
+                    # A extensão identifica o formato do arquivo. O núcleo que
+                    # o criou ainda não foi registrado para esta revisão.
+                    "compatibility": "unknown",
                     "available": True,
-                    "backupAvailable": self._has_backup(slot),
+                    "backupAvailable": backup_revision is not None,
+                    **({"backupRevision": backup_revision} if backup_revision else {}),
                 }
             )
         return {
             "state": "ready" if entries else "empty",
             "entries": entries,
-            "nextSlot": next(
-                (slot for slot in free_slots if not entries or slot > entries[-1]["slot"]), None
-            ),
+            # Deleted or externally created slots can leave holes. Only files
+            # proven absent are eligible, including when the last slot exists.
+            "nextSlot": next(iter(free_slots), None),
             "reason": "" if entries else "Nenhum save-state foi criado para esta sessão.",
+        }
+
+    def _backup_only_entry(self, slot: int, revision: str) -> dict[str, Any] | None:
+        """Expose a preserved backup when the original slot is missing or invalid."""
+        try:
+            signature = self._slot_signature(self._backup_path(slot))
+        except (OSError, RuntimeError):
+            return None
+        if (
+            not signature
+            or not signature[2]
+            or hashlib.sha256(repr(signature).encode()).hexdigest() != revision
+        ):
+            return None
+        return {
+            "slot": slot,
+            "timestamp": datetime.fromtimestamp(signature[3] / 1_000_000_000, UTC).isoformat(),
+            "stateRevision": hashlib.sha256(f"backup:{revision}".encode()).hexdigest(),
+            "playtimeSeconds": 0,
+            "compatibility": "unknown",
+            "available": False,
+            "reason": "O checkpoint original está ausente ou inválido. "
+            "O backup pode ser recuperado.",
+            "backupAvailable": True,
+            "backupRevision": revision,
         }
 
     def save_state(self, slot: int) -> SessionPeripheralRecord:
@@ -618,7 +673,7 @@ class RetroArchSessionPeripheral:
                 if self.state_path(slot) != current or self._slot_signature(current) != before:
                     raise RuntimeError("O slot mudou durante o backup e foi preservado.")
             self._send_command("SAVE_STATE")
-            self._wait_for_state(slot, before[3] if before else None)
+            self._wait_for_state(slot, before)
         except (RuntimeError, OSError):
             if self._slot_sync:
                 self._state_slot = None
@@ -635,6 +690,30 @@ class RetroArchSessionPeripheral:
         # This command targets a slot without changing RetroArch's save cursor.
         self._send_command(f"LOAD_STATE_SLOT {slot}")
         return self._record()
+
+    def wait_for_content(self, timeout: float = 15.0) -> None:
+        """Wait for this session's content to be initialized on its command port."""
+        deadline = time.monotonic() + timeout
+        expected = {self._content_path.name, self._content_path.stem}
+        while time.monotonic() < deadline:
+            try:
+                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as connection:
+                    connection.settimeout(min(0.4, max(0.01, deadline - time.monotonic())))
+                    connection.connect(("127.0.0.1", self._command_port))
+                    connection.sendall(b"GET_STATUS")
+                    reply = connection.recv(4096).decode("utf-8", errors="strict").strip()
+                parts = reply.rsplit(",", 2)
+                if (
+                    len(parts) == 3
+                    and parts[0].startswith("GET_STATUS PLAYING ")
+                    and parts[1] in expected
+                    and parts[2].startswith("crc32=")
+                ):
+                    return
+            except (OSError, UnicodeError):
+                pass
+            self._sleep(min(0.1, max(0.0, deadline - time.monotonic())))
+        raise RuntimeError("O RetroArch não confirmou o conteúdo esperado para esta sessão.")
 
     # D-28: comandos transitórios publicados pelo OSD. Os tokens são os nomes
     # exatos da tabela de comandos UDP do RetroArch (command.h, série 1.22 —
@@ -826,40 +905,51 @@ class RetroArchSessionPeripheral:
             raise RuntimeError("O slot não é um arquivo regular.")
         return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
-    def _has_backup(self, slot: int) -> bool:
+    def _backup_revision(self, slot: int) -> str | None:
         path = self._backup_path(slot)
         if path.parent.is_symlink():
-            return False
+            return None
         try:
             signature = self._slot_signature(path)
         except (OSError, RuntimeError):
-            return False
-        return bool(signature and signature[2])
+            return None
+        if not signature or not signature[2]:
+            return None
+        return hashlib.sha256(repr(signature).encode()).hexdigest()
+
+    def recover_backup(self, slot: int, revision: str) -> int:
+        """Copy a verified backup into a free slot without replacing any save."""
+        self._require_slot(slot)
+        if self._backup_revision(slot) != revision:
+            raise RuntimeError("O backup mudou. Atualize a galeria.")
+        target_slot = self.list_save_states().get("nextSlot")
+        if type(target_slot) is not int:
+            raise RuntimeError("Não há slot livre para recuperar o backup.")
+        source = self._backup_path(slot)
+        target = self.state_path(target_slot)
+        signature = self._slot_signature(source)
+        if not signature or not signature[2] or source.parent.is_symlink():
+            raise RuntimeError("O backup não está disponível.")
+        if hashlib.sha256(repr(signature).encode()).hexdigest() != revision:
+            raise RuntimeError("O backup mudou durante a recuperação.")
+        fs.copy_file_new(source, target, expected=signature)
+        return target_slot
 
     def _backup_path(self, slot: int) -> Path:
         stem = self._content_path.name.rsplit(".", 1)[0]
         return self._state_root / ".backups" / f"{stem}.slot{slot}.state"
 
-    def _wait_for_state(self, slot: int, previous_stamp: int | None) -> None:
-        observed: tuple[int, int, int] | None = None
+    def _wait_for_state(self, slot: int, previous: tuple[int, int, int, int, int] | None) -> None:
+        observed: tuple[int, int, int, int, int] | None = None
         for _ in range(10):
             path = self.state_path(slot)
-            try:
-                info = path.lstat()
-            except FileNotFoundError:
+            signature = self._slot_signature(path)
+            if signature is None or not signature[2] or signature == previous:
                 observed = None
             else:
-                if (
-                    stat.S_ISREG(info.st_mode)
-                    and info.st_size > 0
-                    and info.st_mtime_ns != previous_stamp
-                ):
-                    signature = (info.st_ino, info.st_size, info.st_mtime_ns)
-                    if signature == observed:
-                        return
-                    observed = signature
-                else:
-                    observed = None
+                if signature == observed:
+                    return
+                observed = signature
             self._sleep(STATE_COMMAND_SETTLE_SECONDS if observed else 0.1)
         raise RuntimeError("RetroArch não publicou uma nova gravação no diretório gerenciado")
 

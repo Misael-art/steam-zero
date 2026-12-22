@@ -1107,3 +1107,79 @@ def test_component_launch_stop_and_open_config_are_reachable_from_the_cli(
         "demo-flatpak",
         "demo-flatpak",
     )
+
+
+@pytest.mark.parametrize("section", ["cast", "library-add"])
+def test_desktop_ui_opens_requested_supported_section(monkeypatch, capsys, section: str) -> None:
+    from contextlib import nullcontext
+
+    from steamzero.adapters import desktop_ui
+
+    coordinator = object()
+    calls = []
+    monkeypatch.setattr(cli, "_desktop_coordinator", lambda: nullcontext(coordinator))
+    monkeypatch.setattr(
+        desktop_ui,
+        "launch_desktop_ui",
+        lambda instance, *, section: calls.append((instance, section)) or 0,
+    )
+    assert cli.main(["desktop", "ui", "--section", section, "--json"]) == cli.EXIT_OK
+    result = json.loads(capsys.readouterr().out)
+    assert result["data"]["returnCode"] == 0
+    assert calls == [(coordinator, section)]
+
+
+def test_checkpoint_cli_routes_require_confirmation_and_preserve_identity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from steamzero.adapters import emulation
+
+    calls = []
+
+    class Controller:
+        def checkpoint_gallery(self, game: str):
+            calls.append(("gallery", game))
+            return {"gameId": game, "saveStates": {"entries": []}}
+
+        def recover_checkpoint_backup(
+            self, game: str, checkpoint: str, revision: str, *, confirmed: bool
+        ):
+            calls.append(("recover", game, checkpoint, revision, confirmed))
+            return {"gameId": game, "slot": 1}
+
+        def launch_game(self, game: str, **options):
+            calls.append(("launch", game, options))
+            return {"status": "started"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(emulation, "EmulationController", Controller)
+    identity, revision = "a" * 64, "b" * 64
+    gallery, code = cli._cmd_emulation_checkpoints(["--game-id", "game"], "test")
+    assert code == cli.EXIT_OK and gallery["data"]["gameId"] == "game"
+    with pytest.raises(SteamZeroError):
+        cli._cmd_emulation_recover_checkpoint(
+            ["--game-id", "game", "--checkpoint-id", identity, "--backup-revision", revision],
+            "test",
+        )
+    _, code = cli._cmd_emulation_recover_checkpoint(
+        [
+            "--game-id",
+            "game",
+            "--checkpoint-id",
+            identity,
+            "--backup-revision",
+            revision,
+            "--confirm",
+        ],
+        "test",
+    )
+    assert code == cli.EXIT_OK
+    _, code = cli._cmd_emulation_launch(["--game-id", "game", "--checkpoint-id", identity], "test")
+    assert code == cli.EXIT_OK
+    assert calls == [
+        ("gallery", "game"),
+        ("recover", "game", identity, revision, True),
+        ("launch", "game", {"checkpoint_id": identity}),
+    ]

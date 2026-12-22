@@ -291,6 +291,21 @@ class JourneyRuntime:
             )
             self._source_states[key] = model["state"]
 
+    def replace_public_catalog(self, models: Mapping[str, Any], game_ids: Sequence[str]) -> None:
+        """Atualiza as fontes públicas e as identidades lançáveis após uma importação."""
+        with self._lock:
+            for key, model in models.items():
+                if key not in self._published:
+                    continue
+                rows = model.get("rows")
+                self._read_models[key] = (
+                    None
+                    if rows is None
+                    else tuple(self._project_public_row(row, self._published[key]) for row in rows)
+                )
+                self._source_states[key] = model["state"]
+            self._launchable_game_ids = frozenset(game_ids)
+
     def current(self) -> dict[str, Any]:
         with self._lock:
             self._refresh_public_sources()
@@ -699,6 +714,9 @@ class JourneyRuntime:
                         payload["operationRequest"]["slot"] = slot
                     if action == "exit":
                         payload["operationRequest"]["confirmed"] = request.get("confirmed") is True
+                        payload["operationRequest"]["saveBeforeExit"] = (
+                            request.get("saveBeforeExit") is True
+                        )
             elif execution.state != "stale-response":
                 payload["view"] = self._view()
             return payload

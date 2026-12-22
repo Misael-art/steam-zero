@@ -1106,6 +1106,64 @@ class _SaveOverlayControl(_OverlayControl):
         return self.current
 
 
+def test_save_and_exit_requires_confirmation_and_a_verified_checkpoint(tmp_path: Path) -> None:
+    events: list[str] = []
+    rows: list[dict[str, object]] = []
+
+    class Control(_OverlayControl):
+        fail = False
+
+        def list_save_states(self) -> dict[str, object]:
+            return {"entries": rows, "nextSlot": 0 if not rows else 1}
+
+        def save_state(self, slot: int) -> _OverlaySession:
+            events.append("save")
+            if self.fail:
+                raise RuntimeError("Falha na gravação")
+            rows.append({"slot": slot, "timestamp": "2026-12-20T10:00:00Z"})
+            return self.current
+
+        def request_exit(self, *, confirmed: bool) -> _OverlaySession:
+            assert confirmed
+            events.append("exit")
+            self.current.state = "closing"
+            return self.current
+
+    control = Control()
+    overlay = SessionOverlayAdapter(
+        lambda game: {
+            "gameId": game,
+            "sessionId": control.current.id,
+            "state": control.current.state,
+        },
+        lambda session, game: control if (session, game) == ("session-1", "game") else None,
+    )
+    bridge = LauncherBridge(
+        sections=build_sections([{"id": "game", "title": "Game", "section": "library"}]),
+        context_path=tmp_path / "return.json",
+        on_launch=lambda *_: None,
+        session_overlay=overlay,
+    )
+
+    def request(identity: str, confirmed: bool) -> dict[str, object]:
+        return bridge.session_action(
+            "game", "session-1", "saveAndExit", request_id=identity, confirmed=confirmed
+        )
+
+    assert request("unconfirmed", False)["accepted"] is False
+    assert events == []
+    control.fail = True
+    assert request("failed-save", True)["accepted"] is False
+    assert events == ["save"]
+    control.fail = False
+    result = request("save-exit", True)
+    assert result["accepted"] is True and result["operation"] == "exit"
+    assert result["recoverySlot"] == 0
+    assert events == ["save", "save", "exit"]
+    assert request("save-exit", True) == result
+    assert events == ["save", "save", "exit"]
+
+
 def test_session_route_exposes_overlay_and_allowlisted_action(tmp_path: Path) -> None:
     control = _OverlayControl()
     overlay = SessionOverlayAdapter(
@@ -1555,3 +1613,180 @@ def test_checkpoint_route_preserves_current_game_before_loading_and_keeps_notes(
         assert direct["accepted"] and not direct["confirmed"]
         assert direct["recoverySlot"] == 8
         assert commands[-2:] == [("save", 8), ("load", 4)]
+
+
+def test_library_open_refresh_and_catalog_replacement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    opened: list[bool] = []
+    refreshed: list[bool] = []
+    bridge = LauncherBridge(
+        sections=(),
+        context_path=tmp_path / "return.json",
+        on_launch=lambda *_: None,
+        open_library=lambda: opened.append(True),
+        refresh_library=lambda: refreshed.append(True),
+        library_window_open=lambda: True,
+    )
+
+    def post(base: str, token: str, route: str, payload: dict) -> tuple[int, dict]:
+        request = urllib.request.Request(  # noqa: S310
+            base + route,
+            data=json.dumps(payload).encode(),
+            headers={"X-SteamZero-Token": token, "Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310
+                return response.status, json.loads(response.read())
+        except urllib.error.HTTPError as exc:
+            return exc.code, json.loads(exc.read())
+
+    with bridge.serving() as base:
+        assert post(base, "wrong", "/library/open", {})[0] == 403
+        assert post(base, bridge.token, "/library/open", {"path": "/unexpected"})[0] == 400
+        assert post(base, bridge.token, "/library/open", {}) == (200, {"settingsOpened": True})
+        assert opened == [True]
+        assert post(base, bridge.token, "/library/refresh", {"unexpected": True})[0] == 400
+        assert post(base, bridge.token, "/library/refresh", {}) == (
+            200,
+            {"refreshed": True, "windowOpen": True},
+        )
+        assert refreshed == [True]
+
+    sections = build_sections([{"id": "new-game", "title": "New Game", "section": "library"}])
+    bridge.replace_catalog(
+        sections=sections,
+        titles={"new-game": "New Game"},
+        covers={},
+        metadata={},
+        records=[{"id": "new-game", "title": "New Game"}],
+        variants={},
+        summary={"count": 1},
+    )
+    model = bridge.model()
+    assert model["sections"][0]["items"][0]["id"] == "new-game"
+    assert model["catalogSummary"] == {"count": 1}
+    assert bridge.search("New Game")["games"][0]["id"] == "new-game"
+
+
+def test_library_open_and_refresh_report_unavailable(tmp_path: Path) -> None:
+    bridge = LauncherBridge(
+        sections=(), context_path=tmp_path / "return.json", on_launch=lambda *_: None
+    )
+    assert bridge.open_library({})[0] == 409
+    assert bridge.refresh_library({})[0] == 409
+
+    def fail() -> None:
+        raise OSError("unavailable")
+
+    bridge = LauncherBridge(
+        sections=(),
+        context_path=tmp_path / "return.json",
+        on_launch=lambda *_: None,
+        open_library=fail,
+        refresh_library=fail,
+    )
+    assert bridge.open_library({})[0] == 503
+    assert bridge.refresh_library({})[0] == 503
+
+
+def test_running_launcher_reloads_canonical_catalog_after_import(
+    tmp_path: Path, monkeypatch
+) -> None:
+    from steamzero.adapters import launcher_ui
+    from steamzero.launcher import app
+
+    for name in ("STATE", "DATA", "CONFIG", "CACHE"):
+        monkeypatch.setenv(f"XDG_{name}_HOME", str(tmp_path / name.lower()))
+    monkeypatch.setattr(app, "_host_accessibility", lambda: {})
+    monkeypatch.setattr(app, "_steam_catalog", lambda: ())
+    from steamzero.adapters.controller_board import ControllerBoard
+
+    monkeypatch.setattr(ControllerBoard, "host", lambda: None)
+    library = tmp_path / "library.json"
+    library.write_text("[]")
+
+    def show(bridge, **_kwargs):
+        assert bridge.model()["sections"] == []
+        library.write_text(json.dumps([{"id": "new-game", "name": "New Game", "system": "nes"}]))
+        assert bridge.refresh_library({})[0] == 200
+        assert bridge.search("New Game")["games"][0]["id"] == "new-game"
+        assert any(
+            item["id"] == "new-game"
+            for section in bridge.model()["sections"]
+            for item in section["items"]
+        )
+        library.write_text("{")
+        assert bridge.refresh_library({})[0] == 503
+        assert bridge.search("New Game")["games"][0]["id"] == "new-game"
+        library.write_text("[]")
+        assert bridge.refresh_library({})[0] == 200
+        assert bridge.search("New Game")["games"] == []
+        return 0
+
+    monkeypatch.setattr(launcher_ui, "launch_launcher_ui", show)
+    assert app.main(["--library", str(library), "--context", str(tmp_path / "return.json")]) == 0
+
+
+def test_checkpoint_browser_and_launch_are_scoped_and_correlated(tmp_path: Path) -> None:
+    calls: list[tuple[str, str, str]] = []
+    identity = "a" * 64
+    bridge = LauncherBridge(
+        sections=build_sections([{"id": "game", "title": "Game", "section": "library"}]),
+        context_path=tmp_path / "return.json",
+        on_launch=lambda _game, _focus: None,
+        on_launch_checkpoint=lambda game, focus, checkpoint: calls.append(
+            (game, focus, checkpoint)
+        ),
+        checkpoints=lambda game: {"gameId": game, "saveStates": {"entries": []}},
+        checkpoint_game_ids=("game",),
+    )
+    assert bridge.model()["sections"][0]["items"][0]["checkpointBrowser"] is True
+    assert bridge.checkpoints("game")["gameId"] == "game"
+    with pytest.raises(KeyError):
+        bridge.checkpoints("other")
+    bridge.launch("game", "library:game", client_request_id="request-1", checkpoint_id=identity)
+    bridge.launch("game", "library:game", client_request_id="request-1", checkpoint_id=identity)
+    assert calls == [("game", "library:game", identity)]
+    with pytest.raises(ValueError):
+        bridge.launch("game", "library:game", client_request_id="request-1", checkpoint_id="b" * 64)
+    with pytest.raises(ValueError):
+        bridge.launch("game", "library:game", checkpoint_id="../bad")
+
+    with bridge.serving() as base:
+        request = urllib.request.Request(  # noqa: S310
+            f"{base}/checkpoints?gameId=game", headers={"X-SteamZero-Token": bridge.token}
+        )
+        with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310
+            assert json.loads(response.read())["gameId"] == "game"
+
+
+def test_checkpoint_backup_requires_confirmation_and_deduplicates(tmp_path: Path) -> None:
+    calls = []
+
+    def recover(game: str, checkpoint: str, revision: str):
+        calls.append((game, checkpoint, revision))
+        return {"gameId": game, "slot": 2}
+
+    bridge = LauncherBridge(
+        sections=build_sections([{"id": "game", "title": "Game", "section": "library"}]),
+        context_path=tmp_path / "return.json",
+        on_launch=lambda _game, _focus: None,
+        recover_checkpoint=recover,
+        checkpoint_game_ids=("game",),
+    )
+    payload = {
+        "gameId": "game",
+        "checkpointId": "a" * 64,
+        "backupRevision": "b" * 64,
+        "requestId": "recovery-1",
+        "confirmed": True,
+    }
+    assert bridge.recover_checkpoint({**payload, "confirmed": False})[0] == 400
+    assert bridge.recover_checkpoint({**payload, "gameId": "other"})[0] == 400
+    assert bridge.recover_checkpoint(payload) == (200, {"gameId": "game", "slot": 2})
+    assert bridge.recover_checkpoint(payload)[0] == 200
+    assert bridge.recover_checkpoint({**payload, "backupRevision": "c" * 64})[0] == 409
+    assert calls == [("game", "a" * 64, "b" * 64)]

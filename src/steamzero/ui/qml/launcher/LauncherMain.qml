@@ -22,10 +22,12 @@ Window {
     readonly property string desktopReturn: _argument("--steamzero-desktop-return")
     readonly property bool canReturnToCentral: desktopReturn !== ""
         && !searching && !sessionOverlayOpen && !controllerBoard.opened
+        && !checkpointBrowser.visible
         && !minecraftDialog.opened && !robloxDialog.opened
         && !journeyLaunchActive
         && !["preparing", "launching", "emulator-visible", "returning"].includes(launchStageShell?.launchState)
     readonly property bool canOpenPlatforms: !searching && !sessionOverlayOpen && !controllerBoard.opened
+        && !checkpointBrowser.visible
         && !minecraftDialog.opened && !robloxDialog.opened
         && !journeyLaunchActive && !journeyLoader.item?.saveGallery
         && !["preparing", "launching", "emulator-visible", "returning"].includes(launchStageShell?.launchState)
@@ -38,6 +40,10 @@ Window {
     property string token: ""
     property var model: null
     property string failure: ""
+    property string libraryOpenError: ""
+    property bool libraryOpenPending: false
+    property bool libraryRefreshPending: false
+    property bool libraryRefreshOnReturn: false
     property var cinemaScene: null
     property int cinemaRequest: 0
     property bool journeyOverlayVisible: true
@@ -160,6 +166,69 @@ Window {
     // sem sessionId — resposta de tentativa antiga não altera pedido novo.
     property string launchRequestId: ""
     property string launchClientRequestId: ""
+    property string checkpointBrowserGameId: ""
+    property int checkpointBrowserGeneration: 0
+    property bool checkpointRecoveryPending: false
+    property var selectedLaunchCheckpoint: null
+
+    function launchCheckpoint(gameId, checkpointId) {
+        const shell = root._activeLauncherShell()
+        if (!shell || shell.gamePage?.gameId !== gameId || !checkpointId) return false
+        checkpointBrowser.closeGallery()
+        root.selectedLaunchCheckpoint = {gameId: gameId, checkpointId: checkpointId}
+        if (!shell.launchFocused()) {
+            root.selectedLaunchCheckpoint = null
+            return false
+        }
+        return true
+    }
+
+    function openCheckpointBrowser(gameId, continueLatest, notice) {
+        const page = root._resolveGamePage(gameId)
+        if (!page || page.metadata?.checkpointBrowser !== true) return false
+        const generation = ++root.checkpointBrowserGeneration
+        root.checkpointBrowserGameId = gameId
+        checkpointBrowser.gameTitle = page.title
+        checkpointBrowser.message = qsTr("Consultando checkpoints…")
+        checkpointBrowser.busy = true
+        checkpointBrowser.setModel(null)
+        checkpointBrowser.openGallery("launchCheckpoint")
+        root._request("GET", "/checkpoints?gameId=" + encodeURIComponent(gameId), null, function(status, text) {
+            if (generation !== root.checkpointBrowserGeneration || !checkpointBrowser.visible) return
+            checkpointBrowser.busy = false
+            try {
+                const result = JSON.parse(text)
+                if (status !== 200 || result.gameId !== gameId || !result.saveStates) throw new Error()
+                // The bridge says when this core cannot be queried at startup;
+                // the gallery then stays readable but offers no startup load.
+                const startupRestore = result.startupRestoreAvailable !== false
+                const states = startupRestore ? result.saveStates : Object.assign({}, result.saveStates, {
+                    "loadAvailable": false,
+                    "reason": String(result.startupRestoreReason || qsTr("A restauração ao abrir o jogo não está disponível."))
+                })
+                checkpointBrowser.setModel(states)
+                checkpointBrowser.message = states.loadAvailable
+                    ? qsTr("A restauração será solicitada após abrir o jogo. Confira o progresso no jogo.")
+                    : String(states.reason || qsTr("Nenhum checkpoint disponível."))
+                if (notice) checkpointBrowser.message = notice
+                if (continueLatest === true && !startupRestore) {
+                    checkpointBrowser.message = states.reason
+                } else if (continueLatest === true) {
+                    const candidates = Array.from(result.saveStates.entries || []).filter(function(row) {
+                        return row.available === true && row.compatibility === "native" && !!row.checkpointId
+                    }).sort(function(a, b) { return String(b.timestamp).localeCompare(String(a.timestamp)) })
+                    if (candidates.length > 0) {
+                        root.launchCheckpoint(gameId, candidates[0].checkpointId)
+                    } else {
+                        checkpointBrowser.message = qsTr("Nenhum checkpoint com o mesmo núcleo foi identificado. Escolha um save para conferir seus detalhes.")
+                    }
+                }
+            } catch (error) {
+                checkpointBrowser.message = qsTr("Não foi possível consultar os checkpoints deste jogo.")
+            }
+        })
+        return true
+    }
 
     // O overlay é uma superfície de leitura/ação sobre a sessão canônica. O
     // QML não decide capabilities nem executa o emulador: apenas pede o
@@ -506,7 +575,7 @@ Window {
         if (checkpointId) request.checkpointId = checkpointId
         if (discId !== undefined && String(discId) !== "")
             request.discId = String(discId)
-        if (actionId === "exit" && confirmed === true)
+        if (["exit", "saveAndExit"].includes(actionId) && confirmed === true)
             request.confirmed = true
         const generation = root.sessionOverlayGeneration
         root._request("POST", "/session/action", request, function(status, text) {
@@ -514,6 +583,10 @@ Window {
                 return
             root.sessionOverlayPending = false
             if (status !== 200) {
+                if (status === 0 && ["saveState", "newCheckpoint", "resumeCheckpoint", "loadState", "saveAndExit"].includes(actionId)) {
+                    root.sessionOverlayError = qsTr("O resultado ainda é desconhecido. Confira a sessão e os checkpoints antes de repetir.")
+                    return
+                }
                 root.sessionOverlayError = root._overlayErrorText(status, text)
                 return
             }
@@ -541,7 +614,7 @@ Window {
                 root.sessionOverlayError = String(response.detail || "")
                 return
             }
-            if (actionId === "exit") {
+            if (["exit", "saveAndExit"].includes(actionId)) {
                 if (response.operation !== "exit") {
                     root.sessionOverlayError = qsTr("AURA-OSD-EXIT-RESPONSE-013\nO adapter não confirmou a identidade da operação de saída.")
                 } else if (response.state === "closed" && response.confirmed === true) {
@@ -593,6 +666,10 @@ Window {
                 root.sessionOverlayError = qsTr("AURA-OSD-STATE-012\nO adapter não confirmou operação, slot e estado da sessão.")
                 return
             }
+            if (["loadState", "resumeCheckpoint"].includes(actionId) && response.confirmed !== true) {
+                root.sessionOverlayError = String(response.detail || qsTr("Carregamento solicitado. Confira o progresso no jogo."))
+                return
+            }
             if (actionId === "resumeCheckpoint") {
                 root.closeSessionOverlay()
                 return
@@ -631,13 +708,14 @@ Window {
 
     Shortcut {
         sequence: "F1"
-        enabled: root.model !== null && !root.searching && !robloxDialog.opened
+        enabled: root.model !== null && !root.searching && !robloxDialog.opened && !checkpointBrowser.visible
         onActivated: root.toggleSessionMenuShortcut()
     }
 
     Shortcut {
         sequence: "Ctrl+Shift+J"
         enabled: !root.searching && !controllerBoard.opened && !minecraftDialog.opened && !robloxDialog.opened
+            && !checkpointBrowser.visible
         onActivated: {
             if (root.sessionOverlayOpen) sessionOverlay.openSaveGallery("loadState")
             else {
@@ -653,6 +731,7 @@ Window {
         sequence: "F2"
         enabled: root.model !== null && !root.searching && !controllerBoard.opened
             && !minecraftDialog.opened && !robloxDialog.opened
+            && !checkpointBrowser.visible
             && !sessionOverlay.saveGalleryOpen && !journeyLoader.item?.saveGallery
         onActivated: controllerBoard.open()
     }
@@ -758,7 +837,7 @@ Window {
 
     Shortcut {
         sequence: "Menu"
-        enabled: root.model !== null && !root.searching
+        enabled: root.model !== null && !root.searching && !checkpointBrowser.visible
         onActivated: root.toggleSessionMenuShortcut()
     }
 
@@ -1004,6 +1083,8 @@ Window {
             root.pollSession()
         if (active && root.sessionOverlayOpen)
             root.refreshSessionOverlay()
+        if (active && root.libraryRefreshOnReturn)
+            root.refreshLibrary()
     }
 
     function _argument(name) {
@@ -1022,6 +1103,18 @@ Window {
         Timer { repeat: false }
     }
 
+    function requestDeadline(path, body) {
+        if (path.startsWith("/checkpoints?")) return 25000
+        // O checkpoint pode atravessar 31 slots com até cinco segundos por passo.
+        if (body && (path === "/checkpoints/recover" || (path === "/session/action"
+                && ["saveState", "newCheckpoint", "resumeCheckpoint", "loadState", "saveAndExit"]
+                    .includes(body.actionId))
+                || (path === "/journey/event" && (["save", "load"].includes(body.event)
+                    || (body.event === "exit" && body.saveBeforeExit === true)))))
+            return 190000
+        return root.requestTimeoutMs
+    }
+
     function _request(method, path, body, onDone) {
         if (root.api === "" || root.token === "") {
             // Sem canal não há requisição válida; chamar `open` com URL vazia
@@ -1031,9 +1124,8 @@ Window {
             return
         }
         const request = new XMLHttpRequest()
-        const watchdog = requestWatchdogComponent.createObject(root, {
-            "interval": root.requestTimeoutMs
-        })
+        const deadline = root.requestDeadline(path, body)
+        const watchdog = requestWatchdogComponent.createObject(root, {"interval": deadline})
         let completed = false
         function finish(status, text) {
             if (completed)
@@ -1057,7 +1149,7 @@ Window {
         }
         try {
             request.open(method, root.api + path)
-            request.timeout = root.requestTimeoutMs
+            request.timeout = deadline
             request.setRequestHeader("X-SteamZero-Token", root.token)
             if (body !== null)
                 request.setRequestHeader("Content-Type", "application/json")
@@ -1177,7 +1269,12 @@ Window {
                         {"id": "play", "focusId": "action:play",
                          "label": qsTr("Jogar %1").arg(String(item.title || item.id)),
                          "enabled": true, "reason": ""}
-                    ]
+                    ].concat(item.checkpointBrowser === true ? [
+                        {"id": "continueCheckpoint", "focusId": "action:continueCheckpoint",
+                         "label": qsTr("Continuar último checkpoint"), "enabled": true, "reason": ""},
+                        {"id": "checkpoints", "focusId": "action:checkpoints",
+                         "label": qsTr("Checkpoints"), "enabled": true, "reason": ""}
+                    ] : [])
                 }
             }
         }
@@ -1239,6 +1336,71 @@ Window {
 
     function _retry() {
         root._start()
+    }
+
+    function openLibrary() {
+        if (root.libraryOpenPending) return
+        root.libraryOpenPending = true
+        root.libraryOpenError = ""
+        root._request("POST", "/library/open", {}, function(status, text) {
+            root.libraryOpenPending = false
+            if (status === 200) {
+                root.libraryRefreshOnReturn = true
+                return
+            }
+            let message = qsTr("Não foi possível abrir a Central da biblioteca. Tente novamente.")
+            try {
+                const result = JSON.parse(text)
+                if (typeof result.error === "string") message = result.error
+            } catch (error) {}
+            root.libraryOpenError = message
+        })
+    }
+
+    function refreshLibrary() {
+        if (root.libraryRefreshPending) return
+        root.libraryRefreshPending = true
+        root._request("POST", "/library/refresh", {}, function(status, text) {
+            root.libraryRefreshPending = false
+            if (status !== 200) {
+                root.libraryOpenError = qsTr("Não foi possível atualizar a biblioteca. Tente novamente.")
+                return
+            }
+            try {
+                root.libraryRefreshOnReturn = JSON.parse(text).windowOpen === true
+            } catch (error) {}
+            root._start()
+        })
+    }
+
+    Rectangle {
+        id: libraryErrorBanner
+        z: 40
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 24
+        width: Math.min(parent.width - 48, 640)
+        height: errorLabel.implicitHeight + 32
+        radius: 8
+        color: "#341820"
+        border.color: "#ff8a90"
+        visible: root.libraryOpenError !== ""
+        Text {
+            id: errorLabel
+            anchors.centerIn: parent
+            width: parent.width - 32
+            text: root.libraryOpenError
+            color: "#ffffff"
+            wrapMode: Text.Wrap
+            horizontalAlignment: Text.AlignHCenter
+            Accessible.name: text
+        }
+        TapHandler { onTapped: root.libraryOpenError = "" }
+        Timer {
+            interval: 8000
+            running: libraryErrorBanner.visible
+            onTriggered: root.libraryOpenError = ""
+        }
     }
 
     Component.onCompleted: {
@@ -1481,6 +1643,8 @@ Window {
                     })
                 }
                 onExitRequested: Qt.quit()
+                onCheckpointsRequested: function(gameId) { root.openCheckpointBrowser(gameId) }
+                onContinueCheckpointRequested: function(gameId) { root.openCheckpointBrowser(gameId, true) }
                 onLaunchRequested: function(gameId, focusId) {
                     const generation = ++root.launchGeneration
                     const correlated = root.model.launchCorrelation
@@ -1492,6 +1656,9 @@ Window {
                     launcherShell.expectedRequestId = ""
                     launcherShell.expectedClientRequestId = clientId
                     const request = {"gameId": gameId, "focusId": focusId}
+                    if (root.selectedLaunchCheckpoint?.gameId === gameId)
+                        request.checkpointId = root.selectedLaunchCheckpoint.checkpointId
+                    root.selectedLaunchCheckpoint = null
                     if (clientId) request.clientRequestId = clientId
                     const channelAvailable = root.api !== "" && root.token !== ""
                     root._request("POST", "/launch",
@@ -1539,8 +1706,10 @@ Window {
                     searchField.forceActiveFocus()
                 }
                 onActionRequested: function(actionId) {
-                    if (actionId === "library.add" || actionId === "library.retry")
-                        root._retry()
+                    if (actionId === "library.add")
+                        root.openLibrary()
+                    else if (actionId === "library.retry")
+                        root.refreshLibrary()
                 }
             }
         }
@@ -1613,6 +1782,49 @@ Window {
         }
     }
 
+    LauncherSaveStateGallery {
+        id: checkpointBrowser
+        objectName: "launcherPrelaunchCheckpointGallery"
+        anchors.fill: parent
+        z: 85
+        accessibility: root.accessibility
+        canClose: !root.checkpointRecoveryPending
+        visible: false
+        onCloseRequested: {
+            ++root.checkpointBrowserGeneration
+            root.checkpointBrowserGameId = ""
+            const shell = root._activeLauncherShell()
+            if (shell) shell.restoreSurfaceFocus()
+        }
+        onSlotRequested: function(actionId, slot, checkpointId) {
+            if (actionId === "launchCheckpoint")
+                root.launchCheckpoint(root.checkpointBrowserGameId, checkpointId)
+        }
+        onBackupRecoveryRequested: function(identity, revision) {
+            if (checkpointBrowser.busy || !root.checkpointBrowserGameId) return
+            const gameId = root.checkpointBrowserGameId
+            const generation = root.checkpointBrowserGeneration
+            const requestId = "backup-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12)
+            root.checkpointRecoveryPending = true
+            checkpointBrowser.busy = true
+            checkpointBrowser.message = qsTr("Recuperando backup…")
+            root._request("POST", "/checkpoints/recover", {gameId: gameId, checkpointId: identity,
+                backupRevision: revision, requestId: requestId, confirmed: true}, function(status, text) {
+                root.checkpointRecoveryPending = false
+                if (generation !== root.checkpointBrowserGeneration || !checkpointBrowser.visible) return
+                checkpointBrowser.busy = false
+                if (status === 200) {
+                    try {
+                        const result = JSON.parse(text)
+                        root.openCheckpointBrowser(gameId, false, qsTr("Backup recuperado no slot %1.").arg(result.slot))
+                        return
+                    } catch (error) {}
+                }
+                checkpointBrowser.message = qsTr("A recuperação não foi confirmada. Feche e abra a galeria para conferir antes de repetir.")
+            })
+        }
+    }
+
     LauncherSessionOverlay {
         id: sessionOverlay
         anchors.fill: parent
@@ -1626,7 +1838,8 @@ Window {
         requestPending: root.sessionOverlayPending
         bridgeError: root.sessionOverlayError
         onActionRequested: function(actionId) {
-            root.dispatchSessionOverlayAction(actionId, undefined, undefined, actionId === "exit")
+            root.dispatchSessionOverlayAction(actionId, undefined, undefined,
+                actionId === "exit" || actionId === "saveAndExit")
         }
         onTransmissionRequested: {
             const model = root.sessionOverlayModel

@@ -12,6 +12,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import Mock
 
 import pytest
 
@@ -30,6 +31,38 @@ from steamzero.core.errors import SteamZeroError
 from steamzero.core.session_state import SESSION_OWNER
 from steamzero.core.state import StateStore
 from steamzero.domain.nes_famicom import MesenHdPack
+
+
+def test_remote_save_waits_for_the_bounded_slot_selection_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    timeouts: list[float] = []
+
+    class UnavailableSocket:
+        def __enter__(self) -> UnavailableSocket:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            pass
+
+        def settimeout(self, value: float) -> None:
+            timeouts.append(value)
+
+        def connect(self, _path: str) -> None:
+            raise OSError("unavailable")
+
+    monkeypatch.setattr(session_control.socket, "socket", lambda *_args: UnavailableSocket())
+    control = session_control.RemoteSessionControl(
+        tmp_path / "control.sock",
+        "session",
+        "game",
+        lambda _game: {"gameId": "game", "sessionId": "session", "state": "running"},
+    )
+    with pytest.raises(RuntimeError, match="não respondeu"):
+        control.save_state(31)
+    with pytest.raises(RuntimeError, match="não respondeu"):
+        control.load_state(0)
+    assert timeouts == [session_control.SAVE_CONTROL_TIMEOUT_SECONDS, 1.0]
 
 
 def _start_ticks(pid: int) -> int:
@@ -60,6 +93,36 @@ def _seed_session(
             start_ticks=process_start_ticks,
         )
     return session_id, game_id
+
+
+def test_checkpoint_time_excludes_suspended_intervals(tmp_path: Path) -> None:
+    database = tmp_path / "state.db"
+    session_id, game_id = _seed_session(database)
+    clock = iter((20.0, 50.0, 65.0))
+    recorded: list[tuple[int, int]] = []
+
+    class Peripheral:
+        def save_state(self, slot: int) -> None:
+            assert slot == 3
+
+    owner = SessionControlOwner(
+        session_id,
+        game_id,
+        os.getpid(),
+        _start_ticks(os.getpid()),
+        store_factory=lambda: StateStore(database),
+        read_start_ticks=_start_ticks,
+        read_process_group_identity=lambda pid: (pid, pid),
+        signal_process=lambda *_: None,
+        peripheral_control=cast(SessionPeripheralControl, Peripheral()),
+        checkpoint_recorded=lambda slot, seconds: recorded.append((slot, seconds)),
+        started_monotonic=10.0,
+        monotonic=lambda: next(clock),
+    )
+    owner.suspend()
+    owner.resume()
+    owner.save_state(3)
+    assert recorded == [(3, 25)]
 
 
 def _process_state(pid: int) -> str | None:
@@ -306,6 +369,38 @@ def test_remote_control_projects_complete_session_peripherals(tmp_path: Path) ->
         data = remote.list_peripherals()
         assert data["selectedBezel"] == "aura-default"
         assert data["bezels"][0]["assetUrl"] == "asset://bezels/aura-bezel.svg"
+    finally:
+        server.close()
+
+
+def test_remote_gallery_accepts_all_bounded_checkpoint_entries(tmp_path: Path) -> None:
+    database = tmp_path / "state.db"
+    session_id, game_id = _seed_session(database)
+    peripheral = Mock()
+    peripheral.list_save_states.return_value = {
+        "state": "ready",
+        "entries": [{"slot": slot, "note": "x" * 500} for slot in range(32)],
+    }
+    owner = SessionControlOwner(
+        session_id,
+        game_id,
+        os.getpid(),
+        _start_ticks(os.getpid()),
+        store_factory=lambda: StateStore(database),
+        read_start_ticks=_start_ticks,
+        peripheral_control=peripheral,
+    )
+    server = SessionControlServer(owner, control_path(session_id, root=tmp_path.parent))
+    server.start()
+    try:
+        remote = resolve_remote_session_control(
+            session_id,
+            game_id,
+            observe=lambda requested: observe_game_session(database, requested),
+            root=tmp_path.parent,
+        )
+        assert remote is not None
+        assert len(remote.list_save_states()["entries"]) == 32
     finally:
         server.close()
 

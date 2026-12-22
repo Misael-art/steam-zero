@@ -956,10 +956,10 @@ class DesktopDashboard:
         return self._emulation.plan_action(payload)
 
     def apply_emulation_action(self, plan_id: str, confirm_token: str) -> dict[str, Any]:
-        return self._emulation.apply_action(plan_id, confirm_token)
+        return self._emulation.apply_action(plan_id, confirm_token, background_scan=True)
 
     def rollback_emulation_action(self, operation_id: str) -> dict[str, Any]:
-        return self._emulation.rollback_action(operation_id)
+        return self._emulation.rollback_action(operation_id, background_scan=True)
 
     def verify_emulation_requirements(self) -> dict[str, Any]:
         return self._emulation.verify_requirements()
@@ -1006,7 +1006,7 @@ class DesktopDashboard:
         return self._emulation.bios_audit()
 
     def scan_emulation_library(self) -> dict[str, Any]:
-        return self._emulation.scan_library()
+        return self._emulation.queue_library_scan()
 
     def get_emulation_job_status(self, job_id: str) -> dict[str, Any] | None:
         component_jobs = cast(ComponentJobService | None, getattr(self, "_component_jobs", None))

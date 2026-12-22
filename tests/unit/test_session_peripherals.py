@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ import pytest
 from steamzero.adapters import session_peripherals
 from steamzero.adapters.session_peripherals import (
     RetroArchSessionPeripheral,
+    allocate_retroarch_command_port,
     cleanup_retroarch_session_artifacts,
     prepare_retroarch_session_config,
     retroarch_session_udp_log,
@@ -87,6 +89,20 @@ def test_retroarch_session_config_creates_managed_state_root(
     state_root = tmp_path / "saves" / "states"
     assert state_root.is_dir()
     assert state_root.stat().st_mode & 0o777 == 0o700
+
+
+def test_retroarch_config_uses_the_session_command_port(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(paths, "config_home", lambda: tmp_path / "config")
+    monkeypatch.setattr(paths, "saves_dir", lambda: tmp_path / "saves")
+    port = allocate_retroarch_command_port()
+    assert 1024 <= port <= 65535
+    config = prepare_retroarch_session_config(command_port=port)
+    assert f'network_cmd_port = "{port}"' in config.read_text()
+    for invalid in (0, 1023, 65536, True):
+        with pytest.raises(ValueError, match="porta RetroArch"):
+            prepare_retroarch_session_config(command_port=invalid)
 
 
 def test_retroarch_complete_peripheral_projection_uses_logical_bezel_asset(
@@ -209,7 +225,30 @@ def test_retroarch_save_state_slot_zero_waits_for_a_real_file(tmp_path: Path) ->
     result = adapter.save_state(0)
     assert result.state == "running"
     assert commands == ["SAVE_STATE"]
-    assert adapter.list_save_states()["entries"][0]["compatibility"] == "native"
+    assert adapter.list_save_states()["entries"][0]["compatibility"] == "unknown"
+
+
+def test_retroarch_save_detects_replacement_with_unchanged_timestamp(tmp_path: Path) -> None:
+    states = tmp_path / "states"
+    states.mkdir()
+    current = states / "game.state"
+    current.write_bytes(b"old")
+    stamp = current.stat().st_mtime_ns
+
+    def send(command: str) -> None:
+        assert command == "SAVE_STATE"
+        replacement = states / "replacement"
+        replacement.write_bytes(b"new")
+        os.utime(replacement, ns=(stamp, stamp))
+        replacement.replace(current)
+
+    adapter = RetroArchSessionPeripheral(
+        tmp_path / "game.sfc", states, send_command=send, sleep=lambda _: None
+    )
+    adapter.save_state(0)
+    assert current.read_bytes() == b"new"
+    assert current.stat().st_mtime_ns == stamp
+    assert (states / ".backups" / "game.slot0.state").read_bytes() == b"old"
 
 
 def test_retroarch_save_state_backups_the_previous_snapshot_atomically(tmp_path: Path) -> None:
@@ -569,6 +608,36 @@ def test_retroarch_refuses_confirmation_if_only_old_state_is_visible(tmp_path: P
     assert adapter.list_save_states()["nextSlot"] == 1
 
 
+def test_retroarch_checkpoint_reuses_only_unoccupied_slots(tmp_path: Path) -> None:
+    states = tmp_path / "states"
+    states.mkdir()
+    (states / "game.state").symlink_to(tmp_path / "missing")
+    (states / "game.state31").write_bytes(b"last checkpoint")
+    commands: list[str] = []
+
+    def send(command: str) -> None:
+        commands.append(command)
+        if command == "SAVE_STATE":
+            (states / "game.state1").write_bytes(b"new checkpoint")
+
+    adapter = RetroArchSessionPeripheral(
+        tmp_path / "game.zip", states, send_command=send, sleep=lambda _: None
+    )
+
+    gallery = adapter.list_save_states()
+    assert gallery["nextSlot"] == 1
+    assert [entry["slot"] for entry in gallery["entries"]] == [31]
+    adapter.save_state(gallery["nextSlot"])
+    assert commands == ["STATE_SLOT_PLUS", "SAVE_STATE"]
+    assert (states / "game.state1").read_bytes() == b"new checkpoint"
+    assert (states / "game.state31").read_bytes() == b"last checkpoint"
+
+    for slot in range(2, 31):
+        (states / f"game.state{slot}").write_bytes(b"checkpoint")
+    assert adapter.list_save_states()["nextSlot"] is None
+    assert (states / "game.state31").read_bytes() == b"last checkpoint"
+
+
 def test_saved_authored_bezel_is_materialized_for_retroarch_without_covering_game(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -742,3 +811,40 @@ def test_linked_backup_directory_blocks_overwrite_before_any_command(tmp_path: P
         adapter.save_state(8)
     assert not commands
     assert not list(outside.iterdir())
+
+
+def test_checkpoint_revision_rejects_replaced_file_with_same_timestamp(tmp_path: Path) -> None:
+    import os
+
+    from steamzero.adapters.save_journal import SaveJournal
+    from steamzero.domain.save_states import resolve_save_state_gallery
+
+    adapter = RetroArchSessionPeripheral(tmp_path / "game.nes", tmp_path, managed_slots=True)
+    state = tmp_path / "game.state"
+    state.write_bytes(b"first")
+    info = state.stat()
+
+    def gallery():
+        raw = adapter.list_save_states()
+        return resolve_save_state_gallery(raw, save_available=True, load_available=True).to_dict()
+
+    journal = SaveJournal(tmp_path / "journal")
+    first = gallery()
+    legacy = journal.legacy_identity("game", 0, first["entries"][0]["timestamp"])
+    journal.update("game", legacy, {"favorite": True})
+    old = journal.decorate("game", first)["entries"][0]
+    assert old["favorite"]
+    journal.update("game", old["checkpointId"], {"note": "keep"}, legacy_identity=legacy)
+    migrated = journal.decorate("game", first)["entries"][0]
+    assert migrated["favorite"] and migrated["note"] == "keep"
+
+    replacement = tmp_path / "replacement"
+    replacement.write_bytes(b"other")
+    os.utime(replacement, ns=(info.st_atime_ns, info.st_mtime_ns))
+    replacement.replace(state)
+    second = gallery()
+    assert second["entries"][0]["timestamp"] == first["entries"][0]["timestamp"]
+    assert second["entries"][0]["stateRevision"] != first["entries"][0]["stateRevision"]
+    new = journal.decorate("game", second)["entries"][0]
+    assert new["checkpointId"] != old["checkpointId"]
+    assert not new["favorite"] and new["note"] == ""

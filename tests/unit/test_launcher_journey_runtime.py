@@ -1040,3 +1040,20 @@ def test_free_entry_genre_related_and_favorite_routes_share_catalog(monkeypatch)
     back = move("back")
     assert back["menuId"] == "related" and [item["gameId"] for item in back["items"]] == ["second"]
     assert sources["library.collections"]["rows"][0]["gameCount"] == 1
+
+
+def test_replacing_public_catalog_updates_rows_and_launchable_ids() -> None:
+    runtime = _runtime()
+    runtime.replace_public_catalog(
+        {
+            "library.games": {
+                "rows": [{"id": "new-game", "name": "New Game", "source": "emulation"}],
+                "state": "available",
+            },
+            "library.platforms": {"rows": [], "state": "available"},
+        },
+        ["new-game"],
+    )
+    assert runtime._read_models["library.games"][0]["id"] == "new-game"
+    assert runtime._read_models["library.platforms"] == ()
+    assert runtime._launchable_game_ids == frozenset({"new-game"})

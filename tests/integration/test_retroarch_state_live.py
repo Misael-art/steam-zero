@@ -9,10 +9,13 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 
+from steamzero.adapters.session_control import SessionControlOwner
 from steamzero.adapters.session_peripherals import RetroArchSessionPeripheral
+from steamzero.core.session_state import SESSION_OWNER
 
 
 @pytest.mark.skipif(os.getenv("SZ_RA_PROBE") != "1", reason="Requires isolated RetroArch runtime")
@@ -20,6 +23,12 @@ def test_retroarch_restores_frames_from_the_requested_slot(tmp_path: Path) -> No
     assert socket.if_nameindex() == [(1, "lo")]
     source = Path(__file__).parents[1] / "fixtures/retroarch_probe.c"
     subprocess.run(["cc", "-shared", "-fPIC", source, "-o", tmp_path / "probe.so"], check=True)
+    # RetroArch 1.22.2 reads the core info for GET_STATUS; without it the
+    # frontend stops answering. Distributed cores ship this file.
+    (tmp_path / "probe.info").write_text(
+        'display_name = "Probe"\ncorename = "Probe"\nsupported_extensions = "bin"\n'
+        'systemname = "Probe"\nsystemid = "probe"\n'
+    )
     content = tmp_path / "counter.bin"
     content.write_bytes(b"counter")
     config = dict(
@@ -32,6 +41,8 @@ def test_retroarch_restores_frames_from_the_requested_slot(tmp_path: Path) -> No
         video_shader_enable="false",
         config_save_on_exit="false",
         savestate_directory="/probe",
+        libretro_info_path="/probe",
+        libretro_directory="/probe",
         sort_savestates_enable="false",
         savestate_thumbnail_enable="false",
         network_cmd_enable="true",
@@ -131,6 +142,7 @@ def test_retroarch_restores_frames_from_the_requested_slot(tmp_path: Path) -> No
                     proc.wait(timeout=5)
 
     with frontend() as (adapter, wait_for):
+        adapter.wait_for_content()
         with pytest.raises(RuntimeError, match="ainda não existe"):
             adapter.load_state(1)
         adapter.save_state(0)
@@ -150,10 +162,34 @@ def test_retroarch_restores_frames_from_the_requested_slot(tmp_path: Path) -> No
 
     # A new process starts at frame one and has no in-memory slot cursor from the first.
     with frontend() as (reopened, wait_for):
+        reopened.wait_for_content()
         assert wait_for(r"probe run (1)\n") == 1
         gallery = reopened.list_save_states()
         assert [entry["slot"] for entry in gallery["entries"]] == [0, 1]
-        reopened.load_state(1)
+        # Exercise the guarded startup path against the instrumented core.
+        # Process ownership is covered separately by the session-control tests.
+        store = MagicMock()
+        store.__enter__.return_value = store
+        store.get_game_session.return_value = {
+            "id": "probe-session",
+            "game_id": "probe-game",
+            "owner": SESSION_OWNER,
+            "state": "running",
+            "pid": 123,
+            "start_ticks": 42,
+        }
+        owner = SessionControlOwner(
+            "probe-session",
+            "probe-game",
+            123,
+            42,
+            store_factory=lambda: store,
+            read_start_ticks=lambda _pid: 42,
+            read_process_group_identity=lambda _pid: (123, 123),
+            peripheral_control=reopened,
+            checkpoint_restore_pending=True,
+        )
+        owner.restore_checkpoint(1, lambda: True)
         restored = wait_for(r"probe load (\d+)\s+probe run")
         next_frame = wait_for(r"probe load \d+\s+probe run (\d+)")
         print(f"{second=} {restored=} {next_frame=}")

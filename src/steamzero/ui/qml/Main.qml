@@ -330,6 +330,8 @@ ApplicationWindow {
     property int taskRequestGeneration: 0
     property string auditJobId: ""
     property bool auditRunning: false
+    property string libraryScanJobId: ""
+    property bool libraryScanPollPending: false
     readonly property var taskItems: liveTasks !== null ? liveTasks
         : emulationData && emulationData.jobs ? emulationData.jobs : []
     readonly property var uiContracts: desktopStatus.dashboard
@@ -688,8 +690,9 @@ ApplicationWindow {
     // A linha da quarentena é lida em massa pelo delegate; separada aqui para que
     // o gate de unidades a verifique sem abrir o diálogo.
     function auditItemLabel(item) {
-        return qsTr("%1 · %2 · %3")
+        const label = qsTr("%1 · %2 · %3")
             .arg(item.category).arg(item.relativePath).arg(Sizes.bytes(item.sizeBytes))
+        return item.ownerPath ? label + qsTr(" · origem: %1").arg(item.ownerPath) : label
     }
 
     function taskTraceSummary(job) {
@@ -828,6 +831,37 @@ ApplicationWindow {
             liveTasks = []
             taskLoadError = String(message || qsTr("Não foi possível carregar as tarefas"))
             taskLoading = false
+        })
+    }
+
+    function trackLibraryScan(response) {
+        if (!response || !response.jobId) {
+            notify(qsTr("A biblioteca não confirmou o início da varredura."), true)
+            return
+        }
+        libraryScanJobId = String(response.jobId)
+        refreshTasks()
+        notify(qsTr("Varredura iniciada. Acompanhe em Tarefas."), false)
+    }
+
+    function pollLibraryScan() {
+        if (!libraryScanJobId || libraryScanPollPending) return
+        const jobId = libraryScanJobId
+        libraryScanPollPending = true
+        requestAction("job.status", {"jobId": jobId}, function(job) {
+            libraryScanPollPending = false
+            if (libraryScanJobId !== jobId) return
+            if (!["completed", "failed", "cancelled", "rolled-back", "rollback-failed"].includes(String(job.rawState || ""))) return
+            libraryScanJobId = ""
+            refreshTasks()
+            if (job.rawState === "completed")
+                refreshStatus(qsTr("Biblioteca atualizada: %1 jogo(s)").arg(job.result?.games || 0))
+            else
+                notify(qsTr("A varredura não foi concluída. Confira Tarefas."), true)
+        }, function(message) {
+            libraryScanPollPending = false
+            if (libraryScanJobId === jobId) libraryScanJobId = ""
+            notify(message, true)
         })
     }
 
@@ -1030,9 +1064,12 @@ ApplicationWindow {
         if (tokenMarker >= 0 && tokenMarker + 1 < args.length)
             apiToken = args[tokenMarker + 1]
         if (sectionMarker >= 0 && sectionMarker + 1 < args.length) {
-            const requested = sectionIndexOf(args[sectionMarker + 1])
+            const section = args[sectionMarker + 1]
+            const requested = sectionIndexOf(section === "library-add" ? "emulators" : section)
             if (requested >= 0)
                 sectionIndex = requested
+            if (section === "library-add")
+                Qt.callLater(function() { emulationPage.openLibraryFolder() })
         }
         if (steamAreaMarker >= 0 && steamAreaMarker + 1 < args.length
                 && ["performance", "controls", "library", "desktop"]
@@ -1315,6 +1352,11 @@ ApplicationWindow {
         request(action.method, action.endpoint, payload, function(response) {
             if (mutation)
                 setActionPending(actionId, payload, false)
+            if (response && response.library && response.library.status === "queued")
+                root.trackLibraryScan(response.library)
+            else if (response && response.library && response.library.status === "not-started")
+                root.notify(qsTr("Alteração salva. Atualize a biblioteca em seguida: %1")
+                    .arg(response.library.reason || ""), true)
             callback(response)
         }, function(errArg, status) {
             if (mutation)
@@ -1685,7 +1727,7 @@ ApplicationWindow {
         }
         if (action.id === "library.scan") {
             requestAction("library.scan", {}, function(response) {
-                refreshStatus(qsTr("Biblioteca atualizada: %1 jogo(s)").arg(response.games))
+                root.trackLibraryScan(response)
             })
             return
         }
@@ -2066,7 +2108,8 @@ ApplicationWindow {
                     result.push({
                         "relativePath": items[itemIndex].relativePath,
                         "category": category,
-                        "sizeBytes": items[itemIndex].sizeBytes || 0
+                        "sizeBytes": items[itemIndex].sizeBytes || 0,
+                        "ownerPath": items[itemIndex].ownerPath || ""
                     })
                 }
             }
@@ -2158,7 +2201,7 @@ ApplicationWindow {
                     Label {
                         width: parent.width
                         visible: emulationDialog.auditItems().length > 0
-                        text: qsTr("Selecione apenas itens não jogáveis para mover à quarentena. Jogos base, updates e DLCs nunca são oferecidos aqui.")
+                        text: qsTr("Selecione os arquivos relacionados ou derivados que deseja mover à quarentena. A origem dos derivados será preservada.")
                         color: root.amberColor
                         wrapMode: Text.WordWrap
                     }
@@ -2223,6 +2266,14 @@ ApplicationWindow {
                         const applyAction = emulatorLifecycle
                             ? "emulator.apply" : "emulation.action.apply"
                         root.requestAction(applyAction, applyPayload, function(response) {
+                            const isScan = root.emulationPlan
+                                && String(root.emulationPlan.action).indexOf("library.root.scan:") === 0
+                            if (isScan) {
+                                emulationDialog.close()
+                                root.emulationPlan = null
+                                root.trackLibraryScan(response)
+                                return
+                            }
                             const isAudit = root.emulationPlan
                                 && String(root.emulationPlan.action).indexOf("library.root.audit:") === 0
                             if (isAudit && response.jobId) {
@@ -3798,6 +3849,13 @@ ApplicationWindow {
         repeat: true
         running: root.activeTaskCount() > 0
         onTriggered: root.refreshTasks()
+    }
+
+    Timer {
+        interval: 1500
+        repeat: true
+        running: root.libraryScanJobId !== ""
+        onTriggered: root.pollLibraryScan()
     }
 
     Timer {

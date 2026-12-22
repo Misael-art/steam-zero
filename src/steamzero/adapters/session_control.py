@@ -17,6 +17,7 @@ import signal
 import socket
 import struct
 import threading
+import time
 from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import dataclass
@@ -34,6 +35,9 @@ if TYPE_CHECKING:
 
 MAX_CONTROL_REQUEST = 1024
 MAX_CONTROL_RESPONSE = 2048
+MAX_GALLERY_RESPONSE = 128 * 1024
+# Saving can traverse 31 slots, each with a five-second RetroArch polling budget.
+SAVE_CONTROL_TIMEOUT_SECONDS = 180.0
 CONTROL_DIRECTORY = "session-controls"
 DIAG_CONTROL_UNAVAILABLE = "AURA-SESSION-CONTROL-UNAVAILABLE-001"
 DIAG_CONTROL_REQUEST = "AURA-SESSION-CONTROL-REQUEST-002"
@@ -167,6 +171,11 @@ class SessionControlOwner:
         signal_process: SignalProcess | None = None,
         peripheral_control: SessionPeripheralControl | None = None,
         hd_pack_profile: Callable[[MesenHdPack | None], Mapping[str, Any]] | None = None,
+        checkpoint_recorded: Callable[[int, int], None] | None = None,
+        checkpoint_gallery: Callable[[Mapping[str, Any]], Mapping[str, Any]] | None = None,
+        checkpoint_restore_pending: bool = False,
+        started_monotonic: float | None = None,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         self.session_id = session_id
         self.game_id = game_id
@@ -183,6 +192,14 @@ class SessionControlOwner:
         self._signal_process = signal_process or os.killpg
         self._peripheral_control = peripheral_control
         self._hd_pack_profile = hd_pack_profile
+        self._checkpoint_recorded = checkpoint_recorded
+        self._checkpoint_gallery = checkpoint_gallery
+        self._checkpoint_restore_status = "waiting" if checkpoint_restore_pending else ""
+        self._monotonic = monotonic
+        self._active_since: float | None = (
+            monotonic() if started_monotonic is None else started_monotonic
+        )
+        self._active_seconds = 0.0
         self._lock = threading.RLock()
         # The request owner lives for the session. Keep partial two-signal exit
         # progress so a failed SIGCONT can be retried without sending SIGTERM
@@ -214,6 +231,7 @@ class SessionControlOwner:
         if confirmed is not True:
             raise RuntimeError("o encerramento da sessão exige confirmação explícita")
         with self._lock:
+            self._cancel_pending_checkpoint()
             with self._store_factory() as store:
                 store.migrate()
                 row = store.get_game_session(self.session_id)
@@ -287,19 +305,73 @@ class SessionControlOwner:
     def list_save_states(self) -> Mapping[str, Any]:
         if self._peripheral_control is None:
             raise RuntimeError("o adapter desta sessão não oferece save-state")
-        return self._peripheral_control.list_save_states()
+        gallery = self._peripheral_control.list_save_states()
+        projected = self._checkpoint_gallery(gallery) if self._checkpoint_gallery else gallery
+        with self._lock:
+            status = self._checkpoint_restore_status
+        return {**projected, **({"restoreStatus": status} if status else {})}
+
+    def checkpoint_restore_result(self, status: str) -> None:
+        if status not in {"requested", "failed"}:
+            raise ValueError("resultado de restauração inválido")
+        with self._lock:
+            if self._checkpoint_restore_status == "waiting":
+                self._checkpoint_restore_status = status
 
     def save_state(self, slot: int) -> SessionControlRecord:
         if self._peripheral_control is None:
             raise RuntimeError("o adapter desta sessão não oferece save-state")
+        with self._lock:
+            self._cancel_pending_checkpoint()
         self._peripheral_control.save_state(slot)
+        if self._checkpoint_recorded is not None:
+            with self._lock:
+                elapsed = self._active_seconds
+                if self._active_since is not None:
+                    elapsed += max(0.0, self._monotonic() - self._active_since)
+            try:
+                self._checkpoint_recorded(slot, int(elapsed))
+            except (OSError, ValueError, RuntimeError, SteamZeroError):
+                _log.warning("tempo do checkpoint da sessão %s indisponível", self.session_id)
         return self._require_current()
 
     def load_state(self, slot: int) -> SessionControlRecord:
         if self._peripheral_control is None:
             raise RuntimeError("o adapter desta sessão não oferece save-state")
+        with self._lock:
+            self._cancel_pending_checkpoint()
+        if self._checkpoint_gallery is not None:
+            rows = self.list_save_states().get("entries", [])
+            if not any(row.get("slot") == slot and row.get("available") is True for row in rows):
+                raise RuntimeError("o checkpoint não está disponível para este núcleo")
         self._peripheral_control.load_state(slot)
         return self._require_current()
+
+    def restore_checkpoint(self, slot: int, still_selected: Callable[[], bool]) -> None:
+        """Send a startup load only while the verified session is running."""
+        with self._lock, self._store_factory() as store:
+            if self._checkpoint_restore_status != "waiting":
+                raise RuntimeError("a restauração inicial foi cancelada")
+            store.migrate()
+            row = store.get_game_session(self.session_id)
+            if (
+                row is None
+                or row.get("id") != self.session_id
+                or row.get("game_id") != self.game_id
+                or row.get("owner") != SESSION_OWNER
+                or row.get("state") != "running"
+                or self._peripheral_control is None
+            ):
+                raise RuntimeError("a sessão mudou antes da restauração")
+            self._verify_process_identity(row)
+            if not still_selected():
+                raise RuntimeError("o checkpoint mudou antes da restauração")
+            self._peripheral_control.load_state(slot)
+            self._checkpoint_restore_status = "requested"
+
+    def _cancel_pending_checkpoint(self) -> None:
+        if self._checkpoint_restore_status == "waiting":
+            self._checkpoint_restore_status = "cancelled"
 
     def toggle_mute(self) -> SessionControlRecord:
         if self._peripheral_control is None:
@@ -398,6 +470,8 @@ class SessionControlOwner:
                 "running" if target == "suspended" else "suspended"
             }:
                 raise RuntimeError("a sessão não está no estado esperado")
+            if target == "suspended":
+                self._cancel_pending_checkpoint()
             if self.start_ticks is None or self._read_start_ticks(self.pid) != self.start_ticks:
                 raise RuntimeError("a identidade do processo da sessão não pôde ser confirmada")
             with self._store_factory() as store:
@@ -423,6 +497,13 @@ class SessionControlOwner:
                     )
                     raise RuntimeError("não foi possível controlar o processo da sessão") from None
                 store.transition_game_session(self.session_id, target)
+            if self._checkpoint_recorded is not None:
+                now = self._monotonic()
+                if target == "suspended" and self._active_since is not None:
+                    self._active_seconds += max(0.0, now - self._active_since)
+                    self._active_since = None
+                elif target == "running":
+                    self._active_since = now
             updated = self.current
         if updated is None:
             raise RuntimeError("a sessão desapareceu após o controle")
@@ -566,7 +647,9 @@ class SessionControlServer(SessionChannel):
 
     def __init__(self, owner: SessionControlOwner, path: Path) -> None:
         self.owner = owner
-        super().__init__(path, self._dispatch, label=owner.session_id)
+        super().__init__(
+            path, self._dispatch, label=owner.session_id, response_limit=MAX_GALLERY_RESPONSE
+        )
 
     def _dispatch(self, request: Any) -> dict[str, Any]:
         allowed = {"sessionId", "gameId", "action", "slot", "discId", "confirmed", "mode"}
@@ -783,10 +866,12 @@ class RemoteSessionControl:
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
                 # A save can move across all 32 slots and polls for a stable file.
-                connection.settimeout(7.0 if action == "saveState" else 1.0)
+                connection.settimeout(
+                    SAVE_CONTROL_TIMEOUT_SECONDS if action == "saveState" else 1.0
+                )
                 connection.connect(str(self._path))
                 connection.sendall(json.dumps(request, separators=(",", ":")).encode() + b"\n")
-                response = json.loads(_read_line(connection).decode("utf-8"))
+                response = json.loads(_read_line(connection, MAX_CONTROL_RESPONSE).decode("utf-8"))
         except (OSError, ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise RuntimeError("o dono da sessão não respondeu") from exc
         if not isinstance(response, dict) or response.get("accepted") is not True:
@@ -830,10 +915,10 @@ class RemoteSessionControl:
         }
         try:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
-                connection.settimeout(7.0 if action == "hdPackProfile" else 1.0)
+                connection.settimeout(7.0 if action in {"hdPackProfile", "listSaveStates"} else 1.0)
                 connection.connect(str(self._path))
                 connection.sendall(json.dumps(request, separators=(",", ":")).encode() + b"\n")
-                response = json.loads(_read_line(connection).decode("utf-8"))
+                response = json.loads(_read_line(connection, MAX_GALLERY_RESPONSE).decode("utf-8"))
         except (OSError, ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise RuntimeError("o dono da sessão não respondeu") from exc
         data = response.get("data") if isinstance(response, dict) else None

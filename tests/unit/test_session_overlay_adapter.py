@@ -523,3 +523,15 @@ def test_checkpoint_dispatch_rechecks_slot_versions_before_touching_the_owner(ac
     assert not rejected.accepted
     assert rejected.diagnostic == "AURA-CHECKPOINT-CHANGED"
     assert control.calls == []
+
+
+def test_dispatch_rejects_replaced_checkpoint_with_unchanged_timestamp() -> None:
+    control = SaveStateControl(FakeSession())
+    control.save_states[0]["stateRevision"] = "a" * 64
+    adapter = make_adapter(control)
+    expected = adapter.read_model("game-1", visible=True)["saveStates"]
+    control.save_states[0]["stateRevision"] = "b" * 64
+    result = adapter.dispatch("game-1", "session-1", "loadState", slot=2, expected_gallery=expected)
+    assert not result.accepted
+    assert result.diagnostic == "AURA-CHECKPOINT-CHANGED"
+    assert not control.calls

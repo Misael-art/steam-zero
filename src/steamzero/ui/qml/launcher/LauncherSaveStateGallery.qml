@@ -14,19 +14,24 @@ Item {
     property string mode: "loadState"
     property string message: ""
     property bool busy: false
+    property bool canClose: true
     property bool useAuthoredScene: true
     property bool authoringEnabled: false
     property int selectedIndex: 0
     readonly property var entries: Array.from(model?.entries || [])
     readonly property var surfaces: theme?.sceneSurfaces || ({})
     readonly property var component: surfaces.components?.[surfaces.slots?.saveStates?.component]
-    readonly property var visibleEntries: {
-        const rows = model?.checkpoints || model?.annotationsEditable
+    readonly property var orderedEntries: {
+        return model?.checkpoints || model?.annotationsEditable
             ? entries.slice().sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite)
                 || String(b.timestamp).localeCompare(String(a.timestamp)) || b.slot - a.slot) : entries
-        return component?.maxItems > 0 ? rows.slice(0, component.maxItems) : rows
     }
-    readonly property var selectedEntry: visibleEntries[selectedIndex] || null
+    readonly property int pageSize: component?.maxItems > 0
+        ? Math.max(1, Math.floor(Number(component.maxItems))) : Math.max(1, orderedEntries.length)
+    readonly property int pageStart: Math.floor(selectedIndex / pageSize) * pageSize
+    readonly property int pageCount: Math.max(1, Math.ceil(orderedEntries.length / pageSize))
+    readonly property var visibleEntries: orderedEntries.slice(pageStart, pageStart + pageSize)
+    readonly property var selectedEntry: orderedEntries[selectedIndex] || null
     readonly property var authoredScene: authoringEnabled ? theme?.compiledScene?.views?.[0] : null
     readonly property bool highContrast: accessibility?.highContrast === true || theme?.highContrast === true
     readonly property bool reducedMotion: accessibility?.reducedMotion === true || theme?.reducedMotion === true
@@ -38,22 +43,24 @@ Item {
     readonly property color mutedColor: highContrast ? "#ffffff" : colors.textMuted || "#b6bec7"
     readonly property color accentColor: highContrast ? "#ffffff" : colors.accent || "#f1c276"
     readonly property color borderColor: highContrast ? "#ffffff" : colors.border || "#434950"
-    readonly property bool canWrite: !busy && model?.saveAvailable === true
+    readonly property bool launchMode: mode === "launchCheckpoint"
+    readonly property bool canWrite: !launchMode && !busy && model?.saveAvailable === true
     readonly property bool canCreate: canWrite && Number.isInteger(model?.nextSlot)
     readonly property bool canLoad: !busy && selectedEntry?.available === true && model?.loadAvailable === true
-        && (!model?.checkpoints || Number.isInteger(model?.nextSlot))
-    readonly property bool canAnnotate: !busy && model?.annotationsEditable === true && !!selectedEntry?.checkpointId
+        && (launchMode ? !!selectedEntry?.checkpointId : !model?.checkpoints || Number.isInteger(model?.nextSlot))
+    readonly property bool canAnnotate: !launchMode && !busy && model?.annotationsEditable === true && !!selectedEntry?.checkpointId
 
     signal slotRequested(string actionId, int slot, string checkpointId)
     signal annotationRequested(string identity, var changes)
+    signal backupRecoveryRequested(string identity, string revision)
     signal closeRequested()
 
     function setModel(value) {
-        const previous = selectedEntry?.checkpointId || selectedEntry?.slot
+        const previous = selectedEntry?.checkpointId ?? selectedEntry?.slot
         model = value
-        const current = visibleEntries.findIndex(row => (row.checkpointId || row.slot) === previous)
+        const current = orderedEntries.findIndex(row => (row.checkpointId ?? row.slot) === previous)
         selectedIndex = current >= 0 ? current : 0
-        if (list.count > 0) list.positionViewAtIndex(selectedIndex, ListView.Contain)
+        if (list.count > 0) list.positionViewAtIndex(selectedIndex - pageStart, ListView.Contain)
     }
 
     function openGallery(actionId) {
@@ -64,17 +71,25 @@ Item {
     }
 
     function closeGallery() {
-        if (!visible) return false
+        if (!visible || !canClose) return false
         visible = false
         closeRequested()
         return true
     }
 
     function move(direction) {
-        if (visibleEntries.length < 1) return false
+        if (orderedEntries.length < 1) return false
         const step = direction === "left" || direction === "up" ? -1 : 1
-        selectedIndex = (selectedIndex + step + visibleEntries.length) % visibleEntries.length
-        list.positionViewAtIndex(selectedIndex, ListView.Contain)
+        selectedIndex = (selectedIndex + step + orderedEntries.length) % orderedEntries.length
+        list.positionViewAtIndex(selectedIndex - pageStart, ListView.Contain)
+        return true
+    }
+
+    function movePage(step) {
+        const page = Math.floor(selectedIndex / pageSize) + step
+        if (page < 0 || page >= pageCount) return false
+        selectedIndex = page * pageSize
+        list.positionViewAtIndex(0, ListView.Beginning)
         return true
     }
 
@@ -97,7 +112,7 @@ Item {
 
     function resumeCheckpoint() {
         if (!canLoad) return false
-        slotRequested(model?.checkpoints ? "resumeCheckpoint" : "loadState", Number(selectedEntry.slot),
+        slotRequested(launchMode ? "launchCheckpoint" : model?.checkpoints ? "resumeCheckpoint" : "loadState", Number(selectedEntry.slot),
             String(selectedEntry.checkpointId || ""))
         return true
     }
@@ -110,6 +125,12 @@ Item {
     function formatTimestamp(value) {
         const parsed = new Date(String(value || ""))
         return isNaN(parsed.getTime()) ? qsTr("Data indisponível") : Qt.formatDateTime(parsed, "dd/MM/yyyy HH:mm")
+    }
+
+    function formatPlaytime(seconds) {
+        if (!Number.isInteger(seconds) || seconds <= 0) return ""
+        return seconds < 60 ? qsTr("Sessão · %1 s").arg(seconds)
+            : qsTr("Sessão · %1 min").arg(Math.floor(seconds / 60))
     }
 
     function compatibilityLabel(value) {
@@ -137,6 +158,7 @@ Item {
     z: 50
 
     Rectangle { anchors.fill: parent; color: gallery.backgroundColor }
+    MouseArea { anchors.fill: parent }
 
     ColumnLayout {
         anchors.fill: parent
@@ -191,10 +213,10 @@ Item {
                     required property int index
                     width: ListView.view.width - 12
                     height: Math.max(54, (ListView.view.height - 4 * ListView.view.spacing) / 5)
-                    highlighted: index === gallery.selectedIndex
+                    highlighted: index + gallery.pageStart === gallery.selectedIndex
                     Accessible.name: qsTr("Checkpoint %1").arg(modelData.slot)
                     onClicked: {
-                        gallery.selectedIndex = index
+                        gallery.selectedIndex = index + gallery.pageStart
                         gallery.forceActiveFocus()
                     }
                     onDoubleClicked: gallery.resumeCheckpoint()
@@ -269,8 +291,7 @@ Item {
                         visible: !!gallery.selectedEntry
                         text: [gallery.markerLabel(gallery.selectedEntry?.marker),
                             gallery.compatibilityLabel(gallery.selectedEntry?.compatibility),
-                            gallery.selectedEntry?.playtimeSeconds > 0
-                                ? qsTr("%1 min").arg(Math.floor(gallery.selectedEntry.playtimeSeconds / 60)) : ""]
+                            gallery.formatPlaytime(gallery.selectedEntry?.playtimeSeconds)]
                             .filter(Boolean).join(" · ")
                         color: gallery.textColor
                         wrapMode: Text.WordWrap
@@ -284,6 +305,14 @@ Item {
                         wrapMode: Text.WordWrap
                         maximumLineCount: 3
                         elide: Text.ElideRight
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: String(gallery.selectedEntry?.reason || "")
+                        visible: text !== ""
+                        textFormat: Text.PlainText
+                        color: gallery.mutedColor
+                        wrapMode: Text.WordWrap
                     }
                 }
             }
@@ -301,8 +330,7 @@ Item {
                     saveGame: gallery.gameTitle,
                     saveSlot: gallery.selectedEntry ? qsTr("Checkpoint %1").arg(gallery.selectedEntry.slot) : "",
                     saveDate: gallery.selectedEntry ? gallery.formatTimestamp(gallery.selectedEntry.timestamp) : "",
-                    savePlaytime: gallery.selectedEntry?.playtimeSeconds > 0
-                        ? qsTr("%1 min").arg(Math.floor(gallery.selectedEntry.playtimeSeconds / 60)) : "",
+                    savePlaytime: gallery.formatPlaytime(gallery.selectedEntry?.playtimeSeconds),
                     saveMarker: gallery.markerLabel(gallery.selectedEntry?.marker),
                     saveNote: String(gallery.selectedEntry?.note || ""),
                     saveThumbnail: String(gallery.selectedEntry?.thumbnailUrl || "")
@@ -315,8 +343,8 @@ Item {
                 sceneActions: ({
                     "checkpoint-new": gallery.canCreate,
                     "checkpoint-resume": gallery.canLoad,
-                    "checkpoint-previous": gallery.visibleEntries.length > 1,
-                    "checkpoint-next": gallery.visibleEntries.length > 1,
+                    "checkpoint-previous": gallery.orderedEntries.length > 1,
+                    "checkpoint-next": gallery.orderedEntries.length > 1,
                     "checkpoint-favorite": gallery.canAnnotate,
                     "back": !gallery.busy
                 })
@@ -344,32 +372,82 @@ Item {
         }
         RowLayout {
             Layout.fillWidth: true
+            visible: gallery.pageCount > 1
+            Button {
+                text: qsTr("Página anterior")
+                enabled: gallery.pageStart > 0 && !gallery.busy
+                onClicked: gallery.movePage(-1)
+            }
+            Label {
+                text: qsTr("Página %1 de %2").arg(Math.floor(gallery.pageStart / gallery.pageSize) + 1).arg(gallery.pageCount)
+                color: gallery.mutedColor
+            }
+            Button {
+                text: qsTr("Próxima página")
+                enabled: gallery.pageStart + gallery.pageSize < gallery.orderedEntries.length && !gallery.busy
+                onClicked: gallery.movePage(1)
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
             Button {
                 objectName: "saveNewCheckpoint"
+                visible: !gallery.launchMode
                 text: qsTr("Gravar")
                 enabled: gallery.canCreate || (!gallery.model?.checkpoints && gallery.canWrite && !!gallery.selectedEntry)
                 onClicked: gallery.createCheckpoint()
             }
             Button {
                 objectName: "saveResumeCheckpoint"
-                text: qsTr("Retomar")
+                text: gallery.launchMode ? qsTr("Abrir e solicitar restauração") : qsTr("Retomar")
                 enabled: gallery.canLoad
                 onClicked: gallery.resumeCheckpoint()
             }
             Button {
                 objectName: "saveFavoriteCheckpoint"
+                visible: !gallery.launchMode
                 text: gallery.selectedEntry?.favorite ? qsTr("♥ Favorito") : qsTr("♡ Favoritar")
                 enabled: gallery.canAnnotate
                 onClicked: gallery.favorite()
             }
             Button {
+                visible: !gallery.launchMode
                 text: qsTr("Marcações")
                 enabled: gallery.canAnnotate
                 onClicked: gallery.annotationDialog()
             }
+            Button {
+                visible: gallery.launchMode && !!gallery.selectedEntry?.backupRevision
+                text: qsTr("Recuperar backup")
+                enabled: !gallery.busy && gallery.model?.backupRecoveryAvailable === true
+                    && !!gallery.selectedEntry?.checkpointId
+                onClicked: {
+                    recoveryDialog.identity = gallery.selectedEntry.checkpointId
+                    recoveryDialog.revision = gallery.selectedEntry.backupRevision
+                    recoveryDialog.open()
+                }
+            }
             Item { Layout.fillWidth: true }
             Label { visible: gallery.width > 620; text: qsTr("↑↓ Navegar · Enter Confirmar · Esc Voltar"); color: gallery.mutedColor }
         }
+    }
+
+    Dialog {
+        id: recoveryDialog
+        parent: gallery
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(gallery.width - 36, 460)
+        title: qsTr("Recuperar backup")
+        standardButtons: Dialog.Yes | Dialog.Cancel
+        property string identity: ""
+        property string revision: ""
+        Label {
+            text: qsTr("Copiar este backup para um slot livre? Os checkpoints existentes serão preservados.")
+            wrapMode: Text.WordWrap
+        }
+        onAccepted: gallery.backupRecoveryRequested(identity, revision)
+        onClosed: gallery.forceActiveFocus()
     }
 
     Dialog {

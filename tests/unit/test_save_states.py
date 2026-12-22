@@ -24,15 +24,15 @@ def test_gallery_is_bounded_and_never_publishes_a_private_thumbnail_path() -> No
         {
             "entries": [
                 {
-                    "slot": 3,
+                    "slot": slot,
                     "timestamp": "2026-09-13T20:00:00Z",
                     "playtimeSeconds": 3600,
                     "thumbnail": "/home/player/.config/retroarch/states/slot3.png",
                     "compatibility": "native",
                     "backupAvailable": True,
                 }
+                for slot in range(40)
             ]
-            * 40
         },
         save_available=True,
         load_available=True,
@@ -40,7 +40,7 @@ def test_gallery_is_bounded_and_never_publishes_a_private_thumbnail_path() -> No
 
     payload = gallery.to_dict()
     jsonschema.validate(payload, SCHEMA)
-    assert len(gallery.entries) == 32
+    assert len(gallery.entries) == 40
     assert payload["entries"][0]["thumbnailUrl"] == ""
     assert payload["entries"][0]["thumbnailFallback"] is True
     assert "/home/player" not in json.dumps(payload)
@@ -108,8 +108,50 @@ def test_protection_slot_requires_a_complete_gallery_and_room_to_publish_it() ->
             {"entries": rows[:count], "nextSlot": 32}, save_available=True, load_available=True
         )
         assert gallery.entries[0].slot == 0
-        assert gallery.next_slot == (32 if count == 31 else None)
+        assert gallery.next_slot == (32 if count <= 32 else None)
         jsonschema.validate(gallery.to_dict(), SCHEMA)
+
+
+def test_duplicate_slots_degrade_gallery_and_never_authorize_a_write() -> None:
+    row = {"slot": 2, "timestamp": "2026-12-19"}
+    gallery = resolve_save_state_gallery(
+        {"entries": [row, row], "nextSlot": 3}, save_available=True, load_available=True
+    )
+    assert len(gallery.entries) == 1
+    assert gallery.state == "degraded"
+    assert gallery.next_slot is None
+
+
+def test_full_slot_range_is_available_with_a_bounded_contract() -> None:
+    rows = [{"slot": slot, "timestamp": "2026-12-19"} for slot in range(1000)]
+    gallery = resolve_save_state_gallery(
+        {"entries": rows}, save_available=True, load_available=True
+    )
+    assert len(gallery.entries) == 1000
+    assert gallery.entries[-1].slot == 999
+    jsonschema.validate(gallery.to_dict(), SCHEMA)
+
+
+def test_checkpoint_revisions_and_restore_status_match_public_schema() -> None:
+    gallery = resolve_save_state_gallery(
+        {
+            "entries": [
+                {
+                    "slot": 1,
+                    "timestamp": "2026-12-19",
+                    "stateRevision": "a" * 64,
+                    "backupRevision": "b" * 64,
+                }
+            ],
+            "restoreStatus": "requested",
+        },
+        save_available=True,
+        load_available=True,
+    )
+    payload = gallery.to_dict()
+    assert payload["restoreStatus"] == "requested"
+    assert payload["entries"][0]["stateRevision"] == "a" * 64
+    jsonschema.validate(payload, SCHEMA)
 
 
 def test_error_with_cached_entries_does_not_enable_checkpoint_operations() -> None:

@@ -20,7 +20,9 @@ import os
 import shutil
 import stat
 import sys
+import threading
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
@@ -38,7 +40,7 @@ from steamzero.adapters.launcher_catalog import (
     catalog_summary,
 )
 from steamzero.adapters.launcher_media import launcher_media_metadata
-from steamzero.adapters.launcher_process import query_product
+from steamzero.adapters.launcher_process import query_product, recover_checkpoint_backup
 from steamzero.adapters.launcher_receipt import (
     LaunchAttempt,
     ReceiptSpawner,
@@ -248,6 +250,120 @@ def _configure_isolated_xdg(root: Path) -> Path:
     return resolved
 
 
+@dataclass
+class LauncherCatalogSnapshot:
+    library: list[Mapping[str, Any]]
+    payload: Mapping[str, Any] | None
+    descriptive: Mapping[str, Any]
+    emulation: tuple[CatalogGame, ...]
+    steam: tuple[CatalogGame, ...]
+    catalog: tuple[CatalogGame, ...]
+    sections: tuple[HomeSection, ...]
+    titles: dict[str, str]
+    covers: dict[str, str]
+    metadata: dict[str, dict[str, Any]]
+    records: tuple[dict[str, Any], ...]
+
+
+def _launcher_catalog_snapshot(path: Path | None, *, isolated: bool) -> LauncherCatalogSnapshot:
+    from steamzero.adapters.launcher_game_metadata import launcher_game_metadata
+    from steamzero.launcher.cinema import cinema_metadata
+
+    library, payload = _read_library_payload(path)
+
+    descriptive = launcher_game_metadata(
+        paths.state_db(), [str(record["id"]) for record in library if record.get("id")]
+    )
+    projected_library: list[Mapping[str, Any]] = []
+    for cached_record in library:
+        fields = descriptive.get(str(cached_record.get("id")), {}).get("fields", {})
+        metadata_record = {**cached_record, **fields}
+        if "releaseDate" in fields:
+            # Journey derives year from releaseDate. A stale cache alias must
+            # not override the Central's canonical date; keep it as fallback
+            # only when there is no persisted date.
+            metadata_record.pop("year", None)
+        projected_library.append(metadata_record)
+    library = projected_library
+    emulation = catalog_games(library)
+    steam = () if isolated else _steam_catalog()
+    catalog = (*emulation, *steam)
+    sections = _sections_from_catalog(catalog) + _sections_from_collections(emulation)
+    titles = {game.id: game.title for game in catalog}
+    covers = {game.id: game.cover_url for game in catalog if game.cover_url}
+
+    registry_media = launcher_media_metadata(
+        media_root=paths.media_dir(),
+        platform_by_game={game.id: game.platform for game in catalog},
+    )
+    metadata = {game_id: dict(fields) for game_id, fields in registry_media.items()}
+    for record in library:
+        game_id = record.get("id")
+        if not game_id:
+            continue
+        projected = cinema_metadata(record)
+        if str(game_id) in descriptive:
+            projected["gameMetadata"] = descriptive[str(game_id)]
+        projected.update(registry_media.get(str(game_id), {}))
+        metadata[str(game_id)] = projected
+        if not covers.get(str(game_id)):
+            cover_url = projected.get("coverUrl")
+            if isinstance(cover_url, str) and cover_url:
+                covers[str(game_id)] = cover_url
+    for game_id, fields in registry_media.items():
+        cover_url = fields.get("coverUrl")
+        if isinstance(cover_url, str) and cover_url:
+            covers[game_id] = cover_url
+
+    catalog_records = _search_catalog_records(catalog, library)
+    return LauncherCatalogSnapshot(
+        library,
+        payload,
+        descriptive,
+        emulation,
+        steam,
+        catalog,
+        sections,
+        titles,
+        covers,
+        metadata,
+        catalog_records,
+    )
+
+
+def _journey_catalog_rows(
+    snapshot: LauncherCatalogSnapshot,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool]:
+    catalog, catalog_records, metadata = snapshot.catalog, snapshot.records, snapshot.metadata
+    kind_by_game_id = {game.id: game.kind for game in catalog}
+    journey_rows = []
+    for record in catalog_records:
+        game_id = str(record.get("id", ""))
+        row = project_game_row(
+            dict(record),
+            source="steam" if kind_by_game_id.get(game_id) == "steam" else "emulation",
+        )
+        if row is not None:
+            row.update(project_public_media(metadata.get(game_id, {})))
+            journey_rows.append(row)
+    platform_rows_by_id: dict[str, dict[str, Any]] = {}
+    for game in catalog:
+        platform_id = game.platform or "outros"
+        platform_row = platform_rows_by_id.setdefault(
+            platform_id,
+            {
+                "id": platform_id,
+                "name": game.platform_label or _platform_label(platform_id),
+                "shortName": game.platform_label or _platform_label(platform_id),
+                "state": "available",
+                "gameCount": 0,
+            },
+        )
+        platform_row["gameCount"] += 1
+    available = snapshot.payload is not None or bool(snapshot.library) or bool(snapshot.steam)
+    return journey_rows, list(platform_rows_by_id.values()), available
+
+
 class LaunchRouter:
     """Decide a rota de lançamento de cada jogo e delega o spawn ao adapter.
 
@@ -274,12 +390,17 @@ class LaunchRouter:
         self._steam_executable = steam_executable or _steam_executable
         self._receipt_spawner = receipt_spawner or spawn_receipt
 
+    def replace_kinds(self, kinds: Mapping[str, str]) -> None:
+        """Atualiza as rotas após a releitura do catálogo."""
+        self._kinds = dict(kinds)
+
     def launch(
         self,
         game_id: str,
         focus_id: str = "",
         *,
         bezel_resource: str = "aura-default",
+        checkpoint_id: str | None = None,
     ) -> LaunchAttempt | None:
         """Lança o jogo e devolve a tentativa com recibo capturável.
 
@@ -291,7 +412,7 @@ class LaunchRouter:
         """
         request_id = ids.new_ulid()
         if self._kinds.get(game_id) == "steam":
-            if bezel_resource != "aura-default":
+            if bezel_resource != "aura-default" or checkpoint_id is not None:
                 raise SteamZeroError(
                     "E-COMPONENT-DEGRADED",
                     detail="bezel customizado não está disponível para lançamentos Steam",
@@ -310,6 +431,8 @@ class LaunchRouter:
         argv: tuple[str, ...] = (executable, "emulation", "launch", "--game-id", game_id)
         if bezel_resource != "aura-default":
             argv = (*argv, "--bezel-resource", bezel_resource)
+        if checkpoint_id is not None:
+            argv = (*argv, "--checkpoint-id", checkpoint_id)
         argv = (*argv, "--json", "--launch-request-id", request_id)
         plan = LaunchPlan(
             game_id=game_id,
@@ -347,6 +470,23 @@ class LaunchRouter:
             return {"playable": None}
         data = query_product(self._executable(), "readiness", game_id, timeout=2)
         return data if data is not None else {"playable": None}
+
+    def checkpoints(self, game_id: str) -> Mapping[str, Any]:
+        if self._kinds.get(game_id, "emulation") != "emulation":
+            raise ValueError("checkpoints indisponíveis para este jogo")
+        data = query_product(self._executable(), "checkpoints", game_id, timeout=20)
+        if (
+            data is None
+            or data.get("gameId") != game_id
+            or not isinstance(data.get("saveStates"), dict)
+        ):
+            raise ValueError("não foi possível consultar os checkpoints deste jogo")
+        return data
+
+    def recover_checkpoint(
+        self, game_id: str, checkpoint_id: str, revision: str
+    ) -> Mapping[str, Any]:
+        return recover_checkpoint_backup(self._executable(), game_id, checkpoint_id, revision)
 
     def prepare(self, game_id: str) -> Mapping[str, Any]:
         """Prepara o jogo (extrai archive) pelo produto; sem iniciar nada."""
@@ -592,7 +732,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 parser.error("--context precisa ficar dentro do XDG_STATE_HOME isolado")
 
     from steamzero.adapters.controller_board import ControllerBoard
-    from steamzero.adapters.launcher_process import spawn_detached, transmission_settings_opener
+    from steamzero.adapters.launcher_process import (
+        LibraryAddOpener,
+        spawn_detached,
+        transmission_settings_opener,
+    )
     from steamzero.adapters.launcher_ui import LauncherBridge, launch_launcher_ui
     from steamzero.adapters.minecraft_journey import MinecraftJourney
     from steamzero.adapters.roblox_favorites import RobloxFavorites
@@ -603,29 +747,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     restored_context = consume_context(context_path)
     return_context = restored_context if isinstance(restored_context, Mapping) else None
 
-    library, payload = _read_library_payload(args.library)
-    from steamzero.adapters.launcher_game_metadata import launcher_game_metadata
-
-    descriptive = launcher_game_metadata(
-        paths.state_db(), [str(record["id"]) for record in library if record.get("id")]
-    )
-    projected_library: list[Mapping[str, Any]] = []
-    for cached_record in library:
-        fields = descriptive.get(str(cached_record.get("id")), {}).get("fields", {})
-        metadata_record = {**cached_record, **fields}
-        if "releaseDate" in fields:
-            # Journey derives year from releaseDate. A stale cache alias must
-            # not override the Central's canonical date; keep it as fallback
-            # only when there is no persisted date.
-            metadata_record.pop("year", None)
-        projected_library.append(metadata_record)
-    library = projected_library
-    emulation = catalog_games(library)
-    steam = () if args.isolated_library else _steam_catalog()
-    catalog = (*emulation, *steam)
-    sections = _sections_from_catalog(catalog) + _sections_from_collections(emulation)
-    titles = {game.id: game.title for game in catalog}
-    covers = {game.id: game.cover_url for game in catalog if game.cover_url}
+    snapshot = _launcher_catalog_snapshot(args.library, isolated=args.isolated_library)
+    library, payload, catalog = snapshot.library, snapshot.payload, snapshot.catalog
+    sections, titles, covers = snapshot.sections, snapshot.titles, snapshot.covers
 
     router = LaunchRouter(
         on_spawn=spawn_detached,
@@ -651,13 +775,19 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         return router.launch(game_id, focus_id, bezel_resource=bezel_resource)
 
+    def launch_game_with_checkpoint(
+        game_id: str, focus_id: str, checkpoint_id: str
+    ) -> LaunchAttempt | None:
+        if args.isolated_library:
+            raise SteamZeroError("E-API-UNKNOWN-ACTION", detail="catálogo isolado")
+        return router.launch(game_id, focus_id, checkpoint_id=checkpoint_id)
+
     accessibility = (
         {"highContrast": False, "reducedMotion": False, "visualScale": 1.0}
         if args.isolated_library
         else _host_accessibility()
     )
     from steamzero.adapters.session_overlay import SessionOverlayAdapter
-    from steamzero.launcher.cinema import cinema_metadata
 
     if args.isolated_library:
         observe_session = None
@@ -690,55 +820,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             ),
         )
 
-    registry_media = launcher_media_metadata(
-        media_root=paths.media_dir(),
-        platform_by_game={game.id: game.platform for game in catalog},
-    )
-    metadata = {game_id: dict(fields) for game_id, fields in registry_media.items()}
-    for record in library:
-        game_id = record.get("id")
-        if not game_id:
-            continue
-        projected = cinema_metadata(record)
-        if str(game_id) in descriptive:
-            projected["gameMetadata"] = descriptive[str(game_id)]
-        projected.update(registry_media.get(str(game_id), {}))
-        metadata[str(game_id)] = projected
-        if not covers.get(str(game_id)):
-            cover_url = projected.get("coverUrl")
-            if isinstance(cover_url, str) and cover_url:
-                covers[str(game_id)] = cover_url
-    for game_id, fields in registry_media.items():
-        cover_url = fields.get("coverUrl")
-        if isinstance(cover_url, str) and cover_url:
-            covers[game_id] = cover_url
-
-    catalog_records = _search_catalog_records(catalog, library)
-    kind_by_game_id = {game.id: game.kind for game in catalog}
-    journey_rows = []
-    for record in catalog_records:
-        game_id = str(record.get("id", ""))
-        row = project_game_row(
-            dict(record),
-            source="steam" if kind_by_game_id.get(game_id) == "steam" else "emulation",
-        )
-        if row is not None:
-            row.update(project_public_media(metadata.get(game_id, {})))
-            journey_rows.append(row)
-    platform_rows_by_id: dict[str, dict[str, Any]] = {}
-    for game in catalog:
-        platform_id = game.platform or "outros"
-        platform_row = platform_rows_by_id.setdefault(
-            platform_id,
-            {
-                "id": platform_id,
-                "name": game.platform_label or _platform_label(platform_id),
-                "shortName": game.platform_label or _platform_label(platform_id),
-                "state": "available",
-                "gameCount": 0,
-            },
-        )
-        platform_row["gameCount"] += 1
+    metadata, catalog_records = snapshot.metadata, snapshot.records
+    journey_rows, journey_platforms, source_available = _journey_catalog_rows(snapshot)
     published_journey_models = {
         "library.games": journey_public_field_types(),
         "library.platforms": {
@@ -749,10 +832,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             "gameCount": "integer",
         },
     }
-    source_available = payload is not None or bool(library) or bool(steam)
     journey_read_models = {
         "library.games": journey_rows if source_available else None,
-        "library.platforms": list(platform_rows_by_id.values()) if source_available else None,
+        "library.platforms": journey_platforms if source_available else None,
     }
     journey_states = {
         "library.games": "available" if source_available else "unavailable",
@@ -917,6 +999,49 @@ def main(argv: Sequence[str] | None = None) -> int:
             "recoveryAction": "review-active-journey",
         }
 
+    refresh_lock = threading.Lock()
+
+    def refresh_catalog() -> None:
+        nonlocal journey_rows, source_available, collections_stamp, snapshot
+        with refresh_lock:
+            updated = _launcher_catalog_snapshot(args.library, isolated=args.isolated_library)
+            if updated.payload is None and snapshot.payload is not None:
+                raise ValueError("O índice da biblioteca está indisponível.")
+            rows, platforms, available = _journey_catalog_rows(updated)
+            state = "available" if available else "unavailable"
+            public_rows = rows if available else None
+            sources = {
+                "library.games": {"rows": public_rows, "state": state},
+                "library.platforms": {"rows": platforms if available else None, "state": state},
+                **journey_library_sources(public_rows),
+            }
+            summary = {
+                **catalog_summary(updated.payload, updated.catalog, updated.library),
+                "emulationIndexAvailable": updated.payload is not None,
+            }
+            if journey_runtime is not None:
+                journey_runtime.replace_public_catalog(
+                    sources, [] if args.isolated_library else [game.id for game in updated.catalog]
+                )
+            journey_rows, source_available = rows, available
+            journey_states["library.games"] = state
+            collections_stamp = journey_collection_stamp()
+            router.replace_kinds({game.id: game.kind for game in updated.catalog})
+            bridge.replace_catalog(
+                sections=updated.sections,
+                titles=updated.titles,
+                covers=updated.covers,
+                metadata=updated.metadata,
+                records=updated.records,
+                variants={game.id: game.title_variants for game in updated.catalog},
+                summary=summary,
+                checkpoint_game_ids=tuple(
+                    game.id for game in updated.catalog if game.kind == "emulation"
+                ),
+            )
+            snapshot = updated
+
+    library_opener = None if args.isolated_library else LibraryAddOpener()
     bridge = LauncherBridge(
         sections=sections,
         titles=titles,
@@ -932,6 +1057,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         context_path=context_path,
         on_launch=launch_game,
         on_launch_bezel=launch_game_with_bezel,
+        on_launch_checkpoint=None if args.isolated_library else launch_game_with_checkpoint,
+        checkpoints=None if args.isolated_library else router.checkpoints,
+        recover_checkpoint=None if args.isolated_library else router.recover_checkpoint,
+        checkpoint_game_ids=tuple(game.id for game in catalog if game.kind == "emulation"),
         readiness=None if args.isolated_library else router.readiness,
         prepare=None if args.isolated_library else router.prepare,
         readiness_observer=None if args.isolated_library else router.readiness_observation,
@@ -945,6 +1074,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         journey_diagnostic=journey_diagnostic,
         controllers=ControllerBoard.host(),
         open_transmission=None if args.isolated_library else transmission_settings_opener(),
+        open_library=library_opener,
+        library_window_open=library_opener.is_open if library_opener is not None else None,
+        refresh_library=refresh_catalog,
         hd_pack_profile=hd_pack_profile,
         minecraft=None if args.isolated_library else MinecraftJourney(persist_preparations=True),
         roblox=None if args.isolated_library else RobloxFavorites(),

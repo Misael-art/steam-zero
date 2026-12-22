@@ -141,21 +141,50 @@ FocusScope {
         modal: true
         focus: true
         width: Math.max(280, Math.min(520, journey.width - 40))
-        implicitHeight: Math.max(176, Math.min(220, journey.height - 40))
+        implicitHeight: Math.max(220, Math.min(340, journey.height - 40))
         title: qsTr("Sair do jogo?")
-        standardButtons: Dialog.Yes | Dialog.Cancel
+        property bool saveRequested: false
+        standardButtons: Dialog.NoButton
+        onOpened: {
+            saveRequested = false
+            cancelExit.forceActiveFocus()
+        }
         onAccepted: {
             const selected = journey.pendingExitRecord
             journey.pendingExitRecord = null
             if (selected)
-                journey.sendEvent("exit", selected, {confirmed: true})
+                journey.sendEvent("exit", selected, {confirmed: true, saveBeforeExit: saveRequested})
         }
         onRejected: journey.pendingExitRecord = null
-        contentItem: Text {
+        contentItem: ColumnLayout {
             width: exitConfirmation.availableWidth
-            text: qsTr("Confirme que não há progresso pendente. O SteamZero pedirá o encerramento e só considerará a sessão fechada após confirmação real.")
-            color: journey.textColor
-            wrapMode: Text.WordWrap
+            Text {
+                Layout.fillWidth: true
+                text: qsTr("Escolha como encerrar a sessão. O encerramento exige confirmação do processo.")
+                color: journey.textColor
+                wrapMode: Text.WordWrap
+            }
+            Button {
+                id: cancelExit
+                Layout.fillWidth: true
+                text: qsTr("Cancelar")
+                onClicked: exitConfirmation.reject()
+            }
+            Button {
+                Layout.fillWidth: true
+                text: qsTr("Sair sem checkpoint")
+                onClicked: exitConfirmation.accept()
+            }
+            Button {
+                objectName: "journeySaveAndExit"
+                Layout.fillWidth: true
+                visible: journey.view?.saveBeforeExitAvailable === true
+                text: qsTr("Salvar checkpoint e sair")
+                onClicked: {
+                    exitConfirmation.saveRequested = true
+                    exitConfirmation.accept()
+                }
+            }
         }
     }
 
@@ -1061,7 +1090,8 @@ FocusScope {
                 if (loading) {
                     busy = false
                     message = String(result.detail || qsTr("Confira o progresso no jogo."))
-                    checkpointGallery.closeGallery()
+                    if (result.confirmed === true)
+                        checkpointGallery.closeGallery()
                     return
                 }
                 requestFunction("GET", "/session?gameId=" + encodeURIComponent(gameId) + "&overlay=1&stage=saves",

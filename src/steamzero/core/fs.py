@@ -700,6 +700,29 @@ def copy_file_atomic(src: Path, dest: Path, *, mode: int = _FILE_MODE) -> None:
     _fsync_dir(parent)
 
 
+def copy_file_new(src: Path, dest: Path, *, expected: tuple[int, int, int, int, int]) -> None:
+    """Stream a verified regular file into a new destination without replacing it."""
+
+    def signature(info: os.stat_result) -> tuple[int, int, int, int, int]:
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+    staged = dest.parent / (".copy-" + secrets.token_hex(16))
+    fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL, _FILE_MODE)
+    os.close(fd)
+    try:
+        with os.fdopen(os.open(src, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or signature(info) != expected:
+                raise RuntimeError("A origem mudou durante a cópia.")
+            copied = write_stream_atomic(staged, stream, max_bytes=expected[2])
+        if copied != expected[2] or signature(src.lstat()) != expected:
+            raise RuntimeError("A origem mudou durante a cópia.")
+        os.link(staged, dest)
+    finally:
+        _silent_unlink(staged)
+    _fsync_dir(dest.parent)
+
+
 def copy_file_range_atomic(
     src: Path,
     dest: Path,

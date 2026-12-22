@@ -155,6 +155,54 @@ Item {
             verify(!scene.sessionOverlayOpen)
         }
 
+        function test_checkpoint_load_without_core_confirmation_keeps_gallery_open() {
+            const scene = createTemporaryObject(returnScene, harness)
+            scene.sessionOverlayOpen = true
+            scene.sessionOverlayModel = {gameId: "game", sessionId: "session", state: "running"}
+            verify(scene.dispatchSessionOverlayAction("resumeCheckpoint", 2, undefined, undefined, "id"))
+            scene.replyToResume(200, JSON.stringify({requestId: scene.resumeRequest.requestId,
+                gameId: "game", sessionId: "session", operation: "loadState", state: "running",
+                slot: 2, accepted: true, confirmed: false, detail: "Confira o progresso."}))
+            verify(scene.sessionOverlayOpen)
+            compare(scene.sessionOverlayError, "Confira o progresso.")
+        }
+
+        function test_checkpoint_requests_have_a_bounded_longer_deadline() {
+            const scene = createTemporaryObject(sceneComponent, harness)
+            compare(scene.requestDeadline("/session/action", {actionId: "saveAndExit"}), 190000)
+            compare(scene.requestDeadline("/session/action", {actionId: "resumeCheckpoint"}), 190000)
+            compare(scene.requestDeadline("/journey/event", {event: "save"}), 190000)
+            compare(scene.requestDeadline("/session/action", {actionId: "exit"}), 3000)
+            compare(scene.requestDeadline("/model", null), 3000)
+        }
+
+        function test_exit_offers_checkpoint_only_when_a_free_slot_is_available() {
+            const overlay = createTemporaryObject(overlayComponent, harness, {width: 1280, height: 800})
+            const requested = []
+            overlay.actionRequested.connect(function(actionId) { requested.push(actionId) })
+            overlay.setModel({state: "running", focusedAction: "exit",
+                saveStates: {saveAvailable: true, nextSlot: 2},
+                actions: [{id: "exit", label: "Sair do jogo", enabled: true}]})
+            overlay.openOverlay()
+            verify(overlay.activateFocused())
+            const dialog = findChild(overlay, "launcherSessionExitConfirmation")
+            tryCompare(dialog, "opened", true)
+            compare(dialog.choice, 0)
+            compare(dialog.choices.length, 3)
+            dialog.choice = 2
+            dialog.activateChoice()
+            tryCompare(dialog, "opened", false)
+            compare(requested[0], "saveAndExit")
+
+            overlay.setModel({state: "running", focusedAction: "exit",
+                saveStates: {saveAvailable: true, nextSlot: null},
+                actions: [{id: "exit", label: "Sair do jogo", enabled: true}]})
+            verify(overlay.activateFocused())
+            tryCompare(dialog, "opened", true)
+            compare(dialog.choices.length, 2)
+            dialog.reject()
+        }
+
         function test_standard_options_group_play_and_saves_without_duplicate_resume() {
             const overlay = createTemporaryObject(overlayComponent, harness,
                                                   {width: 1024, height: 740, overlayOpen: true})
@@ -329,6 +377,19 @@ Item {
             const gallery = findChild(overlay, "launcherSessionSaveStateGallery")
             verify(gallery !== null)
             compare(gallery.visibleEntries.length, 1)
+
+            const pagedTheme = Object.assign({}, theme, {sceneSurfaces: {
+                slots: {osd: {component: "compactOsd"}},
+                components: {compactOsd: {kind: "osd", items: ["pause", "saveState"], maxItems: 1}}
+            }})
+            overlay.setModel(Object.assign({}, overlayModel, {
+                journeyAppearance: {stageId: "pause", theme: pagedTheme}
+            }))
+            compare(overlay.actions.length, 2)
+            compare(overlay.visibleActions.length, 1)
+            verify(overlay.move("right"))
+            compare(overlay.visibleActions[0].id, "saveState")
+            compare(overlay.currentActionId, "saveState")
         }
 
         function test_model_refresh_keeps_the_action_the_user_moved_to() {

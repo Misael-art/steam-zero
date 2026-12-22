@@ -10,10 +10,12 @@ jeito que sobreviva ao launcher.
 from __future__ import annotations
 
 import contextlib
+import json
 import os
 import signal
 import subprocess
 import sys
+import threading
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
@@ -77,18 +79,53 @@ def spawn_supervised(
     )
 
 
-def transmission_settings_opener() -> Callable[[], None]:
-    """Open at most one Central window dedicated to capture consent."""
+def _desktop_section_opener(section: str) -> Callable[[], None]:
+    """Mantém no máximo uma janela da seção solicitada por launcher."""
     current: subprocess.Popen[bytes] | None = None
 
     def open_settings() -> None:
         nonlocal current
         if current is None or current.poll() is not None:
             current = spawn_supervised(
-                (sys.executable, "-m", "steamzero.cli.main", "desktop", "ui", "--section", "cast")
+                (sys.executable, "-m", "steamzero.cli.main", "desktop", "ui", "--section", section)
             )
 
     return open_settings
+
+
+def transmission_settings_opener() -> Callable[[], None]:
+    """Abre a Central na seção de transmissão."""
+    return _desktop_section_opener("cast")
+
+
+class LibraryAddOpener:
+    """Acompanha as janelas da Central abertas pelo Launcher."""
+
+    def __init__(self) -> None:
+        self._windows: list[subprocess.Popen[bytes]] = []
+        self._lock = threading.Lock()
+
+    def is_open(self) -> bool:
+        with self._lock:
+            self._windows[:] = [window for window in self._windows if window.poll() is None]
+            return bool(self._windows)
+
+    def __call__(self) -> None:
+        with self._lock:
+            self._windows[:] = [window for window in self._windows if window.poll() is None]
+            self._windows.append(
+                spawn_supervised(
+                    (
+                        sys.executable,
+                        "-m",
+                        "steamzero.cli.main",
+                        "desktop",
+                        "ui",
+                        "--section",
+                        "library-add",
+                    )
+                )
+            )
 
 
 def _signal_group(process: subprocess.Popen[bytes], sig: int) -> None:
@@ -199,3 +236,37 @@ def query_product(
     except (OSError, ValueError, IndexError, KeyError, subprocess.SubprocessError):
         return None
     return data if isinstance(data, dict) else None
+
+
+def recover_checkpoint_backup(
+    executable: str, game_id: str, checkpoint_id: str, revision: str
+) -> Mapping[str, object]:
+    """Request one confirmed backup copy and require a matching product receipt."""
+    argv = [
+        executable,
+        "emulation",
+        "recover-checkpoint",
+        "--game-id",
+        game_id,
+        "--checkpoint-id",
+        checkpoint_id,
+        "--backup-revision",
+        revision,
+        "--confirm",
+        "--json",
+    ]
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=180, check=False)  # noqa: S603
+        envelope = json.loads(result.stdout.strip().splitlines()[-1])
+        data = envelope.get("data") if isinstance(envelope, dict) else None
+        if (
+            result.returncode != 0
+            or not isinstance(data, dict)
+            or data.get("gameId") != game_id
+            or type(data.get("slot")) is not int
+            or not 0 <= data["slot"] <= 31
+        ):
+            raise ValueError("a recuperação não foi confirmada")
+        return data
+    except (OSError, subprocess.SubprocessError, IndexError, ValueError) as exc:
+        raise ValueError("Confira a galeria antes de repetir a recuperação.") from exc
