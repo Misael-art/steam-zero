@@ -18,7 +18,7 @@
     "src/steamzero/ui/qml/Main.qml",
     "tests/unit/test_emulation_controller.py"
   ],
-  "scopeDigest": "1c598bebe0dd5771fb69fa0b065804f28b0083dbef749a66bad9979fd32a9980",
+  "scopeDigest": "133788ca3d2ade093edfc51858cf3a7f2ea024bf02d753a549b8ce04b98b28c1",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -32,6 +32,66 @@
     "Confirmar um jogo compatível reage à luz escolhida e revalidar os slots de save."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: portas de arquivo e processo corrigidas após o gate de fronteiras. 104 testes focados passaram. Integral e prova real pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de catálogo, checkpoints, isolamento e saída validado em testes focados e QML. Evidências anteriores preservadas. Integral e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de revisão de checkpoints e atualização de anotações validado em testes focados de arquivo, rota e despacho. Evidências anteriores preservadas. Núcleo e integral pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de adição/recarga da biblioteca validado em 7 casos focados, CLI e recarga em 3 casos adicionais, Ruff e Qt 6 qmllint. Evidência anterior preservada. Integral e aceite nativo pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado restrito à escolha de slot livre e à cessão serial de documentação. Runner isolado tests/unit/test_session_peripherals.py: 32 aprovados; Ruff e formato dos arquivos alterados aprovados. Revalida somente esse delta; provas e eixos anteriores preservados, sem novo aceite físico.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_emulation_controller.py",
@@ -59,6 +119,6 @@
   ],
   "nextAction": "Provar sensor em cartucho compatível. Repetir os slots 7 e 8 numa sessão RetroArch observável; a fonte já separa o prazo de cada passo e grava udp-commands.log. O efeito no núcleo continua em aberto.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "notes": "O teste de lançamento e opções não comprova mudança de luminância em jogo. O teste em fonte dos saves numerados teve respostas instáveis do canal UDP no ambiente headless atual. Em 2026-12-15 o prazo deixou de ser um único intervalo de 5 s para a caminhada inteira. Uma falha de resposta ainda deixa o cursor incerto até reabrir o jogo. GAP-GBA-NUMBERED-STATES permanece aberto."
 }

@@ -16,7 +16,7 @@
     "src/steamzero/ui/qml/Main.qml",
     "tests/unit/test_emulation_controller.py"
   ],
-  "scopeDigest": "f3e4d732941a5049722028b68c7b51a6d962845a0c07627360c444b48ef354f9",
+  "scopeDigest": "8ca02280628d17eb0b642e18cf6a243ec4f4d30d685d2a3de899795d6d2ae7d5",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -30,6 +30,42 @@
     "Provar jogadores adicionais em jogo compatível e tratar 4-Way Play separadamente."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de adição/recarga da biblioteca validado em 7 casos focados, CLI e recarga em 3 casos adicionais, Ruff e Qt 6 qmllint. Evidência anterior preservada. Integral e aceite nativo pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_emulation_controller.py",
@@ -63,6 +99,6 @@
   ],
   "nextAction": "Provar Team Player e o 4-Way Play em hardware. A fonte já repete o mesmo ID nas duas portas e recusa um segundo dispositivo diferente. BIOS, disco e cartão do PlayStation continuam dependentes de conteúdo próprio.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "notes": "O Team Player continua por porta. O 4-Way Play é um adaptador só: o núcleo reescreve as duas portas e os quatro jogadores a partir do último dispositivo compatível. A preferência pode deixar a outra porta em herança; o lançamento ainda envia o mesmo ID nas duas. A prova física do adaptador permanece aberta. O digest do item não foi regravado."
 }

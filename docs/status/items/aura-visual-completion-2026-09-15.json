@@ -28,7 +28,7 @@
     "tests/unit/test_component_jobs.py",
     "tests/unit/test_launcher_ui_backend.py"
   ],
-  "scopeDigest": "3f7a79aaec43f2431e667f830b231a1abcbad842dc331ca63277a1297d7764f1",
+  "scopeDigest": "8b69418593784ef64369bf6d5aa298b099408238eae3f499ae826babdcf50a05",
   "dependsOn": [
     "SZ-AURA-CINEMA-COMPLETION",
     "SZ-AURA-SAVE-STATE-GALLERY",
@@ -50,6 +50,54 @@
     "Save-state e troca de disco continuam declarados somente quando o adapter concreto fornece a capacidade; fallback não inventa sucesso."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: portas de arquivo e processo corrigidas após o gate de fronteiras. 104 testes focados passaram. Integral e prova real pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de catálogo, checkpoints, isolamento e saída validado em testes focados e QML. Evidências anteriores preservadas. Integral e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de catálogo, checkpoints, isolamento e saída validado em testes focados e QML. Evidências anteriores preservadas. Integral e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de revisão de checkpoints e atualização de anotações validado em testes focados de arquivo, rota e despacho. Evidências anteriores preservadas. Núcleo e integral pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de adição/recarga da biblioteca validado em 7 casos focados, CLI e recarga em 3 casos adicionais, Ruff e Qt 6 qmllint. Evidência anterior preservada. Integral e aceite nativo pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_launcher_session_overlay_trigger.py",
@@ -199,6 +247,6 @@
     "WS-2026-09-AURA-VISUAL-COMPLETION"
   ],
   "nextAction": "Repetir o fluxo no artefato instalado quando houver candidata autorizada.",
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "notes": "A prova visual foi feita na release ativa sem reiniciar o KDE. A ponte de nomes e mídia rica está integrada e o OSD agora possui entrada F1/Menu guardada por sessão canônica, com teste QML real. O apply do shadPS4 falhava no host por duas fronteiras distintas: FUSE/AppImageLauncher no launch direto e JIT bloqueado pelo MemoryDenyWriteExecute do core; a correção entrega o componente em unidade transitória endurecida, usa extract-and-run quando o manifesto prova extração e passa a flag -b para Big Picture, com APPIMAGELAUNCHER_DISABLE. A release ativa 2.0.0rc1-3c4b563242a9 está reparada e verificada; a candidata pós-PR #189 2.0.0rc1-89c237308fb6 foi preparada e verificada, mas a instalação aguardou autenticação do polkit e não foi ativada. O host não possui conteúdo de jogo PS4, logo não há alegação de lançamento real nem captura fabricada. O objetivo não é marcado como pronto porque a prova pós-release e as capturas físicas de jogo, OSD/save-state, troca de disco, bezel e fade ainda faltam. Recuperacao26/10: fonte compartilhada inclui WIP R3; evidencia instalada/fisica anterior permanece historica e nao certifica os bytes atuais. Verificacao corrente de fonte/fixtures, sem nova promocao de hardware.\n\n2026-10-31: escopo compartilhado renovado pelo incremento nativo d9392bec. Integral oficial7181passed/48skipped/26warnings, cobertura com branches85,72395128552097%>=85,71972259810555%, guardas/hashes/perfil preservados. Provas de fonte/Qt e PCM virtual; sem revalidar instalação/hardware deste item, promover eixos ou fechar gaps. Histórico preservado.\n\n02/11/2026: reconciliação serial após testes focados contexto/Qt25, importador/renderer57 e tema/herança118 (rodada final111). Recibo studio-native-context.json separa fonte, CI e instalação. Integral inicial cancelada para corrigir integração UI identificada por revisão; sem aprovação parcial. Goldens preservados. Provas instaladas/físicas anteriores são históricas e não certificam esta candidata.\n02/11: Central primary/copy e duas regressões Launcher corrigidas;54 focados aprovados.131 testes de segurança/tema e127 Dashboard/bootstrap/Qt/renderer aprovados. Integral final pendente; sem alterar goldens.\n02/11 atualização corrente: r2 concluída7219/48/3 somente imagens antigas; três referências autorizadas/revisadas em1f6be082,22 focados verdes, r3 final em execução. Notas anteriores de espera de autorização/log403 descrevem etapas superadas; recibo atual distingue log histórico acessível via helper existente sem login de símbolo SSL ainda não observado. Nenhuma promoção instalada/física.\n02/11 resultado r3:7221pass/48skip/1falha documental, cobertura85,74876854203798% acima da base e171 guardas passam. Falha por atualização documental durante execução; resultado original preservado e correção restrita de status conforme AGENTS§6. Sem selo de integral verde nem novo aceite instalado.\n02/11/2026: lote serial de consumidores/recuperação validado por182 focados e integral7260passed/48skipped/22warnings/3310,94s; cobertura85,75618340013686%>=85,74876854203798%.3747 arquivos congelados e estado pessoal inalterados;172 casos críticos passam sem skips. Recibo studio-native-context.json explicita uma aresta incidental perdida em301módulos inalterados, sem regressão agregada. Eixos/aceites específicos anteriores preservados; pacote não editable deste delta ainda pendente."
 }

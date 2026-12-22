@@ -32,6 +32,18 @@
   "evidence": [
     {
       "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de catálogo, checkpoints, isolamento e saída validado em testes focados e QML. Evidências anteriores preservadas. Integral e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de catálogo, checkpoints, isolamento e saída validado em testes focados e QML. Evidências anteriores preservadas. Integral e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
       "reference": "tests/integration/test_launcher_journey_e2e.py",
       "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/integration/test_launcher_journey_e2e.py — 5 aprovados. Qt offscreen com check_launcher_journey.qml. Sem validação de instalação ou hardware nesta revisão.",
       "result": "passed"
@@ -91,5 +103,5 @@
   ],
   "updatedAt": "2026-12-20",
   "notes": "Slice de R3/D-08 do PLANO existente, assumido apos conclusao local de R2 conforme autorizacao para ausencia. Um executor, checkout e branch existentes. Handoffs prospectivos dos dois paths pela WS-JOURNEY-PLATFORM-PROJECTION e README pela WS-RECOVERY-R2; nao ha implementacao concorrente. Fixtures/offscreen nao provam gameplay, instalacao, hardware ou recuperacao de sessao.\n\n2026-10-31: escopo compartilhado renovado pelo incremento nativo d9392bec. Integral oficial7181passed/48skipped/26warnings, cobertura com branches85,72395128552097%>=85,71972259810555%, guardas/hashes/perfil preservados. Provas de fonte/Qt e PCM virtual; sem revalidar instalação/hardware deste item, promover eixos ou fechar gaps. Histórico preservado.",
-  "scopeDigest": "ac9b43427d05744922a6a55ff14ee223754d6ff4409f55ae0584a7c7c281c390"
+  "scopeDigest": "3be7cd158a8e4e191f327141b8db58966c4659d60573f4f48f64fad99f5c7441"
 }

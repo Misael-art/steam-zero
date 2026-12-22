@@ -10,6 +10,10 @@
   "operation": "degraded",
   "distribution": "installed",
   "scopePaths": [
+    "src/steamzero/adapters/session_peripherals.py",
+    "src/steamzero/adapters/session_control.py",
+    "tests/unit/test_checkpoint_launch.py",
+    "tests/unit/test_session_peripherals.py",
     "src/steamzero/domain/save_states.py",
     "src/steamzero/domain/session_overlay.py",
     "src/steamzero/adapters/session_overlay.py",
@@ -30,7 +34,7 @@
     "tests/fixtures/retroarch_probe.c",
     "docs/09-operations/evidence/2026-12-20-studio-preview/retroarch.sh"
   ],
-  "scopeDigest": "93d355c8edd1d757674c4ce405e460ffb923e3b13d745f0b0f0b2c8adc8ce6e0",
+  "scopeDigest": "453cbdd091ff663e01fb1e8d5fdddd619f7c01dacfaff49b86044e575db0d511",
   "dependsOn": [
     "SZ-AURA-SESSION-OSD",
     "SZ-AURA-LAUNCHER"
@@ -44,6 +48,60 @@
     "Backup e restauração permanecem responsabilidade do adapter concreto e só são promovidos após prova física instalada."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de catálogo, checkpoints, isolamento e saída validado em testes focados e QML. Evidências anteriores preservadas. Integral e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de catálogo, checkpoints, isolamento e saída validado em testes focados e QML. Evidências anteriores preservadas. Integral e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de revisão de checkpoints e atualização de anotações validado em testes focados de arquivo, rota e despacho. Evidências anteriores preservadas. Núcleo e integral pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de adição/recarga da biblioteca validado em 7 casos focados, CLI e recarga em 3 casos adicionais, Ruff e Qt 6 qmllint. Evidência anterior preservada. Integral e aceite nativo pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado restrito à escolha de slot livre e à cessão serial de documentação. Runner isolado tests/unit/test_session_peripherals.py: 32 aprovados; Ruff e formato dos arquivos alterados aprovados. Revalida somente esse delta; provas e eixos anteriores preservados, sem novo aceite físico.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_retroarch_state_live.py",
@@ -201,10 +259,10 @@
       "result": "passed"
     }
   ],
-  "nextAction": "Validar miniatura e carga pelo OSD instalado com jogo legítimo no hardware. A prova do núcleo instrumentado não concede confirmação genérica ao adaptador.",
+  "nextAction": "A galeria pagina os checkpoints além do limite visual e a retomada inicial foi provada no RetroArch 1.22.2 com núcleo instrumentado em 22/12/2026. Validar a carga com núcleo e jogo legítimos na release instalada e o fluxo físico. Núcleos sem arquivo de informações não recebem a retomada inicial. Backups associados e órfãos são recuperáveis em fonte.",
   "activeWorkstreams": [
     "WS-2026-09-AURA-SAVE-STATE-GALLERY"
   ],
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "notes": "O adapter RetroArch alinha o cursor ao state_slot persistido pelo conteúdo e à hierarquia states/<core>/<content>. A galeria, save/load e pausa foram exercitados em jogo real nas releases d70 e b396; a release 3acc adiciona captura pelo Launcher instalado com fallback vazio legível. A ausência de thumbnail permanece fallback explícito, não erro. Recuperacao26/10: fonte compartilhada inclui WIP R3; evidencia instalada/fisica anterior permanece historica e nao certifica os bytes atuais. Verificacao corrente de fonte/fixtures, sem nova promocao de hardware.\n\n2026-10-31: escopo compartilhado renovado pelo incremento nativo d9392bec. Integral oficial7181passed/48skipped/26warnings, cobertura com branches85,72395128552097%>=85,71972259810555%, guardas/hashes/perfil preservados. Provas de fonte/Qt e PCM virtual; sem revalidar instalação/hardware deste item, promover eixos ou fechar gaps. Histórico preservado.\n\n02/11/2026: reconciliação serial após testes focados contexto/Qt25, importador/renderer57 e tema/herança118 (rodada final111). Recibo studio-native-context.json separa fonte, CI e instalação. Integral inicial cancelada para corrigir integração UI identificada por revisão; sem aprovação parcial. Goldens preservados. Provas instaladas/físicas anteriores são históricas e não certificam esta candidata.\n02/11: Central primary/copy e duas regressões Launcher corrigidas;54 focados aprovados.131 testes de segurança/tema e127 Dashboard/bootstrap/Qt/renderer aprovados. Integral final pendente; sem alterar goldens.\n02/11 atualização corrente: r2 concluída7219/48/3 somente imagens antigas; três referências autorizadas/revisadas em1f6be082,22 focados verdes, r3 final em execução. Notas anteriores de espera de autorização/log403 descrevem etapas superadas; recibo atual distingue log histórico acessível via helper existente sem login de símbolo SSL ainda não observado. Nenhuma promoção instalada/física.\n02/11 resultado r3:7221pass/48skip/1falha documental, cobertura85,74876854203798% acima da base e171 guardas passam. Falha por atualização documental durante execução; resultado original preservado e correção restrita de status conforme AGENTS§6. Sem selo de integral verde nem novo aceite instalado.\n02/11/2026: lote serial de consumidores/recuperação validado por182 focados e integral7260passed/48skipped/22warnings/3310,94s; cobertura85,75618340013686%>=85,74876854203798%.3747 arquivos congelados e estado pessoal inalterados;172 casos críticos passam sem skips. Recibo studio-native-context.json explicita uma aresta incidental perdida em301módulos inalterados, sem regressão agregada. Eixos/aceites específicos anteriores preservados; pacote não editable deste delta ainda pendente."
 }

@@ -17,7 +17,7 @@
     "tests/integration/test_emulation_storage.py",
     "tests/integration/test_cli_emulation.py"
   ],
-  "scopeDigest": "b6f7eb4042cfe912cceb5323576a934ed969a66643c87b07dcbd3803b3c337d9",
+  "scopeDigest": "26f835606c152956a274c3b1997052abca7fd73ecb754cc3ac5e1f28dcb6ba95",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL"
   ],
@@ -34,6 +34,36 @@
     "O resumo é validado pelo schema e não altera o estado real durante a leitura."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_cli_emulation.py",
@@ -109,6 +139,6 @@
   ],
   "nextAction": "Validar a superfície física dos contratos restantes na release: destino para mover raiz, seleção/lote de compressão e ciclo de lançamento.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "notes": "O read model entrega observabilidade read-only por categoria, volume e integridade. Mover raiz e compactar ROMs possuem contratos transacionais e testes, mas ainda não têm seletor/jornada visual provados na release. O uninstall também é exposto no cartão de gerenciamento e preserva ROMs, saves e mídia: o executor Flatpak remove somente o deployment, sem --delete-data, com evidência em tests/integration/test_flatpak_executor.py e test_component_lifecycle.py. O ciclo físico de lançamento permanece separado."
 }

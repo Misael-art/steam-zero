@@ -38,7 +38,7 @@
     "docs/status/workstreams/journey-launcher-session-2026-10-04.json",
     "docs/09-operations/evidence/2026-10-04-session-exit-wayland-bezel"
   ],
-  "scopeDigest": "dfecee70e288cb0cc01cb14d88a58a1ef4af9e325358cd7ad43c7b539b3621fe",
+  "scopeDigest": "d0df846dfa0a816e9949256b4b9bb65a5e5b925c8c670c64f343ef729dc1fc41",
   "dependsOn": [
     "SZ-PROJECT-DESIGN-AUDIT"
   ],
@@ -51,6 +51,30 @@
     "A primeira missão de implementação chega a um tema editado, salvo, reaberto e executado pelo runtime, sem declarar o DoD inteiro do Studio pelo recorte básico."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta local de continuidade, galeria e biblioteca. Rodadas focadas e gates leves passaram conforme evidência. Sem nova prova instalada ou física.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado restrito à escolha de slot livre e à cessão serial de documentação. Runner isolado tests/unit/test_session_peripherals.py: 32 aprovados; Ruff e formato dos arquivos alterados aprovados. Revalida somente esse delta; provas e eixos anteriores preservados, sem novo aceite físico.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_capability_matrix.py",

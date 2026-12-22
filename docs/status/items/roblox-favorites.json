@@ -43,6 +43,54 @@
   ],
   "evidence": [
     {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: portas de arquivo e processo corrigidas após o gate de fronteiras. 104 testes focados passaram. Integral e prova real pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de catálogo, checkpoints, isolamento e saída validado em testes focados e QML. Evidências anteriores preservadas. Integral e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de catálogo, checkpoints, isolamento e saída validado em testes focados e QML. Evidências anteriores preservadas. Integral e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de revisão de checkpoints e atualização de anotações validado em testes focados de arquivo, rota e despacho. Evidências anteriores preservadas. Núcleo e integral pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de adição/recarga da biblioteca validado em 7 casos focados, CLI e recarga em 3 casos adicionais, Ruff e Qt 6 qmllint. Evidência anterior preservada. Integral e aceite nativo pendentes.",
+      "result": "passed"
+    },
+    {
       "kind": "diagnostic",
       "reference": "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/02-sober-antes-da-atualizacao.png",
       "command": "20/12/2026. Conferência do diff acumulado e da integridade dos PNGs e textos de 12/12. 4 arquivos históricos incorporados ao escopo. Atribuição documental sem nova prova de instalação ou gameplay.",
@@ -273,7 +321,7 @@
   ],
   "nextAction": "Após o responsável aceitar os termos do Sober e preparar uma sessão de teste autorizada, verificar no Launcher a entrada real de um favorito com ID de lugar e de outro com link ExperienceDetails. Registrar a versão e se cada tentativa entra na experiência certa sem passar pelo seletor. Repetir Abrir página para ExperienceDetails com autenticação autorizada, após o redirecionamento público ao login. Quando houver entrada direta, reabrir o Launcher para recuperar a tentativa antes de confirmar e verificar a persistência por favorito. A invalidade da tentativa anterior após atualização com o processo antigo aberto foi confirmada até a tela de termos. Repetir após a entrada real na experiência. Repetir a confirmação com a versão instalada em execução. Confirmar com o Sober fechado e com ele já aberto. Interromper a sessão entre o pedido e a confirmação para validar a recusa.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "notes": "Sober ausente nos escopos usuário e sistema do Deck. Links públicos por lugar são encaminhados ao Sober Flatpak detectado no escopo correto. Links de compartilhamento usam a página oficial. A operação não exige alterar a associação geral do desktop. A tentativa de abrir uma experiência numérica encaminha para o navegador se o sistema recusar iniciar o processo do cliente. O texto do Launcher diferencia o fallback de um pedido enviado ao cliente. O nome Abre direto depende de confirmação do jogo real. O Launcher observa a saída inicial do processo por até 500 ms. Se a abertura for recusada nesse intervalo ou o cliente ficar indisponível entre a listagem e a abertura, usa a página pública quando houver navegador. O início do processo ainda significa pedido enviado. A instalação Sober continua ausente em ambos os escopos verificados. A abertura usa a arquitetura e a branch do ref detectado, junto com o escopo de instalação. O Flatpak 1.18.4 deste Deck recebeu o comando completo e informou ausência do ref Sober. As consultas por usuário e sistema também indicaram ausência do aplicativo. Links públicos de campanha do Creator Hub em /join e ExperienceAffiliate preservam o endereço da campanha. O navegador recebe o link quando solicitado e o Launcher não o converte em destino numérico. A entrada direta pelo cliente segue sem prova. Quando o Sober recebe uma tentativa e o launcher identifica o deployment, o jogador pode registrar se entrou na experiência certa sem passar pelo seletor. A confirmação fica salva no estado privado do usuário para aquele favorito e escopo, arquitetura, branch e commit Flatpak. A alternativa Abrir página continua disponível. Os testes usam um cliente simulado. A entrada em jogo no Sober real continua pendente. Favoritos ExperienceDetails já salvos podem tentar o cliente pela URI do aplicativo publicada no redirecionamento do Roblox. A página pública permanece disponível. O rótulo Abre direto segue condicionado à confirmação em jogo.",
-  "scopeDigest": "c064cb8ae2adfd2be62906691326d334f6c6f393d6727a7dac046bd96bc8c25c"
+  "scopeDigest": "25ff9abd56601dcae858b1c3daac8d811ed0c9c3f49da29567a894bcfa894180"
 }

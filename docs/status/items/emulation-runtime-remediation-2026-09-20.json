@@ -22,7 +22,7 @@
     "tests/unit/test_emulation_controller.py",
     "tests/integration/test_component_lifecycle.py"
   ],
-  "scopeDigest": "91fc70c04fb44edca005e391230d032ffbb3884c4c1efa30b1b88bec1adba474",
+  "scopeDigest": "abd793b95e917cd29ab8aa2377b26eb40a91f7a0bbefb7e177f9bee70d761b65",
   "dependsOn": [
     "SZ-EMULATION-REAL-DUMP-VALIDATION",
     "SZ-COMPONENT-LIFECYCLE",
@@ -42,6 +42,42 @@
     "Uma origem externa observada impede duplicação e recebe lançamento apenas com contrato de execução conhecido."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de adição/recarga da biblioteca validado em 7 casos focados, CLI e recarga em 3 casos adicionais, Ruff e Qt 6 qmllint. Evidência anterior preservada. Integral e aceite nativo pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_component_lifecycle.py",
@@ -119,6 +155,6 @@
     "WS-2026-09-EMULATION-RUNTIME-REMEDIATION"
   ],
   "nextAction": "Promover uma release governada para provar PCSX2, materialização archive/multidisco, M3U, save/load e retorno físico; manter firmware e conteúdo proprietário sob confirmação explícita.",
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "notes": "O firmware oficial Sony só pode ser obtido mediante confirmação explícita do operador e verificação; nenhuma instalação de host, download proprietário ou reboot foi executado. A integração de archives mantém a origem intacta, recusa destino sem ownership e atualiza o catálogo somente após publicação atômica."
 }

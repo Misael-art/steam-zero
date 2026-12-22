@@ -15,7 +15,7 @@
     "tests/unit/test_multidisc_materializer.py",
     "docs/09-operations/evidence/2026-09-20-multidisc-materialization-ingestion"
   ],
-  "scopeDigest": "7d3e45667cd7e3733f2f0e3dd6c3f9fca9fefd440553a95e58e24a5f3f991b21",
+  "scopeDigest": "bf68657f19cbf45b8da108357c2ceb71000c11533422423ae4b635b2e75a033e",
   "dependsOn": [
     "SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION",
     "SZ-LIBRARY-CANONICAL"
@@ -34,6 +34,36 @@
     "RAR/7z são classificados com backend explícito; sem backend seguro disponível o estado é acionável e não é promovido a jogo lançável."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_emulation_runtime_remediation.py",
@@ -99,6 +129,6 @@
     "WS-2026-09-MULTIDISC-MATERIALIZATION-INGESTION"
   ],
   "nextAction": "Promover uma release governada e executar a prova física de materialização, lançamento M3U e retorno; exercitar também archive.materialize para PS4/PS5; manter X68000 em contrato pendente.",
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "notes": "A playlist Amiga observada no host é preservada como evidência externa desta frente; não será sobrescrita nem usada para alegar gameplay da release ativa. A integração atual expõe archives extract-only como archive-needs-extraction, oferece o job assíncrono archive.materialize com staging/rollback e faz refresh do catálogo após publicação atômica. A suíte integral da integração excedeu o timeout operacional de cinco minutos; os testes focados passaram."
 }

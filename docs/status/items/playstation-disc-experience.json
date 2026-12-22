@@ -14,7 +14,7 @@
     "src/steamzero/adapters/emulation.py",
     "tests/unit/test_emulation_controller.py"
   ],
-  "scopeDigest": "4d2b169c862bb22639e1d9dcad191e585d19ff5d2ba295617787f393ccd81105",
+  "scopeDigest": "d8d584ada477db70d9c503eb99dafebabb25cfeb662a0924359ba7943a0ec7d8",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -29,6 +29,36 @@
     "Validar BIOS, seleção de disco, persistência e retorno em sessão real."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_emulation_controller.py",
@@ -50,6 +80,6 @@
   ],
   "nextAction": "Resolver BIOS existente do DuckStation sem cópias, provar troca de disco e gestão de cartões de memória. Seguir a fila nos itens independentes.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "notes": "O preflight roda antes do spawn e volta a verificar a estrutura quando arquivo dependente muda após a indexação."
 }

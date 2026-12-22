@@ -33,7 +33,7 @@
     "docs/09-operations/evidence/2026-08-25-degraded-detail",
     "docs/09-operations/evidence/2026-08-25-melonds-smoke-install-fisico"
   ],
-  "scopeDigest": "1b419b004200d39dfb066ad8423977babfd7f524e26642f7d5b2a852c598e179",
+  "scopeDigest": "db494558e8632e3d8408536eaa2672614ba426372d229e831f427df870030154",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -45,6 +45,18 @@
     "Cada dimensao da matriz e cobrada apenas de quem declara a capability correspondente no manifesto."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de adição/recarga da biblioteca validado em 7 casos focados, CLI e recarga em 3 casos adicionais, Ruff e Qt 6 qmllint. Evidência anterior preservada. Integral e aceite nativo pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_component_lifecycle.py",

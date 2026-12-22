@@ -21,7 +21,7 @@
     "tests/unit/test_doctor.py",
     "tests/unit/test_service_core.py"
   ],
-  "scopeDigest": "bd55dedf19029f80d9672ea7cc871e0cb5accf0de04ab63505eb66b2c30a53b0",
+  "scopeDigest": "542379c64a90faff4506f27936191711d95cfd23468d9c30023b66c90046c965",
   "dependsOn": [
     "SZ-TEST-STATE-ISOLATION"
   ],
@@ -34,6 +34,18 @@
     "A operação real só é declarada limpa após um ciclo autorizado de recovery no host."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de adição/recarga da biblioteca validado em 7 casos focados, CLI e recarga em 3 casos adicionais, Ruff e Qt 6 qmllint. Evidência anterior preservada. Integral e aceite nativo pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_jobs.py",

@@ -14,13 +14,9 @@
     "src/steamzero/ui/qml/StudioSceneEffects.qml",
     "src/steamzero/ui/qml/StudioSceneTimeline.qml",
     "src/steamzero/ui/qml/JourneyGraphMap.qml",
-    "tests/unit/test_scene_authoring.py",
     "tests/unit/test_studio_preview_library.py",
     "tests/unit/test_journey_authoring_v3.py",
     "tests/integration/test_studio_scene_authoring_e2e.py",
-    "docs/01-product/STUDIO-AUTORIA-VISUAL.md",
-    "docs/status/items/studio-visual-authoring.json",
-    "docs/status/workstreams/studio-visual-authoring-2026-11-06.json",
     "docs/09-operations/evidence/2026-11-06-studio-autoria-visual",
     "tests/qml/check_studio_scene_renderer_parity.qml",
     "docs/09-operations/evidence/2026-11-28-studio-scene-renderer-parity",
@@ -40,7 +36,6 @@
     "src/steamzero/adapters/controller_board.py",
     "src/steamzero/ui/qml/launcher/LauncherControllerBoard.qml",
     "tests/unit/test_controller_board.py",
-    "src/steamzero/adapters/save_journal.py",
     "src/steamzero/adapters/authored_bezel.py"
   ],
   "sharedPaths": [
@@ -226,8 +221,13 @@
     "src/steamzero/adapters/scraping/cache.py",
     "tests/unit/scraping/test_cache.py",
     "docs/status/items/media-scraping.json",
-    "tests/fixtures/retroarch_probe.c"
+    "tests/fixtures/retroarch_probe.c",
+    "docs/01-product/STUDIO-AUTORIA-VISUAL.md",
+    "docs/status/items/studio-visual-authoring.json",
+    "docs/status/workstreams/studio-visual-authoring-2026-11-06.json",
+    "src/steamzero/adapters/save_journal.py",
+    "tests/unit/test_scene_authoring.py"
   ],
-  "nextAction": "PR 269 em b37425f3. CI 50656907538 verde. Imagem 50656903902 recusou Qt 6.12.1. Conferir a reconstrução com digest fixo no novo SHA. Retomada de slot em outro processo comprovada com núcleo instrumentado. Validar OSD e Studio instalados quando autorizados.",
+  "nextAction": "Handoff serial ao executor central da Jornada R3 em 20/12/2026 para ações de texto e vínculos de cena. Handoff serial do executor central em 20/12/2026 para continuidade na branch autorizada. Caminhos compartilhados com a Jornada R3 para alterações integradas e reconciliação de evidências, sem execução concorrente. Cessão serial prospectiva em 20/12/2026 ao executor central da WS-2026-10-RECOVERY-R3-LAUNCHER-JOURNEY, base 50162e1f, somente docs/01-product/STUDIO-AUTORIA-VISUAL.md para corrigir a descrição de slots livres. Sem executor concorrente. PR 269 em b37425f3. CI 50656907538 verde. Imagem 50656903902 recusou Qt 6.12.1. Conferir a reconstrução com digest fixo no novo SHA. Retomada de slot em outro processo comprovada com núcleo instrumentado. Validar OSD e Studio instalados quando autorizados.",
   "updatedAt": "2026-12-20"
 }

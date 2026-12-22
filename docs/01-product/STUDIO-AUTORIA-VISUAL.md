@@ -526,9 +526,9 @@ o favorito, **F2** grava e **Marcações** permite escolher uma categoria
 e escrever uma nota. As anotações são privadas e vinculadas à versão do
 slot daquele jogo.
 
-No RetroArch Flatpak gerenciado, **Gravar** usa o próximo slot livre
-acima dos checkpoints existentes. **Retomar** preserva o momento atual
-em outro slot antes de pedir que o emulador carregue o checkpoint
+No RetroArch Flatpak gerenciado, **Gravar** usa o primeiro slot livre,
+inclusive quando há espaços entre checkpoints existentes. **Retomar** preserva
+o momento atual em outro slot antes de pedir que o emulador carregue o checkpoint
 escolhido. A retomada permanece bloqueada se o slot selecionado mudou,
 se a gravação de segurança falhou ou se não há slot livre. Nessa visão,
 os slots existentes não são sobrescritos nem removidos automaticamente.

@@ -13,7 +13,7 @@
     "src/steamzero/adapters/emulation.py",
     "tests/integration/test_emulation_platform_scope.py"
   ],
-  "scopeDigest": "1564df5d3df9f567d36b86c7403cacd327cfa108b7fac23d97f4b2a27acc5c34",
+  "scopeDigest": "6b60e0a426c7bf5b3399576dcdd277c6135f5c4e714782e1ad3e988e578cee60",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL"
   ],
@@ -29,6 +29,36 @@
     "Uma biblioteca mista mantém os arquivos de outras plataformas intactos e fora do fluxo do Switch."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_desktop_ui_bridge.py",
@@ -98,6 +128,6 @@
   ],
   "nextAction": "Validar a experiência na release instalada; a execução física do jogo e a correção QML dos cards Keys/Firmware continuam nas frentes proprietárias.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "notes": "A área de emulação do Switch recebia a lista mista retornada pelo cache canônico. Isso fazia Saves e mídia apresentarem jogos de NES/PSP e o botão Atualizar todas varrer o acervo inteiro. A correção mantém Gestão geral/editorial separadas e restringe a área operacional ao contexto da plataforma. Correcao em 2026-09-03: `test_global_media_job_processes_only_switch_games` construia o controlador SEM `secret_store`, caindo no `SecretServiceStore` real, que shela para o `secret-tool` do host. Passava em toda maquina com chaveiro e reprovava no CI nas tres versoes de Python — o job de midia constroi os providers a partir do cofre, a chamada estourava e o job terminava `rolled-back` em vez de `completed`. Reproduzido localmente removendo `secret-tool` do PATH. Conferido que os outros 7 arquivos de teste sem `secret_store` nao alcancam esse caminho (38 passed na mesma condicao)."
 }

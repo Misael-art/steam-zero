@@ -21,7 +21,7 @@
     "tests/integration/test_emulation_platform_scope.py",
     "tests/unit/test_launch_sony_nintendo.py"
   ],
-  "scopeDigest": "bd701f4c4e4e5e6aadf152ec668c0f0babf94a6dc1963377cbbe7e812b0daa57",
+  "scopeDigest": "4d6179349eb2358ba6d80ed632133903112d6c383b4a5c2157ade403af00daa1",
   "dependsOn": [
     "SZ-EMULATION-PLATFORM-SCOPE",
     "SZ-EMULATION-PLATFORM-CONTEXT",
@@ -40,6 +40,42 @@
     "Candidata commitada passa gates e main/CI, instalação governada e prova real desktop/viewport Deck preservando dados."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de adição/recarga da biblioteca validado em 7 casos focados, CLI e recarga em 3 casos adicionais, Ruff e Qt 6 qmllint. Evidência anterior preservada. Integral e aceite nativo pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_emulation_platform_scope.py",
@@ -193,6 +229,6 @@
   ],
   "nextAction": "R0/R1 fechado em 2026-10-21 na release 2.0.0rc1-3f87657c0a6c. Pendentes fora do fechamento: suite integral local (memoria do host; CI remoto verde), hardware Deck, gameplay e acoes com daemon. Proximo lote: R2.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "notes": "R0/R1 original integrado via PR #259/#258 em 356ec8f7c5d345abdee80c2ef385ed94ce8a1ae6; CI PR/push main verde. Defeito de performance identificado antes da ativação: 1145 jogos excediam 120 s. Reparo em cbcdf3e3cc0be75499b45272b20a0bf16503ae82, medido em 13,725 s na fonte. Checkpoint local final: 6425 não visuais + 394 visuais sobre fonte idêntica, 47 skips; cobertura combinada 85,49% >= baseline 85,47%, estado real sem delta e gates estáticos/status verdes. A integral bruta 36 permanece falha por ambiente/status, com 25 retestes e conjunto não visual completo posteriormente aprovados; tentativa 40 interrompida antes do reboot, 41 concluída. Sem instalação, gameplay, PNG funcional ou ativação de rollback novos. Release ativa conhecida 2.0.0rc1-1470cf48bf7d; revalidar antes de instalar. Eixos de aceite preservados. Push/integração governada e instalação autorizados; publicação pública não autorizada. 2026-10-21: fechamento instalado. Verificacao 'dev' e nao 'hw': prova em host notebook real a 1280x800 fisico, sem hardware Deck; operacao 'degraded' porque acoes do backend nao foram exercitadas (perfil sem daemon). Residuais de 63 corrigidos em 1f97956d; ScrollViews de temas ficam com a frente de temas."
 }

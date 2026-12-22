@@ -15,7 +15,7 @@
     "tests/unit/test_test_state_isolation.py",
     "tests/unit/test_service_core.py"
   ],
-  "scopeDigest": "d72a5ee2f9e07ff8a4ec008c8ebd878f8bde9a71a104cce84eed0e6979907a36",
+  "scopeDigest": "f5f51c8c56a8f66c910ad67410e7691b311a2c8ab4c9d1a4c6d3c7d9e9e34975",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -25,6 +25,12 @@
     "A suíte canônica executa sem criar, remover ou alterar entradas no state home real."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado do runner e temporários em disco validado em cinco testes focados com /var/tmp. Evidências anteriores preservadas; integral pendente.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_host_installer.py",

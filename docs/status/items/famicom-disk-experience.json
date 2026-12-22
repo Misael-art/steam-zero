@@ -7,7 +7,7 @@
   "verification": "unit",
   "operation": "unknown",
   "distribution": "not-packaged",
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-22",
   "id": "SZ-FAMICOM-DISK-EXPERIENCE",
   "title": "Famicom Disk System: prontidão do Mesen por jogo",
   "scopePaths": [
@@ -29,6 +29,60 @@
     "Provar inserção e troca de lado de disco com a BIOS e o conteúdo do usuário."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: portas de arquivo e processo corrigidas após o gate de fronteiras. 104 testes focados passaram. Integral e prova real pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de catálogo, checkpoints, isolamento e saída validado em testes focados e QML. Evidências anteriores preservadas. Integral e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de revisão de checkpoints e atualização de anotações validado em testes focados de arquivo, rota e despacho. Evidências anteriores preservadas. Núcleo e integral pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado restrito à escolha de slot livre e à cessão serial de documentação. Runner isolado tests/unit/test_session_peripherals.py: 32 aprovados; Ruff e formato dos arquivos alterados aprovados. Revalida somente esse delta; provas e eixos anteriores preservados, sem novo aceite físico.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_emulation_controller.py",
@@ -69,5 +123,5 @@
   "nextAction": "Os botões L e R do controle 1 aparecem no detalhe do disco solto e do ZIP. A inserção e a troca efetivas continuam dependentes de BIOS e disco próprios. O 7z não é lido na lista da biblioteca.",
   "activeWorkstreams": [],
   "notes": "Valida FDS direto, materializado ou identificado pela lista de membros. Um contêiner conta como disco só quando há um único .fds não vazio e nenhum cartucho; a função não extrai. O 7z usa o mesmo leitor no lançamento e não é aberto ao montar a lista. O Mesen exige disksys.rom. No controle 1, L insere o próximo disco e R troca o lado. O detalhe só nomeia esses botões: discSwap fica falso e nenhuma ação swapDisc é publicada. O efeito na partida continua sem prova.",
-  "scopeDigest": "e245c9ec3ee9bb2bfe827768aca33ca94b540b9c6104951291062ba835ec10bb"
+  "scopeDigest": "2677cef3bae89df86aed87228bc4d56773103ad4b4a4cd2922c01ce29e76103b"
 }

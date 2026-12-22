@@ -17,7 +17,7 @@
     "tests/integration/test_esde_import_dialog_compact.py",
     "tests/qml/golden/import-dialogs/esde"
   ],
-  "scopeDigest": "a75294966ce57c0b0bfa2d291e3bd213497e20952e7c85cf7ecc032b4da4800d",
+  "scopeDigest": "dfca01f83bc10947a74d4fbecc74efa56a0b8482157b27ef5a93c079cd66deec",
   "dependsOn": [
     "SZ-THEME-STUDIO"
   ],
@@ -32,6 +32,12 @@
     "O fluxo não aplica automaticamente o tema importado e mantém o contrato de segurança."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-qml/README.md",

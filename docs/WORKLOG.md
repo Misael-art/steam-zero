@@ -20901,3 +20901,147 @@ Fôlego, um job, 1.560 MiB de RAM e 4.500 MiB de disco estimados para a integral
 Push de b37425f3 conferido no PR 269. Os oito jobs do [CI principal](https://github.com/Misael-art/steam-zero/actions/runs/50656907538) passaram. A [construção separada](https://github.com/Misael-art/steam-zero/actions/runs/50656903902) encontrou Qt 6.12.1 em repositórios móveis e foi recusada pelo lock. O commit e45025c1 recompõe a imagem a partir do digest do gate no push e mede novamente os pacotes e o binário. Atualização completa via despacho manual com validação obrigatória antes de publicação. BuildKit local sem rede na etapa de execução, 640 MiB de RAM previstos, lock aprovado e 14 testes de ambiente verdes. Sem alteração de referências visuais.
 
 O 7952953d confirmou três ciclos de saída, nova execução do RetroArch 1.22.2 e carga do slot 1 pelo adaptador. Núcleo de teste com contador e galeria redescoberta, sem acesso a jogos pessoais. O fe4d0885 tornou determinísticas duas condições de diagnóstico do Minecraft. A integral na imagem reconstruída terminou em 3.430,66 s com 7.885 aprovações, 72 pulos e zero erros. Runner isolado, Fôlego 1.560/4.500 MiB e um job. Cobertura bruta 85,72499%. Os dois testes adicionais de diagnóstico passaram, com 20,23% se medidos sozinhos no módulo, insuficiente para o limiar global. A medição combinada por coverage.py com as duas ramificações exercitadas foi 85,72720% sobre 67.120 instruções e 23.612 ramificações, igual à anterior. Ruff, formato, mypy, independência, fronteiras, component-lock, capability-matrix e status aprovados. Acompanhar os dois workflows na nova ponta do PR. Sem publicação de imagem, instalação ou ação de boot.
+
+## 2026-12-20 · Checkpoint de continuidade dos saves
+
+Na branch de continuidade sobre 50162e1f, o adaptador RetroArch passou a
+selecionar o primeiro slot ausente quando há lacunas. O teste cobre link
+quebrado, slot 31 existente, nova gravação e ausência de destino livre.
+O runner isolado aprovou 32 testes do adaptador e 7 da galeria e rota.
+Ruff e formato dos arquivos alterados, independência, fronteiras, component-lock,
+matriz e status passaram. Os digests compartilhados foram reconciliados para
+este delta, sem promoção de aceite físico. O PR 258 consta integrado em 19/10.
+
+O Fôlego recusou a integral de 1.560/4.500 MiB por RAM, paginação e histórico
+cheio. Integral e mypy ainda pendentes. Não houve commit, push, instalação,
+release ou mudança de boot. Reconsultar `folego session capacity` no ambiente
+estabelecido em AGENTS.md antes de executar os gates. Depois do fechamento,
+retomar a integração da seleção de checkpoint antes do lançamento.
+
+## Continuidade 20/12/2026 — adição de biblioteca
+
+A ação de adicionar biblioteca do Launcher abre o seletor de pasta da Central.
+A volta relê o catálogo, a busca, as rotas e as fontes públicas da Jornada.
+Índice ilegível conserva o catálogo anterior. Sete testes focados passaram,
+seguidos de três verificações da CLI e da recarga. Ruff e Qt 6 qmllint
+passaram, com avisos antigos do QML. A prova visual nativa permanece pendente.
+
+O Fôlego manteve a espera para os gates integrais por RAM, paginação e histórico
+de temporários. Nenhum commit, push, instalação ou alteração de boot ocorreu.
+
+## Continuidade 20/12/2026 — revisão de checkpoints
+
+A galeria passou a identificar revisões de arquivos com o mesmo horário.
+A restauração recusa a galeria desatualizada. A edição repetida de anotações
+foi corrigida com custódia privada e digest compatível com a escrita verificada.
+Os testes focados de revisão, migração e rota passaram. O primeiro teste revelou
+a falha de escrita; os resultados foram registrados na evidência de continuidade.
+A seleção antes do lançamento e o aceite do núcleo continuam pendentes.
+
+## Continuidade 20/12/2026 — temporários de testes
+
+A inspeção mostrou `/tmp` em tmpfs e `/var/tmp` em Btrfs. O runner agora
+aceita `STEAMZERO_TEST_TEMP_PARENT` para selecionar um pai em disco com
+raiz privada e caminho curto. Os primeiros testes pequenos usaram o padrão
+anterior. A execução seguinte em `/var/tmp` passou cinco casos após corrigir
+a fixture que verificava o padrão. Nenhum cache compartilhado foi removido.
+
+### 20/12/2026 — Retomada da galeria e resposta de restauração
+
+O adaptador compara a revisão completa ao aguardar uma gravação e mantém a
+compatibilidade desconhecida sem origem do núcleo registrada. Launcher e Jornada
+mantêm a galeria aberta após carga sem confirmação do núcleo. Passaram 34 testes
+do adaptador e sete casos de integração QML em execução serial. A prova de
+restauração na interface antes de lançar e os gates integrais permanecem pendentes.
+
+### 20/12/2026 — Salvar antes de sair
+
+O OSD oferece salvar em um slot livre antes de encerrar quando o adaptador
+permite. A ação exige confirmação e interrompe a sequência se a gravação falhar.
+A repetição do mesmo pedido não repete o efeito. Passaram os dois casos focados,
+o Ruff e o qmllint. A Jornada personalizada ainda usa a saída simples.
+
+A Jornada passou a oferecer a mesma opção de salvar e sair. O prazo limitado
+das operações de checkpoint considera a seleção de slots. Cinco casos focados
+passaram após corrigir uma referência de ação fora do escopo no refresh QML.
+
+### 20/12/2026 — Continuidade antes do lançamento
+
+O Launcher passou a oferecer a galeria antes de abrir o jogo e a selecionar
+o último checkpoint com revisão de núcleo correspondente. O controle verifica
+a sessão e a revisão antes de solicitar a carga. O OSD distingue solicitação,
+falha e cancelamento. A recuperação confirmada de backup copia para um slot
+livre e preserva os arquivos anteriores. A galeria ainda não enumera backups
+órfãos.
+
+Passaram 99 testes focados e um teste adicional da CLI. Ruff e qmllint passaram
+com avisos de acesso não qualificado no QML. A prova instrumentada real foi
+ampliada e ainda não executada. O Fôlego manteve a espera pelos gates integrais
+e pela prova real devido à pressão observada no host. Sem promoção de aceite
+instalado ou físico, commit ou push.
+
+A revisão de fronteiras encontrou operações de arquivo e processo fora das
+portas permitidas. A correção passou no gate de fronteiras. A rodada final
+passou em 104 testes focados.
+
+### 20/12/2026 — Biblioteca e continuidade
+
+A varredura retorna uma tarefa cancelável e preserva o cache anterior em caso
+de cancelamento ou mudança das raízes. A Central acompanha a conclusão.
+Derivados passam a registrar origem e hashes e podem ser movidos em grupo
+à quarentena após confirmação, com rollback. Pacotes Vita existentes podem
+ser vinculados após comparação integral com a origem. Backups órfãos também
+aparecem na galeria de checkpoints.
+
+Passaram 44 testes focados de biblioteca e derivados, 52 da Central com QML
+offscreen e uma rodada anterior de 60 casos. Fronteiras, independência,
+component-lock e matriz de capacidades passaram. O Fôlego manteve a espera
+pela suíte integral e pela prova instrumentada real devido à pressão do host.
+Aceite instalado e físico seguem pendentes. Sem commit, push ou instalação.
+
+### 20/12/2026 — Paginação de superfícies
+
+Galeria e OSD preservam o foco entre páginas. O contrato de checkpoints
+aceita os slots distintos de 0 a 999 e rejeita duplicatas para novas gravações.
+A prévia informa a paginação e valida assets de bezel em cada página.
+
+Passaram 34 testes de contrato e QML, 80 testes de estados e periféricos e
+3 casos de integração QML do menu. A autoria livre completa e os testes
+físicos permanecem pendentes. O Fôlego manteve a espera pelos gates integrais.
+
+### 20/12/2026 — Ações em camadas de texto
+
+Corrigida a duplicação de eventos ao habilitar cliques em textos com ação.
+Duas camadas vinculadas ao mesmo checkpoint preservam identidade e acompanham
+o estado compartilhado. Os dois testes focados passaram, incluindo a suíte
+QML do renderizador. A autoria integral no Studio e o aceite instalado seguem
+pendentes.
+
+### 20/12/2026 — Raízes registradas indisponíveis
+
+A varredura preserva jogos de raízes registradas que ficaram inacessíveis.
+Os jogos ficam bloqueados até a reconexão e nova varredura. A remoção explícita
+do registro continua removendo a entrada na próxima varredura. A rodada de
+18 testes focados passou. A prova com unidade externa real segue pendente.
+
+O reparo da projeção preserva os registros da unidade desconectada. A rodada
+focada verificou a aplicação do reparo e a reconexão.
+
+## 2026-12-22 · Retomada da candidata de continuidade
+
+A candidata local de 20/12, sem commit sobre `50162e1f`, foi preservada e
+validada. A bateria focada dos arquivos de teste alterados passou em 402
+casos e expôs uma regressão determinística: o catálogo do Launcher esperava
+o callback de lançamento por compartilhar o lock da sessão. O catálogo agora
+tem um lock próprio. A prova real instrumentada do RetroArch 1.22.2 passou
+depois que o fixture declarou o arquivo de informações do núcleo. Sem esse
+arquivo, o `GET_STATUS` deixa o frontend sem resposta. A retomada inicial
+agora exige o arquivo, e o Continuar do Launcher explica a indisponibilidade.
+Passaram 69 e 131 casos focados, Ruff, formatação, qmllint, fronteiras,
+independência, component-lock, matriz e status.
+
+O Fôlego manteve `wait` por histórico de temporários cheio. A retenção oficial
+recusou a operação por propriedade de consumidores desconhecida. A integral e
+o mypy locais foram delegados ao CI da branch. Não houve instalação, release,
+alteração de boot ou do Fôlego. Evidência:
+`docs/09-operations/evidence/2026-12-20-continuity/README.md`.

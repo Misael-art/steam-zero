@@ -8,8 +8,6 @@
   "owner": "codex-emulation-system-validation",
   "state": "active",
   "exclusivePaths": [
-    "docs/status/items/high-end-runtime-readiness-2026-09-20.json",
-    "docs/status/workstreams/high-end-runtime-readiness-2026-09-20.json",
     "docs/09-operations/evidence/2026-09-20-high-end-runtime-readiness",
     "src/steamzero/adapters/console_runtime_readiness.py",
     "tests/unit/test_console_runtime_readiness.py"
@@ -20,8 +18,10 @@
     "docs/status/COVERAGE.md",
     "docs/STATUS.md",
     "docs/ACTIVE-WORK.md",
-    "docs/WORKLOG.md"
+    "docs/WORKLOG.md",
+    "docs/status/items/high-end-runtime-readiness-2026-09-20.json",
+    "docs/status/workstreams/high-end-runtime-readiness-2026-09-20.json"
   ],
-  "nextAction": "Executar gates focados e integrais; registrar o handoff do contrato M3U X68000 e manter PS4/PS5/Xbox prontos para a próxima prova física autorizada.",
+  "nextAction": "Handoff serial do executor central em 20/12/2026 para continuidade na branch autorizada. Caminhos compartilhados com a Jornada R3 para alterações integradas e reconciliação de evidências, sem execução concorrente. Handoff serial do executor central em 20/12/2026 para continuidade na branch autorizada. Caminhos compartilhados com a Jornada R3 para alterações integradas e reconciliação de evidências, sem execução concorrente. Executar gates focados e integrais; registrar o handoff do contrato M3U X68000 e manter PS4/PS5/Xbox prontos para a próxima prova física autorizada.",
   "updatedAt": "2026-09-20"
 }

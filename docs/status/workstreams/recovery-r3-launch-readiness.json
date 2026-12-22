@@ -59,6 +59,7 @@
     "tests/unit/test_resource_probe.py"
   ],
   "sharedPaths": [
+    "src/steamzero/adapters/multidisc_materializer.py",
     "docs/STATUS.md",
     "docs/ACTIVE-WORK.md",
     "docs/status/COVERAGE.md",
@@ -72,6 +73,6 @@
     "src/steamzero/schemas/emulation-workspace-v1.schema.json",
     "tests/integration/test_component_lifecycle.py"
   ],
-  "nextAction": "Lote de emuladores externos em fonte. Retomar a integral, enviar à branch de continuidade após os gates e provar a execução gráfica em candidata no aceite final.",
+  "nextAction": "Cessão serial em 2026-12-20 pelo executor central para G58, na branch de continuidade. Paths e testes delimitados transferidos ou compartilhados sem execução concorrente. Lote de emuladores externos em fonte. Retomar a integral, enviar à branch de continuidade após os gates e provar a execução gráfica em candidata no aceite final.",
   "updatedAt": "2026-12-02"
 }

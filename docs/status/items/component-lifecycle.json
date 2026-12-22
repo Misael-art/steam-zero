@@ -30,7 +30,7 @@
     "tests/qml/check_component_job_presentation.qml",
     "docs/status/workstreams/r05-component-operation-trace-2026-10-05.json"
   ],
-  "scopeDigest": "62265667023e484885f0bb7b32e7fd1de32aa52f7998fcb0800ae792117ea3a9",
+  "scopeDigest": "abc6595a869903695db915bdd8e16cf179f44ec99a1832ea2eff680bbb2241ff",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -43,6 +43,24 @@
     "Cancelamento e falha publicam estado terminal e preservam dados do usuario."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta local de continuidade, galeria e biblioteca. Rodadas focadas e gates leves passaram conforme evidência. Sem nova prova instalada ou física.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de adição/recarga da biblioteca validado em 7 casos focados, CLI e recarga em 3 casos adicionais, Ruff e Qt 6 qmllint. Evidência anterior preservada. Integral e aceite nativo pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_component_job_presentation.py",

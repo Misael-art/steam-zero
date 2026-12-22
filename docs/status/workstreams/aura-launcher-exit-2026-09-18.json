@@ -7,16 +7,15 @@
   "baseRef": "f98a1a12a46baa4c3cb806f95ae625522b05c286",
   "owner": "codex-aura-launcher-exit",
   "state": "active",
-  "exclusivePaths": [
-    "docs/status/items/aura-launcher-exit.json",
-    "docs/status/workstreams/aura-launcher-exit-2026-09-18.json"
-  ],
+  "exclusivePaths": [],
   "sharedPaths": [
     "docs/STATUS.md",
     "docs/ACTIVE-WORK.md",
     "docs/status/COVERAGE.md",
-    "docs/WORKLOG.md"
+    "docs/WORKLOG.md",
+    "docs/status/items/aura-launcher-exit.json",
+    "docs/status/workstreams/aura-launcher-exit-2026-09-18.json"
   ],
-  "nextAction": "Manter GAP-AURA-LAUNCHER-EXIT-PHYSICAL. Os caminhos de codigo/testes foram transferidos serialmente para WS-2026-10-JOURNEY-LAUNCHER-SESSION; repetir Escape com foco real somente em candidata instalada pelo fluxo governado.",
+  "nextAction": "Handoff serial do executor central em 20/12/2026 para continuidade na branch autorizada. Caminhos compartilhados com a Jornada R3 para alterações integradas e reconciliação de evidências, sem execução concorrente. Handoff serial do executor central em 20/12/2026 para continuidade na branch autorizada. Caminhos compartilhados com a Jornada R3 para alterações integradas e reconciliação de evidências, sem execução concorrente. Manter GAP-AURA-LAUNCHER-EXIT-PHYSICAL. Os caminhos de codigo/testes foram transferidos serialmente para WS-2026-10-JOURNEY-LAUNCHER-SESSION; repetir Escape com foco real somente em candidata instalada pelo fluxo governado.",
   "updatedAt": "2026-10-04"
 }

@@ -11,12 +11,10 @@
     "src/steamzero/adapters/scraping/screenscraper.py",
     "src/steamzero/adapters/state_store_game_metadata.py",
     "src/steamzero/core/migrations/m0023_game_metadata.py",
-    "src/steamzero/ui/qml/Emulation.qml",
     "tests/unit/scraping/test_screenscraper.py",
     "tests/unit/test_game_metadata_store.py",
     "tests/unit/test_game_metadata_job.py",
     "tests/qml/check_emulation.qml",
-    "src/steamzero/ui/qml/Main.qml",
     "tests/integration/test_state.py",
     "src/steamzero/core/migrations/__init__.py",
     "tests/qml/check_media_search_summary.qml",
@@ -31,14 +29,16 @@
     "tests/integration/test_game_metadata_migration_recovery.py"
   ],
   "sharedPaths": [
+    "src/steamzero/ui/qml/Main.qml",
     "src/steamzero/adapters/emulation.py",
     "src/steamzero/platform_manifests",
     "tests/unit/test_emulation_controller.py",
     "docs/STATUS.md",
     "docs/ACTIVE-WORK.md",
     "docs/status/COVERAGE.md",
-    "docs/WORKLOG.md"
+    "docs/WORKLOG.md",
+    "src/steamzero/ui/qml/Emulation.qml"
   ],
-  "nextAction": "Year-alias integrado PR267/mainad742ca3, CI40087147293 oito jobs verdes e cobertura equivalente85,3375%>=base85,3309%. Fonte nova ainda fora da release ativa59ecc2d8. R3 prontidao/preparo segue serialmente com integral ativa /tmp/steamzero-r3-readiness-full.log e fonte congelada. Sem senha/autenticacao ate nova direcao expressa; consolidar candidata somente apos gates e manter fila de aceite.",
+  "nextAction": "Handoff serial do executor central em 20/12/2026 para continuidade na branch autorizada. Caminhos compartilhados com a Jornada R3 para alterações integradas e reconciliação de evidências, sem execução concorrente. Cessão serial central em 20/12/2026 para a correção G59 da varredura da biblioteca. O executor de recuperação assume temporariamente o caminho indicado e o devolve no fechamento integrado. Year-alias integrado PR267/mainad742ca3, CI40087147293 oito jobs verdes e cobertura equivalente85,3375%>=base85,3309%. Fonte nova ainda fora da release ativa59ecc2d8. R3 prontidao/preparo segue serialmente com integral ativa /tmp/steamzero-r3-readiness-full.log e fonte congelada. Sem senha/autenticacao ate nova direcao expressa; consolidar candidata somente apos gates e manter fila de aceite.",
   "updatedAt": "2026-10-24"
 }
