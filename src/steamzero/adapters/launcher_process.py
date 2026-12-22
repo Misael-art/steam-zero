@@ -238,6 +238,39 @@ def query_product(
     return data if isinstance(data, dict) else None
 
 
+def restore_native_save_backup(
+    executable: str, game_id: str, save_key: str, backup_id: str
+) -> Mapping[str, object]:
+    """Request one confirmed native save restore and require a matching receipt."""
+    argv = [
+        executable,
+        "emulation",
+        "restore-native-save",
+        "--game-id",
+        game_id,
+        "--save-key",
+        save_key,
+        "--backup-id",
+        backup_id,
+        "--confirm",
+        "--json",
+    ]
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=120, check=False)  # noqa: S603
+        envelope = json.loads(result.stdout.strip().splitlines()[-1])
+        data = envelope.get("data") if isinstance(envelope, dict) else None
+        if (
+            result.returncode != 0
+            or not isinstance(data, dict)
+            or (data.get("gameId"), data.get("saveKey"), data.get("backupId"))
+            != (game_id, save_key, backup_id)
+        ):
+            raise ValueError("a restauração não foi confirmada")
+        return data
+    except (OSError, subprocess.SubprocessError, IndexError, ValueError) as exc:
+        raise ValueError("Confira os saves do jogo antes de repetir a restauração.") from exc
+
+
 def recover_checkpoint_backup(
     executable: str, game_id: str, checkpoint_id: str, revision: str
 ) -> Mapping[str, object]:

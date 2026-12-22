@@ -17,6 +17,18 @@ Item {
     property bool closed: false
     property var overlayActionRequests: []
     property var overlaySaveRequests: []
+    property var nativeRestores: []
+
+    function findNamed(root, name) {
+        if (!root) return null
+        if (root.objectName === name) return root
+        const children = root.children || []
+        for (let i = 0; i < children.length; ++i) {
+            const found = findNamed(children[i], name)
+            if (found) return found
+        }
+        return null
+    }
 
     function check(condition, message) {
         checks += 1
@@ -72,6 +84,7 @@ Item {
         }
         onCloseRequested: harness.closed = true
         onAnnotationRequested: (identity, changes) => harness.annotations.push({identity, changes})
+        onNativeRestoreRequested: (key, backup) => harness.nativeRestores.push({key, backup})
     }
 
     LauncherSessionOverlay {
@@ -181,6 +194,28 @@ Item {
             harness.check(gallery.selectedEntry.checkpointId === "0", "atualizar deve preservar o foco por identidade")
             gallery.closeGallery()
             gallery.theme = null
+
+            // The game's own save is listed apart from checkpoints, before launch only.
+            gallery.nativeSaves = {state: "ready", entries: [
+                {key: "k".repeat(64), kind: "sram", folder: "Mesen", available: true,
+                 timestamp: "2026-12-22T10:00:00Z", sizeBytes: 8192,
+                 backups: [{backupId: "b".repeat(64), timestamp: "2026-12-22T10:01:00Z",
+                            sourceTimestamp: "2026-12-22T09:00:00Z", sizeBytes: 8192,
+                            reason: "before-launch"}]}]}
+            gallery.openGallery("launchCheckpoint")
+            const section = harness.findNamed(gallery, "nativeSaveSection")
+            const restore = harness.findNamed(gallery, "nativeSaveRestore")
+            harness.check(section && section.visible, "save do jogo deve aparecer antes de lançar")
+            harness.check(restore && restore.visible && restore.enabled,
+                "backup do save do jogo deve ser restaurável")
+            restore.clicked()
+            harness.check(harness.nativeRestores.length === 0,
+                "restaurar exige confirmação antes do pedido")
+            gallery.closeGallery()
+            gallery.openGallery("loadState")
+            harness.check(!section.visible, "a galeria da partida não oferece restaurar o save do jogo")
+            gallery.closeGallery()
+            gallery.nativeSaves = null
 
             // D-20: sem galeria, o toque em Salvar estado ainda precisa chegar ao
             // adapter com um slot inteiro — nunca pelo despacho sem slot, que o

@@ -73,7 +73,17 @@ from steamzero.adapters.multidisc_materializer import (
     MaterializationRequest,
     MultiDiscMaterializer,
 )
-from steamzero.adapters.preservation import PreservationService, PreservationTarget
+from steamzero.adapters.native_saves import (
+    NativeSaveFile,
+    NativeSaveVault,
+    find_native_saves,
+    native_save_model,
+)
+from steamzero.adapters.preservation import (
+    PreservationService,
+    PreservationTarget,
+    retroarch_save_root,
+)
 from steamzero.adapters.ps5_compatibility import (
     build_ps5_source_identity,
     resolve_ps5_compatibility,
@@ -93,6 +103,7 @@ from steamzero.adapters.session_control import (
     SessionControlServer,
     control_path,
 )
+from steamzero.adapters.session_overlay import publish_written_thumbnails
 from steamzero.adapters.session_peripherals import (
     DEFAULT_COMMAND_PORT,
     RetroArchSessionPeripheral,
@@ -1786,13 +1797,80 @@ class EmulationController:
             preflight["rom"], paths.saves_dir() / "states", managed_slots=True
         )
         raw_gallery = peripheral.list_save_states()
-        gallery = resolve_save_state_gallery(
-            raw_gallery, save_available=False, load_available=True
+        gallery = publish_written_thumbnails(
+            peripheral,
+            resolve_save_state_gallery(raw_gallery, save_available=False, load_available=True),
         ).to_dict()
         gallery["backupRecoveryAvailable"] = type(raw_gallery.get("nextSlot")) is int
         return SaveJournal(paths.state_home() / "save-journal").decorate(
             game_id, gallery, core_identity=SaveJournal.core_identity(preflight.get("core_path"))
         )
+
+    def _native_save_files(
+        self, game_id: str, preflight: Mapping[str, Any]
+    ) -> tuple[NativeSaveVault, list[NativeSaveFile]]:
+        """Native saves on disk plus locations whose backups outlived the file."""
+        vault = NativeSaveVault(paths.state_home() / "native-saves")
+        flatpak_ref = preflight.get("flatpak_ref")
+        if not (
+            preflight.get("source_type") in _FLATPAK_RUNTIMES
+            and isinstance(flatpak_ref, str)
+            and input_devices.RETROARCH_REF in flatpak_ref
+        ):
+            return vault, []
+        root = retroarch_save_root()
+        if root is None:
+            return vault, []
+        found = {save.key: save for save in find_native_saves(root, Path(preflight["rom"]))}
+        for save in vault.recorded_locations(game_id, root):
+            found.setdefault(save.key, save)
+        return vault, list(found.values())
+
+    def native_saves(self, game_id: str, preflight: Mapping[str, Any]) -> Mapping[str, Any]:
+        try:
+            vault, saves = self._native_save_files(game_id, preflight)
+            return native_save_model(vault, game_id, saves)
+        except (OSError, SteamZeroError) as exc:
+            return {
+                "state": "error",
+                "entries": [],
+                "reason": f"Saves do jogo indisponíveis: {exc}",
+            }
+
+    def _backup_native_saves(self, game_id: str, preflight: Mapping[str, Any]) -> None:
+        """Copy the game's own saves before the emulator can overwrite them."""
+        try:
+            vault, saves = self._native_save_files(game_id, preflight)
+            for save in saves:
+                if save.path.is_file():
+                    vault.snapshot(game_id, save, reason="before-launch")
+        except (OSError, SteamZeroError):
+            _log.warning("backup dos saves nativos falhou para %s", game_id, exc_info=True)
+
+    def restore_native_save(
+        self, game_id: str, save_key: str, backup_id: str, *, confirmed: bool
+    ) -> dict[str, Any]:
+        """Restore one verified native save backup while the game is closed."""
+        if confirmed is not True or not all(
+            isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value)
+            for value in (save_key, backup_id)
+        ):
+            raise SteamZeroError("E-API-SCHEMA", detail="confirmação ou identidade inválida")
+        preflight = self._launch_preflight(game_id)
+        with self._store_factory() as store:
+            store.migrate()
+            if any(
+                row.get("game_id") == game_id for row in store.active_game_sessions(SESSION_OWNER)
+            ):
+                raise SteamZeroError(
+                    "E-CONTENT-BUSY", detail="encerre a sessão antes de restaurar o save"
+                )
+        vault, saves = self._native_save_files(game_id, preflight)
+        save = next((item for item in saves if item.key == save_key), None)
+        if save is None:
+            raise SteamZeroError("E-TX-STALE-PLAN", detail="o save mudou; atualize a galeria")
+        vault.restore(game_id, save, backup_id)
+        return {"gameId": game_id, "saveKey": save_key, "backupId": backup_id}
 
     def checkpoint_gallery(self, game_id: str) -> dict[str, Any]:
         """Read the selected game's checkpoints without starting an emulator."""
@@ -1804,6 +1882,7 @@ class EmulationController:
         return {
             "gameId": game_id,
             "saveStates": self._checkpoint_gallery_for(game_id, preflight),
+            "nativeSaves": self.native_saves(game_id, preflight),
             "startupRestoreAvailable": startup_restore,
             "startupRestoreReason": None
             if startup_restore
@@ -2300,6 +2379,7 @@ class EmulationController:
                         "E-THEME-INCOMPATIBLE", detail="o bezel selecionado não pôde ser aplicado"
                     ) from exc
                 retroarch_artifacts_created = True
+                self._backup_native_saves(game_id, preflight)
             argv = self._build_exec_argv(
                 profile,
                 source_type=source_type,

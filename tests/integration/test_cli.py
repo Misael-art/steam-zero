@@ -1183,3 +1183,29 @@ def test_checkpoint_cli_routes_require_confirmation_and_preserve_identity(
         ("recover", "game", identity, revision, True),
         ("launch", "game", {"checkpoint_id": identity}),
     ]
+
+
+def test_native_save_restore_cli_requires_confirmation(monkeypatch: pytest.MonkeyPatch) -> None:
+    from steamzero.adapters import emulation
+
+    calls = []
+
+    class Controller:
+        def restore_native_save(self, game: str, key: str, backup: str, *, confirmed: bool):
+            calls.append((game, key, backup, confirmed))
+            return {"gameId": game, "saveKey": key, "backupId": backup}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(emulation, "EmulationController", Controller)
+    args = ["--game-id", "game", "--save-key", "a" * 64, "--backup-id", "b" * 64]
+    with pytest.raises(SteamZeroError):
+        cli._cmd_emulation_restore_native_save(args, "test")
+    envelope, code = cli._cmd_emulation_restore_native_save([*args, "--confirm"], "test")
+    assert code == cli.EXIT_OK
+    assert envelope["data"]["backupId"] == "b" * 64
+    assert calls == [("game", "a" * 64, "b" * 64, True)]
+    assert cli.HANDLERS[("emulation", "restore-native-save")] is (
+        cli._cmd_emulation_restore_native_save
+    )

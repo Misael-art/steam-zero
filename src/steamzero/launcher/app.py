@@ -40,7 +40,11 @@ from steamzero.adapters.launcher_catalog import (
     catalog_summary,
 )
 from steamzero.adapters.launcher_media import launcher_media_metadata
-from steamzero.adapters.launcher_process import query_product, recover_checkpoint_backup
+from steamzero.adapters.launcher_process import (
+    query_product,
+    recover_checkpoint_backup,
+    restore_native_save_backup,
+)
 from steamzero.adapters.launcher_receipt import (
     LaunchAttempt,
     ReceiptSpawner,
@@ -487,6 +491,9 @@ class LaunchRouter:
         self, game_id: str, checkpoint_id: str, revision: str
     ) -> Mapping[str, Any]:
         return recover_checkpoint_backup(self._executable(), game_id, checkpoint_id, revision)
+
+    def restore_native_save(self, game_id: str, save_key: str, backup_id: str) -> Mapping[str, Any]:
+        return restore_native_save_backup(self._executable(), game_id, save_key, backup_id)
 
     def prepare(self, game_id: str) -> Mapping[str, Any]:
         """Prepara o jogo (extrai archive) pelo produto; sem iniciar nada."""
@@ -1060,6 +1067,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         on_launch_checkpoint=None if args.isolated_library else launch_game_with_checkpoint,
         checkpoints=None if args.isolated_library else router.checkpoints,
         recover_checkpoint=None if args.isolated_library else router.recover_checkpoint,
+        restore_native_save=None if args.isolated_library else router.restore_native_save,
         checkpoint_game_ids=tuple(game.id for game in catalog if game.kind == "emulation"),
         readiness=None if args.isolated_library else router.readiness,
         prepare=None if args.isolated_library else router.prepare,

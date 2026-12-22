@@ -248,6 +248,7 @@ class _Handler(BaseHTTPRequestHandler):
             "/library/refresh",
             "/session/checkpoint",
             "/checkpoints/recover",
+            "/checkpoints/native/restore",
             "/session/transmission",
             "/session/hd-pack",
             "/session/menu",
@@ -278,6 +279,10 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/checkpoints/recover":
             status, result = self._bridge.recover_checkpoint(payload)
+            self._send(status, result)
+            return
+        if self.path == "/checkpoints/native/restore":
+            status, result = self._bridge.restore_native_save(payload)
             self._send(status, result)
             return
         if self.path == "/session/menu":
@@ -566,6 +571,7 @@ class LauncherBridge:
         on_launch_checkpoint: Callable[[str, str, str], LaunchAttempt | None] | None = None,
         checkpoints: Callable[[str], Mapping[str, Any]] | None = None,
         recover_checkpoint: Callable[[str, str, str], Mapping[str, Any]] | None = None,
+        restore_native_save: Callable[[str, str, str], Mapping[str, Any]] | None = None,
         checkpoint_game_ids: Sequence[str] = (),
         titles: Mapping[str, str] | None = None,
         covers: Mapping[str, str] | None = None,
@@ -660,6 +666,7 @@ class LauncherBridge:
         self._on_launch_checkpoint = on_launch_checkpoint
         self._checkpoints = checkpoints
         self._recover_checkpoint = recover_checkpoint
+        self._restore_native_save = restore_native_save
         self._backup_lock = threading.Lock()
         self._backup_results: dict[str, tuple[tuple[str, str, str], int, dict[str, Any]]] = {}
         self._checkpoint_game_ids = frozenset(checkpoint_game_ids)
@@ -1588,6 +1595,43 @@ class LauncherBridge:
                 status = 200
             except (OSError, ValueError, RuntimeError, SteamZeroError):
                 status, result = 409, {"error": "Confira a galeria antes de repetir a recuperação."}
+            self._backup_results[request_id] = (identity, status, result)
+            if len(self._backup_results) > 128:
+                self._backup_results.pop(next(iter(self._backup_results)))
+            return status, result
+
+    def restore_native_save(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Restore one native save backup once per request identity."""
+        game, key, backup, request = (
+            payload.get(name) for name in ("gameId", "saveKey", "backupId", "requestId")
+        )
+        if (
+            set(payload) != {"gameId", "saveKey", "backupId", "requestId", "confirmed"}
+            or payload.get("confirmed") is not True
+            or not isinstance(game, str)
+            or game not in self._game_ids
+            or game not in self._checkpoint_game_ids
+            or not _valid_checkpoint_id(key)
+            or not _valid_checkpoint_id(backup)
+            or not _valid_client_request_id(request)
+            or self._restore_native_save is None
+        ):
+            return 400, {"error": "pedido de restauração inválido"}
+        identity = (game, cast(str, key), cast(str, backup))
+        request_id = "native:" + cast(str, request)
+        with self._backup_lock:
+            previous = self._backup_results.get(request_id)
+            if previous is not None:
+                return (
+                    (previous[1], previous[2])
+                    if previous[0] == identity
+                    else (409, {"error": "pedido alterado"})
+                )
+            try:
+                result = dict(self._restore_native_save(*identity))
+                status = 200
+            except (OSError, ValueError, RuntimeError, SteamZeroError):
+                status, result = 409, {"error": "Confira os saves do jogo antes de repetir."}
             self._backup_results[request_id] = (identity, status, result)
             if len(self._backup_results) > 128:
                 self._backup_results.pop(next(iter(self._backup_results)))

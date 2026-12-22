@@ -66,3 +66,26 @@ def test_checkpoint_recovery_requires_matching_receipt(monkeypatch) -> None:
     with pytest.raises(ValueError, match="Confira a galeria"):
         launcher_process.recover_checkpoint_backup("steamzero", "other", "a" * 64, "b" * 64)
     assert len(calls) == 2
+
+
+def test_native_save_restore_requires_matching_receipt(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    import pytest
+
+    calls = []
+    receipt = (
+        '{"data":{"gameId":"game","saveKey":"' + "a" * 64 + '","backupId":"' + "b" * 64 + '"}}'
+    )
+
+    def run(argv, **_options):
+        calls.append(argv)
+        return SimpleNamespace(returncode=0, stdout=receipt)
+
+    monkeypatch.setattr(launcher_process.subprocess, "run", run)
+    result = launcher_process.restore_native_save_backup("steamzero", "game", "a" * 64, "b" * 64)
+    assert result["backupId"] == "b" * 64
+    assert calls[0][1:3] == ["emulation", "restore-native-save"]
+    assert calls[0][-2:] == ["--confirm", "--json"]
+    with pytest.raises(ValueError, match="Confira os saves"):
+        launcher_process.restore_native_save_backup("steamzero", "game", "a" * 64, "c" * 64)

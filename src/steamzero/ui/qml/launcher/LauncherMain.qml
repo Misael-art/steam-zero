@@ -192,6 +192,7 @@ Window {
         checkpointBrowser.message = qsTr("Consultando checkpoints…")
         checkpointBrowser.busy = true
         checkpointBrowser.setModel(null)
+        checkpointBrowser.nativeSaves = null
         checkpointBrowser.openGallery("launchCheckpoint")
         root._request("GET", "/checkpoints?gameId=" + encodeURIComponent(gameId), null, function(status, text) {
             if (generation !== root.checkpointBrowserGeneration || !checkpointBrowser.visible) return
@@ -207,6 +208,7 @@ Window {
                     "reason": String(result.startupRestoreReason || qsTr("A restauração ao abrir o jogo não está disponível."))
                 })
                 checkpointBrowser.setModel(states)
+                checkpointBrowser.nativeSaves = result.nativeSaves || null
                 checkpointBrowser.message = states.loadAvailable
                     ? qsTr("A restauração será solicitada após abrir o jogo. Confira o progresso no jogo.")
                     : String(states.reason || qsTr("Nenhum checkpoint disponível."))
@@ -1106,6 +1108,7 @@ Window {
     function requestDeadline(path, body) {
         if (path.startsWith("/checkpoints?")) return 25000
         // O checkpoint pode atravessar 31 slots com até cinco segundos por passo.
+        if (path === "/checkpoints/native/restore") return 130000
         if (body && (path === "/checkpoints/recover" || (path === "/session/action"
                 && ["saveState", "newCheckpoint", "resumeCheckpoint", "loadState", "saveAndExit"]
                     .includes(body.actionId))
@@ -1821,6 +1824,24 @@ Window {
                     } catch (error) {}
                 }
                 checkpointBrowser.message = qsTr("A recuperação não foi confirmada. Feche e abra a galeria para conferir antes de repetir.")
+            })
+        }
+        onNativeRestoreRequested: function(saveKey, backupId) {
+            if (checkpointBrowser.busy || !root.checkpointBrowserGameId) return
+            const gameId = root.checkpointBrowserGameId
+            const generation = root.checkpointBrowserGeneration
+            const requestId = "native-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12)
+            checkpointBrowser.busy = true
+            checkpointBrowser.message = qsTr("Restaurando o save do jogo…")
+            root._request("POST", "/checkpoints/native/restore", {gameId: gameId, saveKey: saveKey,
+                backupId: backupId, requestId: requestId, confirmed: true}, function(status, text) {
+                if (generation !== root.checkpointBrowserGeneration || !checkpointBrowser.visible) return
+                checkpointBrowser.busy = false
+                if (status === 200) {
+                    root.openCheckpointBrowser(gameId, false, qsTr("Save do jogo restaurado. O save anterior foi guardado."))
+                    return
+                }
+                checkpointBrowser.message = qsTr("A restauração não foi confirmada. Feche e abra a galeria para conferir antes de repetir.")
             })
         }
     }

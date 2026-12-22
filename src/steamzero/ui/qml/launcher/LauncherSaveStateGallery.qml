@@ -8,6 +8,9 @@ Item {
     id: gallery
 
     property var model: null
+    // The game's own saves (SRAM/RTC), separate from checkpoints.
+    property var nativeSaves: null
+    readonly property var nativeEntries: Array.from(nativeSaves?.entries || [])
     property var theme: null
     property var accessibility: ({})
     property string gameTitle: ""
@@ -53,6 +56,7 @@ Item {
     signal slotRequested(string actionId, int slot, string checkpointId)
     signal annotationRequested(string identity, var changes)
     signal backupRecoveryRequested(string identity, string revision)
+    signal nativeRestoreRequested(string saveKey, string backupId)
     signal closeRequested()
 
     function setModel(value) {
@@ -388,6 +392,65 @@ Item {
                 onClicked: gallery.movePage(1)
             }
         }
+        ColumnLayout {
+            objectName: "nativeSaveSection"
+            Layout.fillWidth: true
+            visible: gallery.launchMode && gallery.nativeEntries.length > 0
+            spacing: 6
+            Label {
+                text: qsTr("Save do jogo")
+                color: gallery.accentColor
+                font.bold: true
+            }
+            Repeater {
+                model: gallery.nativeEntries
+                delegate: RowLayout {
+                    id: nativeRow
+                    required property var modelData
+                    readonly property var backups: Array.from(modelData.backups || [])
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Label {
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        color: nativeRow.modelData.available ? gallery.textColor : gallery.mutedColor
+                        text: (nativeRow.modelData.kind === "rtc" ? qsTr("Relógio do cartucho") : qsTr("Progresso salvo pelo jogo"))
+                            + (nativeRow.modelData.folder ? " · " + nativeRow.modelData.folder : "")
+                            + " · " + (nativeRow.modelData.available
+                                ? qsTr("atualizado %1").arg(gallery.formatTimestamp(nativeRow.modelData.timestamp))
+                                : qsTr("ausente; há cópia de segurança"))
+                    }
+                    ComboBox {
+                        id: nativeBackup
+                        objectName: "nativeSaveBackup"
+                        visible: nativeRow.backups.length > 0
+                        Layout.preferredWidth: Math.min(260, gallery.width / 3)
+                        model: nativeRow.backups.map(function(row) {
+                            return qsTr("Cópia de %1").arg(gallery.formatTimestamp(row.sourceTimestamp || row.timestamp))
+                        })
+                    }
+                    Button {
+                        objectName: "nativeSaveRestore"
+                        visible: nativeRow.backups.length > 0
+                        text: qsTr("Restaurar")
+                        enabled: !gallery.busy && nativeBackup.currentIndex >= 0
+                        onClicked: {
+                            nativeDialog.saveKey = nativeRow.modelData.key
+                            nativeDialog.backupId = nativeRow.backups[nativeBackup.currentIndex].backupId
+                            nativeDialog.open()
+                        }
+                    }
+                }
+            }
+            Label {
+                visible: gallery.nativeSaves?.state === "error"
+                text: String(gallery.nativeSaves?.reason || "")
+                color: gallery.mutedColor
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+        }
         RowLayout {
             Layout.fillWidth: true
             Button {
@@ -447,6 +510,24 @@ Item {
             wrapMode: Text.WordWrap
         }
         onAccepted: gallery.backupRecoveryRequested(identity, revision)
+        onClosed: gallery.forceActiveFocus()
+    }
+
+    Dialog {
+        id: nativeDialog
+        parent: gallery
+        anchors.centerIn: parent
+        modal: true
+        width: Math.min(gallery.width - 36, 460)
+        title: qsTr("Restaurar save do jogo")
+        standardButtons: Dialog.Yes | Dialog.Cancel
+        property string saveKey: ""
+        property string backupId: ""
+        Label {
+            text: qsTr("Substituir o save atual por esta cópia? O save atual é guardado antes e pode ser restaurado depois.")
+            wrapMode: Text.WordWrap
+        }
+        onAccepted: gallery.nativeRestoreRequested(saveKey, backupId)
         onClosed: gallery.forceActiveFocus()
     }
 

@@ -1790,3 +1790,43 @@ def test_checkpoint_backup_requires_confirmation_and_deduplicates(tmp_path: Path
     assert bridge.recover_checkpoint(payload)[0] == 200
     assert bridge.recover_checkpoint({**payload, "backupRevision": "c" * 64})[0] == 409
     assert calls == [("game", "a" * 64, "b" * 64)]
+
+
+def test_native_save_restore_requires_confirmation_and_deduplicates(tmp_path: Path) -> None:
+    calls = []
+
+    def restore(game: str, key: str, backup: str):
+        calls.append((game, key, backup))
+        return {"gameId": game, "saveKey": key, "backupId": backup}
+
+    bridge = LauncherBridge(
+        sections=build_sections([{"id": "game", "title": "Game", "section": "library"}]),
+        context_path=tmp_path / "return.json",
+        on_launch=lambda _game, _focus: None,
+        restore_native_save=restore,
+        checkpoint_game_ids=("game",),
+    )
+    payload = {
+        "gameId": "game",
+        "saveKey": "a" * 64,
+        "backupId": "b" * 64,
+        "requestId": "native-1",
+        "confirmed": True,
+    }
+    assert bridge.restore_native_save({**payload, "confirmed": False})[0] == 400
+    assert bridge.restore_native_save({**payload, "saveKey": "../x"})[0] == 400
+    assert bridge.restore_native_save({**payload, "extra": 1})[0] == 400
+    status, result = bridge.restore_native_save(payload)
+    assert (status, result["backupId"]) == (200, "b" * 64)
+    # A lost reply can be retried without restoring twice.
+    assert bridge.restore_native_save(payload)[0] == 200
+    assert bridge.restore_native_save({**payload, "backupId": "c" * 64})[0] == 409
+    assert calls == [("game", "a" * 64, "b" * 64)]
+    with bridge.serving() as base:
+        request = urllib.request.Request(  # noqa: S310
+            f"{base}/checkpoints/native/restore",
+            data=json.dumps({**payload, "requestId": "native-2"}).encode(),
+            headers={"X-SteamZero-Token": bridge.token, "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310
+            assert json.loads(response.read())["saveKey"] == "a" * 64

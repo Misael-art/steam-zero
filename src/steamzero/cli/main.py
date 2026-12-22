@@ -98,6 +98,7 @@ Domínios (Fase 1):
   emulation launch       abre um jogo escaneado (--game-id ID)
   emulation checkpoints  consulta checkpoints antes de abrir o jogo (--game-id ID)
   emulation recover-checkpoint  recupera backup em slot livre com confirmação
+  emulation restore-native-save restaura backup do save do jogo com confirmação
   cloud list             lista serviços declarados e estado local
   cloud launch           abre URL allowlisted (--platform ID)
   cloud plan             revisa publicação dos atalhos Steam
@@ -1495,6 +1496,26 @@ def _cmd_emulation_recover_checkpoint(
     ), EXIT_OK
 
 
+def _cmd_emulation_restore_native_save(
+    args: list[str], correlation_id: str
+) -> tuple[dict[str, Any], int]:
+    from steamzero.adapters.emulation import EmulationController
+
+    game_id = _flag_value(args, "--game-id")
+    save_key = _flag_value(args, "--save-key")
+    backup_id = _flag_value(args, "--backup-id")
+    if not game_id or not save_key or not backup_id or args.count("--confirm") != 1:
+        raise SteamZeroError("E-API-SCHEMA", detail="informe o save, o backup e --confirm")
+    controller = EmulationController()
+    try:
+        data = controller.restore_native_save(game_id, save_key, backup_id, confirmed=True)
+    finally:
+        controller.close()
+    return build_envelope(
+        "emulation", "restore-native-save", status="ok", data=data, correlation_id=correlation_id
+    ), EXIT_OK
+
+
 def _cmd_emulation_prepare(args: list[str], correlation_id: str) -> tuple[dict[str, Any], int]:
     """Prepara o jogo (extrai archive) sem iniciá-lo."""
     from steamzero.adapters.emulation import EmulationController
@@ -2261,6 +2282,7 @@ HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("emulation", "readiness"): _cmd_emulation_readiness,
     ("emulation", "checkpoints"): _cmd_emulation_checkpoints,
     ("emulation", "recover-checkpoint"): _cmd_emulation_recover_checkpoint,
+    ("emulation", "restore-native-save"): _cmd_emulation_restore_native_save,
     ("emulation", "prepare"): _cmd_emulation_prepare,
     ("cloud", "list"): _cmd_cloud_list,
     ("cloud", "launch"): _cmd_cloud_launch,

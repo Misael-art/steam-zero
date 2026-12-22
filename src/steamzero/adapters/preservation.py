@@ -735,3 +735,8 @@ def _backup_metadata(version: str | None) -> dict[str, object] | None:
         "fingerprint": parts[2][1:] if parts[2].startswith("f") else "",
         "treeDigest": parts[3][1:] if parts[3].startswith("d") else "",
     }
+
+
+def retroarch_save_root(home: Path | None = None) -> Path | None:
+    """RetroArch Flatpak save directory read from its own configuration."""
+    return _flatpak_retroarch_save_root(home or Path.home())

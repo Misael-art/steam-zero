@@ -3,6 +3,7 @@
 
 import os
 import re
+import signal
 import socket
 import subprocess
 import time
@@ -13,9 +14,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from steamzero.adapters.native_saves import NativeSaveVault, find_native_saves
 from steamzero.adapters.session_control import SessionControlOwner
+from steamzero.adapters.session_overlay import publish_written_thumbnails
 from steamzero.adapters.session_peripherals import RetroArchSessionPeripheral
 from steamzero.core.session_state import SESSION_OWNER
+from steamzero.domain.save_states import resolve_save_state_gallery
 
 
 @pytest.mark.skipif(os.getenv("SZ_RA_PROBE") != "1", reason="Requires isolated RetroArch runtime")
@@ -30,6 +34,7 @@ def test_retroarch_restores_frames_from_the_requested_slot(tmp_path: Path) -> No
         'systemname = "Probe"\nsystemid = "probe"\n'
     )
     content = tmp_path / "counter.bin"
+    (tmp_path / "saves").mkdir()
     content.write_bytes(b"counter")
     config = dict(
         video_driver="null",
@@ -43,8 +48,13 @@ def test_retroarch_restores_frames_from_the_requested_slot(tmp_path: Path) -> No
         savestate_directory="/probe",
         libretro_info_path="/probe",
         libretro_directory="/probe",
+        savefile_directory="/probe/saves",
+        savefiles_in_content_dir="false",
+        sort_savefiles_enable="false",
+        sort_savefiles_by_content_enable="false",
+        autosave_interval="0",
         sort_savestates_enable="false",
-        savestate_thumbnail_enable="false",
+        savestate_thumbnail_enable="true",
         network_cmd_enable="true",
         network_cmd_port="55355",
         state_slot="0",
@@ -111,7 +121,7 @@ def test_retroarch_restores_frames_from_the_requested_slot(tmp_path: Path) -> No
         )
         with (
             output.open("w") as stream,
-            subprocess.Popen(command, stdout=stream, stderr=stream) as proc,
+            subprocess.Popen(command, stdout=stream, stderr=stream, start_new_session=True) as proc,
         ):
 
             def wait_for(pattern: str) -> int:
@@ -137,8 +147,10 @@ def test_retroarch_restores_frames_from_the_requested_slot(tmp_path: Path) -> No
                 )
                 raise
             finally:
+                # The session exit signals the whole owned process group, as
+                # SessionControlOwner does; RetroArch then writes its save memory.
                 if proc.poll() is None:
-                    proc.terminate()
+                    os.killpg(proc.pid, signal.SIGTERM)
                     proc.wait(timeout=5)
 
     with frontend() as (adapter, wait_for):
@@ -148,6 +160,13 @@ def test_retroarch_restores_frames_from_the_requested_slot(tmp_path: Path) -> No
         adapter.save_state(0)
         saved = wait_for(r"probe save (\d+)")
         state = adapter.state_path(0).read_bytes()
+        # RetroArch writes the checkpoint thumbnail beside the state.
+        thumbnail = Path(str(adapter.state_path(0)) + ".png")
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not thumbnail.is_file():
+            time.sleep(0.05)
+        assert thumbnail.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+        print(f"thumbnail={thumbnail.stat().st_size}")
         adapter.save_state(1)
         second = wait_for(r"probe save (\d+)")
         assert second > saved
@@ -160,12 +179,27 @@ def test_retroarch_restores_frames_from_the_requested_slot(tmp_path: Path) -> No
         assert before > saved == loaded and resumed == saved + 1
         assert adapter.state_path(0).read_bytes() == state
 
+    # RetroArch writes the game's own save memory when the frontend exits.
+    native = find_native_saves(tmp_path / "saves", content)
+    assert [(save.kind, save.path.name) for save in native] == [("sram", "counter.srm")]
+    first_sram = int.from_bytes(native[0].path.read_bytes()[:8], "little")
+    assert first_sram > 0
+    vault = NativeSaveVault(tmp_path / "vault")
+    first_backup = vault.snapshot("probe-game", native[0], reason="before-launch")
+
     # A new process starts at frame one and has no in-memory slot cursor from the first.
     with frontend() as (reopened, wait_for):
+        # The emulator loaded the SRAM the previous session wrote.
+        assert wait_for(r"probe sram (\d+)") == first_sram
         reopened.wait_for_content()
         assert wait_for(r"probe run (1)\n") == 1
         gallery = reopened.list_save_states()
         assert [entry["slot"] for entry in gallery["entries"]] == [0, 1]
+        published = publish_written_thumbnails(
+            reopened, resolve_save_state_gallery(gallery, save_available=True, load_available=True)
+        ).to_dict()
+        urls = [entry["thumbnailUrl"] for entry in published["entries"]]
+        assert urls == [Path(str(reopened.state_path(slot)) + ".png").as_uri() for slot in (0, 1)]
         # Exercise the guarded startup path against the instrumented core.
         # Process ownership is covered separately by the session-control tests.
         store = MagicMock()
@@ -196,3 +230,14 @@ def test_retroarch_restores_frames_from_the_requested_slot(tmp_path: Path) -> No
         assert restored == second and next_frame == second + 1
         assert reopened.state_path(0).read_bytes() == state
         assert reopened.state_path(1).read_bytes() == second_state
+
+    # The second session overwrote the save; restoring brings back the first one.
+    later_sram = int.from_bytes(native[0].path.read_bytes()[:8], "little")
+    assert later_sram != first_sram
+    vault.restore("probe-game", native[0], first_backup)
+    with frontend() as (_restored, wait_for):
+        loaded = wait_for(r"probe sram (\d+)")
+    print(f"{first_sram=} {later_sram=} {loaded=}")
+    assert loaded == first_sram
+    reasons = {row["reason"] for row in vault.backups("probe-game", native[0].key)}
+    assert reasons == {"before-launch", "before-restore"}
