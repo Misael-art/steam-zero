@@ -132,7 +132,10 @@ Item {
                 keyClick(Qt.Key_Down)
                 compare(shell.homeFocus,"empty:action")
                 const generation=scene.modelGeneration
+                // The empty action opens the Central picker; returning rereads the catalog.
                 keyClick(Qt.Key_Return)
+                tryCompare(scene,"libraryRefreshOnReturn",true)
+                scene.refreshLibrary()
                 tryCompare(scene,"modelGeneration",generation+1)
                 if (config.reloadError) {
                     tryCompare(scene,"loadState","error")

@@ -75,7 +75,8 @@ bridge=launcher_ui.LauncherBridge(
     context_path=context,
     on_launch=router.launch,return_context=consume_context(context),recover_session=recover,
     readiness=lambda _: {'playable':True,'canPrepare':False},
-    session_observer=observe_latest,session_by_id=observe_exact)
+    session_observer=observe_latest,session_by_id=observe_exact,
+    open_library=lambda:None,library_window_open=lambda:False,refresh_library=lambda:None)
 original_get=launcher_ui._Handler.do_GET
 original_send=launcher_ui._Handler._send
 def get(handler):
