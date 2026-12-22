@@ -225,6 +225,7 @@ def test_dashboard_delegates_all_registered_controller_actions(tmp_path: Path) -
     emulation.apply_action.return_value = marker
     emulation.rollback_action.return_value = marker
     emulation.scan_library.return_value = marker
+    emulation.queue_library_scan.return_value = marker
     emulation.get_job_status.return_value = marker
     emulation.list_jobs.return_value = [marker]
     emulation.cancel_job.return_value = marker
@@ -245,6 +246,9 @@ def test_dashboard_delegates_all_registered_controller_actions(tmp_path: Path) -
     assert dashboard.apply_emulation_action("p", "t") == marker
     assert dashboard.rollback_emulation_action("o") == marker
     assert dashboard.scan_emulation_library() == marker
+    # The Central starts scans in the background instead of blocking the HTTP request.
+    emulation.queue_library_scan.assert_called_once_with()
+    emulation.scan_library.assert_not_called()
     assert dashboard.get_emulation_job_status("j") == marker
     assert dashboard.list_emulation_jobs() == [marker]
     assert dashboard.cancel_emulation_job("j") == marker

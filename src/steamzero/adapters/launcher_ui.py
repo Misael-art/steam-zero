@@ -167,11 +167,11 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/checkpoints" or self.path.startswith("/checkpoints?"):
             try:
-                result = self._bridge.checkpoints(self._query_param("gameId") or "")
+                checkpoints = self._bridge.checkpoints(self._query_param("gameId") or "")
             except (KeyError, ValueError, OSError, RuntimeError, SteamZeroError):
                 self._send(409, {"error": "checkpoints indisponíveis"})
                 return
-            self._send(200, result)
+            self._send(200, dict(checkpoints))
             return
         if self.path == "/journey/launch-stages":
             self._send(200, self._bridge.journey_launch_stages())

@@ -114,8 +114,11 @@ def _verify_existing(
                 source = expected[entry.filename]
                 if entry.file_size != source.stat().st_size:
                     raise ValueError("tamanho divergente")
+                hasher = hashlib.sha256()
                 with archive.open(entry) as stream:
-                    digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                        hasher.update(chunk)
+                digest = hasher.hexdigest()
                 if digest != fs.hash_file(source, algo="sha256"):
                     raise ValueError("conteúdo divergente")
         if fs.hash_file(plan.destination, algo="sha256") != original_hash:
