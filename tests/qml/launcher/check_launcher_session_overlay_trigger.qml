@@ -297,6 +297,8 @@ Item {
             const player = findChild(list.contentItem, "launcherAssignPlayer-pad")
             verify(player !== null)
             tryCompare(player, "text", "Jogador 1")
+            // A periodic inventory read disables the row while it is in flight.
+            tryVerify(() => player.enabled && !board.updating)
             mouseClick(player)
             tryCompare(board, "selectedDeviceId", "pad")
             const request = createTemporaryObject(controllerRequestSpy, harness, {target: board})
