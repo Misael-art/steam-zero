@@ -158,6 +158,8 @@ from steamzero.domain.library import (
     AuxiliaryContent,
     PlatformDirectoryInventory,
     PlatformRomScanner,
+    RomCandidate,
+    detect_format,
     system_for_path,
 )
 from steamzero.domain.library_management import LibraryRootManager
@@ -3307,94 +3309,9 @@ class EmulationController:
                 if str(pm.path) in switch_claimed_paths:
                     continue
                 counts["base"] += 1
-                try:
-                    stat = pm.path.stat()
-                except OSError as exc:
-                    errors.append(f"{pm.path}: {exc}")
-                    counts["errors"] += 1
-                    continue
-                fingerprint = hashlib.sha256(
-                    f"{pm.path}\0{stat.st_size}\0{stat.st_mtime_ns}".encode()
-                ).hexdigest()
-                vita_metadata = (
-                    read_vita_metadata(pm.path) if pm.platform == "playstation-vita" else None
-                )
-                game_identity, identity_diag = (
-                    (vita_metadata.identity, vita_metadata.diagnosis)
-                    if vita_metadata is not None
-                    else read_game_identity(pm.path, platform=pm.platform)
-                )
-                ps5_source_identity: dict[str, Any] = {}
-                if pm.platform == "playstation-5":
-                    try:
-                        ps5_source_identity = build_ps5_source_identity(
-                            pm.path,
-                            root,
-                            title_id=game_identity.value if game_identity is not None else None,
-                        )
-                    except (OSError, ValueError):
-                        # A disappearing or malformed source remains visible by
-                        # its legacy fallback until the next scan; no absolute
-                        # path is published as the PS5 identity.
-                        ps5_source_identity = {}
-                stable_id = str(
-                    ps5_source_identity.get("stableId")
-                    or hashlib.sha256(str(pm.path).encode()).hexdigest()[:24]
-                )
-                discovered[str(pm.path)] = {
-                    "id": stable_id,
-                    "titleId": game_identity.value if game_identity is not None else None,
-                    "identityScheme": (
-                        game_identity.scheme.value if game_identity is not None else None
-                    ),
-                    "identityDiagnosis": identity_diag,
-                    "name": (
-                        vita_metadata.title
-                        if vita_metadata and vita_metadata.title
-                        else pm.path.stem
-                    ),
-                    "state": "ready" if game_identity is not None else "unverified",
-                    "statusLabel": (
-                        f"{pm.format.upper()} · Platform: {pm.platform}"
-                        if pm.platform
-                        else pm.format.upper()
-                    ),
-                    "emulatorId": None,
-                    "path": str(pm.path),
-                    "fingerprint": fingerprint,
-                    "size": stat.st_size,
-                    "format": pm.format,
-                    "identityVerified": game_identity is not None,
-                    "contentKind": "base",
-                    "metadataSource": None,
-                    "version": None,
-                    "updateCount": 0,
-                    "updateVersion": None,
-                    "dlcCount": 0,
-                    "bannerAsset": None,
-                    "coverUrl": None,
-                    "mediaSource": None,
-                    "platform": pm.platform,
-                    **({"sourceIdentity": ps5_source_identity} if ps5_source_identity else {}),
-                    # O sistema fica AO LADO da plataforma, nunca no lugar dela:
-                    # `platformId` continua resolvendo emulador e launch, que é
-                    # o caminho recém-estabilizado. `systemId` existe para
-                    # agrupar e apresentar — sem ele, 296 jogos aparecem como
-                    # "nintendo-handheld" enquanto o disco já separa gb, gbc e
-                    # gba. Nulo quando o diretório não declara, porque adivinhar
-                    # sistema por extensão erraria: 43 das 213 extensões
-                    # pertencem a mais de uma plataforma.
-                    "systemId": (
-                        system_for_path(
-                            pm.path,
-                            root,
-                            registry.get(pm.platform).systems if pm.platform else (),
-                        )
-                        if pm.platform
-                        else None
-                    ),
-                    "evidence": pm.evidence,
-                }
+                record = self._library_game_record(pm, root, registry, errors, counts)
+                if record is not None:
+                    discovered[str(pm.path)] = record
             for set_id, projection in managed_by_set.items():
                 try:
                     stat = projection.descriptor_path.stat()
@@ -3634,6 +3551,10 @@ class EmulationController:
         unavailable_games = self._unavailable_library_games(unavailable_roots)
         for game in unavailable_games:
             discovered.setdefault(str(game["path"]), game)
+        scanned_files = self._file_config()
+        file_games, unavailable_files = self._registered_file_games(discovered, registry, errors)
+        for game in file_games:
+            discovered.setdefault(str(game["path"]), game)
         game_rows = sorted(discovered.values(), key=lambda game: str(game["name"]).casefold())
         # O resultado da varredura publica o denominador, não só o numerador.
         # Sem isto, uma raiz cujo conteúdo nenhum scanner reivindicou devolvia
@@ -3684,6 +3605,8 @@ class EmulationController:
             "roots": len(roots),
             "unavailableRoots": len(unavailable_roots),
             "unavailableGames": len(unavailable_games),
+            "addedFiles": len(scanned_files),
+            "unavailableFiles": unavailable_files,
             "materializationCandidates": [
                 {
                     **candidate,
@@ -3708,7 +3631,7 @@ class EmulationController:
         }
         if ctx is not None:
             ctx.safepoint()
-        if roots != self.library_roots():
+        if roots != self.library_roots() or scanned_files != self._file_config():
             raise SteamZeroError("E-TX-STALE-PLAN", detail="as raízes mudaram durante a varredura")
         fs.write_atomic_text(
             self._library_cache_path,
@@ -3733,6 +3656,100 @@ class EmulationController:
             "roots": len(roots),
             "unavailableRoots": len(unavailable_roots),
             "unavailableGames": len(unavailable_games),
+            "addedFiles": len(scanned_files),
+            "unavailableFiles": unavailable_files,
+        }
+
+    def _library_game_record(
+        self,
+        pm: Any,
+        root: Path,
+        registry: PlatformRegistry,
+        errors: list[str],
+        counts: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        """Build the catalog record for one base file found under ``root``."""
+        try:
+            stat = pm.path.stat()
+        except OSError as exc:
+            errors.append(f"{pm.path}: {exc}")
+            counts["errors"] += 1
+            return None
+        fingerprint = hashlib.sha256(
+            f"{pm.path}\0{stat.st_size}\0{stat.st_mtime_ns}".encode()
+        ).hexdigest()
+        vita_metadata = read_vita_metadata(pm.path) if pm.platform == "playstation-vita" else None
+        game_identity, identity_diag = (
+            (vita_metadata.identity, vita_metadata.diagnosis)
+            if vita_metadata is not None
+            else read_game_identity(pm.path, platform=pm.platform)
+        )
+        ps5_source_identity: dict[str, Any] = {}
+        if pm.platform == "playstation-5":
+            try:
+                ps5_source_identity = build_ps5_source_identity(
+                    pm.path,
+                    root,
+                    title_id=game_identity.value if game_identity is not None else None,
+                )
+            except (OSError, ValueError):
+                # A disappearing or malformed source remains visible by
+                # its legacy fallback until the next scan; no absolute
+                # path is published as the PS5 identity.
+                ps5_source_identity = {}
+        stable_id = str(
+            ps5_source_identity.get("stableId")
+            or hashlib.sha256(str(pm.path).encode()).hexdigest()[:24]
+        )
+        return {
+            "id": stable_id,
+            "titleId": game_identity.value if game_identity is not None else None,
+            "identityScheme": (game_identity.scheme.value if game_identity is not None else None),
+            "identityDiagnosis": identity_diag,
+            "name": (
+                vita_metadata.title if vita_metadata and vita_metadata.title else pm.path.stem
+            ),
+            "state": "ready" if game_identity is not None else "unverified",
+            "statusLabel": (
+                f"{pm.format.upper()} · Platform: {pm.platform}"
+                if pm.platform
+                else pm.format.upper()
+            ),
+            "emulatorId": None,
+            "path": str(pm.path),
+            "fingerprint": fingerprint,
+            "size": stat.st_size,
+            "format": pm.format,
+            "identityVerified": game_identity is not None,
+            "contentKind": "base",
+            "metadataSource": None,
+            "version": None,
+            "updateCount": 0,
+            "updateVersion": None,
+            "dlcCount": 0,
+            "bannerAsset": None,
+            "coverUrl": None,
+            "mediaSource": None,
+            "platform": pm.platform,
+            **({"sourceIdentity": ps5_source_identity} if ps5_source_identity else {}),
+            # O sistema fica AO LADO da plataforma, nunca no lugar dela:
+            # `platformId` continua resolvendo emulador e launch, que é
+            # o caminho recém-estabilizado. `systemId` existe para
+            # agrupar e apresentar — sem ele, 296 jogos aparecem como
+            # "nintendo-handheld" enquanto o disco já separa gb, gbc e
+            # gba. Nulo quando o diretório não declara, porque adivinhar
+            # sistema por extensão erraria: 43 das 213 extensões
+            # pertencem a mais de uma plataforma.
+            "systemId": (
+                system_for_path(
+                    pm.path,
+                    root,
+                    registry.get(pm.platform).systems if pm.platform else (),
+                )
+                if pm.platform
+                else None
+            ),
+            "evidence": pm.evidence,
         }
 
     def _unavailable_library_games(self, roots: set[Path]) -> list[dict[str, Any]]:
@@ -4056,6 +4073,13 @@ class EmulationController:
         elif action.startswith("library.root.remove:"):
             selected_root = self._root_from_action(action, require_accessible=False)
             plan = self._plan_root_remove(selected_root)
+        elif action == "library.file.add":
+            plan = self._plan_file_add(
+                Path(self._required_string(payload, "path")),
+                self._required_string(payload, "platformId"),
+            )
+        elif action.startswith("library.file.remove:"):
+            plan = self._plan_file_remove(action.rsplit(":", 1)[-1])
         elif action == "keys.import":
             plan = self._plan_keys(Path(self._required_string(payload, "path")))
         elif action == "keys.repair":
@@ -4651,6 +4675,11 @@ class EmulationController:
         elif action == "game.delete":
             game_id = self._required_string(payload, "gameId")
             game = self._current_game(game_id)
+            if game.get("addedFile") is True:
+                raise SteamZeroError(
+                    "E-CONTENT-UNSAFE-PATH",
+                    detail="arquivos adicionados só podem ser removidos da biblioteca",
+                )
             source = Path(str(game["path"])).resolve(strict=True)
             root = self._root_for_game(source)
             plan = transaction.plan_write_files(
@@ -7692,11 +7721,13 @@ class EmulationController:
             roots.append(resolved)
         excluded.discard(resolved)
         ordered_roots = sorted(roots, key=str)
-        data = {
-            "schemaVersion": 1,
-            "roots": [str(root) for root in ordered_roots],
-            "excludedRoots": [str(root) for root in sorted(excluded, key=str)],
-        }
+        data = self._with_registered_files(
+            {
+                "schemaVersion": 1,
+                "roots": [str(root) for root in ordered_roots],
+                "excludedRoots": [str(root) for root in sorted(excluded, key=str)],
+            }
+        )
         writes = {self._roots_path: json.dumps(data, sort_keys=True, ensure_ascii=False).encode()}
         writes.update(self._emulator_game_directory_writes(self._configured_game_roots(resolved)))
         root = self._compatible_root(writes)
@@ -7771,11 +7802,13 @@ class EmulationController:
             new_roots.append(target)
         excluded.add(source_key)
         excluded.discard(target)
-        root_data = {
-            "schemaVersion": 1,
-            "roots": [str(root) for root in sorted(set(new_roots), key=str)],
-            "excludedRoots": [str(root) for root in sorted(excluded, key=str)],
-        }
+        root_data = self._with_registered_files(
+            {
+                "schemaVersion": 1,
+                "roots": [str(root) for root in sorted(set(new_roots), key=str)],
+                "excludedRoots": [str(root) for root in sorted(excluded, key=str)],
+            }
+        )
         active_roots = [
             Path(raw)
             for raw in self.library_roots()
@@ -7804,11 +7837,13 @@ class EmulationController:
             root for root in roots if root.resolve(strict=False) != selected.resolve(strict=False)
         ]
         excluded.add(selected.resolve(strict=False))
-        data = {
-            "schemaVersion": 1,
-            "roots": [str(root) for root in sorted(roots, key=str)],
-            "excludedRoots": [str(root) for root in sorted(excluded, key=str)],
-        }
+        data = self._with_registered_files(
+            {
+                "schemaVersion": 1,
+                "roots": [str(root) for root in sorted(roots, key=str)],
+                "excludedRoots": [str(root) for root in sorted(excluded, key=str)],
+            }
+        )
         active_roots = tuple(
             Path(raw)
             for raw in self.library_roots()
@@ -7852,6 +7887,7 @@ class EmulationController:
         kept: list[dict[str, Any]] = []
         unavailable_roots = set()
         registered_roots = set(self.registered_library_roots())
+        registered_files = {path for path, _platform in self._file_config()}
         for root in registered_roots:
             try:
                 if root.is_symlink():
@@ -7872,6 +7908,11 @@ class EmulationController:
                 and ".." not in candidate.parts
                 and (
                     any(candidate.is_relative_to(root) for root in unavailable_roots)
+                    or (
+                        game.get("sourceUnavailable") is True
+                        and game.get("unavailableFile") == str(candidate)
+                        and candidate in registered_files
+                    )
                     or (
                         game.get("sourceUnavailable") is True
                         and isinstance(game.get("unavailableRoot"), str)
@@ -9491,6 +9532,191 @@ class EmulationController:
         except (OSError, json.JSONDecodeError, AttributeError):
             return [], set()
 
+    def _file_config(self) -> list[tuple[Path, str]]:
+        """Individually added files and the platform the user chose for each."""
+        if not self._roots_path.is_file() or self._roots_path.is_symlink():
+            return []
+        try:
+            data = json.loads(self._roots_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return []
+        if not isinstance(data, dict) or data.get("schemaVersion") != 1:
+            return []
+        raw = data.get("files", [])
+        if not isinstance(raw, list):
+            return []
+        result: list[tuple[Path, str]] = []
+        for entry in raw:
+            if not isinstance(entry, dict):
+                continue
+            path, platform_id = entry.get("path"), entry.get("platformId")
+            if (
+                isinstance(path, str)
+                and isinstance(platform_id, str)
+                and Path(path).is_absolute()
+                and ".." not in Path(path).parts
+            ):
+                result.append((Path(path), platform_id))
+        return result
+
+    def _with_registered_files(
+        self, data: dict[str, Any], files: Sequence[tuple[Path, str]] | None = None
+    ) -> dict[str, Any]:
+        entries = self._file_config() if files is None else list(files)
+        if entries:
+            data["files"] = [
+                {"path": str(path), "platformId": platform_id}
+                for path, platform_id in sorted(entries, key=lambda item: str(item[0]))
+            ]
+        return data
+
+    def _write_file_config(self, files: Sequence[tuple[Path, str]]) -> transaction.Plan:
+        roots, excluded = self._root_config()
+        data = self._with_registered_files(
+            {
+                "schemaVersion": 1,
+                "roots": [str(root) for root in sorted(roots, key=str)],
+                "excludedRoots": [str(root) for root in sorted(excluded, key=str)],
+            },
+            files,
+        )
+        writes = {self._roots_path: json.dumps(data, sort_keys=True, ensure_ascii=False).encode()}
+        return transaction.plan_write_files(
+            writes,
+            root=self._compatible_root(writes),
+            kind="emulation.library-roots",
+        )
+
+    def _plan_file_add(self, selected: Path, platform_id: str) -> transaction.Plan:
+        """Register one game file in place, with the platform chosen by the user.
+
+        The original is only read. It is never copied, renamed or moved.
+        """
+        if not selected.is_absolute() or ".." in selected.parts:
+            raise SteamZeroError("E-CONTENT-UNSAFE-PATH", detail="caminho do arquivo inválido")
+        if selected.is_symlink() or any(parent.is_symlink() for parent in selected.parents):
+            raise SteamZeroError(
+                "E-CONTENT-UNSAFE-PATH", detail="links simbólicos não são adicionados"
+            )
+        if not selected.is_file():
+            raise SteamZeroError("E-CONTENT-UNSAFE-PATH", detail="o arquivo não foi encontrado")
+        resolved = selected.resolve(strict=True)
+        for managed in (
+            paths.keys_dir(),
+            paths.firmware_dir(),
+            paths.media_dir(),
+            paths.data_home(),
+        ):
+            if resolved.is_relative_to(managed.resolve(strict=False)):
+                raise SteamZeroError(
+                    "E-CONTENT-UNSAFE-PATH",
+                    detail="arquivos gerenciados pelo SteamZero não podem ser adicionados",
+                )
+        registry = PlatformRegistry.bundled()
+        if platform_id not in {manifest.id for manifest in registry.list()}:
+            raise SteamZeroError("E-API-SCHEMA", detail="plataforma desconhecida")
+        candidate = self._registered_file_candidate(resolved, platform_id, registry)
+        if candidate is None:
+            raise SteamZeroError(
+                "E-CONTENT-UNSUPPORTED",
+                detail="o formato do arquivo não é aceito por esta plataforma",
+            )
+        files = self._file_config()
+        if any(path.resolve(strict=False) == resolved for path, _platform in files):
+            raise SteamZeroError("E-CONTENT-BUSY", detail="este arquivo já foi adicionado")
+        games, _unidentified = self._load_library_cache()
+        if any(
+            isinstance(game.get("path"), str)
+            and Path(str(game["path"])).resolve(strict=False) == resolved
+            for game in games
+        ):
+            raise SteamZeroError(
+                "E-CONTENT-BUSY", detail="este arquivo já está na biblioteca por uma pasta"
+            )
+        return self._write_file_config([*files, (resolved, platform_id)])
+
+    def _plan_file_remove(self, file_id: str) -> transaction.Plan:
+        """Forget an added file. The original stays where it is."""
+        if re.fullmatch(r"[0-9a-f]{24}", file_id) is None:
+            raise SteamZeroError("E-API-SCHEMA", detail="identificador de arquivo inválido")
+        files = self._file_config()
+        remaining = [(path, platform) for path, platform in files if root_id(path) != file_id]
+        if len(remaining) == len(files):
+            raise SteamZeroError("E-CONTENT-UNSAFE-PATH", detail="arquivo não registrado")
+        return self._write_file_config(remaining)
+
+    @staticmethod
+    def _registered_file_candidate(
+        path: Path, platform_id: str, registry: PlatformRegistry
+    ) -> RomCandidate | None:
+        manifest = registry.get(platform_id)
+        scanner = PlatformRomScanner.from_manifests(
+            [{"id": manifest.id, "media": dict(manifest.media)}]
+        )
+        platform, kind, evidence = scanner.classify(
+            path.name, {path.name}, root_platform=platform_id, path=path
+        )
+        if platform != platform_id or kind != "base":
+            return None
+        fmt = detect_format(path.name, scanner.formats_for(platform_id) or None)
+        if fmt == "unknown":
+            fmt = path.suffix.lower().lstrip(".") or "unknown"
+        return RomCandidate(
+            path=path, format=fmt, platform=platform_id, content_kind="base", evidence=evidence
+        )
+
+    def _registered_file_games(
+        self, discovered: Mapping[str, Any], registry: PlatformRegistry, errors: list[str]
+    ) -> tuple[list[dict[str, Any]], int]:
+        """Records for added files that no library folder already published."""
+        records: list[dict[str, Any]] = []
+        unavailable = 0
+        cached: dict[str, dict[str, Any]] | None = None
+        for path, platform_id in self._file_config():
+            if str(path) in discovered:
+                continue
+            counts: dict[str, Any] = {"errors": 0}
+            try:
+                available = path.is_file() and not path.is_symlink()
+            except OSError:
+                available = False
+            if available:
+                try:
+                    candidate = self._registered_file_candidate(path, platform_id, registry)
+                except (KeyError, SteamZeroError, OSError):
+                    candidate = None
+                if candidate is None:
+                    errors.append(f"{path}: formato não aceito por {platform_id}")
+                    continue
+                record = self._library_game_record(candidate, path.parent, registry, errors, counts)
+                if record is not None:
+                    records.append({**record, "addedFile": True})
+                continue
+            if cached is None:
+                cached = {
+                    str(game["path"]): game
+                    for game in self._load_library_cache()[0]
+                    if isinstance(game.get("path"), str)
+                }
+            previous = cached.get(str(path))
+            unavailable += 1
+            if previous is None or not all(
+                isinstance(previous.get(key), str) for key in ("id", "name", "platform")
+            ):
+                errors.append(f"{path}: arquivo adicionado indisponível")
+                continue
+            records.append(
+                {
+                    **previous,
+                    "addedFile": True,
+                    "state": "unavailable",
+                    "statusLabel": "Arquivo adicionado indisponível",
+                    "sourceUnavailable": True,
+                    "unavailableFile": str(path),
+                }
+            )
+        return records, unavailable
+
     def _root_from_action(self, action: str, *, require_accessible: bool = True) -> Path:
         candidate_id = action.rsplit(":", 1)[-1]
         if re.fullmatch(r"[0-9a-f]{24}", candidate_id) is None:
@@ -10733,9 +10959,20 @@ class EmulationController:
                             reason=launch_readiness["reason"],
                         ),
                         "launchReadiness": launch_readiness,
-                        "deleteAction": self._action(
+                        # An added file lives outside the library folders: the
+                        # catalog may forget it, but never deletes the original.
+                        "deleteAction": None
+                        if game.get("addedFile") is True
+                        else self._action(
                             f"game.delete:{game_id}", "Excluir ROM", confirmation=True
                         ),
+                        "removeFromLibraryAction": self._action(
+                            f"library.file.remove:{root_id(Path(str(game.get('path'))))}",
+                            "Remover da biblioteca",
+                            confirmation=True,
+                        )
+                        if game.get("addedFile") is True and isinstance(game.get("path"), str)
+                        else None,
                         "modsCount": len(mods),
                         "cheatsCount": len(cheats),
                         "coverUrl": cover_url,
@@ -11083,6 +11320,9 @@ class EmulationController:
         roots = [Path(value).resolve(strict=True) for value in self.library_roots()]
         matches = [root for root in roots if source.is_relative_to(root)]
         if not matches:
+            # An added file is allowed by itself, never its neighbours.
+            if any(path == source for path, _platform in self._file_config()):
+                return source.parent
             raise SteamZeroError(
                 "E-CONTENT-UNSAFE-PATH", detail="ROM está fora das bibliotecas permitidas"
             )
@@ -11125,6 +11365,7 @@ class EmulationController:
             valid = []
             active_roots = [Path(root) for root in self.library_roots()]
             registered_roots = set(self.registered_library_roots())
+            registered_files = {str(path) for path, _platform in self._file_config()}
             for game in games:
                 if not isinstance(game, dict):
                     continue
@@ -11151,6 +11392,25 @@ class EmulationController:
                 try:
                     platform_registry.get(resolved_platform)
                 except SteamZeroError:
+                    continue
+                if game.get("sourceUnavailable") is True and isinstance(
+                    game.get("unavailableFile"), str
+                ):
+                    # An added file keeps its record only while it stays registered.
+                    if (
+                        game["unavailableFile"] != path_value
+                        or path_value not in registered_files
+                        or game.get("contentKind", "base") != "base"
+                    ):
+                        continue
+                    valid.append(
+                        {
+                            **game,
+                            "state": "unavailable",
+                            "statusLabel": "Arquivo adicionado indisponível",
+                            "platformId": resolved_platform,
+                        }
+                    )
                     continue
                 if game.get("sourceUnavailable") is True:
                     root_value = game.get("unavailableRoot")

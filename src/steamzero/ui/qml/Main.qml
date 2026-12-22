@@ -835,6 +835,11 @@ ApplicationWindow {
     }
 
     function trackLibraryScan(response) {
+        // A scan that already finished answers with its result instead of a task.
+        if (response && !response.jobId && typeof response.games === "number") {
+            refreshStatus(qsTr("Biblioteca atualizada: %1 jogo(s)").arg(response.games))
+            return
+        }
         if (!response || !response.jobId) {
             notify(qsTr("A biblioteca não confirmou o início da varredura."), true)
             return
@@ -1809,6 +1814,7 @@ ApplicationWindow {
                 || action.id.indexOf("game.media.unpublish-steam:") === 0
                 || action.id.indexOf("media.") === 0
                 || action.id.indexOf("library.root.") === 0
+                || action.id.indexOf("library.file.") === 0
                 || action.id.indexOf("game.save.") === 0
                 || action.id.indexOf("game.shader.") === 0
                 || action.id === "game.emulator.default"
@@ -1832,6 +1838,8 @@ ApplicationWindow {
                 "steamUserId": action.steamUserId || "",
                 "mediaKinds": action.mediaKinds || []
             }
+            if (action.id === "library.file.add")
+                payload.platformId = action.platformId || ""
             if (["game.atari-presentation.set", "game.nes-presentation.set", "game.nes-hd-pack.set", "game.gba-solar.set",
                     "game.game-gear-screen.set", "game.game-boy-display.set"].includes(action.id))
                 payload.presentationId = action.presentationId

@@ -1017,6 +1017,9 @@ def test_library_keeps_games_without_title_id_as_unverified(monkeypatch, tmp_pat
                 "reason": None,
                 "requiresConfirmation": True,
             },
+            # Contrato alterado em 2026-12-22: só arquivos adicionados um a um
+            # publicam a remoção da biblioteca; jogos de pastas mantêm a exclusão.
+            "removeFromLibraryAction": None,
             "modsCount": 0,
             "cheatsCount": 0,
             "coverUrl": "",

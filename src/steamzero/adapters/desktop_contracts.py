@@ -639,6 +639,7 @@ def handheld_ui_contracts() -> dict[str, Any]:
                     "emulatorId": {"type": "string"},
                     "version": {"type": "string"},
                     "gameId": {"type": "string"},
+                    "platformId": {"type": "string"},
                     "presentationId": {"type": "string"},
                     "controllerId": {"type": "string"},
                     "port": {"type": "integer", "enum": [1, 2]},

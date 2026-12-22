@@ -1368,6 +1368,12 @@ Item {
                         "label": qsTr("Adicionar pasta"), "targetArea": "media",
                         "enabled": true
                     }),
+                    {
+                        "id": "library.file.add", "label": qsTr("Adicionar arquivo"),
+                        "enabled": !!selectedPlatform.id, "requiresConfirmation": true,
+                        "reason": selectedPlatform.id ? ""
+                            : qsTr("Escolha uma plataforma para adicionar um arquivo.")
+                    },
                     scanAction,
                     {"label": qsTr("Revisar nomes"), "targetArea": "media", "enabled": true}
                 ]
@@ -1551,7 +1557,7 @@ Item {
             sourceChoiceDialog.open()
         } else if (["content.update.import", "content.dlc.import",
                     "content.save.import", "content.shader.import", "nsz.convert",
-                    "cheat.import"].indexOf(action.id) >= 0) {
+                    "cheat.import", "library.file.add"].indexOf(action.id) >= 0) {
             sourceFileDialog.open()
         } else if (String(action.id).startsWith("game.media.import:")) {
             mediaFileDialog.open()
@@ -1574,6 +1580,9 @@ Item {
             "emulatorId": selectedGame.emulatorId || "",
             "gameId": selectedGame.id || ""
         }
+        // The file keeps its location; the page's platform tells the catalog what it is.
+        if (pendingAction.id === "library.file.add")
+            request.platformId = String(selectedPlatform.id || "")
         if (version !== undefined && version !== null && String(version).trim() !== "")
             request.version = String(version).trim()
         page.actionRequested(request)
@@ -1635,7 +1644,9 @@ Item {
 
     FileDialog {
         id: sourceFileDialog
-        title: qsTr("Selecionar conteúdo local")
+        title: pendingAction && pendingAction.id === "library.file.add"
+            ? qsTr("Adicionar jogo de %1").arg(selectedPlatform.shortName || selectedPlatform.name || "")
+            : qsTr("Selecionar conteúdo local")
         fileMode: FileDialog.OpenFile
         nameFilters: pendingAction && pendingAction.id === "keys.import"
             ? [qsTr("Keys e arquivos compactados (*.keys *.zip)"), qsTr("Todos os arquivos (*)")]
@@ -5489,6 +5500,18 @@ Item {
                                     onClicked: page.openGameArea("media")
                                 }
                                 Button {
+                                    visible: Boolean(page.selectedGame.removeFromLibraryAction)
+                                    text: qsTr("Remover da biblioteca…")
+                                    icon.name: "list-remove"
+                                    palette.button: page.raisedColor
+                                    palette.buttonText: page.textColor
+                                    Layout.fillWidth: true
+                                    Layout.minimumHeight: page.minimumTouchTarget
+                                    Accessible.description: qsTr("O arquivo original continua no mesmo lugar.")
+                                    onClicked: page.dispatchAction(page.selectedGame.removeFromLibraryAction)
+                                }
+                                Button {
+                                    visible: !page.selectedGame.removeFromLibraryAction
                                     text: qsTr("Excluir ROM…")
                                     icon.name: "edit-delete"
                                     enabled: Boolean(page.selectedGame.deleteAction)
