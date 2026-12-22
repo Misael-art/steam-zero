@@ -31,7 +31,7 @@
     "tests/integration/test_gamepad_navigation_live.py",
     "docs/09-operations/evidence/2026-12-22-gamepad-navigation"
   ],
-  "scopeDigest": "dc5b817669cc6b9026767b42d09068a23041a4a65cd89f7acbb499d32bbc6ca1",
+  "scopeDigest": "1eb87fe4b781d5fa6eda7fcdb773567690dd5f41a6add0fe7a07ea0f2d82a3b9",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -44,6 +44,12 @@
     "Qualquer gamepad navega o Launcher sem configuração, só com a janela em primeiro plano, sem duplicar o Steam Input, e a legenda mostra o modelo e os botões do controle em uso."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: emissão do teclado de navegação por helper que confere o teclado ausente, corrigindo três erros de mypy do CI. Mypy do módulo, 5 testes e a prova no kernel passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",

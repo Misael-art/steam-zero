@@ -444,11 +444,15 @@ class GamepadNavigator:
                 self._idle("unavailable", "O teclado virtual deixou de responder.")
         return True
 
+    def _emit(self, presses: list[tuple[int, int]]) -> None:
+        if self._keyboard is not None and presses:
+            self._keyboard.emit(presses)
+
     def _sync(self, pads: list[Gamepad]) -> None:
         present = {pad.identity: pad for pad in pads}
         for identity in [key for key in self._open if key not in present]:
             fd, _pad = self._open.pop(identity)
-            self._keyboard.emit(self._translator.detach(identity))
+            self._emit(self._translator.detach(identity))
             os.close(fd)
         for identity, pad in present.items():
             if identity in self._open:
@@ -469,7 +473,7 @@ class GamepadNavigator:
             except OSError as exc:
                 if exc.errno in {errno.ENODEV, errno.EBADF}:
                     _fd, _pad = self._open.pop(identity)
-                    self._keyboard.emit(self._translator.detach(identity))
+                    self._emit(self._translator.detach(identity))
                     os.close(fd)
                 return
             if not data:
@@ -481,7 +485,7 @@ class GamepadNavigator:
                 if presses:
                     self._last_used = identity
                     self._last_used_name = self._open[identity][1].name
-                    self._keyboard.emit(presses)
+                    self._emit(presses)
 
     def _run(self) -> None:
         while not self._stop.is_set():
