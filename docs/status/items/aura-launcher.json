@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "7e172e02eb261db261828bd516e1aa05c4d4e449297bd642667eb3dcced6e3b7",
+  "scopeDigest": "bf4633722877a3c82229783a29c501ec398e6d38eab06aacdf8a6e50f11b2a55",
   "scopePaths": [
     "src/steamzero/cli/main.py",
     "src/steamzero/adapters/emulation.py",
@@ -135,6 +135,12 @@
     "Dar Play em tema importado deve executar seus recursos pelo motor SteamZero; executar RetroFE/ES-DE externo ou mostrar composição reduzida não certifica reprodução integral."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: o teste do painel aguarda a linha do controle dentro da lista recortada antes do clique; a falha só ocorre no CI Qt 6.11.2. Duas execuções locais passaram; a confirmação depende do próximo gate visual.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",

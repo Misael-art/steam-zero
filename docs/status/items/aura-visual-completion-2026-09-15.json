@@ -28,7 +28,7 @@
     "tests/unit/test_component_jobs.py",
     "tests/unit/test_launcher_ui_backend.py"
   ],
-  "scopeDigest": "324b9f8300710ad8863ba2dfe58e278f5a423964379317e48f2c94e793cd538c",
+  "scopeDigest": "58ba94d2953e75d257e56d709c534ffefa8af38394ffc0b11493fff677dc444a",
   "dependsOn": [
     "SZ-AURA-CINEMA-COMPLETION",
     "SZ-AURA-SAVE-STATE-GALLERY",
@@ -50,6 +50,12 @@
     "Save-state e troca de disco continuam declarados somente quando o adapter concreto fornece a capacidade; fallback não inventa sucesso."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: o teste do painel aguarda a linha do controle dentro da lista recortada antes do clique; a falha só ocorre no CI Qt 6.11.2. Duas execuções locais passaram; a confirmação depende do próximo gate visual.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",

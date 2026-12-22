@@ -299,6 +299,12 @@ Item {
             tryCompare(player, "text", "Jogador 1")
             // A periodic inventory read disables the row while it is in flight.
             tryVerify(() => player.enabled && !board.updating)
+            // The clipped list only delivers the click once the row is inside it.
+            tryVerify(() => {
+                const top = player.mapToItem(list, 0, 0).y
+                return board.opened && list.height > 0 && top >= 0
+                    && top + player.height <= list.height + 0.5
+            }, 3000, "a linha do controle precisa estar dentro da lista visível")
             mouseClick(player)
             tryCompare(board, "selectedDeviceId", "pad")
             const request = createTemporaryObject(controllerRequestSpy, harness, {target: board})

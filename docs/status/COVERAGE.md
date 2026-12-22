@@ -26,7 +26,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-AURA-CURRENT-RELEASE-EVIDENCE | 17 | 4 | 4 | hw |  |
 | SZ-AURA-ESDE-ACTIVE-SURFACE | 8 | 16 | 9 | dev |  |
 | SZ-AURA-ESDE-RUNTIME-BRIDGE | 11 | 17 | 12 | unit |  |
-| SZ-AURA-LAUNCHER | 345 | 141 | 95 | dev |  |
+| SZ-AURA-LAUNCHER | 345 | 142 | 96 | dev |  |
 | SZ-AURA-LAUNCHER-EXIT | 5 | 11 | 10 | dev |  |
 | SZ-AURA-METADATA | 23 | 10 | 10 | unit |  |
 | SZ-AURA-PERFORMANCE-VALIDATION | 36 | 10 | 9 | hw |  |
@@ -36,9 +36,9 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-AURA-RICH-MEDIA-PROJECTION | 9 | 6 | 3 | hw |  |
 | SZ-AURA-SAVE-STATE-GALLERY | 33 | 38 | 30 | dev |  |
 | SZ-AURA-SEARCH-CONTRACT | 5 | 25 | 17 | dev |  |
-| SZ-AURA-SESSION-OSD | 52 | 50 | 30 | dev |  |
+| SZ-AURA-SESSION-OSD | 52 | 51 | 31 | dev |  |
 | SZ-AURA-UI | 16 | 17 | 9 | unit |  |
-| SZ-AURA-VISUAL-COMPLETION | 38 | 36 | 21 | dev |  |
+| SZ-AURA-VISUAL-COMPLETION | 38 | 37 | 22 | dev |  |
 | SZ-AURA-VISUAL-RICH-SURFACE | 11 | 18 | 14 | dev |  |
 | SZ-CAST-INTERNET | 44 | 2 | 1 | none |  |
 | SZ-CAST-LAN | 6 | 4 | 3 | unit |  |
@@ -117,7 +117,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-ROBLOX-FAVORITES | 19 | 49 | 40 | dev |  |
 | SZ-SHARPEMU-COMPONENT-SMOKE-CONTRACT | 3 | 3 | 3 | unit |  |
 | SZ-SNES-MSU-EXPERIENCE | 5 | 11 | 11 | dev |  |
-| SZ-STUDIO-VISUAL-AUTHORING | 115 | 57 | 57 | dev |  |
+| SZ-STUDIO-VISUAL-AUTHORING | 115 | 58 | 58 | dev |  |
 | SZ-SYSTEM-DIAGNOSTICS-GUIDANCE | 5 | 14 | 9 | dev |  |
 | SZ-TEST-STATE-ISOLATION | 4 | 11 | 10 | dev |  |
 | SZ-THEME-ENGINE | 248 | 99 | 72 | dev |  |
