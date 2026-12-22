@@ -47,7 +47,7 @@ _PROC_ROOT = Path("/proc")
 _WRITER_POLL_SECONDS = 2.0
 
 
-def _short_temp_parent() -> str | None:
+def _short_temp_parent(environ: Mapping[str, str] | None = None) -> str | None:
     """Escolhe um pai curto e gravável para a raiz temporária da suíte.
 
     O limite de caminho de ``AF_UNIX`` é pequeno (108 bytes no Linux). A
@@ -55,7 +55,16 @@ def _short_temp_parent() -> str | None:
     ``TemporaryDirectory`` herdá-lo faz testes de socket falharem antes de
     exercitar o código. Preferimos os diretórios temporários convencionais e
     usamos ``None`` somente quando nenhum deles está disponível.
+    STEAMZERO_TEST_TEMP_PARENT permite selecionar um volume em disco com
+    caminho curto para sockets Unix. A raiz criada continua privada.
     """
+    environment = os.environ if environ is None else environ
+    configured = environment.get("STEAMZERO_TEST_TEMP_PARENT")
+    if configured:
+        parent = Path(configured)
+        if not parent.is_absolute() or not parent.is_dir() or not os.access(parent, os.W_OK):
+            raise ValueError("STEAMZERO_TEST_TEMP_PARENT deve ser um diretório absoluto gravável")
+        return str(parent)
     filesystem_root = Path(os.sep)
     candidates = (
         filesystem_root / "tmp",
@@ -523,7 +532,7 @@ def run_pytest(args: Sequence[str], *, environ: Mapping[str, str] | None = None)
     pytest_returncode = 0
     attributed_to_suite = False
     window_start = _boottime_now()
-    temporary_parent = _short_temp_parent()
+    temporary_parent = _short_temp_parent(original_env)
     temporary_kwargs: dict[str, str] = {"prefix": "steamzero-tests-"}
     if temporary_parent is not None:
         temporary_kwargs["dir"] = temporary_parent
