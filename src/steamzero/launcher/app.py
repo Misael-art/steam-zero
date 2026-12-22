@@ -739,6 +739,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 parser.error("--context precisa ficar dentro do XDG_STATE_HOME isolado")
 
     from steamzero.adapters.controller_board import ControllerBoard
+    from steamzero.adapters.gamepad_navigation import GamepadNavigator
+
+    # Any gamepad navigates the Launcher; STEAMZERO_GAMEPAD_NAVIGATION=0 turns it off.
+    navigator = (
+        None
+        if args.isolated_library or os.environ.get("STEAMZERO_GAMEPAD_NAVIGATION") == "0"
+        else GamepadNavigator()
+    )
     from steamzero.adapters.launcher_process import (
         LibraryAddOpener,
         spawn_detached,
@@ -1081,6 +1089,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         journey_runtime=journey_runtime,
         journey_diagnostic=journey_diagnostic,
         controllers=ControllerBoard.host(),
+        gamepad_navigator=navigator,
         open_transmission=None if args.isolated_library else transmission_settings_opener(),
         open_library=library_opener,
         library_window_open=library_opener.is_open if library_opener is not None else None,
@@ -1089,9 +1098,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         minecraft=None if args.isolated_library else MinecraftJourney(persist_preparations=True),
         roblox=None if args.isolated_library else RobloxFavorites(),
     )
-    if args.desktop_return is not None:
-        return launch_launcher_ui(bridge, desktop_return=args.desktop_return)
-    return launch_launcher_ui(bridge)
+    if navigator is not None:
+        navigator.start()
+    try:
+        if args.desktop_return is not None:
+            return launch_launcher_ui(bridge, desktop_return=args.desktop_return)
+        return launch_launcher_ui(bridge)
+    finally:
+        if navigator is not None:
+            navigator.close()
 
 
 if __name__ == "__main__":  # pragma: no cover - entry point

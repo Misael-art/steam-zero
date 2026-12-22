@@ -244,6 +244,7 @@ class _Handler(BaseHTTPRequestHandler):
             "/session/recover",
             "/journey/event",
             "/controllers",
+            "/input/focus",
             "/library/open",
             "/library/refresh",
             "/session/checkpoint",
@@ -279,6 +280,10 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/checkpoints/recover":
             status, result = self._bridge.recover_checkpoint(payload)
+            self._send(status, result)
+            return
+        if self.path == "/input/focus":
+            status, result = self._bridge.input_focus(payload)
             self._send(status, result)
             return
         if self.path == "/checkpoints/native/restore":
@@ -592,6 +597,7 @@ class LauncherBridge:
         prepare: Callable[[str], Mapping[str, Any]] | None = None,
         readiness_observer: Callable[[str], Mapping[str, Any]] | None = None,
         controllers: ControllerBoard | None = None,
+        gamepad_navigator: Any | None = None,
         open_transmission: Callable[[], None] | None = None,
         open_library: Callable[[], None] | None = None,
         library_window_open: Callable[[], bool] | None = None,
@@ -601,6 +607,7 @@ class LauncherBridge:
         roblox: RobloxFavorites | None = None,
     ) -> None:
         self.controllers = controllers
+        self._gamepad_navigator = gamepad_navigator
         self.minecraft = minecraft
         self.roblox = roblox
         self._open_transmission = open_transmission
@@ -1599,6 +1606,23 @@ class LauncherBridge:
             if len(self._backup_results) > 128:
                 self._backup_results.pop(next(iter(self._backup_results)))
             return status, result
+
+    def input_focus(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Heartbeat of the Launcher window; answers with the controller in use."""
+        if set(payload) != {"active"} or type(payload.get("active")) is not bool:
+            return 400, {"error": "pedido de foco inválido"}
+        navigator = self._gamepad_navigator
+        if navigator is None:
+            return 200, {"navigation": {"state": "unavailable", "reason": ""}, "controller": None}
+        with self._session_lock:
+            # A game owns the screen until its session is confirmed closed.
+            blocked = self._pending_game is not None
+        navigator.heartbeat(payload["active"], blocked=blocked)
+        status = dict(navigator.status())
+        board = self.controllers
+        controller = board.describe(status.pop("lastControllerId", None)) if board else None
+        status.pop("lastControllerName", None)
+        return 200, {"navigation": status, "controller": controller}
 
     def restore_native_save(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
         """Restore one native save backup once per request identity."""

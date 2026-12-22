@@ -255,6 +255,44 @@ Window {
     property string sessionOverlayError: ""
     property var controllerModel: null
     property bool controllerPending: false
+    // Any gamepad navigates while this window is in front; the bridge answers
+    // with the controller in use so prompts match its buttons.
+    property var inputState: null
+    property bool inputFocusPending: false
+    readonly property var activeController: inputState?.navigation?.state === "active"
+        ? inputState?.controller || null : null
+
+    function reportInputFocus(active) {
+        if (inputFocusPending && active) return
+        inputFocusPending = true
+        root._request("POST", "/input/focus", {"active": active}, function(status, text) {
+            inputFocusPending = false
+            if (status !== 200) return
+            try {
+                const state = JSON.parse(text)
+                if (JSON.stringify(state) !== JSON.stringify(root.inputState)) root.inputState = state
+            } catch (error) {}
+        })
+    }
+
+    function buttonLabel(role) {
+        const family = root.activeController?.buttons || "xbox"
+        const labels = {
+            "xbox": {"confirm": "A", "back": "B", "search": "Y"},
+            "playstation": {"confirm": "✕", "back": "○", "search": "△"},
+            // Nintendo prints B at the bottom and A on the right.
+            "nintendo": {"confirm": "B", "back": "A", "search": "X"}
+        }
+        return (labels[family] || labels.xbox)[role]
+    }
+
+    Timer {
+        interval: 700
+        repeat: true
+        triggeredOnStart: true
+        running: root.active && root.token !== ""
+        onTriggered: root.reportInputFocus(true)
+    }
 
     function updateControllers(method, payload) {
         if (controllerPending) return
@@ -1081,6 +1119,9 @@ Window {
     // Alt+Tab can activate the Launcher while the game is still running.
     // Only a terminal record from the lifecycle owner triggers the return.
     onActiveChanged: {
+        // Gamepads are released as soon as another window takes the front.
+        if (!active)
+            root.reportInputFocus(false)
         if (active)
             root.pollSession()
         if (active && root.sessionOverlayOpen)
@@ -1913,6 +1954,49 @@ Window {
         onCheckpointAnnotationRequested: (identity, changes) => root.annotateSessionCheckpoint(identity, changes)
         onAppearanceStageRequested: function(stageId) {
             root.refreshSessionOverlay(stageId)
+        }
+    }
+
+    Rectangle {
+        id: controllerHint
+        objectName: "launcherControllerHint"
+        visible: !!root.activeController
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        anchors.margins: 16
+        z: 80
+        radius: 10
+        color: "#cc071019"
+        border.color: "#4a6a86"
+        implicitWidth: hintRow.implicitWidth + 20
+        implicitHeight: hintRow.implicitHeight + 12
+        Accessible.role: Accessible.StaticText
+        Accessible.name: qsTr("Controle em uso: %1").arg(String(root.activeController?.model || root.activeController?.name || ""))
+        Row {
+            id: hintRow
+            anchors.centerIn: parent
+            spacing: 10
+            Image {
+                width: 56
+                height: 40
+                anchors.verticalCenter: parent.verticalCenter
+                source: root.activeController?.iconUrl || ""
+                sourceClipRect: {
+                    const region = root.activeController?.clip
+                    return region ? Qt.rect(region[0], region[1], region[2], region[3]) : Qt.rect(0, 0, 0, 0)
+                }
+                asynchronous: true
+                fillMode: Image.PreserveAspectFit
+                Accessible.ignored: true
+            }
+            Label {
+                anchors.verticalCenter: parent.verticalCenter
+                color: "#f5f1e9"
+                textFormat: Text.PlainText
+                text: qsTr("%1 · %2 Confirmar · %3 Voltar · %4 Buscar · Start Menu · Select Controles")
+                    .arg(String(root.activeController?.model || root.activeController?.name || ""))
+                    .arg(root.buttonLabel("confirm")).arg(root.buttonLabel("back")).arg(root.buttonLabel("search"))
+            }
         }
     }
 

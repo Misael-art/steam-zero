@@ -22,6 +22,32 @@ from steamzero.domain.scene_authoring import SceneAuthoringError
 
 PLAYER_COUNT = 8
 _ID = re.compile(r"[0-9a-f]{24}")
+MAX_PATTERN_LENGTH = 200
+# Face-button symbols the Launcher shows: positions are the same, labels differ.
+_BUTTON_FAMILIES = {"Sony": "playstation", "Nintendo": "nintendo"}
+
+
+def button_family(brand: object, vendor: object = None) -> str:
+    """Name of the face-button labels for a controller: xbox, playstation or nintendo."""
+    if isinstance(brand, str) and brand in _BUTTON_FAMILIES:
+        return _BUTTON_FAMILIES[brand]
+    if vendor == 0x054C:
+        return "playstation"
+    if vendor == 0x057E:
+        return "nintendo"
+    return "xbox"
+
+
+def _matches(entry: dict[str, Any], name: str) -> bool:
+    for pattern in entry.get("patterns", []):
+        if not isinstance(pattern, str) or len(pattern) > MAX_PATTERN_LENGTH:
+            continue
+        try:
+            if re.search(pattern, name):
+                return True
+        except re.error:
+            continue
+    return False
 
 
 def detect_controllers(
@@ -107,16 +133,26 @@ class ControllerBoard:
         try:
             catalog = json.loads(read_portable_file(root / "Config/controller-artwork.json", 65536))
             models = catalog["models"]
-            name = re.sub(r"[^a-z0-9]+", "", row["name"].lower())
+            lowered = str(row["name"]).lower()[:120]
+            name = re.sub(r"[^a-z0-9]+", "", lowered)
+            candidates = [(key, entry) for key, entry in models.items() if key != "default"]
+            # USB identity first, then the catalog's name patterns, then its keys.
             model = next(
                 (
                     entry
-                    for key, entry in models.items()
+                    for _key, entry in candidates
                     if [row["vendor"], row["product"]] in entry.get("usb_ids", [])
-                    or (key != "default" and key.replace("-", "") in name)
                 ),
-                models["default"],
+                None,
+            ) or next(
+                (entry for _key, entry in candidates if _matches(entry, lowered)),
+                None,
             )
+            if model is None:
+                model = next(
+                    (entry for key, entry in candidates if key.replace("-", "") in name),
+                    models["default"],
+                )
             image = model["image"]
             relative = Path(image["path"])
             allowed = (root / "Assets/shared/images/controllers").resolve()
@@ -134,7 +170,11 @@ class ControllerBoard:
             width, height = int.from_bytes(header[16:20]), int.from_bytes(header[20:24])
             if not 0 < width * height <= 24_000_000:
                 return {}
-            result: dict[str, Any] = {"iconUrl": path.as_uri(), "model": str(model["label"])[:100]}
+            result: dict[str, Any] = {
+                "iconUrl": path.as_uri(),
+                "model": str(model["label"])[:100],
+                "buttons": button_family(model.get("brand"), row.get("vendor")),
+            }
             if "grid" in image:
                 rows, columns = map(int, image["grid"])
                 row_index, column = map(int, image["cell"])
@@ -189,6 +229,18 @@ class ControllerBoard:
     def view(self) -> dict[str, Any]:
         with self._lock:
             return self._view()
+
+    def describe(self, identity: str | None) -> dict[str, Any] | None:
+        """The public row of one connected controller, for prompts and artwork."""
+        if not isinstance(identity, str) or not _ID.fullmatch(identity):
+            return None
+        with self._lock:
+            for row in self._devices():
+                if row.get("id") == identity:
+                    described = {"id": identity, "name": row["name"], **self._artwork(row)}
+                    described.setdefault("buttons", button_family(None, row.get("vendor")))
+                    return described
+        return None
 
     def retroarch_reservations(self) -> dict[int, str]:
         """Pin distinct VID/PID pairs only when the user has chosen an order."""

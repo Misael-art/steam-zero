@@ -159,3 +159,99 @@ def test_launcher_controller_route_requires_token_and_saves_slots(tmp_path: Path
         assert json.load(client.getresponse())["devices"][0]["player"] == 2
         client.close()
         assert json.loads(state.read_text())[1] == "a" * 24
+
+
+def test_catalog_patterns_pick_the_exact_model_and_its_button_labels(tmp_path: Path) -> None:
+    relative = "Assets/shared/images/controllers/artwork/pad.png"
+    image = tmp_path / relative
+    image.parent.mkdir(parents=True)
+    image.write_bytes(b"\x89PNG\r\n\x1a\n" + bytes(8) + b"\0\0\0\x40" * 2)
+    entry = {"image": {"path": relative}}
+    (tmp_path / "Config").mkdir()
+    (tmp_path / "Config/controller-artwork.json").write_text(
+        json.dumps(
+            {
+                "models": {
+                    # Order matters for substring keys: "ultimate2" is inside "ultimate2c".
+                    "8bitdo-ultimate-2": {
+                        **entry,
+                        "label": "8BitDo Ultimate 2",
+                        "patterns": ["8bitdo.*ultimate[ _-]*2(?!c)"],
+                        "brand": "8BitDo",
+                    },
+                    "8bitdo-ultimate-2c": {
+                        **entry,
+                        "label": "8BitDo Ultimate 2C",
+                        "patterns": ["8bitdo.*ultimate[ _-]*2c"],
+                        "brand": "8BitDo",
+                    },
+                    "dualsense": {
+                        **entry,
+                        "label": "DualSense",
+                        "usb_ids": [[1356, 3302]],
+                        "brand": "Sony",
+                    },
+                    "broken": {**entry, "label": "Broken", "patterns": ["(", "x" * 500]},
+                    "default": {**entry, "label": "Controle padrão"},
+                }
+            }
+        )
+    )
+    devices = [
+        {"id": "a" * 24, "name": "8BitDo Ultimate 2C Wireless", "vendor": 1, "product": 1},
+        {"id": "b" * 24, "name": "Wireless Controller", "vendor": 1356, "product": 3302},
+        {"id": "c" * 24, "name": "Pro Controller", "vendor": 0x057E, "product": 0x2009},
+    ]
+    board = ControllerBoard(tmp_path / "state.json", artwork_root=tmp_path, devices=lambda: devices)
+    rows = {row["id"]: row for row in board.view()["devices"]}
+    assert rows["a" * 24]["model"] == "8BitDo Ultimate 2C"
+    assert rows["a" * 24]["buttons"] == "xbox"
+    assert (rows["b" * 24]["model"], rows["b" * 24]["buttons"]) == ("DualSense", "playstation")
+    # Unknown models keep the default artwork; the vendor still names the labels.
+    assert (rows["c" * 24]["model"], rows["c" * 24]["buttons"]) == ("Controle padrão", "nintendo")
+    assert board.describe("b" * 24)["model"] == "DualSense"
+    assert board.describe("d" * 24) is None
+    assert board.describe("../x") is None
+
+
+def test_input_focus_heartbeat_reports_the_controller_in_use(tmp_path: Path) -> None:
+    calls = []
+
+    class Navigator:
+        def heartbeat(self, active: bool, *, blocked: bool = False) -> None:
+            calls.append((active, blocked))
+
+        def status(self) -> dict[str, Any]:
+            return {
+                "state": "active",
+                "reason": "",
+                "lastControllerId": "a" * 24,
+                "lastControllerName": "Pad",
+                "devices": 1,
+            }
+
+    board = ControllerBoard(
+        tmp_path / "state.json",
+        devices=lambda: [{"id": "a" * 24, "name": "Pad", "vendor": 0x054C, "product": 1}],
+    )
+    bridge = LauncherBridge(
+        sections=(),
+        context_path=tmp_path / "return.json",
+        on_launch=lambda _game, _focus: None,
+        controllers=board,
+        gamepad_navigator=Navigator(),
+    )
+    assert bridge.input_focus({"active": "yes"})[0] == 400
+    assert bridge.input_focus({"active": True, "extra": 1})[0] == 400
+    status, result = bridge.input_focus({"active": True})
+    assert status == 200 and calls == [(True, False)]
+    assert result["navigation"] == {"state": "active", "reason": "", "devices": 1}
+    assert result["controller"] == {"id": "a" * 24, "name": "Pad", "buttons": "playstation"}
+    bridge._pending_game = "game"
+    bridge.input_focus({"active": True})
+    # A launch in progress keeps the gamepads closed even while the window is in front.
+    assert calls[-1] == (True, True)
+    without = LauncherBridge(
+        sections=(), context_path=tmp_path / "other.json", on_launch=lambda _g, _f: None
+    )
+    assert without.input_focus({"active": True})[1]["navigation"]["state"] == "unavailable"
