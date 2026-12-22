@@ -105,7 +105,7 @@
     "tools/ui_dialog_probe.qml",
     "tools/ui_scenario_fixtures.py"
   ],
-  "scopeDigest": "618ee992f1fce4e405b8b9b08c70280bcc4528e4eb99933960e33c05ec6865da",
+  "scopeDigest": "8a7ed037b996e1fcfe83c889cbf231405544b1dd3842ae9861b9a133b87d5f10",
   "dependsOn": [],
   "knownGaps": [
     "GAP-UI-LIVE-LAUNCHER-ROUTING",
@@ -153,6 +153,12 @@
     "O primeiro alvo acionavel da Home cabe inteiro na dobra no pior caso alcancavel: faixa de fase, banner e cartao do mesmo codigo de falha somados, em 100 % e na escala de 150 %. Quem duplica o anuncio se curva (forma compacta com a prosa atras do Ver detalhes); conteudo nao e cortado nem apagado."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: navegação do Launcher por qualquer gamepad, identificação pelo catálogo do EmuAtlas e legenda por família de botões. Prova com controle virtual no kernel, 13 testes de navegação e painel e 233 casos do Launcher passaram. Aceitação com controles físicos pendente.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

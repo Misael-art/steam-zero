@@ -16,7 +16,7 @@
     "tests/unit/test_catalog_search.py",
     "tests/integration/test_launcher_search_contract.py"
   ],
-  "scopeDigest": "2f9c2e776ec251d6d124a88070d4bc62626fbe8e33c589a6c7e9aaca77a76a6a",
+  "scopeDigest": "c21c7076ef1430b54c2754fd69c54ada0693de128da4c21989f295aaa388d235",
   "dependsOn": [
     "SZ-AURA-METADATA"
   ],
@@ -31,6 +31,12 @@
     "A ponte HTTP do Launcher e a busca QML legada usam o mesmo contrato, enquanto a prova física permanece separada."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: navegação do Launcher por qualquer gamepad, identificação pelo catálogo do EmuAtlas e legenda por família de botões. Prova com controle virtual no kernel, 13 testes de navegação e painel e 233 casos do Launcher passaram. Aceitação com controles físicos pendente.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

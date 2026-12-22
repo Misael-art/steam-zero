@@ -25,9 +25,13 @@
     "docs/adr/0027-autoconfig-base-do-steam-deck.md",
     "src/steamzero/adapters/controller_board.py",
     "src/steamzero/ui/qml/launcher/LauncherControllerBoard.qml",
-    "tests/unit/test_controller_board.py"
+    "tests/unit/test_controller_board.py",
+    "src/steamzero/adapters/gamepad_navigation.py",
+    "tests/unit/test_gamepad_navigation.py",
+    "tests/integration/test_gamepad_navigation_live.py",
+    "docs/09-operations/evidence/2026-12-22-gamepad-navigation"
   ],
-  "scopeDigest": "e256772e28b4b96ae2e733638169e3f8dba43b201b2498eae53e297c5242654f",
+  "scopeDigest": "c252881a55d51ba08999a681548f8a4cbba212922e2f0873ebb221f7159eeca5",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -36,9 +40,16 @@
     "Somente a ausencia comprovada do autoconfig autoriza grava-lo.",
     "O perfil chega ao lancamento real do emulador por --appendconfig.",
     "A UI separa perfil salvo de perfil valendo e oferece aplicar onde o estado diz que falta.",
-    "O Launcher lista os dispositivos conectados e salva a troca de jogador, com reserva em RetroArch quando o par USB é único."
+    "O Launcher lista os dispositivos conectados e salva a troca de jogador, com reserva em RetroArch quando o par USB é único.",
+    "Qualquer gamepad navega o Launcher sem configuração, só com a janela em primeiro plano, sem duplicar o Steam Input, e a legenda mostra o modelo e os botões do controle em uso."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: navegação do Launcher por qualquer gamepad, identificação pelo catálogo do EmuAtlas e legenda por família de botões. Prova com controle virtual no kernel, 13 testes de navegação e painel e 233 casos do Launcher passaram. Aceitação com controles físicos pendente.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
@@ -106,7 +117,7 @@
       "result": "passed"
     }
   ],
-  "nextAction": "Repetir detecção, troca de jogador e autoconfig com controles físicos e RetroArch. Duas verificacoes finais do operador, ambas com o host na mao: (1) confirmar o cartao em verde com o botao sumido (central > Emulacao > jogo > cartao de controles); (2) abrir um jogo da plataforma e confirmar a chegada do perfil no lancamento real — argv do flatpak run com --appendconfig e o pad funcionando no RetroArch, com o retroarch.cfg do usuario saindo byte a byte identico. Depois disso o item e completo na release instalada; publicar release nova com as correcoes de main (drift/erros/auditoria) segue dependente de autorizacao.",
+  "nextAction": "Navegação do Launcher por qualquer gamepad e legenda com a ilustração do EmuAtlas entregues em 22/12/2026, com prova de controle virtual no kernel. Validar com controles físicos externos e com o Deck sem Steam na janela real. Repetir detecção, troca de jogador e autoconfig com controles físicos e RetroArch. Duas verificacoes finais do operador, ambas com o host na mao: (1) confirmar o cartao em verde com o botao sumido (central > Emulacao > jogo > cartao de controles); (2) abrir um jogo da plataforma e confirmar a chegada do perfil no lancamento real — argv do flatpak run com --appendconfig e o pad funcionando no RetroArch, com o retroarch.cfg do usuario saindo byte a byte identico. Depois disso o item e completo na release instalada; publicar release nova com as correcoes de main (drift/erros/auditoria) segue dependente de autorizacao.",
   "activeWorkstreams": [
     "WS-2026-08-CONTROLS-INPUT-PROFILES"
   ],

@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "acffed83012c2c8a18a25d30a3c9989ddca098661a3c78e478c30044385660a3",
+  "scopeDigest": "5f8cf862c785998215eb910a3bb337dc7624aae9ea31c0b96462e9be3c1eddd3",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -133,6 +133,12 @@
     "A biblioteca agrupa por categoria e a camada pode ser inserida fixa ou vinculada ao jogo, à plataforma ou à hora local, com original de reserva e edição posterior no inspetor."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: navegação do Launcher por qualquer gamepad, identificação pelo catálogo do EmuAtlas e legenda por família de botões. Prova com controle virtual no kernel, 13 testes de navegação e painel e 233 casos do Launcher passaram. Aceitação com controles físicos pendente.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

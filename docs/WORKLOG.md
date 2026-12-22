@@ -21066,3 +21066,13 @@ RetroArch, listagem na galeria e restauração confirmada e reversível pelo
 Launcher. A prova real com núcleo instrumentado comprovou a miniatura, a
 gravação da SRAM sob o sinal de saída e o carregamento do save restaurado.
 487 casos passaram. Mypy e integral locais seguem adiados pelo Fôlego.
+
+## 2026-12-22 · Qualquer controle navega o Launcher
+
+O Launcher passou a aceitar qualquer gamepad Linux sem configuração. Os botões
+seguem a posição SDL e viram as teclas já tratadas pela interface, por um
+teclado uinput privado ativo só com a janela em primeiro plano e sem Steam
+Input. O catálogo do EmuAtlas identifica o modelo pelos padrões e mostra a
+ilustração e os símbolos certos dos botões. A prova com controle virtual no
+kernel passou. O teste de perda de dono foi alinhado à abertura da Central pela
+ação vazia. A aceitação com controles físicos segue pendente.

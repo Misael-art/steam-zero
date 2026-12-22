@@ -7,7 +7,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 
 | ID | Arquivos no escopo | Evidencias | Aprovadas | Verificacao | Observacao |
 |---|---|---|---|---|---|
-| SZ-AGG-ADAPTERS | 180 | 5 | 0 | none | custodia declarada; nenhuma capacidade provada |
+| SZ-AGG-ADAPTERS | 181 | 5 | 0 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-AGG-ASSETS | 10 | 0 | 0 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-AGG-CORE | 45 | 2 | 1 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-AGG-DOMAIN | 136 | 2 | 0 | none | custodia declarada; nenhuma capacidade provada |
@@ -17,33 +17,33 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-AGG-PRIVILEGED | 7 | 0 | 0 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-AGG-SCHEMAS | 57 | 2 | 0 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-AGG-SERVICE-API | 11 | 0 | 0 | none | custodia declarada; nenhuma capacidade provada |
-| SZ-AGG-TESTS | 665 | 10 | 4 | none | custodia declarada; nenhuma capacidade provada |
+| SZ-AGG-TESTS | 667 | 10 | 4 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-AGG-TOOLS | 48 | 1 | 0 | none | custodia declarada; nenhuma capacidade provada |
 | SZ-ATARI-2600-EXPERIENCE | 8 | 16 | 16 | dev |  |
 | SZ-AURA-ASSET-SANITIZACAO | 2 | 4 | 1 | unit |  |
-| SZ-AURA-CINEMA-COMPLETION | 98 | 58 | 37 | dev |  |
+| SZ-AURA-CINEMA-COMPLETION | 98 | 59 | 38 | dev |  |
 | SZ-AURA-CONTRACTS | 38 | 3 | 3 | unit |  |
 | SZ-AURA-CURRENT-RELEASE-EVIDENCE | 17 | 4 | 4 | hw |  |
 | SZ-AURA-ESDE-ACTIVE-SURFACE | 8 | 16 | 9 | dev |  |
 | SZ-AURA-ESDE-RUNTIME-BRIDGE | 11 | 17 | 12 | unit |  |
-| SZ-AURA-LAUNCHER | 345 | 139 | 93 | dev |  |
-| SZ-AURA-LAUNCHER-EXIT | 5 | 10 | 9 | dev |  |
+| SZ-AURA-LAUNCHER | 345 | 140 | 94 | dev |  |
+| SZ-AURA-LAUNCHER-EXIT | 5 | 11 | 10 | dev |  |
 | SZ-AURA-METADATA | 23 | 10 | 10 | unit |  |
 | SZ-AURA-PERFORMANCE-VALIDATION | 36 | 10 | 9 | hw |  |
 | SZ-AURA-PLATFORM-EXECUTION-PLAN | 5 | 10 | 0 | none |  |
 | SZ-AURA-PLATFORM-MEDIA-SCOPE | 3 | 2 | 2 | unit |  |
 | SZ-AURA-RETROFE-MEDIA-INGESTION | 9 | 4 | 2 | hw |  |
 | SZ-AURA-RICH-MEDIA-PROJECTION | 9 | 6 | 3 | hw |  |
-| SZ-AURA-SAVE-STATE-GALLERY | 33 | 37 | 29 | dev |  |
-| SZ-AURA-SEARCH-CONTRACT | 5 | 24 | 16 | dev |  |
-| SZ-AURA-SESSION-OSD | 52 | 48 | 28 | dev |  |
+| SZ-AURA-SAVE-STATE-GALLERY | 33 | 38 | 30 | dev |  |
+| SZ-AURA-SEARCH-CONTRACT | 5 | 25 | 17 | dev |  |
+| SZ-AURA-SESSION-OSD | 52 | 49 | 29 | dev |  |
 | SZ-AURA-UI | 16 | 17 | 9 | unit |  |
-| SZ-AURA-VISUAL-COMPLETION | 38 | 34 | 19 | dev |  |
+| SZ-AURA-VISUAL-COMPLETION | 38 | 35 | 20 | dev |  |
 | SZ-AURA-VISUAL-RICH-SURFACE | 11 | 18 | 14 | dev |  |
 | SZ-CAST-INTERNET | 44 | 2 | 1 | none |  |
 | SZ-CAST-LAN | 6 | 4 | 3 | unit |  |
 | SZ-COMPONENT-LIFECYCLE | 30 | 59 | 55 | dev |  |
-| SZ-CONTROLS-INPUT-PROFILES | 19 | 11 | 7 | dev |  |
+| SZ-CONTROLS-INPUT-PROFILES | 23 | 12 | 8 | dev |  |
 | SZ-EMULATION-ENHANCEMENTS | 24 | 24 | 20 | unit |  |
 | SZ-EMULATION-HIGH-END-RUNTIME-READINESS | 5 | 17 | 12 | unit |  |
 | SZ-EMULATION-KEYS-IMPORT-UNIFICATION | 1 | 1 | 0 | none |  |
@@ -75,10 +75,10 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-GAME-GEAR-SCREEN-EXPERIENCE | 7 | 15 | 15 | dev |  |
 | SZ-GAMEMODE-READINESS | 9 | 14 | 9 | hw |  |
 | SZ-GBA-SOLAR-EXPERIENCE | 7 | 16 | 16 | dev |  |
-| SZ-GOVERNANCE-STATUS | 37 | 41 | 24 | dev |  |
+| SZ-GOVERNANCE-STATUS | 37 | 42 | 25 | dev |  |
 | SZ-HOST-UPDATE-TRANSACTIONAL | 18 | 16 | 13 | dev |  |
 | SZ-JOB-RECOVERY-DOCTOR | 10 | 9 | 7 | dev |  |
-| SZ-LAUNCH-READINESS-PREPARATION | 72 | 20 | 17 | dev |  |
+| SZ-LAUNCH-READINESS-PREPARATION | 72 | 21 | 18 | dev |  |
 | SZ-LIBRARY-CANONICAL | 175 | 45 | 25 | dev |  |
 | SZ-LIBRARY-CONVERSION-CONTRACT | 4 | 2 | 2 | unit |  |
 | SZ-LOTE-COESAO-UI | 157 | 22 | 15 | none |  |
@@ -89,11 +89,11 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-MEDIA-PROVIDER-PLATFORM-FILTER | 10 | 16 | 13 | unit |  |
 | SZ-MEDIA-SCRAPING | 30 | 11 | 8 | hw |  |
 | SZ-MEGA-DRIVE-PORT-EXPERIENCE | 5 | 13 | 13 | dev |  |
-| SZ-MINECRAFT-PLATFORM | 134 | 396 | 324 | unit |  |
+| SZ-MINECRAFT-PLATFORM | 134 | 397 | 325 | unit |  |
 | SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION | 15 | 13 | 13 | dev |  |
 | SZ-MULTIDISC-MATERIALIZATION-INGESTION | 4 | 17 | 13 | unit |  |
 | SZ-MULTIDISC-SESSION-DISC-IDENTITY | 9 | 11 | 10 | dev |  |
-| SZ-NES-FAMICOM-EXPERIENCE | 29 | 29 | 29 | dev |  |
+| SZ-NES-FAMICOM-EXPERIENCE | 29 | 30 | 30 | dev |  |
 | SZ-NEW-HOST-DEVELOPMENT-BOOTSTRAP | 23 | 18 | 10 | dev |  |
 | SZ-ONLINE-P2P | 37 | 2 | 1 | none |  |
 | SZ-PHYSICAL-VALIDATION-UNBLOCK-PLAN | 205 | 4 | 0 | none |  |
@@ -108,16 +108,16 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-PROJECT-DESIGN-AUDIT | 12 | 25 | 6 | dev |  |
 | SZ-PS3-OFFICIAL-FIRMWARE-DOWNLOAD | 8 | 21 | 13 | unit |  |
 | SZ-RECOVERY-R0-R1-CENTRAL | 94 | 33 | 25 | dev |  |
-| SZ-RECOVERY-R2-GAME-DATA | 64 | 16 | 13 | unit |  |
+| SZ-RECOVERY-R2-GAME-DATA | 64 | 17 | 14 | unit |  |
 | SZ-RECOVERY-R3-LAUNCHER-JOURNEY | 13 | 11 | 10 | unit |  |
 | SZ-RESOURCE-QML-PROBE | 7 | 3 | 2 | dev |  |
 | SZ-RETROACHIEVEMENTS | 41 | 2 | 1 | none |  |
 | SZ-RETROARCH-FLATPAK-PRESERVATION | 3 | 6 | 4 | dev |  |
 | SZ-ROADMAP-CONTINUATION | 121 | 49 | 21 | dev |  |
-| SZ-ROBLOX-FAVORITES | 19 | 48 | 39 | dev |  |
+| SZ-ROBLOX-FAVORITES | 19 | 49 | 40 | dev |  |
 | SZ-SHARPEMU-COMPONENT-SMOKE-CONTRACT | 3 | 3 | 3 | unit |  |
 | SZ-SNES-MSU-EXPERIENCE | 5 | 11 | 11 | dev |  |
-| SZ-STUDIO-VISUAL-AUTHORING | 115 | 55 | 55 | dev |  |
+| SZ-STUDIO-VISUAL-AUTHORING | 115 | 56 | 56 | dev |  |
 | SZ-SYSTEM-DIAGNOSTICS-GUIDANCE | 5 | 14 | 9 | dev |  |
 | SZ-TEST-STATE-ISOLATION | 4 | 11 | 10 | dev |  |
 | SZ-THEME-ENGINE | 248 | 99 | 72 | dev |  |
@@ -126,8 +126,8 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-THEME-IMPORT-RETROFE | 16 | 41 | 26 | dev |  |
 | SZ-THEME-IMPORT-SURFACE | 10 | 26 | 14 | unit |  |
 | SZ-THEME-STUDIO | 232 | 103 | 75 | dev |  |
-| SZ-UI-DESKTOP-AUDIT | 860 | 227 | 135 | dev |  |
+| SZ-UI-DESKTOP-AUDIT | 860 | 228 | 136 | dev |  |
 | SZ-UI-PACKAGED-ICONS | 59 | 5 | 3 | unit |  |
 | SZ-V2-HARMONIZED-FUNCTIONAL-RELEASE | 2 | 1 | 0 | none |  |
 
-Arquivos em `src/`: **718**. Sob agregador apenas, sem item de capacidade: **264** (36%). Esse numero e o tamanho real do runtime que tem dono declarado e nenhuma capacidade provada; ele deve cair conforme recortes viram itens proprios, e subir e sinal de codigo novo entrando sem capacidade declarada.
+Arquivos em `src/`: **719**. Sob agregador apenas, sem item de capacidade: **264** (36%). Esse numero e o tamanho real do runtime que tem dono declarado e nenhuma capacidade provada; ele deve cair conforme recortes viram itens proprios, e subir e sinal de codigo novo entrando sem capacidade declarada.

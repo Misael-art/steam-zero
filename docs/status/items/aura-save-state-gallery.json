@@ -37,7 +37,7 @@
     "src/steamzero/adapters/native_saves.py",
     "tests/unit/test_native_saves.py"
   ],
-  "scopeDigest": "ff003fcdb2f5281fb85b56eb5787e708bdd32a7647b98950e660dbf9219f720f",
+  "scopeDigest": "d0894fa5a24779073f397c019723e138f5cb97be0aa59788e33dbcf8cfb99452",
   "dependsOn": [
     "SZ-AURA-SESSION-OSD",
     "SZ-AURA-LAUNCHER"
@@ -51,6 +51,12 @@
     "Backup e restauração permanecem responsabilidade do adapter concreto e só são promovidos após prova física instalada."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: navegação do Launcher por qualquer gamepad, identificação pelo catálogo do EmuAtlas e legenda por família de botões. Prova com controle virtual no kernel, 13 testes de navegação e painel e 233 casos do Launcher passaram. Aceitação com controles físicos pendente.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
