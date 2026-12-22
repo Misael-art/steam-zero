@@ -16,7 +16,7 @@
     "src/steamzero/ui/qml/Main.qml",
     "tests/unit/test_emulation_controller.py"
   ],
-  "scopeDigest": "8357f673ee5c3503761866797b4f3a2eea723dc8d3a5f2a449c60c25f6f7d8eb",
+  "scopeDigest": "4a5b398a5f0a1510a33a19dc36afb9269e54d499ca64f2b30623a617570d1a72",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -30,6 +30,12 @@
     "Provar jogadores adicionais em jogo compatível e tratar 4-Way Play separadamente."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

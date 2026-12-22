@@ -16,7 +16,7 @@
     "tests/unit/test_catalog_search.py",
     "tests/integration/test_launcher_search_contract.py"
   ],
-  "scopeDigest": "a70b28c99e49dd5d8a05bcefc0aeba7c97aabccbabab2d2d785a42f92030a005",
+  "scopeDigest": "2f9c2e776ec251d6d124a88070d4bc62626fbe8e33c589a6c7e9aaca77a76a6a",
   "dependsOn": [
     "SZ-AURA-METADATA"
   ],
@@ -31,6 +31,12 @@
     "A ponte HTTP do Launcher e a busca QML legada usam o mesmo contrato, enquanto a prova física permanece separada."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

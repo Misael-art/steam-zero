@@ -367,3 +367,43 @@ além dos seis casos QML de varredura e mutação. A primeira rodada mostrou
 que `_current_game` recusava arquivos fora das pastas; a correção está coberta.
 A seleção nativa de arquivo, a jornada visual e a release instalada continuam
 sem prova.
+
+### Miniaturas e saves do jogo na galeria
+
+A galeria anterior ao lançamento passou a publicar a miniatura que o RetroArch
+grava ao lado de cada checkpoint. Ela usa a mesma função do OSD, que publica
+`file://` de um PNG verificado, como as capas locais. Uma miniatura mais antiga
+que o estado, além da tolerância de 2 s, pertence a uma gravação anterior do
+slot e não é publicada.
+
+Os saves próprios do jogo (`.srm` e `.rtc`) são procurados no diretório de
+saves configurado no RetroArch Flatpak e nas pastas por núcleo. Antes de cada
+lançamento pelo RetroArch, uma cópia verificada por SHA-256 entra no cofre
+privado em `native-saves`, com até cinco cópias por arquivo. A galeria mostra
+o save, a data e as cópias. Restaurar exige confirmação e nenhuma sessão ativa
+do jogo, guarda o save atual antes da cópia e confere o resultado. Um save
+apagado continua listado enquanto houver cópia. O modelo público não contém
+caminhos. A restauração passa pela CLI `emulation restore-native-save` e pela
+rota `/checkpoints/native/restore`, idempotente por pedido.
+
+O núcleo instrumentado passou a expor 8 bytes de SRAM. A prova real, executada
+duas vezes no RetroArch 1.22.2, mostrou:
+
+- miniatura PNG de 91 bytes gravada ao lado do estado e publicada como
+  `file://` após reabrir o frontend;
+- SRAM gravada na saída da primeira sessão com o valor 14 e carregada pela
+  sessão seguinte;
+- a segunda sessão gravou 29; a cópia do cofre foi restaurada e a terceira
+  sessão carregou 14.
+
+A primeira tentativa não encontrou SRAM porque o teste encerrava somente o
+`bwrap`, que é o PID 1 do namespace, e o RetroArch era morto sem gravar.
+Dentro do sandbox Flatpak, o grupo e a sessão do processo aparecem como 0,
+porque os líderes ficam fora do namespace. O Flatpak não criou uma sessão nova.
+O teste passou a usar o mesmo `killpg(SIGTERM)` da saída de sessão, e o
+RetroArch gravou a SRAM.
+
+Passaram 5 testes do cofre, 1 de miniaturas, testes de ponte, processo e CLI,
+e a galeria QML com a seção nova. A rodada combinada aprovou 487 casos com o
+estado XDG inalterado. O qmllint não registrou erros. Não houve prova com
+jogo legítimo, núcleo distribuído, release instalada ou hardware.

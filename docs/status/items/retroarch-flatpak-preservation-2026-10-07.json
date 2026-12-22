@@ -14,7 +14,7 @@
     "tests/integration/test_preservation.py",
     "docs/09-operations/evidence/2026-10-07-retroarch-flatpak-save"
   ],
-  "scopeDigest": "ed3613c019b51be8c1717e65c74344382d99bc416bb0954da6476053fd58a050",
+  "scopeDigest": "c2c620d74be42a1e9ae009af7174fc8e3a3c3b78b29aa51507c311ee293269a1",
   "dependsOn": [],
   "knownGaps": [
     "GAP-RETROARCH-FLATPAK-SAVE-ROOT-MISMATCH"
@@ -26,6 +26,12 @@
     "O preflight diferencia destino encontrado, ausente e ambíguo; save-state por sessão permanece em critério separado até comprovar que emulador e leitor de estado usam a mesma raiz efetiva."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "diagnostic",
       "reference": "docs/09-operations/evidence/2026-10-07-retroarch-flatpak-save/README.md",
@@ -61,6 +67,6 @@
   "activeWorkstreams": [
     "WS-2026-10-RETROARCH-FLATPAK-PRESERVATION"
   ],
-  "updatedAt": "2026-10-09",
+  "updatedAt": "2026-12-22",
   "notes": "O patch de branch lê o savefile_directory configurado apenas quando está em caminho absoluto dentro do perfil privado do Flatpak. O scanner mantém a raiz nativa como candidata separada e destinos duplicados seguem ambíguos. Esta fatia cobre somente descoberta de save normal; não certifica escrita em gameplay nem o diretório de save-state injetado pela sessão."
 }

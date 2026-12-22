@@ -21057,3 +21057,12 @@ na varredura em segundo plano. Todos foram corrigidos com testes focados.
 O job de wheel segue bloqueado pela GHSA-rr9w-vmjp-9cg9 do Pillow 13.0.0,
 ainda sem versão corrigida. Integral local e mypy local continuam adiados
 pelo Fôlego; o CI da branch é o gate integral desta rodada.
+
+## 2026-12-22 · Miniaturas e saves do jogo
+
+A galeria anterior ao lançamento mostra as miniaturas dos checkpoints. Os saves
+`.srm` e `.rtc` do jogo ganharam cópia verificada antes de cada lançamento pelo
+RetroArch, listagem na galeria e restauração confirmada e reversível pelo
+Launcher. A prova real com núcleo instrumentado comprovou a miniatura, a
+gravação da SRAM sob o sinal de saída e o carregamento do save restaurado.
+487 casos passaram. Mypy e integral locais seguem adiados pelo Fôlego.

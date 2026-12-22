@@ -105,7 +105,7 @@
     "tools/ui_dialog_probe.qml",
     "tools/ui_scenario_fixtures.py"
   ],
-  "scopeDigest": "a8a41033b704105e7f6a6c3cd69f7a588d03ec416a121d84164e38d3b9d05ea2",
+  "scopeDigest": "618ee992f1fce4e405b8b9b08c70280bcc4528e4eb99933960e33c05ec6865da",
   "dependsOn": [],
   "knownGaps": [
     "GAP-UI-LIVE-LAUNCHER-ROUTING",
@@ -153,6 +153,12 @@
     "O primeiro alvo acionavel da Home cabe inteiro na dobra no pior caso alcancavel: faixa de fase, banner e cartao do mesmo codigo de falha somados, em 100 % e na escala de 150 %. Quem duplica o anuncio se curva (forma compacta com a prosa atras do Ver detalhes); conteudo nao e cortado nem apagado."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

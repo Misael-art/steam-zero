@@ -33,9 +33,11 @@
     "tests/integration/test_retroarch_state_live.py",
     "tests/fixtures/retroarch_probe.c",
     "docs/09-operations/evidence/2026-12-20-studio-preview/retroarch.sh",
-    "docs/09-operations/evidence/2026-12-20-continuity"
+    "docs/09-operations/evidence/2026-12-20-continuity",
+    "src/steamzero/adapters/native_saves.py",
+    "tests/unit/test_native_saves.py"
   ],
-  "scopeDigest": "b03169e702c86bc9e3034104a23c77dc69267c6addfaefcff9bc60d24f8bee5e",
+  "scopeDigest": "ff003fcdb2f5281fb85b56eb5787e708bdd32a7647b98950e660dbf9219f720f",
   "dependsOn": [
     "SZ-AURA-SESSION-OSD",
     "SZ-AURA-LAUNCHER"
@@ -49,6 +51,12 @@
     "Backup e restauração permanecem responsabilidade do adapter concreto e só são promovidos após prova física instalada."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
@@ -266,7 +274,7 @@
       "result": "passed"
     }
   ],
-  "nextAction": "A galeria pagina os checkpoints além do limite visual e a retomada inicial foi provada no RetroArch 1.22.2 com núcleo instrumentado em 22/12/2026. Validar a carga com núcleo e jogo legítimos na release instalada e o fluxo físico. Núcleos sem arquivo de informações não recebem a retomada inicial. Backups associados e órfãos são recuperáveis em fonte.",
+  "nextAction": "Miniaturas dos checkpoints e saves do jogo (SRAM/RTC) com cópia antes do lançamento e restauração reversível foram integrados e provados no RetroArch 1.22.2 com núcleo instrumentado em 22/12/2026. Validar com núcleo e jogo legítimos na release instalada e no Deck. A galeria pagina os checkpoints além do limite visual e a retomada inicial foi provada no RetroArch 1.22.2 com núcleo instrumentado em 22/12/2026. Validar a carga com núcleo e jogo legítimos na release instalada e o fluxo físico. Núcleos sem arquivo de informações não recebem a retomada inicial. Backups associados e órfãos são recuperáveis em fonte.",
   "activeWorkstreams": [
     "WS-2026-09-AURA-SAVE-STATE-GALLERY"
   ],

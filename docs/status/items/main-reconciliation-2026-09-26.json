@@ -26,7 +26,7 @@
     "docs/status/workstreams/main-reconciliation-2026-09-26.json",
     "docs/WORKLOG.md"
   ],
-  "scopeDigest": "ed602326658a9d54014ec5d17905f005369af674f91f38a150673761ca5a20b5",
+  "scopeDigest": "b37bd033b6fc344e82ad245cd5f8ba7bc3e92b486a71f3855a054c93ab00331a",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL",
     "SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION",
@@ -47,6 +47,12 @@
     "Os diretórios de worktree são removidos somente após cada tip e cada alteração local relevante ter referência de recuperação verificável; conteúdo sem revisão de mérito não é integrado por arrasto."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

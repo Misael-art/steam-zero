@@ -32,6 +32,12 @@
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
       "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
       "result": "passed"
     },
@@ -129,5 +135,5 @@
   "nextAction": "Os botões L e R do controle 1 aparecem no detalhe do disco solto e do ZIP. A inserção e a troca efetivas continuam dependentes de BIOS e disco próprios. O 7z não é lido na lista da biblioteca.",
   "activeWorkstreams": [],
   "notes": "Valida FDS direto, materializado ou identificado pela lista de membros. Um contêiner conta como disco só quando há um único .fds não vazio e nenhum cartucho; a função não extrai. O 7z usa o mesmo leitor no lançamento e não é aberto ao montar a lista. O Mesen exige disksys.rom. No controle 1, L insere o próximo disco e R troca o lado. O detalhe só nomeia esses botões: discSwap fica falso e nenhuma ação swapDisc é publicada. O efeito na partida continua sem prova.",
-  "scopeDigest": "52d2984b81f6ba7ed4522e7bb6aeb35f0ba2c59c0ce56b789c8a02b06e6f1750"
+  "scopeDigest": "0fb659db7cc25157f2fce1e1a759b1d530b6498212887c0e713aab99dd4db610"
 }

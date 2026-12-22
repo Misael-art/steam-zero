@@ -17,7 +17,7 @@
     "tests/integration/test_emulation_storage.py",
     "tests/integration/test_cli_emulation.py"
   ],
-  "scopeDigest": "0b1ad615fc378b1d25dbd0812b82df7b8947df866c47be103052ae5957745f6c",
+  "scopeDigest": "9c896471099e9444ec62593c1e61fc851178cdd25ccee7cb043850fffac5daa0",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL"
   ],
@@ -34,6 +34,12 @@
     "O resumo é validado pelo schema e não altera o estado real durante a leitura."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

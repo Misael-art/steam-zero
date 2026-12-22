@@ -21,7 +21,7 @@
     "tests/unit/test_doctor.py",
     "tests/unit/test_service_core.py"
   ],
-  "scopeDigest": "542379c64a90faff4506f27936191711d95cfd23468d9c30023b66c90046c965",
+  "scopeDigest": "aeabdf2412c77a6e55317ede1025ce6484ff9c8454f30b0cfd8b59587ceb48c3",
   "dependsOn": [
     "SZ-TEST-STATE-ISOLATION"
   ],
@@ -34,6 +34,12 @@
     "A operação real só é declarada limpa após um ciclo autorizado de recovery no host."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
@@ -87,6 +93,6 @@
   "activeWorkstreams": [
     "WS-2026-09-JOB-RECOVERY-G25"
   ],
-  "updatedAt": "2026-12-08",
+  "updatedAt": "2026-12-22",
   "notes": "O software de G25 está integrado e verificado em ambiente isolado. A rechecagem somente leitura de 2026-09-22 observou staleJobs=0, pendingOperations=0 e nenhum órfão; como nenhum restart/convergência governado foi executado ou atribuído a esta sessão, a operação não é promovida e o host permanece fora da prova física completa. Nenhum arquivo ou serviço do host foi alterado."
 }
