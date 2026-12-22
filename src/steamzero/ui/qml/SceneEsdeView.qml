@@ -1235,11 +1235,11 @@ Item {
             scale: renderedValue("scale", 1)
             transform: Matrix4x4 { matrix: SceneTransform.centered(node.basis, node.width, node.height) }
             visible: app.visible !== false
-            readonly property bool visualAction: modelData.kind !== "text" && modelData.kind !== "boundText"
-                && !!modelData.sceneAction && view.interactive
-            Accessible.role: visualAction ? Accessible.Button : Accessible.NoRole
-            Accessible.name: visualAction ? String(modelData.name || view.sceneActionLabel(modelData.sceneAction)) : ""
-            Accessible.onPressAction: if (visualAction) view.runSceneAction(modelData.sceneAction)
+            readonly property bool visualAction: !!modelData.sceneAction && view.interactive
+            readonly property bool textAction: modelData.kind === "text" || modelData.kind === "boundText"
+            Accessible.role: visualAction && !textAction ? Accessible.Button : Accessible.NoRole
+            Accessible.name: visualAction && !textAction ? String(modelData.name || view.sceneActionLabel(modelData.sceneAction)) : ""
+            Accessible.onPressAction: if (visualAction && !textAction) view.runSceneAction(modelData.sceneAction)
             TapHandler {
                 enabled: node.visualAction && view.canRunSceneAction(modelData.sceneAction)
                 cursorShape: Qt.PointingHandCursor
@@ -1678,12 +1678,10 @@ Item {
                         radius: 4
                     }
                     TapHandler {
-                        enabled: textElement.available || (view.interactive && !view.authoredActionNavigation
-                            && textElement.titleSlotIndex >= 0)
+                        enabled: !textElement.action && view.interactive && !view.authoredActionNavigation
+                            && textElement.titleSlotIndex >= 0
                         onTapped: {
-                            if (textElement.available)
-                                view.runSceneAction(modelData.sceneAction)
-                            else if (view.selectRuntimeItem(textElement.titleSlotIndex)
+                            if (view.selectRuntimeItem(textElement.titleSlotIndex)
                                      && view.activateTitleOnTap)
                                 view.itemActivated(String(view.selectedItem.id))
                         }

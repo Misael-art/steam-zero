@@ -1133,3 +1133,22 @@ def test_save_stage_bindings_describe_selected_checkpoint_without_private_paths(
         "field": "saveThumbnail",
         "valueType": "string",
     }
+
+
+def test_duplicate_save_bindings_survive_round_trip_as_independent_layers() -> None:
+    studio = sa.SceneAuthoringSession()
+    first = studio.add_text("Checkpoint", 0.1, 0.1)
+    studio.set_content(first, {"field": "saveSlot", "action": "checkpoint-resume"})
+    second = studio.duplicate([first])[0]
+    studio.set_geometry(second, x=0.6, y=0.4)
+    saved = sa.parse(sa.serialize(studio.document))
+    elements = sa.compile_scene(saved, "scene-1", str)["scene"]["views"][0]["elements"]
+    assert len(elements) == 2
+    assert elements[0]["id"] != elements[1]["id"]
+    assert elements[0]["layout"] != elements[1]["layout"]
+    assert (
+        elements[0]["binding"]
+        == elements[1]["binding"]
+        == {"source": "save", "field": "saveSlot", "valueType": "string"}
+    )
+    assert elements[0]["sceneAction"] == elements[1]["sceneAction"] == "checkpoint-resume"

@@ -14,6 +14,8 @@ import "../../src/steamzero/ui/qml"
     property string lastActivated: ""
     property string lastItemFocused: ""
     property string lastItemActivated: ""
+    property int sceneActionCount: 0
+    property string lastSceneAction: ""
 
     SceneEsdeView {
         id: view
@@ -31,6 +33,10 @@ import "../../src/steamzero/ui/qml"
         onElementActivated: lastActivated = elementId
         onItemFocused: lastItemFocused = itemId
         onItemActivated: lastItemActivated = itemId
+        onSceneActionRequested: function(eventId) {
+            sceneActionCount += 1
+            lastSceneAction = eventId
+        }
         viewData: ({
             "id": "system",
             "elements": [
@@ -64,6 +70,47 @@ import "../../src/steamzero/ui/qml"
     TestCase {
         name: "SceneEsdeView"
         when: windowShown
+
+        function test_duplicate_bound_text_actions_share_state_and_dispatch_once() {
+            const previous = view.viewData
+            const model = view.runtimeModel
+            const actions = view.sceneActions
+            harnessReset()
+            view.sceneActions = {"checkpoint-resume": true}
+            view.runtimeModel = {save: {saveSlot: "Checkpoint 1"}}
+            view.viewData = {id: "saves", elements: [
+                {id: "first", kind: "boundText", binding: {source: "save", field: "saveSlot", valueType: "string"},
+                 sceneAction: "checkpoint-resume", layout: {x: 0.1, y: 0.1, width: 0.3, height: 0.15}},
+                {id: "second", kind: "boundText", binding: {source: "save", field: "saveSlot", valueType: "string"},
+                 sceneAction: "checkpoint-resume", layout: {x: 0.6, y: 0.5, width: 0.3, height: 0.15}}
+            ]}
+            try {
+                const first = view.elementAt(0)
+                const second = view.elementAt(1)
+                compare(first.text, "Checkpoint 1")
+                compare(second.text, "Checkpoint 1")
+                mouseClick(first.parent, 20, 20)
+                compare(sceneActionCount, 1)
+                compare(lastSceneAction, "checkpoint-resume")
+                mouseClick(second.parent, 20, 20)
+                compare(sceneActionCount, 2)
+                view.runtimeModel = {save: {saveSlot: "Checkpoint 2"}}
+                compare(first.text, "Checkpoint 2")
+                compare(second.text, "Checkpoint 2")
+                view.sceneActions = {"checkpoint-resume": false}
+                mouseClick(first.parent, 20, 20)
+                compare(sceneActionCount, 2)
+            } finally {
+                view.viewData = previous
+                view.runtimeModel = model
+                view.sceneActions = actions
+            }
+        }
+
+        function harnessReset() {
+            sceneActionCount = 0
+            lastSceneAction = ""
+        }
 
         function test_decode_failure_is_not_a_rendered_element() {
             const previous = view.viewData
