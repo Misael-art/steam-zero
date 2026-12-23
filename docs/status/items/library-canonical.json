@@ -45,7 +45,7 @@
     "tests/integration/test_qml_visual_capture.py",
     "tests/unit/test_library_added_files.py"
   ],
-  "scopeDigest": "0c4ecd82a88a7ff08a5de9e153f15b1c195a76b1ca9998b102d95528e009d0a2",
+  "scopeDigest": "ca2dfcaa64b950fe8baf618be70321613247a6b6b4b4a629606f54d2b2c3bad5",
   "dependsOn": [],
   "activeWorkstreams": [
     "WS-2026-09-LIBRARY-GOVERNED-MANAGEMENT"
@@ -71,6 +71,12 @@
     "Arquivo que nenhuma varredura reivindica e contabilizado como incompativel ou ignorado, nunca sumindo sem diagnostico."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

@@ -15,8 +15,8 @@ host, que vive nos relatórios de certificação.
 
 | dimensão | valor |
 |---|---|
-| adapters declarados | 39 |
-| adapters instaláveis pelo lifecycle | 39 de 39 |
+| adapters declarados | 40 |
+| adapters instaláveis pelo lifecycle | 40 de 40 |
 | plataformas declaradas | 64 |
 | plataformas com bloqueio | 24 de 64 |
 | cores libretro exigidos | 41 |
@@ -57,6 +57,7 @@ Capacidade declarada no manifesto não implica execução verificada: a coluna
 | libretro-tgbdual | core | archive | não | libretro | sim | 7 | — |
 | libretro-vice-x64 | core | archive | não | libretro | sim | 7 | — |
 | melonds | emulator | flatpak | não | flatpak | sim | 10 | — |
+| mgba | emulator | appimage | não | engine | sim | 7 | — |
 | minecraft-bedrock | frontend | flatpak | não | flatpak | sim | 7 | — |
 | minecraft-java | frontend | flatpak | não | flatpak | sim | 7 | — |
 | pcsx2 | emulator | flatpak | não | flatpak | sim | 10 | — |
@@ -87,6 +88,7 @@ obrigatória, fica sem executor ou mantém fonte EOL.
 | eden | ativo | engine | sim | sim | sim | sim | sim | sim | sim | sim | sim | **não** | não | — |
 | flycast | ativo | flatpak | sim | sim | sim | sim | sim | sim | sim | sim | n/d | **não** | não | — |
 | melonds | ativo | flatpak | sim | sim | sim | sim | sim | sim | sim | sim | n/d | **não** | não | — |
+| mgba | ativo | engine | sim | sim | sim | sim | sim | sim | sim | sim | sim | **não** | não | — |
 | pcsx2 | ativo | flatpak | sim | sim | sim | sim | sim | sim | sim | sim | n/d | **não** | não | — |
 | ppsspp | ativo | flatpak | sim | sim | sim | sim | sim | sim | sim | sim | n/d | **não** | não | — |
 | retroarch | ativo | flatpak | sim | sim | sim | sim | sim | sim | sim | sim | n/d | **não** | não | — |
@@ -98,7 +100,7 @@ obrigatória, fica sem executor ou mantém fonte EOL.
 | xemu | ativo | flatpak | sim | sim | sim | sim | sim | sim | sim | sim | n/d | **não** | não | — |
 | xenia-canary | ativo | engine | sim | sim | sim | sim | sim | sim | sim | sim | sim | **não** | não | — |
 
-**18 emuladores ativos** · obrigatórias: detect, status, install, update, verify, repair, uninstall · `open-config` declarado em **0 de 18**.
+**19 emuladores ativos** · obrigatórias: detect, status, install, update, verify, repair, uninstall · `open-config` declarado em **0 de 19**.
 
 `open-config` não é obrigatório ainda porque nenhum manifesto declara o argv: emuladores não compartilham forma de abrir configuração, e inventar um produziria botão que abre a coisa errada. A lacuna fica contada aqui até que o argv de cada upstream seja verificado.
 

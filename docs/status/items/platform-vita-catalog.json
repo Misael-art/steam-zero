@@ -16,7 +16,7 @@
     "tests/unit/test_capability_matrix.py",
     "docs/01-product/CAPABILITY-MATRIX.md"
   ],
-  "scopeDigest": "6f712fb2d10a23d67b24cc78e75fb6fcaa81788b879430bee97cb222f06a3382",
+  "scopeDigest": "771d5b29c9d6d3a42706fdb7d15f84c6e1b4204073038068e313cf6801328bfc",
   "dependsOn": [
     "SZ-AGG-PLATFORM-MANIFESTS",
     "SZ-PLATFORM-REQUIREMENT-SCOPE"
@@ -32,6 +32,12 @@
     "Nenhum runtime Vita3K é prometido sem adapter e fonte verificáveis."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

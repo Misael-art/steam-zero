@@ -305,23 +305,32 @@ class PspGroupPlay:
 
 
 class _SoloGameBoy:
-    """A Game Boy played alone that a second controller reopens as a linked pair."""
+    """A handheld game played alone that another controller reopens linked by cable."""
 
-    def __init__(self, owner: GbLinkPlay, game_id: str, session_id: str) -> None:
+    def __init__(
+        self, owner: GbLinkPlay, game_id: str, session_id: str, target: dict[str, Any]
+    ) -> None:
         self._owner = owner
         self.game_id = game_id
         self.session_id = session_id
+        self.target = target
 
     def limit(self) -> int:
-        return 2
+        maximum = self.target.get("maxPlayers")
+        return maximum if isinstance(maximum, int) and 2 <= maximum <= 4 else 2
 
     def players(self) -> list[str | None]:
         return [self._owner.host_device()]
 
     def join_texts(self) -> dict[str, Any]:
+        advance = self.target.get("mechanism") == "mgba"
         return {
             "invite_text": "Jogador {player} detectado. Salve no jogo e pressione Start: "
-            "o jogo reabre com dois Game Boys ligados.",
+            + (
+                "o jogo reabre com dois Game Boy Advance ligados."
+                if advance
+                else "o jogo reabre com dois Game Boys ligados."
+            ),
             "joining_text": "Fechando com o save e reabrindo em dupla…",
             "invite_seconds": GB_INVITE_SECONDS,
         }
@@ -334,11 +343,13 @@ class _SoloGameBoy:
 
 
 class GbLinkPlay:
-    """Game Boy and Color in pairs: the solo game closes with its save and reopens linked.
+    """Game Boy family by cable: a solo game closes with its save and reopens linked.
 
+    Game Boy and Color pair up in TGB Dual; Game Boy Advance opens in mGBA with
+    up to four players, and each new player reopens it with one more window.
     Only the game's own save goes along; the player saves in the game before
     pressing Start again. Closing goes through the session's normal exit, which
-    lets RetroArch write the save.
+    lets RetroArch write the save. A group can also start from the game page.
     """
 
     def __init__(
@@ -348,23 +359,31 @@ class GbLinkPlay:
         target: Callable[[str], Any],
         end_solo: Callable[[str, str], bool],
         host_device: Callable[[], str | None],
-        session_factory: Callable[[Path, str, str], Any] | None = None,
+        session_factory: Callable[[dict[str, Any], str], Any] | None = None,
     ) -> None:
         self._running = running
         self._target = target
         self._end_solo = end_solo
         self.host_device = host_device
-        self._session_factory = session_factory or _gb_session
+        self._session_factory = session_factory or _link_session
         self._lock = threading.Lock()
         self._solo: _SoloGameBoy | None = None
         self._refused: str | None = None
         self.session: Any | None = None
+
+    @property
+    def active(self) -> bool:
+        with self._lock:
+            return self.session is not None and self.session.alive
 
     def backend(self) -> SplitBackend | None:
         with self._lock:
             pair = self.session
         if pair is not None:
             if pair.alive:
+                sync = getattr(pair, "sync", None)
+                if callable(sync):
+                    sync()
                 backend: SplitBackend = pair
                 return backend
             with self._lock:
@@ -380,27 +399,55 @@ class GbLinkPlay:
         if self._refused == session_id:
             return None
         try:
-            self._target(game_id)
+            target = self._checked_target(game_id)
         except (SteamZeroError, OSError, ValueError):
-            self._refused = session_id  # not a Game Boy pair; ask once per session
+            self._refused = session_id  # not a linkable game; ask once per session
             return None
-        self._solo = _SoloGameBoy(self, game_id, session_id)
+        self._solo = _SoloGameBoy(self, game_id, session_id, target)
         return self._solo
 
-    def reopen(self, solo: _SoloGameBoy, device: str) -> None:
-        target = self._target(solo.game_id)
+    def _checked_target(self, game_id: str) -> dict[str, Any]:
+        target = self._target(game_id)
         rom = target.get("rom") if isinstance(target, dict) else None
         if not isinstance(rom, str) or not rom:
-            raise SteamZeroError("E-CONTENT-UNSUPPORTED", detail="Jogo indisponível em dupla.")
+            raise SteamZeroError("E-CONTENT-UNSUPPORTED", detail="Jogo indisponível em grupo.")
+        return dict(target)
+
+    def reopen(self, solo: _SoloGameBoy, device: str) -> None:
+        target = self._checked_target(solo.game_id)
         if not self._end_solo(solo.game_id, solo.session_id):
             raise SteamZeroError(
                 "E-COMPONENT-DEGRADED", detail="O jogo não fechou; ele continua com um jogador."
             )
-        session = self._session_factory(Path(rom), solo.game_id, str(target.get("scope")))
+        session = self._session_factory(target, solo.game_id)
         session.start([self.host_device() or "", device])
         with self._lock:
             self.session = session
             self._solo = None
+
+    def start_group(self, game_id: str, devices: list[str]) -> dict[str, Any]:
+        """Open a group from the game page, one player per connected controller."""
+        with self._lock:
+            if self.session is not None and self.session.alive:
+                raise SteamZeroError("E-TX-LOCKED", detail="Já há um jogo em grupo aberto.")
+        if self._running() is not None:
+            raise SteamZeroError(
+                "E-CONTENT-BUSY", detail="Feche o jogo em andamento antes de jogar em grupo."
+            )
+        target = self._checked_target(game_id)
+        maximum = target.get("maxPlayers")
+        limit = maximum if isinstance(maximum, int) and 2 <= maximum <= 4 else 2
+        seats = list(dict.fromkeys(device for device in devices if device))[:limit]
+        if len(seats) < 2:
+            raise SteamZeroError(
+                "E-COMPONENT-DEGRADED",
+                detail="Conecte outro controle: cada jogador usa o próprio controle.",
+            )
+        session = self._session_factory(target, game_id)
+        session.start(seats)
+        with self._lock:
+            self.session = session
+        return {"state": "running", "gameId": game_id, "players": len(seats)}
 
     def close(self) -> None:
         with self._lock:
@@ -409,9 +456,15 @@ class GbLinkPlay:
             pair.close()
 
 
-def _gb_session(rom: Path, game_id: str, scope: str) -> Any:
+def _link_session(target: dict[str, Any], game_id: str) -> Any:
+    rom = Path(str(target["rom"]))
+    if target.get("mechanism") == "mgba":
+        from steamzero.adapters.gba_link import group_session
+
+        return group_session(rom, game_id, Path(str(target["emulator"])))
     from steamzero.adapters.gb_link import link_session
 
+    scope = str(target.get("scope"))
     return link_session(rom, game_id, scope if scope in {"--user", "--system"} else "--user")
 
 

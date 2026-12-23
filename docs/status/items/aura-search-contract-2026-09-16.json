@@ -16,7 +16,7 @@
     "tests/unit/test_catalog_search.py",
     "tests/integration/test_launcher_search_contract.py"
   ],
-  "scopeDigest": "1f921da9d9e40fe2467ca7f4225ae0619f2e495b3c2abbe3ecb4fa18b950b77b",
+  "scopeDigest": "6661a67a0428ac504c366ad1f45fa6cfcc9cab9cc1572096bbbc928255996efb",
   "dependsOn": [
     "SZ-AURA-METADATA"
   ],
@@ -31,6 +31,12 @@
     "A ponte HTTP do Launcher e a busca QML legada usam o mesmo contrato, enquanto a prova física permanece separada."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

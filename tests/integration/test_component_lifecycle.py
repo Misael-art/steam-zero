@@ -601,8 +601,9 @@ class TestMetadataOnlyPlanning:
     ) -> None:
         registry = AdapterRegistry.bundled()
         manifests = registry.list()
-        # O catálogo passa de 36 a 38 com Minecraft Java e Bedrock.
-        assert len(manifests) == 38
+        # O catálogo passa de 36 a 38 com Minecraft Java e Bedrock, a 39 com o
+        # núcleo TGB Dual e a 40 com o mGBA (GBA em grupo).
+        assert len(manifests) == 40
         assert {"minecraft-java", "minecraft-bedrock"} <= {manifest.id for manifest in manifests}
         artifacts = FakeArtifacts({})
         flatpak = FakeFlatpak()

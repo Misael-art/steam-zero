@@ -20,7 +20,7 @@
     "tests/unit/test_desktop_dashboard.py",
     "docs/09-operations/evidence/2026-09-22-gamemode-readonly"
   ],
-  "scopeDigest": "c8307c9f8e8c43d183afd21c00a0367a90720c9868511a2f32f6b9a6cba5d1d2",
+  "scopeDigest": "a4ad7f26dae1cf99949bbd4097e84126d39ce5379e14f1cc6d3102483cd3eb87",
   "dependsOn": [
     "SZ-JOB-RECOVERY-DOCTOR"
   ],
@@ -35,6 +35,12 @@
     "O plano administrativo é validado, auditável e nunca executa mutação administrativa automática."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

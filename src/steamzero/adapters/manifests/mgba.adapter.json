@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "mgba",
+  "kind": "emulator",
+  "presentation": {
+    "displayName": "mGBA",
+    "iconAsset": "../assets/mgba.png"
+  },
+  "platforms": [
+    "nintendo-handheld"
+  ],
+  "capabilities": [
+    "detect",
+    "status",
+    "install",
+    "update",
+    "uninstall",
+    "verify",
+    "repair"
+  ],
+  "sources": [
+    {
+      "type": "appimage",
+      "version": "0.11-9240-d77f1f6be",
+      "priority": 1,
+      "url": "https://s3.amazonaws.com/mgba/mGBA-build-latest-appimage-x64.appimage",
+      "sha256": "acc9d0aec94734556213264e0b0cad6d231d9a786cfe85faf6e1d0b25d496772"
+    }
+  ],
+  "configFormat": "none",
+  "verify": {
+    "smokeTest": [
+      "--appimage-version"
+    ]
+  },
+  "license": "MPL-2.0",
+  "upstream": "https://mgba.io/",
+  "notes": "Build de desenvolvimento oficial (página de downloads do mgba.io), commit d77f1f6be de 22/12/2026, escolhida pelo usuário em 23/12/2026 porque só a série 0.11 abre do terminal várias janelas ligadas pelo cabo link (commit f58f9746d, 10/01/2025); a 0.10.5 estável só as abre pelo menu, sem carregar o jogo. O endereço 'latest' muda sem versão fixa e o upstream não publica hash: o SHA-256 foi calculado localmente no download de 23/12/2026, então uma build nova é recusada até a atualização deliberada do pin. Usado pela partida em grupo de Game Boy Advance, com configuração isolada por partida; a configuração do usuário não é editada."
+}

@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "8df5c701f8bab2995b8e5c6c35e007271c76b8af7707a2f64b2d9d565d423fe5",
+  "scopeDigest": "9c9d3b1231e99a51fddef269e2dab8e428270f94697c5f8e00b5ca704c258a2e",
   "scopePaths": [
     "src/steamzero/cli/main.py",
     "src/steamzero/adapters/emulation.py",
@@ -135,6 +135,12 @@
     "Dar Play em tema importado deve executar seus recursos pelo motor SteamZero; executar RetroFE/ES-DE externo ou mostrar composição reduzida não certifica reprodução integral."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

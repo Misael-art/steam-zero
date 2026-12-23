@@ -48,6 +48,26 @@ function tilesMinecraft(workspace, areaType, panes, expandSingle) {
     tilesWindows(workspace, areaType, panes, expandSingle, gameWindow)
 }
 
+// Windows of one process that number their players in the title, as mGBA does:
+// "Player 2 of 3" (English) or "Jogador 2 de 3" (Brazilian Portuguese).
+function playerInCaption(window, count) {
+    const found = /(?:Player|Jogador) (\d+) (?:of|de) (\d+)/.exec(String(window.caption))
+    return found && Number(found[2]) === count ? Number(found[1]) : 0
+}
+
+function tilesPlayers(workspace, areaType, pids, count, appPattern) {
+    const windows = workspace.windowList().filter(window => visibleOnMinecraftDesktop(workspace, window)
+        && ownedWindow(window, pids, appPattern))
+    const claimed = []
+    for (let player = 1; player <= count; ++player) {
+        const candidates = windows.filter(window => playerInCaption(window, count) === player)
+        if (candidates.length !== 1)
+            return
+        claimed.push(candidates[0])
+    }
+    placeWindows(workspace, areaType, claimed, false)
+}
+
 function tilesWindows(workspace, areaType, panes, expandSingle, matches) {
     const windows = workspace.windowList().filter(window => visibleOnMinecraftDesktop(workspace, window))
     const claimed = []
@@ -57,6 +77,10 @@ function tilesWindows(workspace, areaType, panes, expandSingle, matches) {
             return
         claimed.push(candidates[0])
     }
+    placeWindows(workspace, areaType, claimed, expandSingle)
+}
+
+function placeWindows(workspace, areaType, claimed, expandSingle) {
     const count = claimed.length
     if (count === 0)
         return

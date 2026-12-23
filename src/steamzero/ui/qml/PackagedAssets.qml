@@ -40,6 +40,7 @@ QtObject {
         "geforce-now.svg",
         "mega-drive.svg",
         "melonds.svg",
+        "mgba.png",
         "nes-famicom.svg",
         "nintendo-3ds.svg",
         "nintendo-console.svg",

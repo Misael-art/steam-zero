@@ -13,7 +13,7 @@
     "src/steamzero/adapters/emulation.py",
     "tests/integration/test_emulation_storage_management.py"
   ],
-  "scopeDigest": "193f696fced2d4c69ea6db52d8bbd11da89687a74b669f580e4846b66a451a38",
+  "scopeDigest": "3186553404616ed11a1856a02e60c027bbb3df5cf7590c9ecc24798165039db1",
   "dependsOn": [
     "SZ-EMULATION-STORAGE-READMODEL"
   ],
@@ -30,6 +30,12 @@
     "A operação deixa evidência de plano, confirmação, rollback e arquivos preservados."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

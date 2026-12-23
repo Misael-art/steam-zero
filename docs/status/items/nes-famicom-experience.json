@@ -40,7 +40,7 @@
     "tests/qml/launcher/check_launcher_session_osd.qml",
     "tests/unit/test_nes_famicom.py"
   ],
-  "scopeDigest": "e530e608b980ce699160ebd6aed1e9847e405e3b209fe180526101e3974c56c1",
+  "scopeDigest": "28c2898d13834be38de495ac2a9261f21f3c0573ff0c65df8900e188f5862094",
   "dependsOn": [
     "SZ-FAMICOM-DISK-EXPERIENCE"
   ],
@@ -58,6 +58,12 @@
     "Provar controle, mira em jogos compatíveis, composição e retorno no Steam Deck."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

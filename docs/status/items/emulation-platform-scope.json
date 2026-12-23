@@ -13,7 +13,7 @@
     "src/steamzero/adapters/emulation.py",
     "tests/integration/test_emulation_platform_scope.py"
   ],
-  "scopeDigest": "a8ea99211a784561f44182a434df8100451f55ce29a37b7e8f6a417674737f97",
+  "scopeDigest": "cde8d2b3d7b02c01817ff8ea35408fde92d0cd6396ef58ea1037ec0a4b7ba32b",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL"
   ],
@@ -29,6 +29,12 @@
     "Uma biblioteca mista mantém os arquivos de outras plataformas intactos e fora do fluxo do Switch."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

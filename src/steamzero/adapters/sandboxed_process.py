@@ -29,6 +29,15 @@ def _command(pid: int) -> str:
         return ""
 
 
+def _running(pid: int) -> bool:
+    """A process that already exited but was not reaped yet counts as gone."""
+    try:
+        stat = (Path("/proc") / str(pid) / "stat").read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return stat.rpartition(")")[2].split()[:1] not in (["Z"], ["X"], [])
+
+
 def stop_sandboxed(
     process: subprocess.Popen[bytes], names: Sequence[str], *, grace: float = 8.0
 ) -> bool:
@@ -42,7 +51,7 @@ def stop_sandboxed(
             continue
     deadline = time.monotonic() + grace
     while clients and time.monotonic() < deadline:
-        clients = [pid for pid in clients if Path(f"/proc/{pid}").exists() and _command(pid)]
+        clients = [pid for pid in clients if _running(pid)]
         time.sleep(0.1)
     terminate_child(process, grace_seconds=1.0)
     return not clients

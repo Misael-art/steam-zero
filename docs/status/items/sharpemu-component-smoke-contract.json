@@ -14,7 +14,7 @@
     "src/steamzero/adapters/component-lock.json",
     "tests/unit/test_sharpemu_verify_contract.py"
   ],
-  "scopeDigest": "4e9f8576b32df9c2969fee60b7b977823dcb561ba25e317e765cbf030a507080",
+  "scopeDigest": "a2d039681f1aa5bb68e32a7a0d58cba3803215b30a0b498aba1676fd678ea907",
   "dependsOn": [
     "SZ-PLATFORM-PS5-CATALOG",
     "SZ-COMPONENT-LIFECYCLE"
@@ -28,6 +28,12 @@
     "A prova física só é promovida após componente instalado, dump legal lançado e PNG capturado."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

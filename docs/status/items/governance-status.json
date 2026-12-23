@@ -45,7 +45,7 @@
     "ci/qml-visual/README.md",
     "ci/qml-visual/Containerfile"
   ],
-  "scopeDigest": "da3a10865499df38dd1bbb2cac3d4bd6fa6970afec568f63c04d5d27791289fb",
+  "scopeDigest": "8e436046bf3a6c5a4fb47b15a83c080571bd435fa6930fadc529504a2b274000",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -55,6 +55,12 @@
     "As visoes Markdown sao reproduzidas pelo catalogo JSON."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

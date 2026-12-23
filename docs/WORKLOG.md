@@ -21133,3 +21133,20 @@ o homebrew µCity (GPL) abriu a dupla em 320×144 e gravou os dois saves, sem
 tocar nas pastas reais do RetroArch. O fechamento do PSP em grupo passou a usar
 o mesmo caminho, que alcança o emulador dentro do sandbox do Flatpak. Falta
 validar com controles físicos no Launcher instalado.
+
+## 2026-12-23 · Game Boy Advance em grupo de até quatro
+
+O mGBA entrou na Central pela série 0.11 em desenvolvimento, por escolha do
+usuário: só ela abre uma janela ligada pelo cabo para cada jogo passado ao
+emulador. O AppImage tem hash calculado localmente e travado. Num jogo de GBA
+jogado sozinho, um segundo controle que aperta Start vê o aviso para salvar no
+jogo; o Start seguinte reabre o jogo no mGBA com dois GBAs ligados, cada um na
+sua metade da tela. Os jogadores 3 e 4 entram do mesmo modo, e a página do jogo
+abre o grupo direto com os controles conectados. A prova real com o demo MIT
+`LinkCable_basic.gba` encaixou 2, 3 e 4 janelas sem sobreposição em duas
+execuções. Três correções vieram da prova: o mGBA travava num aviso de arquivo
+temporário quando faltava a pasta de cheats; o processo do AppImage se chama
+`AppRun`; e o fechamento esperava o prazo inteiro por processos já encerrados e
+não recolhidos. Faltam os controles físicos no Launcher instalado e uma troca
+de dados pelo cabo dentro de um jogo. O pin falha fechado quando o mGBA
+publicar um build novo, até ser revisto.

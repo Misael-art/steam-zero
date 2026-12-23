@@ -284,16 +284,22 @@ def _game_boy(
         calls["targets"].append(game_id)
         if game_id != "pocket":
             raise ValueError("não é Game Boy")
-        return {"gameId": game_id, "rom": "/games/Pocket.gbc", "scope": "--user"}
+        return {
+            "gameId": game_id,
+            "rom": "/games/Pocket.gbc",
+            "scope": "--user",
+            "mechanism": "tgbdual",
+            "maxPlayers": 2,
+        }
 
     def end_solo(game_id: str, session_id: str) -> bool:
         calls["ended"].append((game_id, session_id))
         state["running"] = None
         return ends
 
-    def factory(rom: Path, game_id: str, scope: str) -> _Pair:
+    def factory(target: dict[str, Any], game_id: str) -> _Pair:
         pair = _Pair()
-        calls["pairs"].append((rom, game_id, scope, pair))
+        calls["pairs"].append((Path(target["rom"]), game_id, target["scope"], pair))
         return pair
 
     play = GbLinkPlay(
@@ -360,3 +366,44 @@ def test_a_solo_game_that_does_not_close_keeps_playing_alone() -> None:
     assert "continua com um jogador" in shown[-1]["text"]
     assert calls["pairs"] == []
     assert coordinator.playing == ["pad1"]
+
+
+def test_a_group_opens_from_the_game_page_with_one_player_per_controller() -> None:
+    play, calls = _game_boy(running=None)
+    with pytest.raises(SteamZeroError, match="Conecte outro controle"):
+        play.start_group("pocket", ["pad1", "pad1", ""])
+    assert play.start_group("pocket", ["pad1", "pad2", "pad3"]) == {
+        "state": "running",
+        "gameId": "pocket",
+        "players": 2,  # a Game Boy pair takes two
+    }
+    [(_rom, _game, _scope, pair)] = calls["pairs"]
+    assert pair.devices == ["pad1", "pad2"] and play.active
+    with pytest.raises(SteamZeroError, match="Já há um jogo em grupo"):
+        play.start_group("pocket", ["pad1", "pad2"])
+    play.close()
+
+    play, _calls = _game_boy(running=("other", "S9"))
+    with pytest.raises(SteamZeroError, match="Feche o jogo"):
+        play.start_group("pocket", ["pad1", "pad2"])
+
+
+def test_an_advance_game_alone_invites_a_second_gba_and_allows_four() -> None:
+    from steamzero.adapters.split_play import GbLinkPlay
+
+    play = GbLinkPlay(
+        running=lambda: ("sky", "S3"),
+        target=lambda game_id: {
+            "gameId": game_id,
+            "rom": "/games/Sky.gba",
+            "mechanism": "mgba",
+            "emulator": "/x/mgba",
+            "maxPlayers": 4,
+        },
+        end_solo=lambda *_a: True,
+        host_device=lambda: "pad1",
+        session_factory=lambda target, game_id: _Pair(),
+    )
+    solo = play.backend()
+    assert solo is not None and solo.limit() == 4
+    assert "Game Boy Advance" in solo.join_texts()["invite_text"]  # type: ignore[attr-defined]

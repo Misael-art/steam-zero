@@ -17,7 +17,7 @@
     "tests/integration/test_emulation_storage.py",
     "tests/integration/test_cli_emulation.py"
   ],
-  "scopeDigest": "3dcd001ab826329e6aba8c8d31e72ebcb17d550c4cb0e12cf0899989965a348f",
+  "scopeDigest": "8672388899ac8cd682826e1ad38ea6af21a64a325842e05ac25e15cffdf848a0",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL"
   ],
@@ -34,6 +34,12 @@
     "O resumo é validado pelo schema e não altera o estado real durante a leitura."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

@@ -18,7 +18,7 @@ import hashlib
 import shutil
 import subprocess
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from steamzero.adapters.launcher_process import spawn_supervised
@@ -47,6 +47,76 @@ def _quoted(value: str) -> str:
     return f'"{value}"'
 
 
+class SoloSaveBridge:
+    """Player 1's save moves between solo play and a group, with a backup each way.
+
+    ``names`` maps each solo save suffix to the group emulator's suffix for the
+    same data. The newest solo copy goes in; on the way back, the solo file is
+    replaced only after a verified backup, and a first save never covers one
+    that solo play wrote meanwhile.
+    """
+
+    def __init__(
+        self,
+        rom: Path,
+        *,
+        save_root: Path,
+        group_saves: Path,
+        vault: NativeSaveVault,
+        game_id: str,
+        solo_folder: str,
+        names: Mapping[str, str],
+    ) -> None:
+        self._rom = rom
+        self._save_root = save_root
+        self._group = group_saves
+        self._vault = vault
+        self._game_id = game_id
+        self._solo_folder = solo_folder
+        self._names = dict(names)
+        self._origins: dict[str, NativeSaveFile] = {}
+
+    def bring(self) -> None:
+        fs.ensure_dir(self._group, mode=0o700)
+        self._origins = {}
+        for save in find_native_saves(self._save_root, self._rom):
+            suffix = save.path.suffix
+            current = self._origins.get(suffix)
+            if suffix in self._names and (
+                current is None or save.path.stat().st_mtime > current.path.stat().st_mtime
+            ):
+                self._origins[suffix] = save
+        for solo_suffix, group_suffix in self._names.items():
+            group_copy = self._group / f"{self._rom.stem}{group_suffix}"
+            origin = self._origins.get(solo_suffix)
+            if origin is None:
+                fs.remove_file(group_copy)  # an older group must not win over solo play
+                continue
+            self._vault.snapshot(self._game_id, origin, reason="before-link")
+            fs.copy_file_atomic(origin.path, group_copy)
+
+    def give_back(self) -> None:
+        for solo_suffix, group_suffix in self._names.items():
+            produced = self._group / f"{self._rom.stem}{group_suffix}"
+            if not produced.is_file() or produced.is_symlink():
+                continue
+            origin = self._origins.get(solo_suffix)
+            if origin is None:
+                # The first save of this game goes where solo play looks for it.
+                target = self._save_root / self._solo_folder / f"{self._rom.stem}{solo_suffix}"
+                fs.ensure_dir(target.parent, mode=0o700)
+                if target.exists():
+                    continue  # solo play saved meanwhile; never overwrite it unseen
+            else:
+                target = origin.path
+                if not target.is_file():
+                    continue
+                if fs.hash_file(target, algo="sha256") == fs.hash_file(produced, algo="sha256"):
+                    continue
+                self._vault.snapshot(self._game_id, origin, reason="before-link-return")
+            fs.copy_file_atomic(produced, target)
+
+
 class GbLinkSession:
     """Open, save and close one linked pair for one game."""
 
@@ -66,10 +136,8 @@ class GbLinkSession:
         extra_config: tuple[str, ...] = (),
     ) -> None:
         self._rom = rom
-        self._solo_folder = solo_folder
         self._extra_config = extra_config
         self._core = core
-        self._save_root = save_root
         key = hashlib.sha256(str(rom).encode()).hexdigest()[:16]
         self._root = (root or paths.state_home() / "split" / "gb") / key
         self._vault = vault or NativeSaveVault(paths.state_home() / "native-saves")
@@ -80,7 +148,15 @@ class GbLinkSession:
         self._lock = threading.Lock()
         self._process: subprocess.Popen[bytes] | None = None
         self._devices: list[str] = []
-        self._origins: dict[str, NativeSaveFile] = {}
+        self._bridge = SoloSaveBridge(
+            rom,
+            save_root=save_root,
+            group_saves=self._root / "saves",
+            vault=self._vault,
+            game_id=game_id,
+            solo_folder=solo_folder,
+            names={suffix: suffix for suffix in SAVE_SUFFIXES},
+        )
 
     @property
     def saves(self) -> Path:
@@ -166,21 +242,7 @@ class GbLinkSession:
         second = self._second_copy()
         if not second.is_file() or second.stat().st_size != self._rom.stat().st_size:
             fs.copy_file_atomic(self._rom, second)
-        # Player 1 brings the save of solo play; the newest copy wins.
-        self._origins = {}
-        for save in find_native_saves(self._save_root, self._rom):
-            suffix = save.path.suffix
-            current = self._origins.get(suffix)
-            if current is None or save.path.stat().st_mtime > current.path.stat().st_mtime:
-                self._origins[suffix] = save
-        for suffix in SAVE_SUFFIXES:
-            pair_copy = self.saves / f"{self._rom.stem}{suffix}"
-            origin = self._origins.get(suffix)
-            if origin is None:
-                fs.remove_file(pair_copy)  # an older pair must not win over solo play
-                continue
-            self._vault.snapshot(self._game_id, origin, reason="before-link")
-            fs.copy_file_atomic(origin.path, pair_copy)
+        self._bridge.bring()
         return second
 
     def _write_config(self) -> Path:
@@ -215,25 +277,7 @@ class GbLinkSession:
 
     def _write_back(self) -> None:
         """Return player 1's save to solo play, keeping a copy of what it replaces."""
-        for suffix in SAVE_SUFFIXES:
-            produced = self.saves / f"{self._rom.stem}{suffix}"
-            if not produced.is_file() or produced.is_symlink():
-                continue
-            origin = self._origins.get(suffix)
-            if origin is None:
-                # The first save of this game goes where solo play looks for it.
-                target = self._save_root / self._solo_folder / produced.name
-                fs.ensure_dir(target.parent, mode=0o700)
-                if target.exists():
-                    continue  # solo play saved meanwhile; never overwrite it unseen
-            else:
-                target = origin.path
-                if not target.is_file():
-                    continue
-                if fs.hash_file(target, algo="sha256") == fs.hash_file(produced, algo="sha256"):
-                    continue
-                self._vault.snapshot(self._game_id, origin, reason="before-link-return")
-            fs.copy_file_atomic(produced, target)
+        self._bridge.give_back()
 
 
 def tgbdual_core(home: Path | None = None) -> Path:

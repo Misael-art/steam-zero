@@ -16,7 +16,7 @@
     "src/steamzero/ui/qml/Main.qml",
     "tests/unit/test_emulation_controller.py"
   ],
-  "scopeDigest": "f5562da9b76ec1bbe24eb59fc6e0a17315c90249472721e2da6acea3a914af40",
+  "scopeDigest": "f5cdc31841f592e146b1a84909cdf9c89be5878f5f9cfc5d52a6b8e96f3d4a5e",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -30,6 +30,12 @@
     "Provar jogadores adicionais em jogo compatível e tratar 4-Way Play separadamente."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

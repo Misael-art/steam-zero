@@ -166,6 +166,7 @@ class KWinTiling:
         self._next = 0.0
         self._last_targets: tuple[tuple[int, ...], int | None, tuple[int, ...]] = ((), None, ())
         self._had_multiple = False
+        self._last_players: tuple[int, int] | None = None
         self._scratch: tempfile.TemporaryDirectory[str] | None = None
         self._nested: list[subprocess.Popen[bytes]] = []
         self._client_display: dict[str, str] | None = None
@@ -441,6 +442,29 @@ class KWinTiling:
             requested = False
         if panes:
             self._state = "requested" if requested else "failed"
+        if not requested:
+            self._next = time.monotonic() + _RETRY_INTERVAL
+
+    def sync_players(self, process: subprocess.Popen[bytes], count: int) -> None:
+        """Tile the windows of one process that number their players in the title."""
+        if self._command is None or self._window_pattern is None or process.poll() is not None:
+            return
+        now = time.monotonic()
+        targets = (process.pid, count)
+        changed = targets != self._last_players
+        if not changed and now < self._next:
+            return
+        self._last_players = targets
+        self._next = now + (_SETTLE_INTERVAL if changed else _POLL_INTERVAL)
+        pids = json.dumps(_child_tree(process.pid))
+        pattern = json.dumps(self._window_pattern)
+        try:
+            requested = self._evaluate(
+                f"tilesPlayers(workspace, KWin.MaximizeArea, {pids}, {int(count)}, {pattern});\n"
+            )
+        except (OSError, ValueError):
+            requested = False
+        self._state = "requested" if requested else "failed"
         if not requested:
             self._next = time.monotonic() + _RETRY_INTERVAL
 

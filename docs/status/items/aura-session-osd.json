@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "b44db69ae4f4f50265c98af99b15023cf8cbea562cc26826dd4f857577ae6c36",
+  "scopeDigest": "1d8b6533bfd04a930e6febe87a3fa6dd4fabd9ee000fa02af12c68b4d4413414",
   "scopePaths": [
     "src/steamzero/domain/session_overlay.py",
     "tests/unit/test_session_overlay.py",
@@ -61,6 +61,12 @@
     "Pause, OSD, save-state gallery e retorno seguro só são promovidos após adapter, integração e evidência física."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

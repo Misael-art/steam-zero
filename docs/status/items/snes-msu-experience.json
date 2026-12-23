@@ -16,7 +16,7 @@
     "tests/unit/test_emulation_controller.py",
     "tests/qml/check_emulation.qml"
   ],
-  "scopeDigest": "280026cda061b579de4487997c2c27bd3e060091183c3c117a4428d33e7e9a50",
+  "scopeDigest": "39990e35710cb482a1acfede7c2c88741d453c891e7792b536acf22399864430",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -30,6 +30,12 @@
     "Provar a reprodução pelo Snes9x no perfil real e tratar patches, versões e formatos de pacote."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

@@ -506,3 +506,42 @@ def test_invalid_avatar_clears_only_its_own_badge(monkeypatch: pytest.MonkeyPatc
     renderer._render()
     assert renderer.windows[0][1][-1] == "new"
     assert renderer.windows[1][0] is guest
+
+
+def test_one_process_with_a_window_per_player_is_tiled_by_title(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CURRENT_DESKTOP", "KDE")
+    monkeypatch.setenv("XDG_SESSION_TYPE", "wayland")
+    monkeypatch.setenv("WAYLAND_DISPLAY", "fixture")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+    monkeypatch.setattr(minecraft_tiling.shutil, "which", lambda _: "/usr/bin/qdbus6")
+    monkeypatch.setattr(minecraft_tiling, "_child_tree", lambda pid: (pid, pid + 1))
+    clock = [1.0]
+    monkeypatch.setattr(minecraft_tiling.time, "monotonic", lambda: clock[0])
+    sources: list[str] = []
+
+    def runner(argv: Sequence[str], timeout: float) -> CommandResult:
+        if argv[3].endswith(".loadScript"):
+            sources.append(Path(argv[4]).read_text())
+            return CommandResult(0, "7\n")
+        return CommandResult(0, "true")
+
+    group = SimpleNamespace(pid=500, poll=lambda: None)
+    minecraft_tiling.KWinTiling(runner=runner, enabled=True).sync_players(group, 3)
+    assert not sources  # only a layout scoped to an application pattern tiles by title
+
+    layout = minecraft_tiling.KWinTiling(runner=runner, enabled=True, window_pattern="mgba")
+    layout.sync_players(group, 3)
+    assert (
+        sources[-1]
+        .rstrip()
+        .endswith('tilesPlayers(workspace, KWin.MaximizeArea, [500, 501], 3, "mgba");')
+    )
+    assert layout.state == "requested"
+    layout.sync_players(group, 3)
+    assert len(sources) == 1  # unchanged and not due yet
+    layout.sync_players(group, 4)
+    assert len(sources) == 2  # a new player retiles at once
+    layout.sync_players(SimpleNamespace(pid=600, poll=lambda: 0), 2)
+    assert len(sources) == 2  # a closed group is left alone

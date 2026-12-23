@@ -18,7 +18,7 @@
     "tests/unit/test_emulation_controller.py",
     "tests/qml/check_emulation.qml"
   ],
-  "scopeDigest": "8ef1e1d8322dfd050619acf5cb812a219941754cef325849622e89e4674751db",
+  "scopeDigest": "85b9fc394965ff78305f103e460e8a572e0accd551cdbb81d3df08e5b44dc85c",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -32,6 +32,12 @@
     "Validar as opções em gameplay no Deck e verificar link em runtime compatível."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

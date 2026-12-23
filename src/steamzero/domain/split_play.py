@@ -81,9 +81,10 @@ PROFILES: dict[str, SplitProfile] = {
             "Game Boy Advance",
             "link-cable",
             4,
-            "needs-component",
+            "available",
             "mGBA",
-            "Instale o mGBA: ele liga até quatro Game Boy Advance, cada um na sua janela.",
+            "Com o mGBA da Central, até quatro Game Boy Advance ligados, cada um na sua "
+            "parte da tela; quem entra aperta Start e o jogo reabre com mais um jogador.",
         ),
         SplitProfile(
             "nds",

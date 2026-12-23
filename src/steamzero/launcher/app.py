@@ -121,6 +121,43 @@ def canonical_library_path() -> Path:
     return paths.data_home() / "emulation-library-cache-v1.json"
 
 
+def group_game_kinds(
+    catalog: Sequence[Any], library: Sequence[Mapping[str, Any]]
+) -> dict[str, str]:
+    """Games that open in a group from their page: PSP, and GBA by its file format."""
+    formats = {str(row.get("id")): str(row.get("format") or "").casefold() for row in library}
+    kinds: dict[str, str] = {}
+    for game in catalog:
+        if game.kind != "emulation":
+            continue
+        if game.platform == "playstation-portable":
+            kinds[game.id] = "psp"
+        elif game.platform == "nintendo-handheld" and formats.get(game.id) in {"gba", "agb"}:
+            kinds[game.id] = "gba"
+    return kinds
+
+
+def start_group_game(
+    game_id: str,
+    kinds: Mapping[str, str],
+    *,
+    psp: Callable[[str], Mapping[str, Any]] | None,
+    gba: Callable[[str, list[str]], Mapping[str, Any]] | None,
+    devices: Callable[[], list[str]],
+) -> Mapping[str, Any]:
+    """Open a group game in the emulator its system links with."""
+    kind = kinds.get(game_id)
+    if kind == "gba" and gba is not None:
+        return gba(game_id, devices())
+    if kind == "psp" and psp is not None:
+        return psp(game_id)
+    raise SteamZeroError("E-CONTENT-UNSUPPORTED", detail="Este jogo não abre em grupo.")
+
+
+def group_game_ids(catalog: Sequence[Any], library: Sequence[Mapping[str, Any]]) -> tuple[str, ...]:
+    return tuple(group_game_kinds(catalog, library))
+
+
 def _read_library_payload(
     path: Path | None,
 ) -> tuple[list[Mapping[str, Any]], Mapping[str, Any] | None]:
@@ -1064,6 +1101,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             journey_states["library.games"] = state
             collections_stamp = journey_collection_stamp()
             router.replace_kinds({game.id: game.kind for game in updated.catalog})
+            group_kinds.clear()
+            group_kinds.update(group_game_kinds(updated.catalog, updated.library))
             bridge.replace_catalog(
                 sections=updated.sections,
                 titles=updated.titles,
@@ -1075,11 +1114,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 checkpoint_game_ids=tuple(
                     game.id for game in updated.catalog if game.kind == "emulation"
                 ),
-                group_game_ids=tuple(
-                    game.id
-                    for game in updated.catalog
-                    if game.kind == "emulation" and game.platform == "playstation-portable"
-                ),
+                group_game_ids=tuple(group_kinds),
             )
             snapshot = updated
 
@@ -1133,6 +1168,34 @@ def main(argv: Sequence[str] | None = None) -> int:
         if split_enabled and session_overlay is not None
         else None
     )
+    group_kinds = group_game_kinds(catalog, library)
+
+    def group_devices() -> list[str]:
+        # The controller that pressed Play leads; then the board's order.
+        rows = sorted(
+            controller_board.view()["devices"], key=lambda row: int(row.get("player") or 9)
+        )
+        return [
+            device
+            for device in dict.fromkeys([group_host_device() or "", *(str(r["id"]) for r in rows)])
+            if device
+        ]
+
+    def start_group(game_id: str) -> Mapping[str, Any]:
+        return start_group_game(
+            game_id,
+            group_kinds,
+            psp=psp_group.start if psp_group is not None else None,
+            gba=game_boy_pair.start_group if game_boy_pair is not None else None,
+            devices=group_devices,
+        )
+
+    def group_active() -> bool:
+        return bool(
+            (psp_group is not None and psp_group.active)
+            or (game_boy_pair is not None and game_boy_pair.active)
+        )
+
     split_play = (
         SplitPlayService(minecraft=minecraft_journey, psp=psp_group, game_boy=game_boy_pair)
         if split_enabled
@@ -1172,13 +1235,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         journey_diagnostic=journey_diagnostic,
         controllers=controller_board,
         gamepad_navigator=navigator,
-        group_play=psp_group.start if psp_group is not None else None,
-        group_active=(lambda: psp_group.active) if psp_group is not None else None,
-        group_game_ids=tuple(
-            game.id
-            for game in catalog
-            if game.kind == "emulation" and game.platform == "playstation-portable"
-        ),
+        group_play=start_group if split_enabled else None,
+        group_active=group_active if split_enabled else None,
+        group_game_ids=group_game_ids(catalog, library),
         open_transmission=None if args.isolated_library else transmission_settings_opener(),
         open_library=library_opener,
         open_central=central_opener,

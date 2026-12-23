@@ -26,7 +26,13 @@
     "src/steamzero/adapters/gb_link.py",
     "src/steamzero/adapters/sandboxed_process.py",
     "tests/unit/test_gb_link.py",
-    "tests/integration/test_gb_link_live.py"
+    "tests/integration/test_gb_link_live.py",
+    "src/steamzero/adapters/gba_link.py",
+    "tests/unit/test_gba_link.py",
+    "tests/unit/test_sandboxed_process.py",
+    "tests/integration/test_gba_group_live.py",
+    "docs/09-operations/evidence/2026-12-23-gba-group",
+    "src/steamzero/adapters/manifests/mgba.adapter.json"
   ],
   "dependsOn": [
     "SZ-MINECRAFT-PLATFORM",
@@ -40,6 +46,12 @@
     "Cada sistema declara o mecanismo de ligação, o limite e o que falta; duas cópias sem troca de dados não contam como ligação."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
@@ -65,9 +77,9 @@
       "result": "passed"
     }
   ],
-  "nextAction": "Game Boy e Color em dupla entregues em 23/12/2026: TGB Dual instalado pelo fluxo governado e prova real com µCity (GPL) gravando os dois saves. Validar o aviso e a reabertura com dois controles físicos no Launcher instalado e uma troca pelo cabo num jogo com modo link. DS segue bloqueado pelo melonDS 1.1: a segunda janela só nasce pelo menu, sem carregar o jogo, e não há comando externo. PSP em grupo entregue com prova real de 2 e 4 janelas do PPSSPP; falta uma partida ad hoc com jogo legítimo e controles físicos. Seguir para GBA (mGBA ausente) e validar o Minecraft com dois controles físicos numa partida licenciada.",
+  "nextAction": "GBA em grupo de até quatro entregue em 23/12/2026 com o mGBA 0.11 de desenvolvimento e prova real de 2, 3 e 4 janelas encaixadas; rever o pin do AppImage quando o mGBA publicar um build novo, porque o endereço latest muda e a instalação falha fechada. Validar com controles físicos no Launcher instalado o aviso e a reabertura de GBA, Game Boy e PSP, e uma troca pelo cabo num jogo com modo link. DS segue bloqueado pelo melonDS 1.1: a segunda janela só nasce pelo menu, sem carregar o jogo. Validar o Minecraft com dois controles físicos numa partida licenciada.",
   "activeWorkstreams": [],
   "updatedAt": "2026-12-23",
-  "notes": "Minecraft Java, PSP (PPSSPP Flatpak) e Game Boy/Color (TGB Dual no RetroArch Flatpak) têm mecanismo ligado; os demais sistemas do catálogo ainda não.",
-  "scopeDigest": "95b4ac29d4000f6a71ababff3486451cb4efabd8751e546dcf7ef7767579d98c"
+  "notes": "Minecraft Java, PSP (PPSSPP Flatpak), Game Boy/Color (TGB Dual no RetroArch Flatpak) e Game Boy Advance (mGBA 0.11) têm mecanismo ligado; os demais sistemas do catálogo ainda não.",
+  "scopeDigest": "de5ef06587f4d8a2699ec24e7d660903c315fe5e303984152732b76c75b8e6be"
 }

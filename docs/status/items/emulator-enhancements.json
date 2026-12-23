@@ -25,7 +25,7 @@
     "src/steamzero/adapters/cheats",
     "docs/diagnostics/evidence/SZ-EMULATION-ENHANCEMENTS"
   ],
-  "scopeDigest": "1f70521ae3cf0d1213a609ac1931f79cae897484b2acd7e280f8ee425c5a82ee",
+  "scopeDigest": "f0a4411710c351bb42627d2cf3e8b28da145709950815df24792cbadee3bf6cf",
   "dependsOn": [
     "SZ-EMULATION-M10"
   ],
@@ -39,6 +39,12 @@
     "Nenhuma segunda implementação de identidade de ROM, resolução de emulador, escrita de config, rollback ou store de preferências."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",

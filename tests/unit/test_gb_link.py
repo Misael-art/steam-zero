@@ -177,7 +177,7 @@ def test_solo_saves_follow_retroarchs_sorting_setting(tmp_path: Path) -> None:
     assert solo_save_folder(tmp_path) == "mGBA"
 
 
-def test_only_game_boy_and_color_games_in_the_retroarch_flatpak_are_linked(
+def test_game_boy_and_color_games_in_the_retroarch_flatpak_pair_in_tgb_dual(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from steamzero.adapters.emulation import EmulationController
@@ -200,11 +200,13 @@ def test_only_game_boy_and_color_games_in_the_retroarch_flatpak_are_linked(
         "gameId": "g",
         "rom": "/games/Pocket.GBC",
         "scope": "--system",
+        "mechanism": "tgbdual",
+        "maxPlayers": 2,
     }
-    preflight["rom"] = Path("/games/Advance.gba")
-    with pytest.raises(SteamZeroError, match="Game Boy e Game Boy Color"):
+    preflight["rom"] = Path("/games/Other.nes")
+    with pytest.raises(SteamZeroError, match="Game Boy, Color e Advance"):
         controller.link_play_target("g")
     preflight["rom"] = Path("/games/Pocket.gb")
     preflight["flatpak_ref"] = "org.example.Other"
-    with pytest.raises(SteamZeroError, match="Game Boy e Game Boy Color"):
+    with pytest.raises(SteamZeroError, match="Game Boy, Color e Advance"):
         controller.link_play_target("g")

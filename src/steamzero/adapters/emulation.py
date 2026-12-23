@@ -1978,27 +1978,48 @@ class EmulationController:
         }
 
     def link_play_target(self, game_id: str) -> dict[str, Any]:
-        """A Game Boy or Color game two players can link: the file and installation.
+        """A handheld game players can link by cable: the file and how to open it.
 
-        The same preflight as a normal launch validates the game. TGB Dual links
-        two Game Boys in the RetroArch Flatpak; Advance games are not included.
+        The same preflight as a normal launch validates the game. Game Boy and
+        Color pair up in TGB Dual; Game Boy Advance groups of up to four open in
+        mGBA, installed by the Central. Both follow a solo game in RetroArch.
         """
         from steamzero.adapters.gb_link import LINK_SUFFIXES, tgbdual_core
+        from steamzero.adapters.gba_link import GBA_SUFFIXES
 
         preflight = self._launch_preflight(game_id)
         rom = preflight["rom"]
+        suffix = rom.suffix.lower() if isinstance(rom, Path) else ""
         if (
             preflight["platform_id"] != "nintendo-handheld"
             or preflight["emulator_id"] != "retroarch"
             or preflight["source_type"] not in _FLATPAK_RUNTIMES
             or preflight["flatpak_ref"] != "org.libretro.RetroArch"
-            or not isinstance(rom, Path)
-            or rom.suffix.lower() not in LINK_SUFFIXES
+            or suffix not in LINK_SUFFIXES | GBA_SUFFIXES
         ):
             raise SteamZeroError(
                 "E-CONTENT-UNSUPPORTED",
-                detail="A dupla com cabo link está disponível para Game Boy e Game Boy Color.",
+                detail="O cabo link está disponível para Game Boy, Color e Advance.",
             )
+        scope = "--system" if preflight["source_type"] == "flatpak-system" else "--user"
+        if suffix in GBA_SUFFIXES:
+            with self._store_factory() as store:
+                store.migrate()
+                engine = AdapterEngine(store, self._registry_factory(), self._artifacts)
+                try:
+                    appimage = engine.payload_path("mgba")
+                except SteamZeroError as exc:
+                    raise SteamZeroError(
+                        "E-COMPONENT-DEGRADED", detail="Instale o mGBA na Central."
+                    ) from exc
+            return {
+                "gameId": game_id,
+                "rom": str(rom),
+                "scope": scope,
+                "mechanism": "mgba",
+                "emulator": str(appimage),
+                "maxPlayers": 4,
+            }
         if not tgbdual_core().is_file():
             raise SteamZeroError(
                 "E-COMPONENT-DEGRADED", detail="Instale o núcleo TGB Dual na Central."
@@ -2006,7 +2027,9 @@ class EmulationController:
         return {
             "gameId": game_id,
             "rom": str(rom),
-            "scope": "--system" if preflight["source_type"] == "flatpak-system" else "--user",
+            "scope": scope,
+            "mechanism": "tgbdual",
+            "maxPlayers": 2,
         }
 
     def checkpoint_gallery(self, game_id: str) -> dict[str, Any]:

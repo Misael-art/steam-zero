@@ -213,6 +213,29 @@ Item {
                 [0, 561, 159, [-854, 0, 853, 480]], [1, 9, 8, [-854, 0, 853, 480]]
             ]))
             return Qt.exit(35)
+
+        // mGBA: one process, one window per player, numbered in the title in English
+        // or Brazilian Portuguese; another process's window never takes a seat.
+        const second = window(77, "mGBA - SKY RACE -  Player 2 of 2 (59.7 fps) - 0.11", "mgba")
+        const first = window(77, "mGBA - SKY RACE - Jogador 1 de 2 - 0.11", "mGBA")
+        const stranger = window(78, "mGBA - SKY RACE -  Player 1 of 2 - 0.11", "mgba")
+        const gba = {
+            "windowList": () => [second, stranger, first],
+            "clientArea": () => Qt.rect(0, 0, 1280, 800),
+            "currentDesktopForScreen": () => "desktop",
+            "currentActivity": "activity"
+        }
+        MinecraftSplit.tilesPlayers(gba, 4, [77], 2, "mgba")
+        MinecraftSplit.tilesPlayers(gba, 4, [77], 2, "mgba")
+        if (!checkGeometry(first, 0, 0, 640, 800) || !checkGeometry(second, 640, 0, 640, 800)
+                || stranger.noBorder)
+            return Qt.exit(36)
+        // Titles that do not count the same players leave the windows alone.
+        const third = window(77, "mGBA - SKY RACE -  Player 3 of 3 - 0.11", "mgba")
+        gba.windowList = () => [first, second, third]
+        MinecraftSplit.tilesPlayers(gba, 4, [77], 3, "mgba")
+        if (third.noBorder)
+            return Qt.exit(37)
         return Qt.exit(0)
     }
 }

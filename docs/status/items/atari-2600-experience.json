@@ -37,6 +37,12 @@
   "evidence": [
     {
       "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
       "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
       "result": "passed"
@@ -155,5 +161,5 @@
     "WS-2026-12-ATARI-2600-EXPERIENCE"
   ],
   "notes": "A escolha usa os recursos fornecidos pelo Stella Libretro. Os tipos de controle não alteram a atribuição de jogadores do host. No teste headless, o log inicial ainda mostra o controle do banco de cartuchos; ele não prova entrada física nem o keypad em gameplay.",
-  "scopeDigest": "3b0babc82afcdbdc56249aaba3048b5119cb3d96184e5e9b0d553cb69b35f400"
+  "scopeDigest": "9c366ba8b822b376e89c62a27c5e9b22e347bfa56eb88afb005ce30b0bb0ca55"
 }
