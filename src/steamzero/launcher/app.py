@@ -740,6 +740,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from steamzero.adapters.controller_board import ControllerBoard
     from steamzero.adapters.gamepad_navigation import GamepadNavigator
+    from steamzero.adapters.roblox_discovery import RobloxDiscovery
 
     # Any gamepad navigates the Launcher; STEAMZERO_GAMEPAD_NAVIGATION=0 turns it off.
     navigator = (
@@ -1098,7 +1099,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         refresh_library=refresh_catalog,
         hd_pack_profile=hd_pack_profile,
         minecraft=None if args.isolated_library else MinecraftJourney(persist_preparations=True),
-        roblox=None if args.isolated_library else RobloxFavorites(),
+        roblox=None if args.isolated_library else RobloxFavorites(discovery=RobloxDiscovery.host()),
     )
     if navigator is not None:
         navigator.start()

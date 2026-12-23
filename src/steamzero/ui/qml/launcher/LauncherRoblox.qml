@@ -8,16 +8,21 @@ Dialog {
     id: root
     required property var request
     property var favorites: []
+    // Public lists ready for browsing: played now, top rated, popular, with friends.
+    property var discovery: ({"state": "unavailable", "shelves": []})
+    readonly property var shelves: Array.from(discovery?.shelves || [])
+    property int shelfIndex: 0
     property bool canOpenPage: false
     property bool pending: false
     property string message: ""
     property var openingAttempt: null
     property bool openingReady: false
     property int openingPollSerial: -1
-    readonly property string openingLabel: favorites.find(row => row.id === openingAttempt?.id)?.label || ""
+    readonly property string openingLabel: favorites.find(row => row.id === openingAttempt?.id)?.label
+        || shelves.flatMap(shelf => shelf.items || []).find(row => row.id === openingAttempt?.id)?.label || ""
     property int serial: 0
 
-    title: qsTr("Favoritos do Roblox")
+    title: qsTr("Roblox")
     modal: true
     standardButtons: Dialog.Close
     onOpened: send()
@@ -35,6 +40,24 @@ Dialog {
         repeat: true
         running: root.opened && !!root.openingAttempt
         onTriggered: root.refreshOpening()
+    }
+    // The lists load in the background the first time; ask again until they arrive.
+    Timer {
+        interval: 3000
+        repeat: true
+        running: root.opened && !root.pending && !root.openingAttempt
+            && (root.discovery?.state === "loading" || root.discovery?.refreshing === true)
+        onTriggered: root.send()
+    }
+
+    function favoriteSelected() { shelfList.currentItem?.favorite() }
+    function playSelected() { shelfList.currentItem?.play() }
+
+    function formatPlayers(count) {
+        const value = Number(count || 0)
+        return value >= 1000000 ? qsTr("%1 mi jogando").arg((value / 1000000).toFixed(1))
+            : value >= 1000 ? qsTr("%1 mil jogando").arg(Math.round(value / 1000))
+            : qsTr("%1 jogando").arg(value)
     }
 
     function setDirectOpening(id, confirmed) {
@@ -83,6 +106,8 @@ Dialog {
             }
             favorites = result.favorites || []
             canOpenPage = result.canOpenPage === true
+            if (result.discovery)
+                discovery = result.discovery
             openingAttempt = result.pendingOpening || null
             openingReady = !!openingAttempt && result.openingReady === true
             if (payload?.action === "record-opening")
@@ -90,8 +115,8 @@ Dialog {
                     : qsTr("Use Abrir página para este favorito.")
             if (payload?.action === "save")
                 link.text = ""
-            if (!payload)
-                link.forceActiveFocus(Qt.OtherFocusReason)
+            if (!payload && !shelfList.activeFocus)
+                (root.shelves.length > 0 ? shelfList : link).forceActiveFocus(Qt.OtherFocusReason)
         })
     }
 
@@ -177,7 +202,143 @@ Dialog {
                 }
             }
         }
+        Label {
+            objectName: "robloxDiscoveryState"
+            visible: text !== ""
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+            text: root.discovery?.state === "loading" ? qsTr("Buscando os jogos mais jogados e mais bem avaliados…")
+                : String(root.discovery?.reason || "")
+        }
+        ListView {
+            id: shelfList
+            objectName: "robloxShelves"
+            visible: root.shelves.length > 0
+            Layout.fillWidth: true
+            Layout.preferredHeight: Math.min(root.height * 0.55, 380)
+            clip: true
+            focus: visible
+            model: root.shelves
+            currentIndex: root.shelfIndex
+            spacing: 10
+            keyNavigationEnabled: false
+            Keys.onUpPressed: if (root.shelfIndex > 0) { --root.shelfIndex; positionViewAtIndex(root.shelfIndex, ListView.Contain) }
+            Keys.onDownPressed: {
+                if (root.shelfIndex < root.shelves.length - 1) { ++root.shelfIndex; positionViewAtIndex(root.shelfIndex, ListView.Contain) }
+                else favoritesView.forceActiveFocus(Qt.TabFocusReason)
+            }
+            Keys.onLeftPressed: currentItem?.move(-1)
+            Keys.onRightPressed: currentItem?.move(1)
+            Keys.onReturnPressed: root.playSelected()
+            Keys.onEnterPressed: root.playSelected()
+            Keys.onPressed: function(event) {
+                // The top face button maps to F: save the selected experience.
+                if (event.key === Qt.Key_F) { root.favoriteSelected(); event.accepted = true }
+            }
+            delegate: Column {
+                id: shelf
+                required property var modelData
+                required property int index
+                width: ListView.view.width
+                spacing: 4
+                property int itemIndex: 0
+                readonly property var items: Array.from(modelData.items || [])
+                readonly property var selected: items[itemIndex] || null
+                function move(delta) {
+                    itemIndex = Math.max(0, Math.min(items.length - 1, itemIndex + delta))
+                    row.positionViewAtIndex(itemIndex, ListView.Contain)
+                }
+                function play() {
+                    if (!selected || root.pending) return
+                    root.send({"action": selected.canOpenClient ? "client" : "page", "id": selected.id})
+                }
+                function favorite() {
+                    if (selected && !selected.favorite && !root.pending)
+                        root.send({"action": "favorite", "id": selected.id})
+                }
+                Label {
+                    text: shelf.modelData.title
+                    font.bold: true
+                    color: shelf.index === root.shelfIndex && shelfList.activeFocus ? "#55d8ff" : palette.windowText
+                }
+                ListView {
+                    id: row
+                    width: parent.width
+                    height: 150
+                    orientation: ListView.Horizontal
+                    spacing: 8
+                    clip: true
+                    interactive: true
+                    model: shelf.items
+                    delegate: Rectangle {
+                        id: card
+                        required property var modelData
+                        required property int index
+                        readonly property bool current: shelf.index === root.shelfIndex && index === shelf.itemIndex
+                        width: 128
+                        height: 146
+                        radius: 8
+                        color: current && shelfList.activeFocus ? "#173148" : "#10202e"
+                        border.color: current ? "#55d8ff" : "#2c3e50"
+                        border.width: current ? 3 : 1
+                        Accessible.role: Accessible.Button
+                        Accessible.name: qsTr("%1, %2%3").arg(modelData.label).arg(root.formatPlayers(modelData.players))
+                            .arg(modelData.rating !== null && modelData.rating !== undefined ? qsTr(", %1% de aprovação").arg(modelData.rating) : "")
+                        Image {
+                            id: icon
+                            x: 24; y: 6
+                            width: 80; height: 80
+                            source: card.modelData.iconUrl || ""
+                            asynchronous: true
+                            fillMode: Image.PreserveAspectCrop
+                        }
+                        Label {
+                            anchors.top: icon.bottom
+                            anchors.topMargin: 4
+                            width: parent.width - 8
+                            x: 4
+                            text: (card.modelData.favorite ? "♥ " : "") + card.modelData.label
+                            elide: Text.ElideRight
+                            horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: 12
+                        }
+                        Label {
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: 6
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            font.pixelSize: 11
+                            opacity: 0.8
+                            text: card.modelData.rating !== null && card.modelData.rating !== undefined
+                                ? qsTr("👍 %1% · %2").arg(card.modelData.rating).arg(root.formatPlayers(card.modelData.players))
+                                : root.formatPlayers(card.modelData.players)
+                        }
+                        TapHandler {
+                            onTapped: {
+                                root.shelfIndex = shelf.index
+                                shelf.itemIndex = card.index
+                                shelfList.forceActiveFocus(Qt.MouseFocusReason)
+                            }
+                            onDoubleTapped: shelf.play()
+                        }
+                    }
+                }
+            }
+        }
+        Label {
+            visible: shelfList.visible
+            Layout.fillWidth: true
+            opacity: 0.8
+            text: qsTr("↑↓ Lista · ←→ Jogo · Enter Jogar · F Favoritar · Esc Fechar")
+        }
+        Label {
+            text: root.favorites.length > 0 ? qsTr("Seus favoritos") : qsTr("Seus favoritos aparecem aqui. Use F numa lista ou cole um link.")
+            font.bold: root.favorites.length > 0
+            Layout.fillWidth: true
+            wrapMode: Text.Wrap
+        }
         ScrollView {
+            id: favoritesView
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: availableWidth

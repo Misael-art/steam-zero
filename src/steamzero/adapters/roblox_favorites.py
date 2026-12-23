@@ -357,8 +357,10 @@ class RobloxFavorites:
         which: Callable[[str], str | None] = shutil.which,
         spawn: Callable[[tuple[str, ...]], int] | None = None,
         client_command: Callable[[], tuple[str, ...] | None] | None = None,
+        discovery: Any | None = None,
     ) -> None:
         self._collections = collections if collections is not None else CollectionManager()
+        self._discovery = discovery
         self._which = which
         self._spawn = spawn or _launch_link
         self._client_command = client_command
@@ -377,10 +379,28 @@ class RobloxFavorites:
         attempt = None
         with suppress(OSError):
             attempt = _read_attempt(_opening_directory())
+        discovery: dict[str, Any] = (
+            self._discovery.view()
+            if self._discovery is not None
+            else {"state": "unavailable", "shelves": []}
+        )
+        names = {
+            str(item["id"]): str(item["label"])
+            for shelf in discovery.get("shelves", [])
+            for item in shelf.get("items", [])
+            if isinstance(item, dict) and "id" in item and "label" in item
+        }
+        saved = {link.ref for link in self._saved_links()}
+        for shelf in discovery.get("shelves", []):
+            for item in shelf.get("items", []):
+                if isinstance(item, dict):
+                    item["favorite"] = item.get("id") in saved
+                    item["canOpenClient"] = deployment is not None
         favorites = [
             {
                 "id": link.ref,
-                "label": link.label,
+                # A favorite saved from a link gets its public name once a list shows it.
+                "label": names.get(link.ref, link.label),
                 "canOpenClient": deployment is not None and link.uri is not None,
                 "opensDirectly": (
                     deployment is not None
@@ -391,12 +411,15 @@ class RobloxFavorites:
             }
             for link in self._saved_links()
         ]
-        result = {"favorites": favorites, "canOpenPage": opener}
+        result = {"favorites": favorites, "canOpenPage": opener, "discovery": discovery}
         if (
             attempt is not None
             and deployment is not None
             and attempt.deployment == deployment.identity
-            and any(row["id"] == attempt.reference for row in favorites)
+            and (
+                any(row["id"] == attempt.reference for row in favorites)
+                or attempt.reference in names
+            )
         ):
             result["pendingOpening"] = {"id": attempt.reference, "attemptId": attempt.nonce}
             result["openingReady"] = attempt.has_running_client(deployment)
@@ -418,8 +441,14 @@ class RobloxFavorites:
         if set(payload) != fields or not isinstance(reference, str):
             raise SteamZeroError("E-API-SCHEMA", detail="Escolha um favorito do Roblox.")
         link = next((item for item in self._saved_links() if item.ref == reference), None)
+        if link is None and self._discovery is not None and self._discovery.entry(reference):
+            # Listed experiences can be opened or saved without pasting a link.
+            link = RobloxLink.from_ref(reference)
         if link is None:
             raise SteamZeroError("E-API-SCHEMA", detail="Favorito do Roblox indisponível.")
+        if action == "favorite":
+            self._set(link, True)
+            return self.view()
         if action == "record-opening":
             return self._record_opening(link, payload["attemptId"], payload["opened"])
         if action == "remove":

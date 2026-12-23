@@ -275,6 +275,7 @@ def _error_server() -> tuple[int, threading.Thread, HTTPServer]:
         "launcher/check_launcher_minecraft.qml",
         "launcher/check_minecraft_split.qml",
         "launcher/check_launcher_roblox.qml",
+        "launcher/check_launcher_roblox_discovery.qml",
         "launcher/check_launcher_accessibility.qml",
         "launcher/check_launcher_covers.qml",
         "launcher/check_launcher_session_osd.qml",
