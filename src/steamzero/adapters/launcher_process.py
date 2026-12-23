@@ -101,7 +101,10 @@ def transmission_settings_opener() -> Callable[[], None]:
 class LibraryAddOpener:
     """Acompanha as janelas da Central abertas pelo Launcher."""
 
-    def __init__(self) -> None:
+    def __init__(self, section: str = "library-add") -> None:
+        if section not in {"library-add", "emulators"}:
+            raise ValueError("seção da Central desconhecida")
+        self._section = section
         self._windows: list[subprocess.Popen[bytes]] = []
         self._lock = threading.Lock()
 
@@ -122,7 +125,7 @@ class LibraryAddOpener:
                         "desktop",
                         "ui",
                         "--section",
-                        "library-add",
+                        self._section,
                     )
                 )
             )

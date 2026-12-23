@@ -1057,6 +1057,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             snapshot = updated
 
     library_opener = None if args.isolated_library else LibraryAddOpener()
+    central_opener = None if args.isolated_library else LibraryAddOpener("emulators")
     bridge = LauncherBridge(
         sections=sections,
         titles=titles,
@@ -1092,6 +1093,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         gamepad_navigator=navigator,
         open_transmission=None if args.isolated_library else transmission_settings_opener(),
         open_library=library_opener,
+        open_central=central_opener,
         library_window_open=library_opener.is_open if library_opener is not None else None,
         refresh_library=refresh_catalog,
         hd_pack_profile=hd_pack_profile,

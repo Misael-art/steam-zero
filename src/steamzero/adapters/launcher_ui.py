@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib.resources
 import json
 import os
+import re
 import secrets
 import shutil
 import threading
@@ -246,6 +247,7 @@ class _Handler(BaseHTTPRequestHandler):
             "/controllers",
             "/input/focus",
             "/library/open",
+            "/central/open",
             "/library/refresh",
             "/session/checkpoint",
             "/checkpoints/recover",
@@ -320,6 +322,10 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/session/transmission":
             status, result = self._bridge.open_session_transmission(payload)
+            self._send(status, result)
+            return
+        if self.path == "/central/open":
+            status, result = self._bridge.open_central(payload)
             self._send(status, result)
             return
         if self.path == "/library/open":
@@ -563,6 +569,29 @@ def _public_reason(reason: str) -> str:
     return reason.replace(home, "~")[:240]
 
 
+_STEP_ID = re.compile(r"[a-z]{1,24}")
+
+
+def _public_steps(value: object) -> list[dict[str, str]]:
+    """Preparation steps the product observed, bounded and without local paths."""
+    if not isinstance(value, list):
+        return []
+    steps: list[dict[str, str]] = []
+    for row in value[:16]:
+        if not isinstance(row, Mapping) or row.get("state") not in {"ok", "blocked"}:
+            continue
+        step_id = row.get("id")
+        if not isinstance(step_id, str) or not _STEP_ID.fullmatch(step_id):
+            continue
+        step = {"id": step_id, "state": str(row["state"])}
+        for key in ("label", "detail", "resolution"):
+            text = row.get(key)
+            if isinstance(text, str) and text:
+                step[key] = _public_reason(text)[:240]
+        steps.append(step)
+    return steps
+
+
 class LauncherBridge:
     """Serve o modelo resolvido e recebe o pedido de lançamento."""
 
@@ -600,6 +629,7 @@ class LauncherBridge:
         gamepad_navigator: Any | None = None,
         open_transmission: Callable[[], None] | None = None,
         open_library: Callable[[], None] | None = None,
+        open_central: Callable[[], None] | None = None,
         library_window_open: Callable[[], bool] | None = None,
         refresh_library: Callable[[], None] | None = None,
         hd_pack_profile: Callable[[str, str, MesenHdPack | None], Mapping[str, Any]] | None = None,
@@ -612,6 +642,7 @@ class LauncherBridge:
         self.roblox = roblox
         self._open_transmission = open_transmission
         self._open_library = open_library
+        self._open_central = open_central
         self._library_window_open = library_window_open
         self._refresh_library = refresh_library
         self._hd_pack_profile = hd_pack_profile
@@ -1779,6 +1810,8 @@ class LauncherBridge:
             and self._prepare is not None,
             "code": "" if playable else public_code,
             "reason": _public_reason(reason) if isinstance(reason, str) else "",
+            "steps": _public_steps(verdict.get("steps")),
+            "resolveInCentral": not playable and self._open_central is not None,
         }
 
     def prepare_game(self, game_id: str) -> dict[str, Any]:
@@ -2080,6 +2113,18 @@ class LauncherBridge:
             "refreshed": True,
             "windowOpen": self._library_window_open is not None and self._library_window_open(),
         }
+
+    def open_central(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Open the Central on emulation, where launch requirements are solved."""
+        if payload:
+            return 400, {"error": "Solicitação inválida."}
+        if self._open_central is None:
+            return 409, {"error": "A Central está indisponível."}
+        try:
+            self._open_central()
+        except OSError:
+            return 503, {"error": "A Central não pôde ser aberta."}
+        return 200, {"opened": True}
 
     def open_library(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
         if payload:

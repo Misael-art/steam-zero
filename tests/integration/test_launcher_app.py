@@ -1830,3 +1830,49 @@ def test_native_save_restore_requires_confirmation_and_deduplicates(tmp_path: Pa
         )
         with urllib.request.urlopen(request, timeout=5) as response:  # noqa: S310
             assert json.loads(response.read())["saveKey"] == "a" * 64
+
+
+def test_readiness_publishes_bounded_steps_and_opens_the_central(tmp_path: Path) -> None:
+    home = str(Path.home())
+    verdict = {
+        "playable": False,
+        "code": "E-CONTENT-UNSUPPORTED",
+        "reason": "o core x não está instalado",
+        "steps": [
+            {"id": "emulator", "label": "Emulador", "state": "ok", "detail": "RetroArch"},
+            {
+                "id": "core",
+                "label": "Núcleo",
+                "state": "blocked",
+                "detail": f"faltando em {home}/cores",
+                "resolution": "Instale o núcleo.",
+            },
+            {"id": "../bad", "label": "x", "state": "ok"},
+            {"id": "media", "state": "unknown"},
+            "not-a-step",
+        ],
+    }
+    opened = []
+    bridge = LauncherBridge(
+        sections=build_sections([{"id": "game", "title": "Game", "section": "library"}]),
+        context_path=tmp_path / "return.json",
+        on_launch=lambda _game, _focus: None,
+        readiness_observer=lambda _game: verdict,
+        open_central=lambda: opened.append(True),
+    )
+    result = bridge.readiness("game")
+    assert result["resolveInCentral"] is True
+    assert [step["id"] for step in result["steps"]] == ["emulator", "core"]
+    assert result["steps"][1]["detail"] == "faltando em ~/cores"
+    assert result["steps"][1]["resolution"] == "Instale o núcleo."
+    assert bridge.open_central({"x": 1})[0] == 400
+    assert bridge.open_central({}) == (200, {"opened": True})
+    assert opened == [True]
+    verdict.update(playable=True, steps=[])
+    assert bridge.readiness("game")["resolveInCentral"] is False
+    without = LauncherBridge(
+        sections=build_sections([{"id": "game", "title": "Game", "section": "library"}]),
+        context_path=tmp_path / "other.json",
+        on_launch=lambda _game, _focus: None,
+    )
+    assert without.open_central({})[0] == 409

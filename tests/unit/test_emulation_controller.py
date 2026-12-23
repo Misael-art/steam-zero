@@ -5854,3 +5854,63 @@ def test_verify_requirements_returns_the_real_readiness_verdict(
     assert {"keys", "firmware"} <= set(verdict["requirements"])
     # Ambiente vazio: keys e firmware ausentes bloqueiam; nada aqui alega "ok".
     assert verdict["state"] == "blocked"
+
+
+def test_readiness_lists_what_the_launch_uses_and_where_it_stops(
+    monkeypatch, tmp_path: Path
+) -> None:  # type: ignore[no-untyped-def]
+    controller = _controller(monkeypatch, tmp_path)
+    rom = tmp_path / "atari5200" / "jogo.a52"
+    rom.parent.mkdir()
+    rom.write_bytes(b"rom")
+    game = {
+        "id": "atari-game",
+        "name": "Jogo Atari 5200",
+        "path": str(rom),
+        "platformId": "atari-classics",
+        "systemId": "atari5200",
+        "format": "a52",
+        "contentKind": "base",
+    }
+    monkeypatch.setattr(controller, "_current_game", lambda _game_id: game)
+    monkeypatch.setattr(controller, "_load_game_settings", lambda strict=False: {})
+    monkeypatch.setattr(
+        controller,
+        "_settings_for_game_with_global",
+        lambda _game, _settings: {"emulatorId": "retroarch"},
+    )
+    monkeypatch.setattr(controller, "_require_launchable_emulator", lambda _id: None)
+    monkeypatch.setattr(
+        controller, "_emulator_source", lambda _id: ("flatpak", "org.libretro.RetroArch", None)
+    )
+    monkeypatch.setattr(controller, "_managed_process_groups", lambda _payload: set())
+    monkeypatch.setattr(controller, "_archive_needs_preparation", lambda _game_id: False)
+    core = tmp_path / "atari800_libretro.so"
+    monkeypatch.setattr(emulation, "find_core", lambda _core: core)
+
+    ready = controller.game_readiness("atari-game")  # type: ignore[attr-defined]
+    assert ready["playable"] is True
+    steps = {step["id"]: step for step in ready["steps"]}
+    assert [step["id"] for step in ready["steps"]] == [
+        "game",
+        "emulator",
+        "platform",
+        "media",
+        "profile",
+        "runtime",
+        "core",
+    ]
+    assert all(step["state"] == "ok" for step in ready["steps"])
+    assert steps["core"]["detail"] == "atari800"
+    assert steps["runtime"]["detail"] == "Flatpak gerenciado"
+    assert steps["emulator"]["detail"] == "RetroArch"
+
+    monkeypatch.setattr(emulation, "find_core", lambda _core: None)
+    blocked = controller.game_readiness("atari-game")  # type: ignore[attr-defined]
+    assert blocked["playable"] is False
+    last = blocked["steps"][-1]
+    assert (last["id"], last["state"]) == ("core", "blocked")
+    assert "atari800" in last["detail"]
+    assert "núcleo" in last["resolution"]
+    # The steps before the failure stay visible as passed.
+    assert [step["state"] for step in blocked["steps"][:-1]] == ["ok"] * 6

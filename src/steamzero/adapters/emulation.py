@@ -576,6 +576,59 @@ def _wait_pid(pid: int) -> int:
     return os.waitstatus_to_exitcode(status)
 
 
+_SOURCE_LABELS = {
+    "flatpak": "Flatpak gerenciado",
+    "flatpak-user": "Flatpak do usuário",
+    "flatpak-system": "Flatpak do sistema",
+    "external-appimage": "AppImage do usuário",
+    "appimage": "AppImage gerenciado",
+}
+
+# Where each blocked step is solved; the Launcher shows the text and opens the Central.
+_STEP_RESOLUTIONS = {
+    "game": "Reconecte a unidade do jogo e atualize a biblioteca na Central.",
+    "emulator": "Instale ou escolha o emulador desta plataforma na Central.",
+    "platform": "Atualize a biblioteca na Central para identificar a plataforma.",
+    "media": "Use Preparar, ou revise os arquivos do jogo na Central.",
+    "profile": "Escolha outro emulador para esta plataforma na Central.",
+    "bios": "Importe a BIOS desta plataforma na Central, em Emulação.",
+    "runtime": "Feche o emulador aberto ou revise a instalação na Central.",
+    "core": "Instale o núcleo no RetroArch ou escolha outro emulador na Central.",
+}
+
+
+class _PreflightTrace:
+    """Steps the launch preflight passed and the step being checked."""
+
+    def __init__(self) -> None:
+        self._steps: list[dict[str, str]] = []
+        self._current: tuple[str, str] | None = None
+
+    def begin(self, step_id: str, label: str) -> None:
+        self._current = (step_id, label)
+
+    def passed(self, detail: str) -> None:
+        if self._current is not None:
+            step_id, label = self._current
+            self._steps.append({"id": step_id, "label": label, "state": "ok", "detail": detail})
+            self._current = None
+
+    def public(self, failure: str | None) -> list[dict[str, str]]:
+        steps = [dict(step) for step in self._steps]
+        if failure is not None and self._current is not None:
+            step_id, label = self._current
+            steps.append(
+                {
+                    "id": step_id,
+                    "label": label,
+                    "state": "blocked",
+                    "detail": failure[:240],
+                    "resolution": _STEP_RESOLUTIONS.get(step_id, ""),
+                }
+            )
+        return steps
+
+
 class EmulationController:
     """Fachada allowlisted usada pela bridge Desktop.
 
@@ -1687,20 +1740,41 @@ class EmulationController:
         outra coisa. A UI oferecia "Jogar" habilitado para todo jogo, inclusive
         Switch sem ``prod.keys``, e o erro só aparecia depois do gesto.
         """
+        trace = _PreflightTrace()
         try:
-            self._launch_preflight(game_id, projection_ready=True)
+            self._launch_preflight(game_id, projection_ready=True, trace=trace)
         except SteamZeroError as exc:
             return {
                 "playable": False,
                 "code": exc.code,
                 "reason": exc.detail or exc.code,
                 "canPrepare": self._archive_needs_preparation(game_id),
+                "steps": trace.public(exc.detail or exc.code),
             }
         except (OSError, KeyError, ValueError) as exc:
             # Preflight é diagnóstico: um caminho ilegível ou um registro
             # incompleto viram "não posso" com motivo, nunca exceção na tela.
-            return {"playable": False, "code": "E-CONTENT-UNSUPPORTED", "reason": str(exc)}
-        return {"playable": True, "code": "", "reason": ""}
+            return {
+                "playable": False,
+                "code": "E-CONTENT-UNSUPPORTED",
+                "reason": str(exc),
+                "steps": trace.public(str(exc)),
+            }
+        return {"playable": True, "code": "", "reason": "", "steps": trace.public(None)}
+
+    def _emulator_label(self, emulator_id: str) -> str:
+        try:
+            presentation = self._registry_factory().get(emulator_id).presentation
+        except (SteamZeroError, KeyError, OSError):
+            return emulator_id
+        return str(presentation.display_name)[:60] if presentation else emulator_id
+
+    @staticmethod
+    def _platform_label(platform_id: str) -> str:
+        try:
+            return str(PlatformRegistry.bundled().get(platform_id).name)[:60]
+        except SteamZeroError:
+            return platform_id
 
     def _archive_request_for(self, game_id: str) -> ArchiveMaterializationRequest | None:
         """Pedido de materialização do archive do jogo, ou ``None`` se não se aplica."""
@@ -1976,15 +2050,26 @@ class EmulationController:
             owner.checkpoint_restore_result("failed")
             _log.warning("restauração não enviada na sessão %s", owner.session_id, exc_info=True)
 
-    def _launch_preflight(self, game_id: str, *, projection_ready: bool = False) -> dict[str, Any]:
+    def _launch_preflight(
+        self,
+        game_id: str,
+        *,
+        projection_ready: bool = False,
+        trace: _PreflightTrace | None = None,
+    ) -> dict[str, Any]:
         """Resolve e valida tudo que o lançamento exige, sem spawnar nada.
 
         Extraído de ``launch_game`` para que a disponibilidade mostrada na tela
         e a decisão real de lançar não possam divergir. ``projection_ready`` vale
         só para a prontidão: BIOS importada e ainda não projetada não bloqueia,
-        porque ``_prepare_launch`` a projeta no lançamento.
+        porque ``_prepare_launch`` a projeta no lançamento. ``trace`` registra as
+        etapas aprovadas e a etapa em verificação, para a prontidão explicá-las.
         """
+        trace = trace if trace is not None else _PreflightTrace()
+        trace.begin("game", "Arquivo do jogo")
         game = self._current_game(game_id)
+        trace.passed(str(game.get("format") or "").upper() or "Disponível")
+        trace.begin("emulator", "Emulador")
         settings = self._load_game_settings(strict=True)
         game_settings = self._settings_for_game_with_global(game, settings)
         emulator_id = game_settings.get("emulatorId")
@@ -1993,6 +2078,8 @@ class EmulationController:
                 "E-COMPONENT-DEGRADED", detail="defina o emulador padrão deste jogo"
             )
         self._require_launchable_emulator(emulator_id)
+        trace.passed(self._emulator_label(emulator_id))
+        trace.begin("platform", "Plataforma")
         # Nunca adivinhar a plataforma. O default anterior era "switch", o
         # console mais restritivo do catálogo: um jogo sem plataforma passava a
         # exigir prod.keys, a recusar o emulador correto e a aceitar um
@@ -2005,6 +2092,8 @@ class EmulationController:
                 detail="jogo sem plataforma declarada; faça uma nova varredura da biblioteca",
             )
         rom = Path(str(game["path"]))
+        trace.passed(self._platform_label(platform_id))
+        trace.begin("media", "Mídia do jogo")
 
         archive_evidence = str(game.get("evidence") or "")
         if rom.name.casefold().endswith(_ARCHIVE_SUFFIXES) and archive_evidence != "archive-native":
@@ -2048,6 +2137,8 @@ class EmulationController:
                 )
             self._require_key_projection(emulator_id)
 
+        trace.passed("Arquivo preparado" if rom != Path(str(game["path"])) else "Pronta")
+        trace.begin("profile", "Configuração de lançamento")
         profile = self._launch_profile_for(platform_id, emulator_id)
         if profile is None:
             raise SteamZeroError(
@@ -2056,6 +2147,9 @@ class EmulationController:
                     f"plataforma {platform_id} não declara um perfil de launch para {emulator_id}"
                 ),
             )
+        trace.passed("Perfil da plataforma")
+        if profile.requires_bios:
+            trace.begin("bios", "BIOS")
         # BIOS is a runtime dependency. Check it here, in the preflight shared
         # by readiness and launch, so the UI cannot offer a launch that will
         # fail only after the emulator process opens.
@@ -2085,6 +2179,9 @@ class EmulationController:
                     f"para {emulator_id}; confirme bios.link antes de iniciar ({targets})"
                 ),
             )
+        if profile.requires_bios:
+            trace.passed(", ".join(profile.requires_bios))
+        trace.begin("runtime", "Execução do emulador")
         source_type, flatpak_ref, payload = source or self._emulator_source(emulator_id)
         if platform_id == "playstation-5":
             probe = getattr(self, "_ps5_runtime_probe", None)
@@ -2114,11 +2211,13 @@ class EmulationController:
             raise SteamZeroError(
                 "E-COMPONENT-DEGRADED", detail=f"{emulator_id} já está em execução"
             )
+        trace.passed(_SOURCE_LABELS.get(source_type, "Instalado"))
         system_id = str(game.get("systemId") or "") or None
         core_path: Path | None = None
         mesen_hd_pack = MesenHdPack.INHERIT
         mesen_hd_pack_available = False
         if profile.requires_core:
+            trace.begin("core", "Núcleo")
             # Core ausente → nunca "Jogar": o usuário precisa instalar/verificar
             # o core primeiro; não se oferece um botão que falha depois.
             core = profile.core_for_system(system_id)
@@ -2162,6 +2261,7 @@ class EmulationController:
                             "E-CONTENT-UNSUPPORTED",
                             detail=f"{detail} Selecione Original para jogar sem o pacote.",
                         )
+            trace.passed(core_path.name.removesuffix("_libretro.so"))
         return {
             "game": game,
             "game_settings": game_settings,

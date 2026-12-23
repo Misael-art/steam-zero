@@ -1296,7 +1296,11 @@ def _cmd_desktop_ui(_args: list[str], correlation_id: str) -> tuple[dict[str, An
     from steamzero.adapters.desktop_ui import launch_desktop_ui
 
     with _desktop_coordinator() as coordinator:
-        if len(_args) == 2 and _args[0] == "--section" and _args[1] in {"cast", "library-add"}:
+        if (
+            len(_args) == 2
+            and _args[0] == "--section"
+            and _args[1] in {"cast", "library-add", "emulators"}
+        ):
             returncode = launch_desktop_ui(coordinator, section=_args[1])
         else:
             returncode = launch_desktop_ui(coordinator)

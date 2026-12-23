@@ -20,6 +20,10 @@ Column {
     property bool verifyPreparation: false
     property var observation: ({"state": "unknown", "canPrepare": false, "reason": ""})
     readonly property bool preparing: observation.state === "preparing"
+    // What the launch will use, in order; a blocked step says how to solve it.
+    readonly property var steps: Array.isArray(observation.steps) ? observation.steps : []
+    readonly property var blockedStep: steps.find(step => step.state === "blocked") || null
+    property string centralMessage: ""
     readonly property real textScale: Math.max(1, Number(accessibility.visualScale || 1))
     readonly property string statusText: requestPending && !preparing
         ? qsTr("Verificando prontidão…") : preparing ? qsTr("Preparando o jogo…")
@@ -44,6 +48,7 @@ Column {
         requestPending = false
         verifyPreparation = false
         observation = {"state": "unknown", "canPrepare": false, "reason": ""}
+        centralMessage = ""
         deferredObservation.stop()
         requestDeadline.stop()
         if (active) {
@@ -59,6 +64,17 @@ Column {
     Component.onCompleted: { initialized = true; reset() }
 
     function refresh() { return send("GET") }
+    function openCentral() {
+        if (typeof requestFunction !== "function" || observation.resolveInCentral !== true)
+            return false
+        centralMessage = qsTr("Abrindo a Central…")
+        requestFunction("POST", "/central/open", {}, function(status, text) {
+            readiness.centralMessage = status === 200
+                ? qsTr("A Central foi aberta em Emulação. Volte e verifique novamente.")
+                : qsTr("Não foi possível abrir a Central. Use o atalho F3 para voltar a ela.")
+        })
+        return true
+    }
     function activateAction() {
         return observation.canPrepare === true ? prepare() : refresh()
     }
@@ -211,5 +227,49 @@ Column {
             border.width: parent.activeFocus ? 3 : 1
             radius: 8
         }
+    }
+    Column {
+        objectName: "readinessSteps"
+        width: parent.width
+        spacing: 3
+        visible: !readiness.compact && readiness.steps.length > 0
+        Repeater {
+            model: readiness.steps
+            delegate: Text {
+                required property var modelData
+                width: parent.width
+                text: (modelData.state === "ok" ? "✓ " : "✕ ") + String(modelData.label || "")
+                    + (modelData.detail ? " · " + String(modelData.detail) : "")
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                color: modelData.state === "ok"
+                    ? (readiness.accessibility.highContrast ? "#ffffff" : "#9fe3b9")
+                    : (readiness.accessibility.highContrast ? "#ffffff" : "#ffb1a8")
+                font.pixelSize: 13 * readiness.textScale
+                Accessible.name: (modelData.state === "ok" ? qsTr("Pronto: ") : qsTr("Pendente: ")) + text.slice(2)
+            }
+        }
+    }
+    Text {
+        objectName: "readinessResolution"
+        width: parent.width
+        visible: !readiness.compact && text !== ""
+        text: readiness.blockedStep ? String(readiness.blockedStep.resolution || "") : ""
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        color: "#ffffff"
+        font.pixelSize: 14 * readiness.textScale
+        font.bold: true
+        Accessible.name: text
+    }
+    Text {
+        objectName: "readinessCentralMessage"
+        width: parent.width
+        visible: text !== ""
+        text: readiness.centralMessage
+        textFormat: Text.PlainText
+        wrapMode: Text.Wrap
+        color: "#c6d0db"
+        font.pixelSize: 13 * readiness.textScale
     }
 }
