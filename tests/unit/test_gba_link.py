@@ -151,6 +151,9 @@ def test_the_window_language_follows_the_system(monkeypatch: pytest.MonkeyPatch)
     assert gba_link._language() == "pt_BR"
     monkeypatch.setenv("LANG", "de_DE.UTF-8")
     assert gba_link._language() == "en"
+    # The session's own environment wins over the host process's.
+    assert gba_link._language({"LANG": "pt_BR.UTF-8"}) == "pt_BR"
+    assert gba_link._language({"LC_ALL": "C"}) == "en"
 
 
 def test_advance_games_link_in_mgba_once_the_central_installed_it(

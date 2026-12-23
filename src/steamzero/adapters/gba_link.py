@@ -19,7 +19,7 @@ import hashlib
 import os
 import subprocess
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -40,9 +40,10 @@ def _seat_name(rom: Path, player: int) -> str:
     return f"{rom.stem} (Jogador {player}){rom.suffix}"
 
 
-def _language() -> str:
+def _language(environment: Mapping[str, str] | None = None) -> str:
     """mGBA's interface language; its window titles name each player in it."""
-    current = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG")
+    env = os.environ if environment is None else environment
+    current = env.get("LC_ALL") or env.get("LC_MESSAGES") or env.get("LANG")
     return "pt_BR" if (current or "").lower().startswith("pt") else "en"
 
 
@@ -197,7 +198,8 @@ class GbaGroupSession:
         for folder in ("saves", "states", "screenshots", "cheats", "config/mgba"):
             fs.ensure_dir(self._root / folder, mode=0o700)
         fs.write_atomic_text(
-            self._root / "config" / "mgba" / "qt.ini", f"[General]\nlanguage={_language()}\n"
+            self._root / "config" / "mgba" / "qt.ini",
+            f"[General]\nlanguage={_language(self._environment)}\n",
         )
         games = [self._rom]
         for player in range(2, count + 1):
