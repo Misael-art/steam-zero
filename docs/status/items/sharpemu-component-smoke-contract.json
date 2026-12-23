@@ -14,7 +14,7 @@
     "src/steamzero/adapters/component-lock.json",
     "tests/unit/test_sharpemu_verify_contract.py"
   ],
-  "scopeDigest": "a2d039681f1aa5bb68e32a7a0d58cba3803215b30a0b498aba1676fd678ea907",
+  "scopeDigest": "d76d0b53596ed5e21851e9950563fe785fa81b19f5a5a930b483d6e008b5b1cc",
   "dependsOn": [
     "SZ-PLATFORM-PS5-CATALOG",
     "SZ-COMPONENT-LIFECYCLE"
@@ -31,7 +31,7 @@
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
-      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5506 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
       "result": "passed"
     },
     {

@@ -37,7 +37,7 @@
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
-      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5506 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
       "result": "passed"
     },
     {
@@ -77,5 +77,5 @@
   ],
   "updatedAt": "2026-12-23",
   "notes": "O primeiro apply físico revelou que o payload real é um zip contendo Shadps4-sdl.AppImage. O AppImage direto bloqueava neste host por depender do mount FUSE e o core endurecido abortava o JIT com Xbyak sob MemoryDenyWriteExecute=true; o AppImageLauncher também interceptava o launch sem bypass explícito. A correção está instalada na release 2.0.0rc1-3c4b563242a9: roda smoke/launch em unidade transitória endurecida com W^X liberado apenas no componente, usa runtime path compartilhado, extract-and-run, APPIMAGELAUNCHER_DISABLE e a flag -b do Big Picture. O componente está installed e verified, sem staging órfão nem popup do AppImageLauncher. Ainda não existe conteúdo de jogo PS4 no host; portanto não se pode alegar lançamento real nem fabricar captura de fullscreen. 2026-09-26: digest renovado pela ferramenta porque o claim WS-2026-09-PS4-PHYSICAL-CLOSURE (selado no escopo) foi encerrado no RC-00 com evidência de integração; sem alteração de código ou prova física.",
-  "scopeDigest": "310454903a5bbbbc1ae33de2a88674bc13bf4620d86dd3d1fa4a9b5841afd6b7"
+  "scopeDigest": "d84bb849185f105b83c54e1b7d3b48189780c336e4ba93853415b33989393059"
 }

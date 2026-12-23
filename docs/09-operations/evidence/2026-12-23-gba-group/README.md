@@ -108,3 +108,28 @@ jogador começar do save do jogo. O idioma do mGBA segue o sistema.
   troca dentro do jogo não foi exercitada.
 - O jogo solo de GBA continua no RetroArch e precisa do núcleo mGBA
   libretro, que não está instalado neste host.
+
+## Núcleo mGBA para o jogo solo (23/12/2026)
+
+- O jogo solo de GBA roda no RetroArch com o núcleo mGBA. O adaptador
+  `libretro-mgba` apontava para o pacote estável `RetroArch_cores.7z` de
+  274 MB, acima do limite de download manual; o Fôlego respondeu
+  `exempt: false`. O núcleo avulso estável não existe no buildbot (404).
+- Seguindo a escolha feita para o TGB Dual, o adaptador passou para o zip
+  nightly de um núcleo só: `mgba_libretro.so.zip`, 524.281 bytes, sha256
+  `1ba761be87e4979d1126acca73c57ea80c1c0c4d63dea0e22021d390e1b4f4dc`.
+  Núcleo `mgba_libretro.so`, 3.314.664 bytes, sha256
+  `05bae7caf34760145239c315947a9c982780ea90e824a1017a965f9b1efc080a`,
+  versão `0.11-199-0756cfb`. Os hashes foram calculados localmente; o
+  endereço `latest` muda e a instalação falha fechada até o pin ser revisto.
+- Instalação pela Central: `component plan` e job no próprio processo,
+  `completed` (operação `01MAHWRTV01FFFR1B6D12VY39P`); `component verify`
+  confirmou `installed` na versão travada.
+- Prova: RetroArch 1.22.2 Flatpak com configuração anexada isolada em
+  `build/agent-runs/gba-solo` (saves, estados e histórico fora das pastas
+  reais), `-L mgba_libretro.so` e o demo `LinkCable_basic.gba`. A janela
+  abriu como "RetroArch mGBA 0.11-199-0756cfb", o log registrou o
+  carregamento do núcleo e do conteúdo, e as pastas reais `saves` e
+  `states` ficaram iguais. A prova não passou pelo Launcher: o lançamento
+  solo pela biblioteca e a entrada do segundo jogador seguem para o teste
+  manual.

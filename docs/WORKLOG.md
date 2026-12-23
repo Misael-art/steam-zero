@@ -21150,3 +21150,13 @@ temporário quando faltava a pasta de cheats; o processo do AppImage se chama
 não recolhidos. Faltam os controles físicos no Launcher instalado e uma troca
 de dados pelo cabo dentro de um jogo. O pin falha fechado quando o mGBA
 publicar um build novo, até ser revisto.
+
+## 2026-12-23 · Núcleo mGBA para o GBA solo
+
+O núcleo mGBA do RetroArch dependia do pacote de 274 MB, que exige download
+manual. Como no TGB Dual, ele passou para o zip nightly de um núcleo só
+(512 KB, versão `0.11-199-0756cfb`), com hash travado, e foi instalado e
+verificado pela Central. O RetroArch abriu o demo MIT com esse núcleo numa
+configuração isolada, sem mexer nos saves reais. Com isso o GBA solo deixa de
+travar na falta do núcleo; o lançamento pelo Launcher e a entrada do segundo
+jogador ficam para o teste manual.

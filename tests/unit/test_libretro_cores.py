@@ -57,6 +57,10 @@ def _registry(archive: bytes, payload: bytes) -> AdapterRegistry:
     bundled = AdapterRegistry.bundled()
     retroarch = bundled.get("retroarch")
     raw = json.loads(json.dumps(bundled.get("libretro-mgba").raw))
+    # The stable cores package path; mGBA itself now comes as a single-core zip.
+    raw["sources"][0]["url"] = (
+        "https://buildbot.libretro.com/stable/1.22.2/linux/x86_64/RetroArch_cores.7z"
+    )
     raw["sources"][0]["sha256"] = hashlib.sha256(archive).hexdigest()
     raw["core"]["sha256"] = hashlib.sha256(payload).hexdigest()
     return AdapterRegistry([retroarch, load_manifest(raw)])

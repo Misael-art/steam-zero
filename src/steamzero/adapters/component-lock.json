@@ -190,13 +190,13 @@
     },
     {
       "id": "libretro-mgba",
-      "manifestHash": "7ca5216f43e95a1ae4f9148cecc931ff641bf9fc5e48403981402701067da48f",
+      "manifestHash": "5e86612a9a3d21a013871072a4d1225526d732bce20e6a3a03c5613bbacb2a4d",
       "source": {
         "type": "archive",
-        "version": "1.22.2",
+        "version": "0.11-199-0756cfb",
         "priority": 1,
-        "url": "https://buildbot.libretro.com/stable/1.22.2/linux/x86_64/RetroArch_cores.7z",
-        "sha256": "4b7ed8dc97d4bf035fce182c64b5658c7662e2e9e5d42129538afbd4b6096307"
+        "url": "https://buildbot.libretro.com/nightly/linux/x86_64/latest/mgba_libretro.so.zip",
+        "sha256": "1ba761be87e4979d1126acca73c57ea80c1c0c4d63dea0e22021d390e1b4f4dc"
       }
     },
     {
