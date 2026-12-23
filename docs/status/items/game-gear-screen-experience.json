@@ -1,0 +1,154 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "id": "SZ-GAME-GEAR-SCREEN-EXPERIENCE",
+  "title": "Game Gear: tela portátil e alternativa expandida por cartucho",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "scopePaths": [
+    "src/steamzero/domain/game_gear.py",
+    "src/steamzero/adapters/emulation.py",
+    "src/steamzero/adapters/session_peripherals.py",
+    "src/steamzero/adapters/desktop_contracts.py",
+    "src/steamzero/ui/qml/Emulation.qml",
+    "src/steamzero/ui/qml/Main.qml",
+    "tests/unit/test_emulation_controller.py"
+  ],
+  "scopeDigest": "6b733f8c896af2c45cd9e8df16eca6a6a6630be8495359555a31d86eb33e503a",
+  "dependsOn": [
+    "SZ-EXPERIENCE-PLATFORM-CATALOG"
+  ],
+  "knownGaps": [
+    "GAP-GAME-GEAR-LCD-HARDWARE",
+    "GAP-GAME-GEAR-LINK-RUNTIME"
+  ],
+  "acceptanceCriteria": [
+    "Salvar e reabrir o modo de tela por cartucho com opção de herdar.",
+    "Observar 160×144 e 256×192 no núcleo instalado com o mesmo cartucho.",
+    "Validar pixels da persistência LCD, bezel e link em runtime compatível."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
+      "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão, nome do emulador lido da apresentação do manifesto e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: portas de arquivo e processo corrigidas após o gate de fronteiras. 104 testes focados passaram. Integral e prova real pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de catálogo, checkpoints, isolamento e saída validado em testes focados e QML. Evidências anteriores preservadas. Integral e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de revisão de checkpoints e atualização de anotações validado em testes focados de arquivo, rota e despacho. Evidências anteriores preservadas. Núcleo e integral pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de adição/recarga da biblioteca validado em 7 casos focados, CLI e recarga em 3 casos adicionais, Ruff e Qt 6 qmllint. Evidência anterior preservada. Integral e aceite nativo pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado restrito à escolha de slot livre e à cessão serial de documentação. Runner isolado tests/unit/test_session_peripherals.py: 32 aprovados; Ruff e formato dos arquivos alterados aprovados. Revalida somente esse delta; provas e eixos anteriores preservados, sem novo aceite físico.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_controller.py — 168 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "Runner isolado confirma perfil expandido, conteúdo do arquivo de sessão e que o Master System mantém suas opções.",
+      "result": "passed"
+    },
+    {
+      "kind": "diagnostic",
+      "reference": "docs/recovery/2026-10-16/EXPERIENCIAS-POR-PLATAFORMA.md",
+      "command": "RetroArch Flatpak e Genesis Plus GX existentes renderizaram 160×144 e 256×192 a 59,92 Hz em modo headless privado.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "Provar pixels de LCD e bezel e verificar runtime para link. Continuar nos sistemas seguintes da fila.",
+  "activeWorkstreams": [],
+  "updatedAt": "2026-12-23",
+  "notes": "Área expandida é experimental e pode expor bordas que cartuchos não desenham integralmente."
+}

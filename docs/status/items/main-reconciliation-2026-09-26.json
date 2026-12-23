@@ -26,7 +26,7 @@
     "docs/status/workstreams/main-reconciliation-2026-09-26.json",
     "docs/WORKLOG.md"
   ],
-  "scopeDigest": "b3938c6249a3641cba5bd83d71313317576d2da10a1a37c0e7111c0412296823",
+  "scopeDigest": "397b390f0754d9b21ec624ab758592e0df75578c865b26f55dca914db7fd85bf",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL",
     "SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION",
@@ -47,6 +47,78 @@
     "Os diretórios de worktree são removidos somente após cada tip e cada alteração local relevante ter referência de recuperação verificável; conteúdo sem revisão de mérito não é integrado por arrasto."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
+      "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão, nome do emulador lido da apresentação do manifesto e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_amiga_bios_launch_preflight.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_amiga_bios_launch_preflight.py tests/unit/test_emulation_controller.py tests/unit/test_managed_multidisc_projection.py — 181 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_managed_multidisc_projection.py",
@@ -182,6 +254,6 @@
   ],
   "nextAction": "Tratar as lacunas físicas de BIOS/multidisco e a cobertura 3DS/Wii U em workstreams próprios; esta reconciliação seletiva está integrada.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-10-30",
+  "updatedAt": "2026-12-23",
   "notes": "Reconciliação iniciada a partir de origin/main ed097a13 e integrada em 1ffafa648b3d4b0ac2691c11fd300b7e66d0c95e via PR #237. Código 063 foi adaptado ao modelo multidisco atual e limitado a projeções cujos IDs, ordem, caminhos e hashes conferem; o manifesto Amiga continua declarando suporte M3U não comprovado. 045/050/054 viraram plano consolidado versionado; 006 alinhou gates; capturas 029/038 não foram promovidas. Os worktrees foram centralizados após snapshots e bundle restaurável; conteúdo não revisado continua arquivado. A release e2af2562 foi instalada e a UI real abriu; a prova de launch BIOS/multidisco segue parcial porque o host não publicou título e não tem perfil Amiga selecionado. CI final 36234924848 passou 8/8; suíte integral local 6294 passed, 47 skipped. 2026-09-26: digest renovado somente pela revisão documental compartilhada do roadmap/handoff/WORKLOG; sem alteração de código, nova prova física ou promoção de estágio. 2026-10-01: digest renovado exclusivamente por revisão documental compartilhada do roadmap/marcos/handoff após B_VISUAL 133/134. Nenhum código deste item alterado, nenhuma nova prova física nem promoção de estágio. O roadmap V4 ganhou os critérios sidecar/jornada exigidos nesta revisão. Este é somente alinhamento documental; a reconciliação/main não foi reatestada."
 }

@@ -36,6 +36,13 @@ Item {
         gameTitle: "Fixture"
     }
     Component {
+        id: pageComponent
+        LauncherGamePage {
+            width: 960
+            height: 640
+        }
+    }
+    Component {
         id: productComponent
         LauncherMain {
             visibility: Window.Windowed
@@ -243,6 +250,44 @@ Item {
             tryVerify(function() { return observer().observation.state === "failed" }, 2000)
             verify(observer().badgeText.indexOf("Falha") >= 0)
             compare(observer().observation.reason, "Fixture: extração recusada")
+        }
+    }
+
+    TestCase {
+        name: "CGamePageCentral"
+        when: windowShown
+        function test_blocked_launch_shows_steps_and_opens_the_central_by_keyboard() {
+            const requests = []
+            const page = createTemporaryObject(pageComponent, harness, {
+                model: {gameId: "game", title: "Jogo", platform: "", lastPlayed: null,
+                    initialFocus: "action:play",
+                    actions: [{id: "play", focusId: "action:play", label: "Jogar", enabled: true, reason: ""}]},
+                readinessRequest: function(method, path, body, done) {
+                    requests.push(method + " " + path)
+                    if (path === "/central/open") { done(200, "{\"opened\": true}"); return }
+                    done(200, JSON.stringify({gameId: "game", state: "blocked", playable: false,
+                        preparing: false, canPrepare: false, resolveInCentral: true,
+                        reason: "o core não está instalado",
+                        steps: [{id: "emulator", label: "Emulador", state: "ok", detail: "RetroArch"},
+                                {id: "core", label: "Núcleo", state: "blocked", detail: "atari800",
+                                 resolution: "Instale o núcleo no RetroArch."}]}))
+                }
+            })
+            verify(page !== null)
+            page.forceActiveFocus()
+            const readiness = harness.find(page, "gameReadiness")
+            tryVerify(() => readiness.observation.state === "blocked", 3000)
+            tryCompare(page, "centralAction", true)
+            const steps = harness.find(readiness, "readinessSteps")
+            verify(steps.visible)
+            compare(harness.find(readiness, "readinessResolution").text, "Instale o núcleo no RetroArch.")
+            compare(page.actions[page.actions.length - 1].id, "resolveCentral")
+            page.currentFocus = "action:play"
+            keyClick(Qt.Key_Right)
+            compare(page.currentFocus, "action:resolveCentral")
+            keyClick(Qt.Key_Return)
+            tryVerify(() => requests.indexOf("POST /central/open") >= 0, 2000)
+            tryVerify(() => harness.find(readiness, "readinessCentralMessage").text.indexOf("Emulação") >= 0, 2000)
         }
     }
 

@@ -156,6 +156,13 @@ class TestCoreIsRequiredBeforePlaying:
         (tmp_path / "snes9x_libretro.so").write_bytes(b"\x7fELF")
         assert find_core("snes9x", search_paths=[tmp_path]) == tmp_path / "snes9x_libretro.so"
 
+    def test_reuses_core_from_the_shared_emulation_library(self, tmp_path: Path) -> None:
+        shared = tmp_path / "emulation/emulator/linux/retroarch-cores"
+        shared.mkdir(parents=True)
+        core = shared / "stella_libretro.so"
+        core.write_bytes(b"\x7fELF")
+        assert find_core("stella", home=tmp_path) == core
+
     def test_core_name_is_validated_before_touching_disk(self) -> None:
         with pytest.raises(SteamZeroError, match="nome de core inválido"):
             find_core("../../etc/passwd")

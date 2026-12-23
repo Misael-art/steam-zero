@@ -6,7 +6,7 @@
   "domain": "emulation",
   "implementation": "partial",
   "integration": "feature-branch",
-  "verification": "hw",
+  "verification": "dev",
   "operation": "unknown",
   "distribution": "not-packaged",
   "scopePaths": [
@@ -22,9 +22,16 @@
     "docs/09-operations/evidence/2026-08-13-retroarch-autoconfig",
     "docs/09-operations/evidence/2026-08-28-controls-p0-aplicado",
     "src/steamzero/autoconfig/udev/steam-deck.cfg",
-    "docs/adr/0027-autoconfig-base-do-steam-deck.md"
+    "docs/adr/0027-autoconfig-base-do-steam-deck.md",
+    "src/steamzero/adapters/controller_board.py",
+    "src/steamzero/ui/qml/launcher/LauncherControllerBoard.qml",
+    "tests/unit/test_controller_board.py",
+    "src/steamzero/adapters/gamepad_navigation.py",
+    "tests/unit/test_gamepad_navigation.py",
+    "tests/integration/test_gamepad_navigation_live.py",
+    "docs/09-operations/evidence/2026-12-22-gamepad-navigation"
   ],
-    "scopeDigest": "f090cfc2218a4d9ba69e59fd8014ba6bfdadf1699b1a634242046d76c8ba2243",
+  "scopeDigest": "1a4e9e0ad1953dc81595918c6cde4b330269a728649cbb3ab190d40b5f5b01b8",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -32,9 +39,53 @@
     "O arquivo publicado carrega marcador de ownership e nunca edita o retroarch.cfg do usuario.",
     "Somente a ausencia comprovada do autoconfig autoriza grava-lo.",
     "O perfil chega ao lancamento real do emulador por --appendconfig.",
-    "A UI separa perfil salvo de perfil valendo e oferece aplicar onde o estado diz que falta."
+    "A UI separa perfil salvo de perfil valendo e oferece aplicar onde o estado diz que falta.",
+    "O Launcher lista os dispositivos conectados e salva a troca de jogador, com reserva em RetroArch quando o par USB é único.",
+    "Qualquer gamepad navega o Launcher sem configuração, só com a janela em primeiro plano, sem duplicar o Steam Input, e a legenda mostra o modelo e os botões do controle em uso."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
+      "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-split-play/README.md",
+      "command": "23/12/2026: entrada de jogadores pelo Start com aviso sobre o jogo e Minecraft Java ligado; correção do teste exato da rota /roblox. Testes focados, prova com controle virtual e abertura do aviso passaram.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: emissão do teclado de navegação por helper que confere o teclado ausente, corrigindo três erros de mypy do CI. Mypy do módulo, 5 testes e a prova no kernel passaram.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: evidência da navegação por controle acrescida da correção do teste do painel no gate visual; sem mudança de código nem de estágio.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
+      "command": "22/12/2026: navegação do Launcher por qualquer gamepad, identificação pelo catálogo do EmuAtlas e legenda por família de botões. Prova com controle virtual no kernel, 13 testes de navegação e painel e 233 casos do Launcher passaram. Aceitação com controles físicos pendente.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_controller_board.py",
+      "command": "19–20/12/2026, fonte sobre 0e914255. A descoberta de controles e a resolução do diretório de sistema RetroArch mudaram. tools/run_tests_isolated.py tests/unit/test_controller_board.py tests/unit/test_input_devices.py tests/unit/test_input_profiles.py tests/unit/test_retroarch_autoconfig.py -q (módulos verificados em lotes, resultados JUnit sem duplicatas). 120 aprovados, 0 pulados nos módulos relacionados. Sem promoção de aceite instalado.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_input_profiles.py",
@@ -82,12 +133,18 @@
       "reference": "docs/09-operations/evidence/2026-08-28-controls-p0-aplicado",
       "command": "2026-08-28. GRAVACAO EXECUTADA na release instalada 2.0.0rc1-3b296a949316 (sem as correcoes de main). Precondicoes medidas antes: /dev/input/js0+js1 presentes (28de/1205) e catalog.match = matched com candidato steam-deck.cfg na ARVORE e na RELEASE INSTALADA; cartao em pending-write com applyAction habilitado. O apply saiu pelas DUAS chamadas exatas por tras dos dois cliques do cartao (plan_emulation_action + apply_emulation_action do bridge desktop_dashboard), em processo, com o python da release instalada e env -u XDG_STATE_HOME, contra o estado real: plano 01M142BPD7XVNCER4A39A1SJGF, apply status=ok, operacao 01M142BPHEG4EANPKX2SMZ4G6W, estado do cartao pending-write -> applied e applyAction deixou de ser oferecido. PROVADO NO DISCO: (1) ~/.config/steamzero/retroarch/autoconfig/udev/steamzero.cfg criado, 580 bytes, 16 bindings, input_device='Steam Deck' vendor 10462, primeira linha '# SteamZero-Managed: true'; (2) overlay steamzero.cfg presente; (3) recusa de arquivo de terceiro medida: _probe_target sobre arquivo sem marcador devolve no-marker; (4) retroarch.cfg do usuario byte a byte identico ao baseline a9945f5a...9393 antes e depois; (5) retroarch_launch_arguments() deixa de ser tupla vazia: ('--appendconfig', '~/.config/steamzero/retroarch/steamzero.cfg'); (6) idempotencia: replan apos apply recusado com E-TX-STALE-PLAN 'Perfil aplicado'. Rollback disponivel e NAO acionado (operations rollback-apply da operacao acima). Limitacao registrada: a injecao grafica continua nao confiavel neste host (ydotoold hoje roda como usuario via ACL do grupo input em /dev/uinput e teclado chega, mas clique absoluto nao atravessa a aceleracao do KWin e o foco na grade e inconsistente) — o clique literal do botao segue como verificacao do operador, que tambem confirmara a chegada do perfil no lancamento real (RetroArch abrindo com o autoconfig ativo).",
       "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_controller_board.py",
+      "command": "Runner isolado. Inventário simulado, arte e recorte, troca de jogador persistida, rota autenticada, conflito de revisão e configuração separada do RetroArch.",
+      "result": "passed"
     }
   ],
-  "nextAction": "Duas verificacoes finais do operador, ambas com o host na mao: (1) confirmar o cartao em verde com o botao sumido (central > Emulacao > jogo > cartao de controles); (2) abrir um jogo da plataforma e confirmar a chegada do perfil no lancamento real — argv do flatpak run com --appendconfig e o pad funcionando no RetroArch, com o retroarch.cfg do usuario saindo byte a byte identico. Depois disso o item e completo na release instalada; publicar release nova com as correcoes de main (drift/erros/auditoria) segue dependente de autorizacao.",
+  "nextAction": "Navegação do Launcher por qualquer gamepad e legenda com a ilustração do EmuAtlas entregues em 22/12/2026, com prova de controle virtual no kernel. Validar com controles físicos externos e com o Deck sem Steam na janela real. Repetir detecção, troca de jogador e autoconfig com controles físicos e RetroArch. Duas verificacoes finais do operador, ambas com o host na mao: (1) confirmar o cartao em verde com o botao sumido (central > Emulacao > jogo > cartao de controles); (2) abrir um jogo da plataforma e confirmar a chegada do perfil no lancamento real — argv do flatpak run com --appendconfig e o pad funcionando no RetroArch, com o retroarch.cfg do usuario saindo byte a byte identico. Depois disso o item e completo na release instalada; publicar release nova com as correcoes de main (drift/erros/auditoria) segue dependente de autorizacao.",
   "activeWorkstreams": [
     "WS-2026-08-CONTROLS-INPUT-PROFILES"
   ],
-  "updatedAt": "2026-08-28",
-  "notes": "Item criado em 2026-08-24 porque a capacidade chegou pelo porte (72d4553, ec93214, 6024639, 972b8f1, bcda98c, a0f153c, f8d2fe2, 94db78f, 47fc0a8, 2114389, bf9e620, f47ce42) e os arquivos estavam apenas sob os agregadores SZ-AGG-DOMAIN, SZ-AGG-ADAPTERS e SZ-AGG-INPUT-PROFILES, contra a regra do AGENTS.md secao 2 de que toda capacidade tem item proprio. O eixo operacional e 'unknown': as provas existentes sao de unidade e de harness QML, nenhuma contra um controle fisico."
+  "updatedAt": "2026-12-23",
+  "notes": "Item criado em 2026-08-24 porque a capacidade chegou pelo porte (72d4553, ec93214, 6024639, 972b8f1, bcda98c, a0f153c, f8d2fe2, 94db78f, 47fc0a8, 2114389, bf9e620, f47ce42) e os arquivos estavam apenas sob os agregadores SZ-AGG-DOMAIN, SZ-AGG-ADAPTERS e SZ-AGG-INPUT-PROFILES, contra a regra do AGENTS.md secao 2 de que toda capacidade tem item proprio. O eixo operacional e 'unknown': as provas existentes sao de unidade e de harness QML, nenhuma contra um controle fisico. Atualização em fonte em 2026-12-01. Trocas em emulador já aberto e leitura da porta efetiva ainda não foram integradas. A reserva por USB do RetroArch não distingue controles com o mesmo VID/PID. Outros emuladores continuam com seus adaptadores atuais.\n20/12/2026. Escopo anterior fa5d361762b2f09a94822d0026b82822b21810647c6ca179cb49be9a731ec24e, verificação hw, operação unknown, distribuição not-packaged. Esta revisão mudou código funcional. Os aceites e os registros físicos anteriores continuam preservados e não certificam o novo código."
 }

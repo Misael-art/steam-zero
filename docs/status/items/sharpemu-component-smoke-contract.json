@@ -14,9 +14,14 @@
     "src/steamzero/adapters/component-lock.json",
     "tests/unit/test_sharpemu_verify_contract.py"
   ],
-  "scopeDigest": "ac7be9dc52d4216b2ec64c45ed1fc320f1d868b68e2da4d266e52c681d2e0161",
-  "dependsOn": ["SZ-PLATFORM-PS5-CATALOG", "SZ-COMPONENT-LIFECYCLE"],
-  "knownGaps": ["GAP-SHARPEMU-PHYSICAL-VALIDATION"],
+  "scopeDigest": "d76d0b53596ed5e21851e9950563fe785fa81b19f5a5a930b483d6e008b5b1cc",
+  "dependsOn": [
+    "SZ-PLATFORM-PS5-CATALOG",
+    "SZ-COMPONENT-LIFECYCLE"
+  ],
+  "knownGaps": [
+    "GAP-SHARPEMU-PHYSICAL-VALIDATION"
+  ],
   "acceptanceCriteria": [
     "O smoke do SharpEmu aceita os códigos documentados pelo binário para --help.",
     "Uma divergência real de saída continua falhando e aciona rollback transacional.",
@@ -25,13 +30,39 @@
   "evidence": [
     {
       "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5506 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_sharpemu_verify_contract.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_sharpemu_verify_contract.py — 1 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_sharpemu_verify_contract.py",
+      "command": "2026-12-19, fonte sobre 0e914255. Revalidação nos lotes de 19 e 115 testes aprovados. Seleção aplicável em .venv/bin/python tools/run_tests_isolated.py tests/unit/test_sharpemu_verify_contract.py tests/unit/test_sharpemu_tarball.py -q --tb=short",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
       "reference": "tests/unit/test_sharpemu_verify_contract.py",
       "command": "run_tests_isolated.py tests/unit/test_sharpemu_verify_contract.py tests/unit/test_sharpemu_tarball.py -q; 6 passed",
       "result": "passed"
     }
   ],
   "nextAction": "Executar gates, publicar a correção e reaplicar o componente SharpEmu na release governada; depois validar o dump PS5 e capturar a evidência física.",
-  "activeWorkstreams": ["WS-2026-09-SHARPEMU-COMPONENT-SMOKE"],
-  "updatedAt": "2026-09-20",
+  "activeWorkstreams": [
+    "WS-2026-09-SHARPEMU-COMPONENT-SMOKE"
+  ],
+  "updatedAt": "2026-12-23",
   "notes": "O asset oficial retorna Usage: SharpEmu com exit code 1 para --help. O apply anterior fez rollback com E-TX-VERIFY-FAILED porque o manifesto aceitava somente 0."
 }

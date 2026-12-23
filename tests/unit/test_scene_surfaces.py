@@ -14,6 +14,7 @@ from steamzero.adapters.theme_catalog import ThemeCatalog
 from steamzero.domain.scene_surfaces import (
     DIAG_SURFACE_BEZEL,
     DIAG_SURFACE_ERROR,
+    DIAG_SURFACE_PAGINATION,
     DIAG_SURFACE_PROGRESS,
     DIAG_SURFACE_THUMBNAIL,
     DIAG_SURFACE_WIDGET,
@@ -106,6 +107,28 @@ def test_all_semantic_slots_resolve_and_saves_keep_fallback_without_capture() ->
     assert any(item.code == DIAG_SURFACE_THUMBNAIL for item in resolved.diagnostics)
 
 
+def test_gallery_pages_preserve_access_beyond_surface_limit() -> None:
+    model = {
+        "saves": {
+            "slots": [{"label": f"Slot {index}", "hasThumbnail": True} for index in range(70)]
+        }
+    }
+    first = resolve_scene_surfaces(_book(), model)
+    gallery = first.slots["saveStates"]
+    assert len(gallery.entries) == 4
+    assert gallery.page_count == 18 and gallery.total_count == 70
+    assert any(d.code == DIAG_SURFACE_PAGINATION for d in first.diagnostics)
+    last = resolve_scene_surfaces(_book(), model, pages={"saveStates": 99}).slots["saveStates"]
+    assert last.page_index == 17
+    assert [entry["title"] for entry in last.entries] == ["Slot 68", "Slot 69"]
+    assert (
+        resolve_scene_surfaces(_book(), model, pages={"saveStates": -1})
+        .slots["saveStates"]
+        .page_index
+        == 0
+    )
+
+
 def test_additive_bezel_slot_inherits_aura_and_filters_untrusted_assets() -> None:
     default = ThemeCatalog().resolve(THEME_DEFAULT_ID).scene_surfaces
     assert default is not None
@@ -188,6 +211,50 @@ def test_bezel_surface_reports_unavailable_capability_without_faking_a_fallback(
         item.code == DIAG_SURFACE_BEZEL and item.slot == "bezel" and item.fallback == "omit"
         for item in resolved.diagnostics
     )
+
+
+def test_bezel_pages_keep_asset_validation_on_later_pages() -> None:
+    raw = _book()
+    raw["slots"]["bezel"] = {"component": "bezels"}
+    raw["components"]["bezels"] = {
+        "kind": "bezel",
+        "source": "session.peripherals.bezels",
+        "maxItems": 1,
+    }
+    model = {
+        "session": {
+            "peripherals": {
+                "bezels": [
+                    {
+                        "id": "first",
+                        "label": "First",
+                        "assetUrl": "asset://bezels/a.svg",
+                        "available": True,
+                        "compatible": True,
+                    },
+                    {
+                        "id": "second",
+                        "label": "Second",
+                        "assetUrl": "file:///private.svg",
+                        "available": True,
+                        "compatible": True,
+                    },
+                    {
+                        "id": "third",
+                        "label": "Third",
+                        "assetUrl": "asset://bezels/b.svg",
+                        "available": True,
+                        "compatible": True,
+                    },
+                ]
+            }
+        }
+    }
+    second = resolve_scene_surfaces(raw, model, pages={"bezel": 1})
+    assert second.slots["bezel"].entries == ()
+    assert any(d.code == DIAG_SURFACE_BEZEL for d in second.diagnostics)
+    last = resolve_scene_surfaces(raw, model, pages={"bezel": 2}).slots["bezel"]
+    assert last.page_count == 3 and last.entries[0]["id"] == "third"
 
 
 def test_osd_cannot_hide_critical_error_or_fake_success() -> None:

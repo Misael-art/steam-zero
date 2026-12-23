@@ -50,6 +50,7 @@ SUSPENDED_COMMAND_REASON = "A sessão está suspensa; retome antes de enviar um 
 CHANNEL_SUSPENDED_COMMAND_ACTIONS = (
     "mute",
     "screenshot",
+    "record-video",
     "fastForward",
     "rewind",
     "listSaveStates",
@@ -59,6 +60,7 @@ CHANNEL_SUSPENDED_COMMAND_ACTIONS = (
 EPHEMERAL_ACTION_METHODS = {
     "mute": "toggle_mute",
     "screenshot": "take_screenshot",
+    "record-video": "toggle_recording",
     "fastForward": "toggle_fast_forward",
     "rewind": "step_rewind",
 }
@@ -73,6 +75,8 @@ MAX_DETAIL_LENGTH = 240
 # D-21: convenção do emulador — a miniatura nasce ao lado do arquivo canônico
 # do estado, com o sufixo .png acrescentado ao nome dado por ``state_path``.
 SAVE_STATE_THUMBNAIL_SUFFIX = ".png"
+# A thumbnail older than its state belongs to an earlier save in that slot.
+THUMBNAIL_CLOCK_TOLERANCE_NS = 2_000_000_000
 
 
 def _state_thumbnail_url(resolver: Callable[[int], Path], slot: int) -> str | None:
@@ -92,7 +96,10 @@ def _state_thumbnail_url(resolver: Callable[[int], Path], slot: int) -> str | No
     try:
         if candidate.is_symlink() or not candidate.is_file():
             return None
-        if candidate.stat().st_size <= 0:
+        thumbnail = candidate.stat()
+        if thumbnail.st_size <= 0:
+            return None
+        if thumbnail.st_mtime_ns + THUMBNAIL_CLOCK_TOLERANCE_NS < state_file.stat().st_mtime_ns:
             return None
     except OSError:
         return None
@@ -205,7 +212,9 @@ class SessionOverlayAdapter:
         exit_method = getattr(control, "request_exit", None)
         exit_available = callable(exit_method) and state in {"running", "suspended", "closing"}
         gallery, save_available, load_available = self._save_state_surface(control, state)
-        peripherals, disc_available = self._peripheral_surface(control, state)
+        peripherals, disc_available, peripheral_readable, recording_available = (
+            self._peripheral_surface(control, state)
+        )
         capabilities: dict[str, dict[str, Any]] = {
             action_id: {
                 "available": (
@@ -257,18 +266,32 @@ class SessionOverlayAdapter:
         }
         for action_id, method_name in EPHEMERAL_ACTION_METHODS.items():
             method = getattr(control, method_name, None) if control is not None else None
-            available = callable(method) and state in {"running", "suspended"}
+            available = (
+                callable(method) and peripheral_readable and state in {"running", "suspended"}
+            )
             reason = (
-                "" if available else (NO_PORT_REASON if not callable(method) else NON_ACTIVE_REASON)
+                ""
+                if available
+                else (NO_PORT_REASON if not peripheral_readable else NON_ACTIVE_REASON)
             )
             capabilities[action_id] = {"available": available, "reason": reason}
+        capabilities["record-video"] = {
+            "available": recording_available,
+            "reason": "" if recording_available else "Esta sessão não oferece gravação de vídeo.",
+        }
+        read_capabilities = {
+            "listSaveStates": gallery.state in {"ready", "empty"}
+            and (save_available or load_available),
+            "listDiscs": disc_available,
+            "listPeripherals": peripheral_readable,
+        }
         for action_id, method_name in READ_ACTION_METHODS.items():
-            method = getattr(control, method_name, None) if control is not None else None
-            available = callable(method) and state in {"running", "suspended"}
-            reason = (
-                "" if available else (NO_PORT_REASON if not callable(method) else NON_ACTIVE_REASON)
-            )
-            capabilities[action_id] = {"available": available, "reason": reason}
+            method = getattr(control, method_name, None)
+            available = callable(method) and read_capabilities[action_id]
+            capabilities[action_id] = {
+                "available": available,
+                "reason": "" if available else NO_PORT_REASON,
+            }
         resume_available = control is not None and state == "suspended"
         capabilities["resume"] = {
             "available": resume_available,
@@ -282,6 +305,14 @@ class SessionOverlayAdapter:
                 capabilities[action_id] = {"available": False, "reason": SUSPENDED_CHANNEL_REASON}
             for action_id in CHANNEL_SUSPENDED_COMMAND_ACTIONS:
                 capabilities[action_id] = {"available": False, "reason": SUSPENDED_COMMAND_REASON}
+            if gallery.checkpoints:
+                gallery = replace(
+                    gallery,
+                    save_available=False,
+                    load_available=False,
+                    next_slot=None,
+                    reason=SUSPENDED_CHANNEL_REASON,
+                )
         result_session = {
             "gameId": game_id,
             "sessionId": session_id or None,
@@ -308,6 +339,8 @@ class SessionOverlayAdapter:
         slot: int | None = None,
         disc_id: str | None = None,
         confirmed: bool = False,
+        *,
+        expected_gallery: Mapping[str, Any] | None = None,
     ) -> SessionActionDispatch:
         """Valida correlação/capacidade e encaminha pause ou resume ao dono."""
 
@@ -351,6 +384,33 @@ class SessionOverlayAdapter:
                 diagnostic=DIAG_SESSION_MISMATCH,
                 detail="A sessão mudou; atualize o overlay antes de tentar novamente.",
             )
+
+        # Protection and restore each have their own preflight. Ignore thumbnail
+        # updates but refuse a changed slot list before handing off to the owner.
+        if expected_gallery is not None and action_id in {"saveState", "loadState"}:
+
+            def versions(gallery: Mapping[str, Any]) -> list[tuple[int, str, bool, str]]:
+                return [
+                    (row["slot"], row["timestamp"], row["available"], row.get("stateRevision", ""))
+                    for row in gallery["entries"]
+                ]
+
+            current_gallery = model["saveStates"]
+            if (
+                versions(current_gallery) != versions(expected_gallery)
+                or current_gallery.get("nextSlot") != expected_gallery.get("nextSlot")
+                or current_gallery.get("checkpoints") != expected_gallery.get("checkpoints")
+            ):
+                return SessionActionDispatch(
+                    accepted=False,
+                    game_id=game_id,
+                    session_id=session_id,
+                    operation=action_id,
+                    state=observed_state,
+                    slot=slot,
+                    diagnostic="AURA-CHECKPOINT-CHANGED",
+                    detail="A galeria mudou. Confira os slots antes de tentar novamente.",
+                )
 
         requested = request_overlay_action(model, action_id)
         if not requested.accepted or requested.intent is None:
@@ -456,6 +516,15 @@ class SessionOverlayAdapter:
                 diagnostic=DIAG_ACTION_FAILED,
                 detail="O adapter não confirmou o estado em execução.",
             )
+        if intent.operation == "record-video":
+            return SessionActionDispatch(
+                accepted=True,
+                game_id=game_id,
+                session_id=session_id,
+                operation=intent.operation,
+                state=state,
+                detail="Comando enviado. O RetroArch não confirma a gravação por este canal.",
+            )
         return SessionActionDispatch(
             accepted=True,
             game_id=game_id,
@@ -470,31 +539,55 @@ class SessionOverlayAdapter:
             detail=(
                 "Pedido de encerramento enviado; aguardando o observer confirmar closed."
                 if intent.operation == "exit" and state != "closed"
+                else "Carregamento solicitado. Confira o progresso no jogo."
+                if intent.operation == "loadState"
                 else ""
             ),
-            confirmed=(state == "closed" if intent.operation == "exit" else True),
+            # A running process does not attest to restoration of the selected state.
+            confirmed=(
+                state == "closed" if intent.operation == "exit" else intent.operation != "loadState"
+            ),
         )
 
     @staticmethod
-    def _peripheral_surface(control: SessionControl | None, state: str) -> tuple[Any, bool]:
+    def _peripheral_surface(
+        control: SessionControl | None, state: str
+    ) -> tuple[Any, bool, bool, bool]:
         if control is None:
-            return unavailable_peripherals("Nenhuma sessão controlável foi observada."), False
+            return (
+                unavailable_peripherals("Nenhuma sessão controlável foi observada."),
+                False,
+                False,
+                False,
+            )
         list_peripherals = getattr(control, "list_peripherals", None)
         if not callable(list_peripherals):
             list_peripherals = getattr(control, "list_discs", None)
         if not callable(list_peripherals):
-            return unavailable_peripherals(
-                "O adapter desta sessão não oferece troca de disco."
-            ), False
+            return (
+                unavailable_peripherals("O adapter desta sessão não oferece troca de disco."),
+                False,
+                False,
+                False,
+            )
         try:
             raw = list_peripherals()
         except Exception as exc:  # boundary: peripheral failure remains visible
-            return unavailable_peripherals(
-                _text(str(exc), fallback="A troca de disco falhou.")
-            ), False
+            return (
+                unavailable_peripherals(_text(str(exc), fallback="A troca de disco falhou.")),
+                False,
+                False,
+                False,
+            )
         peripheral = resolve_session_peripherals(raw)
         available = state in {"running", "suspended"} and len(peripheral.discs) > 1
-        return peripheral, available
+        recording = (
+            state == "running"
+            and callable(getattr(control, "toggle_recording", None))
+            and isinstance(raw, Mapping)
+            and raw.get("recordingAvailable") is True
+        )
+        return peripheral, available, True, recording
 
     @staticmethod
     def _save_state_surface(control: SessionControl | None, state: str) -> tuple[Any, bool, bool]:
@@ -526,10 +619,14 @@ class SessionOverlayAdapter:
             load_available=active and callable(load),
         )
         gallery = SessionOverlayAdapter._publish_written_thumbnails(control, gallery)
-        return gallery, active and callable(save), gallery.load_available
+        return gallery, gallery.save_available, gallery.load_available
 
     @staticmethod
-    def _publish_written_thumbnails(control: SessionControl, gallery: Any) -> Any:
+    def _publish_written_thumbnails(control: Any, gallery: Any) -> Any:
+        return publish_written_thumbnails(control, gallery)
+
+    @staticmethod
+    def _publish_written_thumbnails_impl(control: Any, gallery: Any) -> Any:
         """D-21: where the emulator already wrote the PNG, publish its real URL.
 
         O domínio mantém o allowlist (``asset://``, ``qrc:/``, ``data:image/``)
@@ -651,3 +748,9 @@ class SessionOverlayAdapter:
 
 
 __all__ = ["SaveStateControl", "SessionActionDispatch", "SessionOverlayAdapter"]
+
+
+def publish_written_thumbnails(control: Any, gallery: Any) -> Any:
+    """Publish thumbnails the emulator wrote, for the OSD and the pre-launch gallery."""
+
+    return SessionOverlayAdapter._publish_written_thumbnails_impl(control, gallery)

@@ -487,3 +487,51 @@ def test_list_actions_reach_the_reader_port_of_the_canonical_control() -> None:
     )
     assert peripherals.accepted is True
     assert peripherals.operation == "listPeripherals"
+
+
+def test_recording_requires_reported_capability_and_does_not_invent_confirmation() -> None:
+    class RecordingControl(FakeControl):
+        recording_available = False
+
+        def list_peripherals(self) -> dict[str, bool]:
+            return {"recordingAvailable": self.recording_available}
+
+        def toggle_recording(self) -> FakeSession:
+            self.calls.append("record-video")
+            return FakeSession()
+
+    control = RecordingControl(FakeSession())
+    adapter = make_adapter(control)
+    assert not adapter.dispatch("game-1", "session-1", "record-video").accepted
+    assert control.calls == []
+
+    control.recording_available = True
+    result = adapter.dispatch("game-1", "session-1", "record-video")
+    assert result.accepted
+    assert not result.confirmed
+    assert result.operation == "record-video"
+    assert control.calls == ["record-video"]
+
+
+@pytest.mark.parametrize("action", ["saveState", "loadState"])
+def test_checkpoint_dispatch_rechecks_slot_versions_before_touching_the_owner(action: str) -> None:
+    control = SaveStateControl(FakeSession())
+    adapter = make_adapter(control)
+    gallery = adapter.read_model("game-1", visible=True)["saveStates"]
+    control.save_states[0]["timestamp"] = "2026-12-19T22:20:00Z"
+    rejected = adapter.dispatch("game-1", "session-1", action, slot=2, expected_gallery=gallery)
+    assert not rejected.accepted
+    assert rejected.diagnostic == "AURA-CHECKPOINT-CHANGED"
+    assert control.calls == []
+
+
+def test_dispatch_rejects_replaced_checkpoint_with_unchanged_timestamp() -> None:
+    control = SaveStateControl(FakeSession())
+    control.save_states[0]["stateRevision"] = "a" * 64
+    adapter = make_adapter(control)
+    expected = adapter.read_model("game-1", visible=True)["saveStates"]
+    control.save_states[0]["stateRevision"] = "b" * 64
+    result = adapter.dispatch("game-1", "session-1", "loadState", slot=2, expected_gallery=expected)
+    assert not result.accepted
+    assert result.diagnostic == "AURA-CHECKPOINT-CHANGED"
+    assert not control.calls

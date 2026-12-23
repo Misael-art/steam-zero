@@ -3,6 +3,7 @@
 // O harness prova a superfície, não a autoridade da sessão: o modelo chega
 // pronto e a cena só pode selecionar uma ação e devolvê-la ao host.
 import QtQuick
+import QtQuick.Controls
 import "../../../src/steamzero/ui/qml/launcher"
 
 Item {
@@ -14,6 +15,7 @@ Item {
     property int checks: 0
     property var dispatched: []
     property bool closed: false
+    property var hdPackRequests: []
 
     function check(condition, message) {
         checks += 1
@@ -21,6 +23,45 @@ Item {
             failures += 1
             console.error("FAIL #" + checks + ": " + message)
         }
+    }
+
+    function walk(node, visit, depth, seen) {
+        if (!node || depth > 16 || seen.indexOf(node) >= 0)
+            return
+        seen.push(node)
+        visit(node)
+        var kids = node.childItems !== undefined ? node.childItems : (node.children || [])
+        for (var index = 0; index < kids.length; ++index)
+            walk(kids[index], visit, depth + 1, seen)
+        if (node.contentItem)
+            walk(node.contentItem, visit, depth + 1, seen)
+    }
+
+    function findNamed(name) {
+        var match = null
+        walk(Overlay.overlay, function(node) {
+            if (match === null && node.objectName === name)
+                match = node
+        }, 0, [])
+        return match
+    }
+
+    function visibleTexts(root) {
+        var texts = []
+        walk(root, function(node) {
+            if (typeof node.text === "string" && node.visible)
+                texts.push(node.text)
+        }, 0, [])
+        return texts
+    }
+
+    function imageSources(root) {
+        var sources = []
+        walk(root, function(node) {
+            if (node.fillMode === Image.PreserveAspectFit && node.source)
+                sources.push(String(node.source))
+        }, 0, [])
+        return sources
     }
 
     readonly property var baseModel: ({
@@ -115,7 +156,8 @@ Item {
         anchors.fill: parent
         gameTitle: "Celeste"
         onActionRequested: function(actionId) { harness.dispatched.push(actionId) }
-        onCloseRequested: harness.closed = true
+        onHdPackRequested: function(mode) { harness.hdPackRequests.push(mode) }
+        onCloseRequested: { overlay.overlayOpen = false; harness.closed = true }
     }
 
     Timer {
@@ -206,6 +248,59 @@ Item {
             harness.check(overlay.activateFocused() === true
                           && harness.dispatched[harness.dispatched.length - 1] === "swapDisc",
                           "swapDisc precisa voltar ao host com o id semântico preservado")
+
+            overlay.setModel(Object.assign({}, harness.suspendedModel, {sessionMenuCatalog: true}))
+            harness.check(!overlay.focusAction("open-hd-pack"),
+                          "uma sessão sem o recurso não deve oferecer HD Pack")
+            overlay.setModel(Object.assign({}, harness.suspendedModel, {
+                sessionMenuCatalog: true, hdPackNextLaunch: true,
+                journeyAppearance: {sessionMenu: {layout: "list", actions: ["open-hd-pack", "pause"]}}
+            }))
+            harness.check(overlay.focusAction("open-hd-pack") && overlay.activateFocused(),
+                          "o menu de pausa autorado precisa abrir o HD Pack")
+            harness.check(overlay.hdPackOpen && harness.hdPackRequests.length === 1
+                          && harness.hdPackRequests[0] === "",
+                          "abrir só consulta o perfil, sem salvar nem retomar")
+            overlay.finishHdPackRequest({state: "ready", selected: "original", choices: [
+                {id: "original", label: "Original"}, {id: "enhanced", label: "HD Pack"}
+            ], comparison: {frames: "unavailable", liveReload: false,
+                reason: "O jogo em execução não é recarregado."}}, "")
+            harness.check(overlay.hdPackComparisonText.indexOf("não é recarregado") >= 0,
+                          "o menu de pausa deve explicar que a comparação não recarrega o jogo")
+            var originalPane = harness.findNamed("launcherSessionHdPackFrame-original")
+            var enhancedPane = harness.findNamed("launcherSessionHdPackFrame-enhanced")
+            harness.check(originalPane !== null && originalPane.height === 96
+                          && enhancedPane !== null && enhancedPane.height === 96,
+                          "a pausa mostra os dois painéis de quadro sem captura")
+            harness.check(harness.visibleTexts(originalPane).indexOf("Sem captura observada") >= 0
+                          && harness.visibleTexts(enhancedPane).indexOf("Sem captura observada") >= 0
+                          && harness.imageSources(originalPane).length === 0
+                          && harness.imageSources(enhancedPane).length === 0,
+                          "sem par observado, cada painel avisa e não abre uma imagem vazia")
+            var originalUrl = String(Qt.resolvedUrl("../../../src/steamzero/ui/assets/steamzero-mark.png"))
+            var enhancedUrl = String(Qt.resolvedUrl("../../../src/steamzero/ui/assets/cemu.png"))
+            overlay.finishHdPackRequest({state: "ready", selected: "original", choices: [
+                {id: "original", label: "Original"}, {id: "enhanced", label: "HD Pack"}
+            ], comparison: {liveReload: false,
+                reason: "Quadros observados em lançamentos anteriores. O jogo em execução não é recarregado.",
+                frames: [
+                    {id: "original", width: 256, height: 240, imageUrl: originalUrl,
+                     source: "observed-launch"},
+                    {id: "enhanced", width: 512, height: 480, imageUrl: enhancedUrl,
+                     source: "observed-launch"}
+                ]}}, "")
+            var originalImage = harness.findNamed("launcherSessionHdPackImage-original")
+            var enhancedImage = harness.findNamed("launcherSessionHdPackImage-enhanced")
+            harness.check(overlay.hdPackComparisonText.indexOf("lançamentos anteriores") >= 0
+                          && originalPane !== null && enhancedPane !== null
+                          && originalImage !== null
+                          && String(originalImage.source).indexOf("steamzero-mark.png") >= 0
+                          && enhancedImage !== null
+                          && String(enhancedImage.source).indexOf("cemu.png") >= 0
+                          && harness.visibleTexts(originalPane.parent).indexOf("256×240") >= 0
+                          && harness.visibleTexts(enhancedPane.parent).indexOf("512×480") >= 0,
+                          "cada painel da pausa mostra a captura e as dimensões do próprio modo")
+            overlay.closeHdPack()
 
             harness.check(overlay.closeOverlay(), "fechar o OSD precisa ser acionável")
             harness.check(!overlay.visible && harness.closed,

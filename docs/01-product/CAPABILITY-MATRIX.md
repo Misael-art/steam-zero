@@ -15,13 +15,13 @@ host, que vive nos relatórios de certificação.
 
 | dimensão | valor |
 |---|---|
-| adapters declarados | 36 |
-| adapters instaláveis pelo lifecycle | 36 de 36 |
+| adapters declarados | 40 |
+| adapters instaláveis pelo lifecycle | 40 de 40 |
 | plataformas declaradas | 64 |
 | plataformas com bloqueio | 24 de 64 |
 | cores libretro exigidos | 41 |
-| cores libretro com instalador | 17 |
-| ações de UI publicadas | 162 |
+| cores libretro com instalador | 18 |
+| ações de UI publicadas | 185 |
 | ações declaradas indisponíveis | 6 |
 
 ## Adapters e roteamento de lifecycle
@@ -54,8 +54,12 @@ Capacidade declarada no manifesto não implica execução verificada: a coluna
 | libretro-puae | core | archive | não | libretro | sim | 7 | — |
 | libretro-snes9x | core | archive | não | libretro | sim | 7 | — |
 | libretro-stella | core | archive | não | libretro | sim | 7 | — |
+| libretro-tgbdual | core | archive | não | libretro | sim | 7 | — |
 | libretro-vice-x64 | core | archive | não | libretro | sim | 7 | — |
 | melonds | emulator | flatpak | não | flatpak | sim | 10 | — |
+| mgba | emulator | appimage | não | engine | sim | 7 | — |
+| minecraft-bedrock | frontend | flatpak | não | flatpak | sim | 7 | — |
+| minecraft-java | frontend | flatpak | não | flatpak | sim | 7 | — |
 | pcsx2 | emulator | flatpak | não | flatpak | sim | 10 | — |
 | ppsspp | emulator | flatpak | não | flatpak | sim | 10 | — |
 | retroarch | emulator | flatpak | não | flatpak | sim | 10 | — |
@@ -84,6 +88,7 @@ obrigatória, fica sem executor ou mantém fonte EOL.
 | eden | ativo | engine | sim | sim | sim | sim | sim | sim | sim | sim | sim | **não** | não | — |
 | flycast | ativo | flatpak | sim | sim | sim | sim | sim | sim | sim | sim | n/d | **não** | não | — |
 | melonds | ativo | flatpak | sim | sim | sim | sim | sim | sim | sim | sim | n/d | **não** | não | — |
+| mgba | ativo | engine | sim | sim | sim | sim | sim | sim | sim | sim | sim | **não** | não | — |
 | pcsx2 | ativo | flatpak | sim | sim | sim | sim | sim | sim | sim | sim | n/d | **não** | não | — |
 | ppsspp | ativo | flatpak | sim | sim | sim | sim | sim | sim | sim | sim | n/d | **não** | não | — |
 | retroarch | ativo | flatpak | sim | sim | sim | sim | sim | sim | sim | sim | n/d | **não** | não | — |
@@ -95,7 +100,7 @@ obrigatória, fica sem executor ou mantém fonte EOL.
 | xemu | ativo | flatpak | sim | sim | sim | sim | sim | sim | sim | sim | n/d | **não** | não | — |
 | xenia-canary | ativo | engine | sim | sim | sim | sim | sim | sim | sim | sim | sim | **não** | não | — |
 
-**18 emuladores ativos** · obrigatórias: detect, status, install, update, verify, repair, uninstall · `open-config` declarado em **0 de 18**.
+**19 emuladores ativos** · obrigatórias: detect, status, install, update, verify, repair, uninstall · `open-config` declarado em **0 de 19**.
 
 `open-config` não é obrigatório ainda porque nenhum manifesto declara o argv: emuladores não compartilham forma de abrir configuração, e inventar um produziria botão que abre a coisa errada. A lacuna fica contada aqui até que o argv de cada upstream seja verificado.
 
@@ -170,7 +175,7 @@ obrigatória, fica sem executor ou mantém fonte EOL.
 
 ## Cores libretro exigidos
 
-41 cores são exigidos pelos perfis de lançamento e 17 têm adapter, hash de conteúdo e executor.
+41 cores são exigidos pelos perfis de lançamento e 18 têm adapter, hash de conteúdo e executor.
 
 `81`, `applewin`, `beebem`, `beetle_sgx`, `bluemsx`, `fake08`, `fbneo`, `freechaf`, `freeintv`, `fuse`, `genesis_plus_gx`, `gw`, `hatari`, `mednafen_ngp`, `mednafen_pce`, `mednafen_saturn`, `mednafen_vb`, `mednafen_wswan`, `mesen`, `mgba`, `mupen64plus_next`, `neocd`, `np2kai`, `o2em`, `opera`, `potator`, `prboom`, `puae`, `px68k`, `quasi88`, `sameduck`, `snes9x`, `stella`, `theodore`, `ti99`, `tic80`, `tyrquake`, `vecx`, `vice_x64`, `wasm4`, `xroar`
 

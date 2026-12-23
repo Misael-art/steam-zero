@@ -27,8 +27,21 @@ Item {
     signal actionRequested(var action)
     signal componentActionRequested(var component)
     signal systemRequested()
+    signal minecraftComponentActionRequested(var row)
+    signal minecraftAddProfile(string componentId)
+    signal minecraftOpenProfile(string componentId, string profileId)
+    signal minecraftPollPreparation(string componentId, string jobId, bool retryOpening)
+    signal minecraftLoadControls(string componentId, string profileId, string profileName)
+    signal minecraftLoadMatchDiagnostics(int requestId)
+    signal minecraftSaveControls(string componentId, string profileId, var controls)
+    signal robloxRequested(string actionId, var payload)
 
     property bool globalManagementActive: true
+    property string servicePlatformId: ""
+    property var minecraftComponents: []
+    property var robloxView: ({"favorites": [], "canOpenPage": false})
+    property string robloxLinkDraft: ""
+    property bool robloxPending: false
     property real visualScale: 1.0
     property int platformIndex: 0
     property int scopeIndex: 0
@@ -94,10 +107,12 @@ Item {
         return Math.max(1, Math.round(Number(value) * visualScale))
     }
     readonly property int contentMaxWidth: ultrawideLayout ? 1400 : 1800
-    readonly property bool showAreaSidebar: !globalManagementActive && !isGameLibrary() && !compactLayout
-    readonly property bool showContextPanel: isGameLibrary()
+    readonly property bool servicePlatformActive: servicePlatformId !== ""
+    readonly property bool technicalPlatformActive: !globalManagementActive && !servicePlatformActive
+    readonly property bool showAreaSidebar: technicalPlatformActive && !isGameLibrary() && !compactLayout
+    readonly property bool showContextPanel: technicalPlatformActive && (isGameLibrary()
         ? gameDetailsOpen && !compactLayout && width >= 900
-        : !compactLayout && width >= 1500
+        : !compactLayout && width >= 1500)
     property alias compactPrimaryActionControl: compactPrimaryAction
     property alias libraryListControl: contentScroll
     property alias gameDetailsControl: contextPanel
@@ -112,6 +127,7 @@ Item {
     property alias compactSortControl: compactSortPicker
     property alias contentScrollControl: contentScroll
     property alias cardsRepeaterControl: cardsRepeater
+    property alias minecraftRows: minecraftServiceRows
 
     readonly property var defaultAreas: [
         {"id": "overview", "label": qsTr("Visão geral"), "iconKey": "view-dashboard"},
@@ -157,11 +173,31 @@ Item {
             "directories": [],
             "mediaProviders": []
         })
+    readonly property var servicePlatforms: [
+        {
+            "id": "minecraft",
+            "name": qsTr("Minecraft"),
+            "iconKey": "applications-games",
+            "detail": qsTr("Java e Bedrock · contas, controles e diagnóstico")
+        },
+        {
+            "id": "roblox",
+            "name": qsTr("Roblox"),
+            "iconKey": "applications-games",
+            "detail": qsTr("Favoritos públicos · página ou cliente")
+        }
+    ]
+    readonly property var selectedService: {
+        const match = servicePlatforms.find(function(item) {
+            return item.id === servicePlatformId
+        })
+        return match || ({})
+    }
     readonly property var platformChoices: [{
         "id": "emulation-global",
         "name": globalManagement.name,
         "iconKey": globalManagement.iconKey
-    }].concat(platforms)
+    }].concat(platforms).concat(servicePlatforms)
     // Fonte canônica para navegação e identidade do tema. `platforms` permanece
     // o read model operacional até cada experiência concluir sua certificação.
     readonly property var canonicalExperiences: emulation && emulation.canonicalExperiences
@@ -186,8 +222,8 @@ Item {
             "emulators": [],
             "games": []
         })
-    readonly property var headerContext: globalManagementActive
-        ? globalManagement : selectedPlatform
+    readonly property var headerContext: servicePlatformActive
+        ? selectedService : globalManagementActive ? globalManagement : selectedPlatform
     readonly property var scopes: selectedPlatform.scopes && selectedPlatform.scopes.length > 0
         ? selectedPlatform.scopes : defaultScopes
     readonly property var areas: selectedPlatform.areas && selectedPlatform.areas.length > 0
@@ -302,10 +338,34 @@ Item {
         })
         if (index < 0)
             return false
+        servicePlatformId = ""
         platformIndex = index
         globalManagementActive = false
         resetContext()
         return true
+    }
+
+    function openServicePlatform(platformId) {
+        const known = servicePlatforms.some(function(item) {
+            return item.id === String(platformId || "")
+        })
+        if (!known)
+            return false
+        servicePlatformId = String(platformId)
+        globalManagementActive = false
+        return true
+    }
+
+    function platformPickerIndex() {
+        if (globalManagementActive)
+            return 0
+        if (servicePlatformId !== "") {
+            const offset = servicePlatforms.findIndex(function(item) {
+                return item.id === servicePlatformId
+            })
+            return offset < 0 ? 0 : platforms.length + 1 + offset
+        }
+        return platformIndex + 1
     }
 
     function syncGameSelection() {
@@ -349,7 +409,7 @@ Item {
         const next = active ? active.nextItemInFocusChain(forward) : null
         if (next) {
             next.forceActiveFocus(Qt.TabFocusReason)
-            Qt.callLater(function() { page.revealFocusedItem(next) })
+            Qt.callLater(page.revealFocusedItem, next)
         }
     }
 
@@ -395,7 +455,7 @@ Item {
         function onActiveFocusItemChanged() {
             const item = target ? target.activeFocusItem : null
             if (item)
-                Qt.callLater(function() { page.revealFocusedItem(item) })
+                Qt.callLater(page.revealFocusedItem, item)
         }
     }
 
@@ -812,22 +872,29 @@ Item {
     function globalEmulatorInstallSummary() {
         const rows = globalManagement.emulators || []
         let installed = 0
+        let external = 0
         let missing = 0
         let attention = 0
         for (let i = 0; i < rows.length; i++) {
             const emulator = rows[i]
             const install = String(emulator.installState || "")
             const state = String(emulator.state || "")
-            if (install === "installed" || state === "ready" || state === "installed")
-                installed += 1
-            else if (install === "degraded" || state === "attention")
+            const deployment = String(emulator.deploymentState || "")
+            if (deployment === "external-unverified")
                 attention += 1
-            else
+            else if (deployment.startsWith("external-"))
+                external += 1
+            else if (install === "installed" || state === "ready" || state === "installed")
+                installed += 1
+            else if (install === "not-installed" && state === "unavailable")
                 missing += 1
+            else
+                attention += 1
         }
         return {
             "total": rows.length,
             "installed": installed,
+            "external": external,
             "missing": missing,
             "attention": attention
         }
@@ -1301,6 +1368,12 @@ Item {
                         "label": qsTr("Adicionar pasta"), "targetArea": "media",
                         "enabled": true
                     }),
+                    {
+                        "id": "library.file.add", "label": qsTr("Adicionar arquivo"),
+                        "enabled": !!selectedPlatform.id, "requiresConfirmation": true,
+                        "reason": selectedPlatform.id ? ""
+                            : qsTr("Escolha uma plataforma para adicionar um arquivo.")
+                    },
                     scanAction,
                     {"label": qsTr("Revisar nomes"), "targetArea": "media", "enabled": true}
                 ]
@@ -1404,6 +1477,8 @@ Item {
     function gameContentRows() {
         const hasModActions = gameContentDeclares("mods")
         return gameContentItems().filter(function(item) {
+            if (item.id === "hdPacks" && selectedGame?.mesenHdPack)
+                return false
             return !(hasModActions && ["updates", "dlc", "mods", "cheats"].indexOf(item.id) >= 0)
         })
     }
@@ -1451,6 +1526,11 @@ Item {
         return rows
     }
 
+    function openLibraryFolder() {
+        dispatchAction({"id": "library.root.add", "label": qsTr("Adicionar pasta"),
+                        "enabled": true, "requiresConfirmation": true})
+    }
+
     function dispatchAction(action) {
         if (!action || action.enabled !== true) {
             page.actionRequested(action)
@@ -1477,7 +1557,7 @@ Item {
             sourceChoiceDialog.open()
         } else if (["content.update.import", "content.dlc.import",
                     "content.save.import", "content.shader.import", "nsz.convert",
-                    "cheat.import"].indexOf(action.id) >= 0) {
+                    "cheat.import", "library.file.add"].indexOf(action.id) >= 0) {
             sourceFileDialog.open()
         } else if (String(action.id).startsWith("game.media.import:")) {
             mediaFileDialog.open()
@@ -1500,6 +1580,9 @@ Item {
             "emulatorId": selectedGame.emulatorId || "",
             "gameId": selectedGame.id || ""
         }
+        // The file keeps its location; the page's platform tells the catalog what it is.
+        if (pendingAction.id === "library.file.add")
+            request.platformId = String(selectedPlatform.id || "")
         if (version !== undefined && version !== null && String(version).trim() !== "")
             request.version = String(version).trim()
         page.actionRequested(request)
@@ -1561,7 +1644,9 @@ Item {
 
     FileDialog {
         id: sourceFileDialog
-        title: qsTr("Selecionar conteúdo local")
+        title: pendingAction && pendingAction.id === "library.file.add"
+            ? qsTr("Adicionar jogo de %1").arg(selectedPlatform.shortName || selectedPlatform.name || "")
+            : qsTr("Selecionar conteúdo local")
         fileMode: FileDialog.OpenFile
         nameFilters: pendingAction && pendingAction.id === "keys.import"
             ? [qsTr("Keys e arquivos compactados (*.keys *.zip)"), qsTr("Todos os arquivos (*)")]
@@ -1725,7 +1810,9 @@ Item {
                     }
                     Label {
                         visible: !page.compactLayout
-                        text: page.globalManagementActive
+                        text: page.servicePlatformActive
+                            ? (page.selectedService.detail || "")
+                            : page.globalManagementActive
                             ? qsTr("Recursos, diretórios e componentes compartilhados")
                             // contextLabel do payload descreve só a plataforma padrão; o contexto segue a seleção.
                             : page.headerContext && page.headerContext.name && page.scopes[page.scopeIndex]
@@ -1747,7 +1834,7 @@ Item {
                         id: platformPicker
                         model: page.platformChoices
                         textRole: "name"
-                        currentIndex: page.globalManagementActive ? 0 : page.platformIndex + 1
+                        currentIndex: page.platformPickerIndex()
                         enabled: page.platformChoices.length > 1
                         Accessible.description: enabled ? ""
                             : qsTr("Nenhuma plataforma de emulação publicada além da "
@@ -1770,7 +1857,7 @@ Item {
                         // ainda na plataforma escolhida.
                         function restoreSelectionBinding() {
                             currentIndex = Qt.binding(function() {
-                                return page.globalManagementActive ? 0 : page.platformIndex + 1
+                                return page.platformPickerIndex()
                             })
                         }
                         // Trocar o modelo também zera o índice por dentro do ComboBox.
@@ -1778,13 +1865,22 @@ Item {
                         onCountChanged: restoreSelectionBinding()
                         onActivated: {
                             if (currentIndex === 0) {
+                                page.servicePlatformId = ""
                                 page.globalManagementActive = true
                                 restoreSelectionBinding()
                                 return
                             }
-                            page.platformIndex = currentIndex - 1
-                            page.globalManagementActive = false
-                            page.resetContext()
+                            if (currentIndex <= page.platforms.length) {
+                                page.servicePlatformId = ""
+                                page.platformIndex = currentIndex - 1
+                                page.globalManagementActive = false
+                                page.resetContext()
+                                restoreSelectionBinding()
+                                return
+                            }
+                            const service = page.servicePlatforms[
+                                currentIndex - page.platforms.length - 1]
+                            page.openServicePlatform(service ? service.id : "")
                             restoreSelectionBinding()
                         }
                     }
@@ -1794,26 +1890,33 @@ Item {
                     Layout.preferredWidth: page.compactLayout ? 112 : 150
                     Layout.preferredHeight: page.compactLayout ? 62 : 72
                     radius: 10
-                    color: page.globalManagementActive ? page.raisedColor : page.readinessSurface()
-                    border.color: page.globalManagementActive ? page.cyanColor : page.readinessColor()
+                    color: page.technicalPlatformActive ? page.readinessSurface() : page.raisedColor
+                    border.color: page.technicalPlatformActive ? page.readinessColor() : page.cyanColor
 
                     Column {
                         anchors.centerIn: parent
                         spacing: 2
                         Label {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: page.globalManagementActive
+                            text: page.servicePlatformActive
+                                ? qsTr("jogo")
+                                : page.globalManagementActive
                                 ? page.globalManagement.technicalPlatformCount
                                 : page.readinessValueText()
-                            color: page.globalManagementActive ? page.cyanColor : page._readableOn(page.readinessColor(), page.readinessSurface())
+                            color: page.technicalPlatformActive
+                                ? page._readableOn(page.readinessColor(), page.readinessSurface())
+                                : page.cyanColor
                             font.pixelSize: page.scaledTextSize(page.compactLayout ? 20 : 24)
                             font.bold: true
                         }
                         Label {
                             anchors.horizontalCenter: parent.horizontalCenter
-                            text: page.globalManagementActive ? qsTr("técnicas") : qsTr("prontidão")
-                            color: page.globalManagementActive ? page.mutedColor
-                                : page._contrastTextColor(page.readinessSurface())
+                            text: page.servicePlatformActive
+                                ? qsTr("direto")
+                                : page.globalManagementActive ? qsTr("técnicas") : qsTr("prontidão")
+                            color: page.technicalPlatformActive
+                                ? page._contrastTextColor(page.readinessSurface())
+                                : page.mutedColor
                             font.pixelSize: page.scaledTextSize(11)
                         }
                     }
@@ -1824,7 +1927,7 @@ Item {
         Rectangle { color: page.borderColor; Layout.fillWidth: true; Layout.preferredHeight: 1 }
 
         Rectangle {
-            visible: !page.globalManagementActive
+            visible: page.technicalPlatformActive
             Layout.fillWidth: true
             Layout.preferredHeight: page.compactLayout ? 58 : 68
             color: page.surfaceColor
@@ -1912,14 +2015,14 @@ Item {
         }
 
         Rectangle {
-            visible: !page.globalManagementActive
+            visible: page.technicalPlatformActive
             color: page.borderColor
             Layout.fillWidth: true
             Layout.preferredHeight: 1
         }
 
         RowLayout {
-            visible: !page.globalManagementActive && page.compactLayout && !page.isGameLibrary()
+            visible: page.technicalPlatformActive && page.compactLayout && !page.isGameLibrary()
             Layout.fillWidth: true
             Layout.leftMargin: 12
             Layout.rightMargin: 12
@@ -1951,7 +2054,7 @@ Item {
         }
 
         Rectangle {
-            visible: !page.globalManagementActive && page.compactLayout && !page.isGameLibrary()
+            visible: page.technicalPlatformActive && page.compactLayout && !page.isGameLibrary()
             color: page.borderColor
             Layout.fillWidth: true
             Layout.preferredHeight: 1
@@ -2104,12 +2207,13 @@ Item {
                             Label {
                                 readonly property var summary: page.globalEmulatorInstallSummary()
                                 text: summary.total > 0
-                                    ? qsTr("Instalar e reparar emuladores (%1 instalados · %2 ausentes%3)")
+                                    ? qsTr("Emuladores · %1 gerenciados · %2 externos · %3 ausentes%4")
                                         .arg(summary.installed)
+                                        .arg(summary.external)
                                         .arg(summary.missing)
                                         .arg(summary.attention > 0
                                             ? qsTr(" · %1 com atenção").arg(summary.attention) : "")
-                                    : qsTr("Instalar e reparar emuladores")
+                                    : qsTr("Emuladores")
                                 color: page.textColor
                                 font.bold: true
                                 font.pixelSize: page.scaledTextSize(16)
@@ -2117,7 +2221,7 @@ Item {
                                 Layout.fillWidth: true
                             }
                             Label {
-                                text: qsTr("Mostrando emuladores das plataformas ativas. Use Instalar ou Reparar para abrir o plano seguro.")
+                                text: qsTr("Use Abrir existente para reaproveitar um emulador externo. Instalação e reparo seguem o plano da Central.")
                                 color: page.mutedColor
                                 font.pixelSize: page.scaledTextSize(11)
                                 wrapMode: Text.WordWrap
@@ -2176,6 +2280,40 @@ Item {
                                 text: qsTr("Nenhum componente verificado ainda.")
                                 color: page.mutedColor
                             }
+                        }
+                    }
+
+                    Label {
+                        text: qsTr("Launchers")
+                        color: page.textColor
+                        font.bold: true
+                        font.pixelSize: page.scaledTextSize(16)
+                        Layout.fillWidth: true
+                        Layout.leftMargin: page.responsiveGutter
+                        Layout.rightMargin: page.responsiveGutter
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.leftMargin: page.responsiveGutter
+                        Layout.rightMargin: page.responsiveGutter
+                        spacing: 12
+                        Button {
+                            objectName: "emulation.platform.minecraft.open"
+                            text: qsTr("Minecraft")
+                            Layout.fillWidth: true
+                            Layout.minimumHeight: page.minimumTouchTarget
+                            Accessible.name: qsTr("Abrir Minecraft")
+                            Accessible.description: qsTr("Contas, controles e diagnóstico")
+                            onClicked: page.openServicePlatform("minecraft")
+                        }
+                        Button {
+                            objectName: "emulation.platform.roblox.open"
+                            text: qsTr("Roblox")
+                            Layout.fillWidth: true
+                            Layout.minimumHeight: page.minimumTouchTarget
+                            Accessible.name: qsTr("Abrir Roblox")
+                            Accessible.description: qsTr("Favoritos e abertura da experiência")
+                            onClicked: page.openServicePlatform("roblox")
                         }
                     }
 
@@ -2387,8 +2525,204 @@ Item {
             }
 
             ScrollView {
+                id: servicePlatformScroll
+                objectName: "servicePlatformScroll"
+                visible: page.servicePlatformActive
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+                background: Rectangle { color: page.backgroundColor }
+                ColumnLayout {
+                    width: Math.min(servicePlatformScroll.availableWidth, page.contentMaxWidth)
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 16
+
+                    ColumnLayout {
+                        visible: page.servicePlatformId === "minecraft"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: page.responsiveGutter
+                        Layout.rightMargin: page.responsiveGutter
+                        Layout.topMargin: page.responsiveGutter
+                        spacing: 12
+                        Label {
+                            text: qsTr("Minecraft")
+                            color: page.textColor
+                            font.pixelSize: page.scaledTextSize(page.compactLayout ? 22 : 28)
+                            font.bold: true
+                        }
+                        Label {
+                            text: qsTr("Prepare o launcher, escolha a conta e ajuste os controles. Java usa o Prism Launcher; Bedrock usa o cliente Android.")
+                            color: page.mutedColor
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
+                        MinecraftComponentRows {
+                            id: minecraftServiceRows
+                            rows: page.minecraftComponents
+                            textColor: page.textColor
+                            mutedColor: page.mutedColor
+                            Layout.fillWidth: true
+                            onComponentAction: function(row) {
+                                page.minecraftComponentActionRequested(row)
+                            }
+                            onAddProfile: function(componentId) {
+                                page.minecraftAddProfile(componentId)
+                            }
+                            onOpenProfile: function(componentId, profileId) {
+                                page.minecraftOpenProfile(componentId, profileId)
+                            }
+                            onPollPreparation: function(componentId, jobId, retryOpening) {
+                                page.minecraftPollPreparation(componentId, jobId, retryOpening)
+                            }
+                            onLoadControls: function(componentId, profileId, profileName) {
+                                page.minecraftLoadControls(componentId, profileId, profileName)
+                            }
+                            onLoadMatchDiagnostics: function(requestId) {
+                                page.minecraftLoadMatchDiagnostics(requestId)
+                            }
+                            onSaveControls: function(componentId, profileId, controls) {
+                                page.minecraftSaveControls(componentId, profileId, controls)
+                            }
+                        }
+                    }
+
+                    ColumnLayout {
+                        visible: page.servicePlatformId === "roblox"
+                        Layout.fillWidth: true
+                        Layout.leftMargin: page.responsiveGutter
+                        Layout.rightMargin: page.responsiveGutter
+                        Layout.topMargin: page.responsiveGutter
+                        spacing: 12
+                        Label {
+                            text: qsTr("Roblox")
+                            color: page.textColor
+                            font.pixelSize: page.scaledTextSize(page.compactLayout ? 22 : 28)
+                            font.bold: true
+                        }
+                        Label {
+                            text: qsTr("Salve um link público de experiência. A página abre no navegador; o cliente só é oferecido quando há instalação detectada.")
+                            color: page.mutedColor
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            TextField {
+                                objectName: "roblox-favorite-link"
+                                placeholderText: qsTr("https://www.roblox.com/games/…")
+                                text: page.robloxLinkDraft
+                                onTextChanged: page.robloxLinkDraft = text
+                                selectByMouse: true
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: page.minimumTouchTarget
+                                Accessible.name: qsTr("Link público do Roblox")
+                            }
+                            Button {
+                                objectName: "roblox-save-favorite"
+                                text: qsTr("Salvar favorito")
+                                enabled: page.robloxLinkDraft.trim() !== "" && !page.robloxPending
+                                Layout.minimumHeight: page.minimumTouchTarget
+                                Accessible.name: text
+                                onClicked: page.robloxRequested("roblox.favorite.save", {
+                                    "url": page.robloxLinkDraft.trim()
+                                })
+                            }
+                        }
+                        Label {
+                            visible: page.robloxPending || Boolean(page.robloxView.pendingOpening)
+                            text: page.robloxPending
+                                ? qsTr("Consultando favoritos…")
+                                : page.robloxView.openingReady
+                                ? qsTr("A experiência abriu sem passar pelo seletor?")
+                                : qsTr("Aguardando a sessão do cliente para confirmar a abertura.")
+                            color: page.mutedColor
+                            wrapMode: Text.WordWrap
+                            Layout.fillWidth: true
+                        }
+                        RowLayout {
+                            visible: Boolean(page.robloxView.pendingOpening) && !page.robloxPending
+                            Button {
+                                objectName: "roblox-confirm-direct"
+                                text: qsTr("Abriu direto")
+                                enabled: page.robloxView.openingReady === true
+                                Layout.minimumHeight: page.minimumTouchTarget
+                                Accessible.name: text
+                                onClicked: page.robloxRequested("roblox.favorite.record-opening", {
+                                    "id": page.robloxView.pendingOpening.id,
+                                    "attemptId": page.robloxView.pendingOpening.attemptId,
+                                    "opened": true
+                                })
+                            }
+                            Button {
+                                objectName: "roblox-deny-direct"
+                                text: qsTr("Não abriu direto")
+                                Layout.minimumHeight: page.minimumTouchTarget
+                                Accessible.name: text
+                                onClicked: page.robloxRequested("roblox.favorite.record-opening", {
+                                    "id": page.robloxView.pendingOpening.id,
+                                    "attemptId": page.robloxView.pendingOpening.attemptId,
+                                    "opened": false
+                                })
+                            }
+                        }
+                        Repeater {
+                            model: page.robloxView.favorites || []
+                            delegate: RowLayout {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Label {
+                                    text: modelData.label
+                                    color: page.textColor
+                                    elide: Text.ElideRight
+                                    Layout.fillWidth: true
+                                }
+                                Button {
+                                    objectName: "roblox-open-page"
+                                    text: qsTr("Abrir página")
+                                    enabled: page.robloxView.canOpenPage === true && !page.robloxPending
+                                    Layout.minimumHeight: page.minimumTouchTarget
+                                    Accessible.name: qsTr("Abrir página de %1").arg(modelData.label)
+                                    onClicked: page.robloxRequested("roblox.favorite.page", {
+                                        "id": modelData.id
+                                    })
+                                }
+                                Button {
+                                    objectName: "roblox-open-client"
+                                    text: modelData.opensDirectly ? qsTr("Abre direto") : qsTr("Tentar no cliente")
+                                    visible: modelData.canOpenClient === true
+                                    enabled: !page.robloxPending
+                                    Layout.minimumHeight: page.minimumTouchTarget
+                                    Accessible.name: qsTr("Abrir %1 no cliente").arg(modelData.label)
+                                    onClicked: page.robloxRequested("roblox.favorite.client", {
+                                        "id": modelData.id
+                                    })
+                                }
+                                Button {
+                                    objectName: "roblox-remove-favorite"
+                                    text: qsTr("Remover")
+                                    enabled: !page.robloxPending
+                                    Layout.minimumHeight: page.minimumTouchTarget
+                                    Accessible.name: qsTr("Remover %1").arg(modelData.label)
+                                    onClicked: page.robloxRequested("roblox.favorite.remove", {
+                                        "id": modelData.id
+                                    })
+                                }
+                            }
+                        }
+                        Label {
+                            visible: (page.robloxView.favorites || []).length === 0 && !page.robloxPending
+                            text: qsTr("Nenhum favorito salvo.")
+                            color: page.mutedColor
+                        }
+                    }
+                    Item { Layout.preferredHeight: page.bottomSafeInset }
+                }
+            }
+
+            ScrollView {
                 id: contentScroll
-                visible: !page.globalManagementActive && !(page.compactLayout && page.isGameLibrary()
+                visible: page.technicalPlatformActive && !(page.compactLayout && page.isGameLibrary()
                     && page.gameDetailsOpen)
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -3937,8 +4271,8 @@ Item {
 
             Rectangle {
                 id: contextPanel
-                visible: page.showContextPanel || (page.compactLayout
-                    && page.isGameLibrary() && page.gameDetailsOpen)
+                visible: !page.servicePlatformActive && (page.showContextPanel || (page.compactLayout
+                    && page.isGameLibrary() && page.gameDetailsOpen))
                 Layout.fillWidth: page.compactLayout && page.isGameLibrary()
                 Layout.preferredWidth: page.compactLayout && page.isGameLibrary()
                     ? page.width
@@ -4259,6 +4593,342 @@ Item {
                                 text: qsTr("Esta escolha controla o Play direto e o atalho publicado na Steam.")
                                 color: page.mutedColor
                                 font.pixelSize: page.scaledTextSize(10)
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                        }
+
+                        ColumnLayout {
+                            id: consoleSettings
+                            readonly property var game: page.selectedGame
+                            readonly property string videoHelp: qsTr("O perfil entra no próximo lançamento com as opções padrão do núcleo.")
+                            readonly property var presentation: {
+                                if (game?.stellaPresentation)
+                                    return {model: game.stellaPresentation, control: "gameAtariPresentation",
+                                        title: qsTr("Atari 2600 · imagem da TV"), action: "game.atari-presentation.set",
+                                        help: videoHelp}
+                                if (game?.mesenPresentation)
+                                    return {model: game.mesenPresentation, control: "gameNesPresentation",
+                                        title: qsTr("NES / Famicom · imagem da TV"), action: "game.nes-presentation.set",
+                                        help: videoHelp}
+                                if (game?.mgbaSolar)
+                                    return {model: game.mgbaSolar, control: "gameGbaSolar",
+                                        title: qsTr("Game Boy Advance · sensor solar"), action: "game.gba-solar.set",
+                                        saveLabel: qsTr("Salvar intensidade de luz"),
+                                        help: qsTr("O nível inicial de luz entra no próximo lançamento e vale para cartuchos compatíveis.")}
+                                if (game?.gameGearScreen)
+                                    return {model: game.gameGearScreen, control: "gameGameGearScreen",
+                                        title: qsTr("Game Gear · tela portátil"), action: "game.game-gear-screen.set",
+                                        help: qsTr("A área expandida pode revelar bordas incompletas. O modo entra no próximo lançamento.")}
+                                if (game?.gameBoyDisplay)
+                                    return {model: game.gameBoyDisplay, control: "gameGameBoyDisplay",
+                                        title: qsTr("Game Boy · modelo e borda"), action: "game.game-boy-display.set",
+                                        help: qsTr("A borda do Super Game Boy depende do cartucho. O modelo entra no próximo lançamento.")}
+                                return null
+                            }
+                            readonly property var controllers: game?.stellaControllers
+                                || game?.megaDriveControllers || game?.masterSystemControllers
+                            readonly property string controllerAction: game?.stellaControllers ? "game.atari-controller.set"
+                                : game?.masterSystemControllers ? "game.master-system-controller.set" : "game.mega-drive-controller.set"
+                            readonly property string controllerObjectPrefix: game?.stellaControllers ? "gameAtariDevice"
+                                : game?.masterSystemControllers ? "gameMasterSystemDevice" : "gameMegaDriveDevice"
+                            visible: !!presentation || !!controllers
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Label {
+                                text: consoleSettings.presentation?.title || (consoleSettings.game?.masterSystemControllers
+                                    ? qsTr("Master System · controles") : qsTr("Mega Drive / Genesis · controles"))
+                                color: page.textColor
+                                font.bold: true
+                            }
+                            SteamComboBox {
+                                id: consolePresentation
+                                visible: !!consoleSettings.presentation
+                                objectName: consoleSettings.presentation?.control || ""
+                                model: consoleSettings.presentation?.model.choices || []
+                                textRole: "label"
+                                valueRole: "id"
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: page.minimumTouchTarget
+                                Accessible.name: consoleSettings.presentation?.title || ""
+                                currentIndex: Math.max(0, indexOfValue(consoleSettings.presentation?.model.selected || "inherit"))
+                            }
+                            Button {
+                                objectName: "gameConsolePresentationSave"
+                                visible: !!consoleSettings.presentation
+                                text: consoleSettings.presentation?.saveLabel || qsTr("Salvar apresentação")
+                                enabled: !!consolePresentation.currentValue
+                                    && consolePresentation.currentValue !== consoleSettings.presentation?.model.selected
+                                palette.button: enabled ? page.cyanDarkColor : page.raisedColor
+                                palette.buttonText: enabled ? page.textColor : page.mutedColor
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: page.minimumTouchTarget
+                                onClicked: page.dispatchAction({
+                                    "id": consoleSettings.presentation.action,
+                                    "label": text,
+                                    "enabled": true,
+                                    "requiresConfirmation": true,
+                                    "gameId": consoleSettings.game.id,
+                                    "presentationId": consolePresentation.currentValue
+                                })
+                            }
+                            Label {
+                                visible: !!consoleSettings.presentation
+                                text: consoleSettings.presentation?.help || ""
+                                color: page.mutedColor
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                            Repeater {
+                                model: consoleSettings.controllers ? 2 : 0
+                                delegate: ColumnLayout {
+                                    id: portSettings
+                                    required property int index
+                                    readonly property int port: index + 1
+                                    readonly property string savedDevice: consoleSettings.controllers?.ports[index] || "inherit"
+                                    Layout.fillWidth: true
+                                    spacing: 4
+                                    Label {
+                                        text: qsTr("Controle emulado · porta %1").arg(portSettings.port)
+                                        color: page.textColor
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
+                                    SteamComboBox {
+                                        id: consoleDevice
+                                        objectName: consoleSettings.controllerObjectPrefix + portSettings.port
+                                        model: consoleSettings.controllers?.choices || []
+                                        textRole: "label"
+                                        valueRole: "id"
+                                        currentIndex: Math.max(0, indexOfValue(portSettings.savedDevice))
+                                        Layout.fillWidth: true
+                                        Layout.minimumHeight: page.minimumTouchTarget
+                                        Accessible.name: qsTr("Controle emulado na porta %1").arg(portSettings.port)
+                                    }
+                                    Button {
+                                        objectName: consoleSettings.controllerObjectPrefix + "Save" + portSettings.port
+                                        text: qsTr("Salvar controle da porta %1").arg(portSettings.port)
+                                        enabled: !!consoleDevice.currentValue && consoleDevice.currentValue !== portSettings.savedDevice
+                                        palette.button: enabled ? page.cyanDarkColor : page.raisedColor
+                                        palette.buttonText: enabled ? page.textColor : page.mutedColor
+                                        Layout.fillWidth: true
+                                        Layout.minimumHeight: page.minimumTouchTarget
+                                        onClicked: page.dispatchAction({
+                                            "id": consoleSettings.controllerAction,
+                                            "label": text,
+                                            "enabled": true,
+                                            "requiresConfirmation": true,
+                                            "gameId": page.selectedGame.id,
+                                            "port": portSettings.port,
+                                            "controllerId": consoleDevice.currentValue
+                                        })
+                                    }
+                                }
+                            }
+                        }
+
+                        ColumnLayout {
+                            id: famicomDisk
+                            readonly property var disk: page.selectedGame?.famicomDisk
+                            visible: !!disk
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Label {
+                                text: qsTr("Famicom Disk System")
+                                color: page.textColor
+                                font.bold: true
+                            }
+                            Repeater {
+                                model: famicomDisk.disk ? famicomDisk.disk.controls : []
+                                delegate: Label {
+                                    required property var modelData
+                                    required property int index
+                                    objectName: "gameFamicomDiskControl" + index
+                                    text: (modelData.button || "") + " · " + (modelData.label || "")
+                                    color: page.textColor
+                                    wrapMode: Text.WordWrap
+                                    Layout.fillWidth: true
+                                }
+                            }
+                            Label {
+                                objectName: "gameFamicomDiskReason"
+                                text: famicomDisk.disk?.reason || ""
+                                color: page.mutedColor
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                        }
+
+                        ColumnLayout {
+                            id: nesHdPack
+                            readonly property var pack: page.selectedGame?.mesenHdPack
+                            visible: !!pack
+                            Layout.fillWidth: true
+                            spacing: 6
+
+                            Label {
+                                text: qsTr("NES / Famicom · HD Pack")
+                                color: page.textColor
+                                font.bold: true
+                            }
+                            SteamComboBox {
+                                id: nesHdPackMode
+                                objectName: "gameNesHdPack"
+                                model: nesHdPack.pack?.choices || []
+                                textRole: "label"
+                                valueRole: "id"
+                                currentIndex: Math.max(0, (nesHdPack.pack?.choices || []).findIndex(
+                                    choice => choice.id === nesHdPack.pack?.selected))
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: page.minimumTouchTarget
+                                Accessible.name: qsTr("Modo de HD Pack")
+                            }
+                            Label {
+                                text: nesHdPack.pack?.reason || ""
+                                color: page.mutedColor
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                            Label {
+                                objectName: "gameNesHdPackComparison"
+                                text: nesHdPack.pack?.comparison?.reason || ""
+                                visible: text !== ""
+                                color: page.mutedColor
+                                wrapMode: Text.WordWrap
+                                Layout.fillWidth: true
+                            }
+                            RowLayout {
+                                id: nesHdPackFrames
+                                objectName: "gameNesHdPackFrames"
+                                Layout.fillWidth: true
+                                spacing: 8
+                                readonly property var observedFrames: {
+                                    const value = nesHdPack.pack && nesHdPack.pack.comparison
+                                        ? nesHdPack.pack.comparison.frames : null
+                                    // A lista publicada pelo Python chega como sequência do Qt.
+                                    // Array.isArray seria falso e os quadros sumiriam.
+                                    if (value == null || typeof value === "string" || typeof value.length !== "number")
+                                        return []
+                                    const frames = []
+                                    for (let index = 0; index < value.length; ++index) {
+                                        if (value[index])
+                                            frames.push(value[index])
+                                    }
+                                    return frames
+                                }
+                                function frameFor(modeId) {
+                                    for (let index = 0; index < observedFrames.length; ++index) {
+                                        const frame = observedFrames[index]
+                                        if (frame && frame.id === modeId)
+                                            return frame
+                                    }
+                                    return null
+                                }
+                                Repeater {
+                                    model: [
+                                        {modeId: "original", title: qsTr("Original")},
+                                        {modeId: "enhanced", title: qsTr("HD Pack")}
+                                    ]
+                                    delegate: ColumnLayout {
+                                        id: frameColumn
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        spacing: 4
+                                        readonly property var frame: nesHdPackFrames.frameFor(modelData.modeId)
+                                        Label {
+                                            text: modelData.title
+                                            color: page.textColor
+                                            font.bold: true
+                                            Layout.fillWidth: true
+                                        }
+                                        Rectangle {
+                                            objectName: "gameNesHdPackFrame-" + modelData.modeId
+                                            Layout.fillWidth: true
+                                            Layout.preferredHeight: 120
+                                            radius: 8
+                                            color: page.backgroundColor
+                                            border.width: 1
+                                            border.color: page.borderColor
+                                            Loader {
+                                                anchors.fill: parent
+                                                anchors.margins: 6
+                                                active: !!frameColumn.frame
+                                                sourceComponent: Image {
+                                                    anchors.fill: parent
+                                                    source: frameColumn.frame.imageUrl
+                                                    fillMode: Image.PreserveAspectFit
+                                                    asynchronous: true
+                                                    cache: false
+                                                }
+                                            }
+                                            Label {
+                                                anchors.centerIn: parent
+                                                width: parent.width - 12
+                                                visible: !frameColumn.frame
+                                                text: qsTr("Sem captura observada")
+                                                color: page.mutedColor
+                                                horizontalAlignment: Text.AlignHCenter
+                                                wrapMode: Text.WordWrap
+                                            }
+                                        }
+                                        Label {
+                                            visible: !!frameColumn.frame
+                                            text: frameColumn.frame
+                                                ? frameColumn.frame.width + "×" + frameColumn.frame.height : ""
+                                            color: page.mutedColor
+                                            Layout.fillWidth: true
+                                        }
+                                    }
+                                }
+                            }
+                            Button {
+                                objectName: "gameNesHdPackSave"
+                                text: qsTr("Salvar para o próximo lançamento")
+                                enabled: !!nesHdPackMode.currentValue
+                                    && nesHdPackMode.currentValue !== nesHdPack.pack?.selected
+                                    && (nesHdPackMode.currentValue !== "enhanced" || nesHdPack.pack?.state === "ready")
+                                palette.button: enabled ? page.cyanDarkColor : page.raisedColor
+                                palette.buttonText: enabled ? page.textColor : page.mutedColor
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: page.minimumTouchTarget
+                                onClicked: page.dispatchAction({
+                                    "id": "game.nes-hd-pack.set",
+                                    "label": text,
+                                    "enabled": true,
+                                    "requiresConfirmation": true,
+                                    "gameId": page.selectedGame.id,
+                                    "presentationId": nesHdPackMode.currentValue
+                                })
+                            }
+                        }
+
+                        ColumnLayout {
+                            id: msuAudioPanel
+                            readonly property var msu: page.selectedGame?.snesMsuAudio
+                            visible: !!msu
+                            Layout.fillWidth: true
+                            spacing: 4
+                            Label {
+                                text: qsTr("Áudio expandido · MSU-1")
+                                color: page.textColor
+                                font.bold: true
+                            }
+                            Label {
+                                objectName: "gameSnesMsuAudio"
+                                readonly property var info: msuAudioPanel.msu
+                                text: {
+                                    if (!info)
+                                        return ""
+                                    if (info.state === "detected")
+                                        return qsTr("%n faixa(s) PCM detectada(s). O áudio depende do jogo ou patch carregado pelo Snes9x.", "", info.trackCount)
+                                    if (info.state === "unverified")
+                                        return qsTr("Não foi possível ler a pasta do cartucho.")
+                                    if (info.invalidTrackCount)
+                                        return qsTr("Revise %n faixa(s) PCM com formato inválido ou indisponível.", "", info.invalidTrackCount)
+                                    return qsTr("Nenhuma faixa PCM correspondente foi detectada.")
+                                }
+                                color: page.mutedColor
                                 wrapMode: Text.WordWrap
                                 Layout.fillWidth: true
                             }
@@ -4830,6 +5500,18 @@ Item {
                                     onClicked: page.openGameArea("media")
                                 }
                                 Button {
+                                    visible: Boolean(page.selectedGame.removeFromLibraryAction)
+                                    text: qsTr("Remover da biblioteca…")
+                                    icon.name: "list-remove"
+                                    palette.button: page.raisedColor
+                                    palette.buttonText: page.textColor
+                                    Layout.fillWidth: true
+                                    Layout.minimumHeight: page.minimumTouchTarget
+                                    Accessible.description: qsTr("O arquivo original continua no mesmo lugar.")
+                                    onClicked: page.dispatchAction(page.selectedGame.removeFromLibraryAction)
+                                }
+                                Button {
+                                    visible: !page.selectedGame.removeFromLibraryAction
                                     text: qsTr("Excluir ROM…")
                                     icon.name: "edit-delete"
                                     enabled: Boolean(page.selectedGame.deleteAction)

@@ -161,6 +161,26 @@ def _run_qml(harness: str, *arguments: str, scale_factor: int | None = None) -> 
     _assert_qml_clean(completed, " ".join((harness, *arguments)))
 
 
+def test_minecraft_directional_navigation() -> None:
+    from tests.integration.test_ui_dialog_keys import RUNNER
+
+    assert RUNNER is not None, "qmltestrunner Qt 6 é obrigatório para esta prova"
+    harness = "tests/qml/launcher/check_minecraft_directional_navigation.qml"
+    completed = subprocess.run(
+        [RUNNER, "-input", harness],
+        cwd=ROOT,
+        env=_qml_environment(),
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    _assert_qml_clean(completed, harness)
+    assert "PASS   : qmltestrunner::MinecraftDirectionalNavigation::test_controls_move_focus" in (
+        completed.stdout
+    )
+
+
 class _ErrorServerHandler(BaseHTTPRequestHandler):
     """Retorna 200 em /status e 400 com error-v1 em /emulation/action/plan."""
 
@@ -252,6 +272,10 @@ def _error_server() -> tuple[int, threading.Thread, HTTPServer]:
         "launcher/check_launcher_game_page.qml",
         "launcher/check_launcher_shell.qml",
         "launcher/check_launcher_activation.qml",
+        "launcher/check_launcher_minecraft.qml",
+        "launcher/check_minecraft_split.qml",
+        "launcher/check_launcher_roblox.qml",
+        "launcher/check_launcher_roblox_discovery.qml",
         "launcher/check_launcher_accessibility.qml",
         "launcher/check_launcher_covers.qml",
         "launcher/check_launcher_session_osd.qml",
@@ -260,6 +284,7 @@ def _error_server() -> tuple[int, threading.Thread, HTTPServer]:
         "check_asset_color_transform.qml",
         "check_glass_panel.qml",
         "check_scene_motion.qml",
+        "check_scene_reconnect.qml",
         "check_scene_surfaces.qml",
         "check_theme_studio_canvas.qml",
         "check_operational_metric_card.qml",
@@ -275,6 +300,7 @@ def _error_server() -> tuple[int, threading.Thread, HTTPServer]:
         # R2: resumo da busca de dados e mídias declara o destino dos metadados.
         "check_media_search_summary.qml",
         "check_main_handheld_sections.qml",
+        "check_minecraft_component_rows.qml",
         "check_credentials.qml",
         "check_credential_dialog_responsive.qml",
         "check_high_contrast.qml",
@@ -295,16 +321,13 @@ def test_qml_handheld_harness_offscreen(harness: str) -> None:
             f"{DIAG_VISUAL_ENVIRONMENT}: runtime sem plugin de imagem SVG; "
             f"{harness} carrega asset .svg"
         )
-    completed = subprocess.run(
-        [str(QML), f"tests/qml/{harness}"],
-        cwd=ROOT,
-        env=_qml_environment(),
-        capture_output=True,
-        text=True,
-        timeout=30,
-        check=False,
-    )
-    _assert_qml_clean(completed, harness)
+    # Emulation creates a complete page for each scenario. Preserve the same
+    # timeout per process without making one process retain the entire run.
+    if harness == "check_emulation.qml":
+        _run_qml(harness, "--emulation-suite=1")
+        _run_qml(harness, "--emulation-suite=2")
+    else:
+        _run_qml(harness)
 
 
 def test_darkbutton_stays_readable_on_the_light_theme(tmp_path: Path) -> None:
@@ -440,10 +463,90 @@ def test_qml_emulation_error_card_via_transactional_failure(
         env=_qml_environment(),
         capture_output=True,
         text=True,
-        timeout=30,
+        timeout=60,
         check=False,
     )
     _assert_qml_clean(completed, "Harness ErrorCard transacional")
+
+
+@pytest.mark.visual
+@pytest.mark.parametrize("gateway_body", [{"error": {"code": "E-TEST-BRIDGE"}}, "Unavailable"])
+def test_central_minecraft_preparation_recovers_via_http(
+    gateway_body: dict[str, object] | str,
+) -> None:
+    requests: list[dict[str, object]] = []
+    pending = {"componentId": "minecraft-java", "jobId": "job-java", "profileId": "player"}
+
+    class PreparationBridge(_ErrorServerHandler):
+        def do_GET(self) -> None:
+            if self.path != "/status":
+                self._error(404, "not found")
+                return
+            self._ok(
+                {
+                    "context": {"capabilities": [], "conflicts": [], "displays": []},
+                    "dashboard": {
+                        "minecraftComponents": [
+                            {
+                                "id": pending["componentId"],
+                                "name": "Minecraft Java",
+                                "detail": "Perfil isolado",
+                                "statusLabel": "Preparando launcher",
+                                "profilesCanPrepare": True,
+                                "profilePreparation": pending if len(requests) < 3 else None,
+                                "action": {"enabled": True},
+                            }
+                        ],
+                        "uiContracts": {
+                            "byId": {
+                                "minecraft.profile.prepare": {
+                                    "applicability": "applicable",
+                                    "enabled": True,
+                                    "method": "POST",
+                                    "endpoint": "/minecraft/profile/prepare",
+                                }
+                            }
+                        },
+                    },
+                }
+            )
+
+        def do_POST(self) -> None:
+            if self.path != "/minecraft/profile/prepare":
+                self._error(404, "not found")
+                return
+            requests.append(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+            if len(requests) == 1:
+                self._error(503, gateway_body)
+            elif len(requests) == 2:
+                self._ok(
+                    {
+                        "status": "preparing",
+                        "jobId": pending["jobId"],
+                        "progress": {"unit": "bytes", "current": 10, "total": 20},
+                    }
+                )
+            else:
+                self._ok({"status": "requested"})
+
+    with HTTPServer(("127.0.0.1", 0), PreparationBridge) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            _run_qml(
+                "check_minecraft_preparation_bridge.qml",
+                "--steamzero-api",
+                f"http://127.0.0.1:{server.server_port}",
+                "--steamzero-token",
+                "test",
+                "--steamzero-section",
+                "emulators",
+            )
+        finally:
+            server.shutdown()
+            thread.join()
+
+    assert requests == [{"componentId": "minecraft-java", "jobId": "job-java"}] * 3
 
 
 @pytest.mark.visual

@@ -54,7 +54,7 @@ def test_core_providers_require_a_pinned_executor() -> None:
     registry = AdapterRegistry.bundled()
     manifests = registry.list()
     routes = capability_matrix.lifecycle.routes_for(registry)
-    assert len([manifest for manifest in manifests if manifest.kind == "core"]) == 17
+    assert len([manifest for manifest in manifests if manifest.kind == "core"]) == 18
     assert capability_matrix._core_providers(manifests, routes) == {
         manifest.core.id
         for manifest in manifests
@@ -92,9 +92,11 @@ def test_every_active_emulator_declares_the_mandatory_lifecycle() -> None:
     # catalogar PlayStation Vita. 16 -> 17 em 2026-09-10: `shadps4` entrou
     # com o ciclo completo, ao catalogar PlayStation 4. 17 -> 18 em 2026-09-17:
     # `sharpemu` entrou com o ciclo completo, ao catalogar PlayStation 5.
+    # 18 -> 19 em 2026-12-23: `mgba` (build 0.11) entrou para ligar até quatro
+    # Game Boy Advance pelo cabo link.
     # `violations == []`
     # acima prova que o novo adapter declara todas as capacidades obrigatórias.
-    assert active == 18, "o denominador mudou; revise a matriz antes de seguir"
+    assert active == 19, "o denominador mudou; revise a matriz antes de seguir"
 
 
 def test_the_gate_refuses_an_active_emulator_missing_a_mandatory_capability() -> None:

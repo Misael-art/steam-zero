@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs
 import QtQuick.Layouts
+import "launcher" as LauncherUi
 
 Rectangle {
     id: panel
@@ -47,11 +48,15 @@ Rectangle {
     property int requestGeneration: 0
     property var journeyList: []
     property string activeJourneyId: ""
+    property bool launchOnStart: false
     property var catalog: ({readModels: [], themes: [], bezels: []})
     property var session: null
     property string selectedMenuId: ""
     property string selectedTab: "menus"
+    property string selectedStageId: "entryFade"
+    property var stagePreview: null
     property var previewResult: null
+    property bool previewMenuAudio: false
     property var coverageResult: null
     property var themePreviewObject: null
     property var themePreviewManifest: null
@@ -76,6 +81,8 @@ Rectangle {
     property string pendingReplacementMenuId: ""
     property string compactPane: "tree"
     signal closeRequested()
+    signal sceneRequested(string projectId, string sceneId)
+    property alias stagePreviewControl: stagePreviewDialog
     property alias importControl: importDialog
     property alias importNameControl: importNameField
     property alias deleteMenuDialogControl: deleteMenuDialog
@@ -126,13 +133,13 @@ Rectangle {
     }
     readonly property var sessionStages: [
         {id: "entryFade", label: qsTr("Fade de entrada")},
+        {id: "loading", label: qsTr("Carregando")},
         {id: "gameplay", label: qsTr("Jogo")},
+        {id: "bezel", label: qsTr("Bezel")},
+        {id: "osd", label: qsTr("Menu durante o jogo")},
         {id: "pause", label: qsTr("Pausa")},
         {id: "saves", label: qsTr("Saves")},
-        {id: "bezel", label: qsTr("Bezel")},
-        {id: "osd", label: qsTr("Avisos na tela")},
         {id: "exitFade", label: qsTr("Fade de saída")},
-        {id: "loading", label: qsTr("Carregando")},
         {id: "empty", label: qsTr("Sem resultados")},
         {id: "error", label: qsTr("Erro")},
         {id: "offline", label: qsTr("Offline")}
@@ -181,6 +188,9 @@ Rectangle {
     }
 
     function publicFieldName(field) {
+        const labels = {primaryGenreId: qsTr("Gênero principal"), genreIds: qsTr("Gêneros do jogo"),
+            collectionIds: qsTr("Coleções do jogo"), favorite: qsTr("É favorito"), gameId: qsTr("Jogo")}
+        if (field && labels[field.id]) return labels[field.id]
         return String(field && (field.name || field.label) || field && field.id
             || qsTr("Campo sem nome"))
     }
@@ -239,6 +249,7 @@ Rectangle {
             panel.bridgeAvailable = true
             panel.journeyList = result.journeys || []
             panel.activeJourneyId = String(result.activeJourneyId || "")
+            panel.launchOnStart = result.launchOnStart === true
             invoke("journey.studio.catalog", {}, function(catalogResult) {
                 panel.catalog = catalogResult || ({readModels: [], themes: []})
             })
@@ -262,10 +273,11 @@ Rectangle {
             })
     }
 
-    function refreshListAfterSave() {
+    function refreshListAfterSave(refreshSceneCatalog) {
         invoke("journey.studio.list", {}, function(result) {
             panel.journeyList = result.journeys || []
             panel.activeJourneyId = String(result.activeJourneyId || panel.activeJourneyId)
+            panel.launchOnStart = result.launchOnStart === true
             const selected = panel.journeyDocument.id
             for (let i = 0; i < journeyList.length; ++i) {
                 if (journeyList[i].id === selected) {
@@ -273,6 +285,10 @@ Rectangle {
                     break
                 }
             }
+            if (refreshSceneCatalog)
+                invoke("journey.studio.catalog", {}, function(catalogResult) {
+                    panel.catalog = catalogResult || ({readModels: [], themes: []})
+                })
         })
     }
 
@@ -314,15 +330,21 @@ Rectangle {
         })
     }
 
-    function activateJourney() {
+    function activateJourney(startup) {
         if (!session || session.isNew !== false || session.dirty === true || busy)
             return false
-        invoke("journey.studio.activate", {
+        const payload = {
             sessionId: session.sessionId,
             expectedGeneration: session.generation
-        }, function(result) {
+        }
+        if (startup !== undefined)
+            payload.launchOnStart = startup
+        invoke("journey.studio.activate", payload, function(result) {
             panel.activeJourneyId = String(result.journeyId || "")
-            panel.notice = qsTr("Jornada salva ativada no Launcher. A próxima sessão a abrirá no menu de entrada.")
+            panel.launchOnStart = result.launchOnStart === true
+            panel.notice = panel.launchOnStart
+                ? qsTr("O SteamZero abrirá nesta Jornada.")
+                : qsTr("Jornada ativa. Abra pelo botão Launcher na Central.")
             panel.noticeIsError = false
         })
         return true
@@ -346,6 +368,7 @@ Rectangle {
     function clearPreview() {
         ++panel.themePreviewGeneration
         panel.previewResult = null
+        panel.previewMenuAudio = false
         panel.coverageResult = null
         panel.themePreviewObject = null
         panel.themePreviewManifest = null
@@ -498,18 +521,18 @@ Rectangle {
             panel.compactPane = "inspector"
     }
 
-    function addMenu() {
+    function addMenu(sourceId) {
         if (!catalog.readModels || catalog.readModels.length === 0) {
             panel.notice = qsTr("Nenhum read model público foi publicado para criar um menu.")
             panel.noticeIsError = true
             return
         }
         const menuId = "menu-" + String(Date.now()).slice(-8)
-        const selected = catalog.readModels[0]
+        const selected = catalog.readModels.find(model => model.id === sourceId) || catalog.readModels[0]
         transact("add-menu", {
             menu: {
                 id: menuId,
-                name: qsTr("Novo menu"),
+                name: sourceId ? selected.name : qsTr("Novo menu"),
                 source: {readModelId: String(selected.id)},
                 filters: [],
                 sort: [],
@@ -625,6 +648,69 @@ Rectangle {
         return affected
     }
 
+    // --- Autoria visual (v3): natureza, mapa e exclusão com impacto ----------
+    readonly property var natureIds: ["free", "platforms", "games", "categories",
+        "direct-launch", "transition", "session", "recovery"]
+    property string pendingImpactText: ""
+    readonly property var invalidConnectionIds: {
+        const ids = []
+        const issues = session && session.diagnostics ? session.diagnostics : []
+        for (let i = 0; i < issues.length; ++i)
+            if (issues[i].severity === "error" && issues[i].subjectId)
+                ids.push(String(issues[i].subjectId))
+        return ids
+    }
+
+    function setNature(nature) {
+        if (!currentMenu || !nature || currentMenu.nature === nature)
+            return
+        transact("set-nature", {menuId: String(currentMenu.id), nature: nature})
+    }
+
+    function defaultLinkFor(fromMenu) {
+        const nature = fromMenu && fromMenu.nature ? fromMenu.nature : "free"
+        if (nature === "transition")
+            return {event: "complete", when: "operation-success", action: "navigate"}
+        if (nature === "recovery")
+            return {event: "retry", when: "user-input", action: "retry"}
+        if (nature === "direct-launch")
+            return {event: "context-missing", when: "operation-failure", action: "navigate"}
+        return {event: "select", when: "user-input", action: "navigate"}
+    }
+
+    function linkInstances(fromId, toId) {
+        const fromMenu = menus.find(function(menu) { return menu.id === fromId })
+        const link = defaultLinkFor(fromMenu)
+        transact("add-connection", {connection: {
+            id: "link-" + String(Date.now()).slice(-8),
+            from: {kind: "menu", id: fromId},
+            event: link.event, when: link.when, action: link.action,
+            to: {kind: "menu", id: toId},
+            label: qsTr("%1 → %2").arg(menuDisplayName(fromId)).arg(menuDisplayName(toId)),
+            bindings: []
+        }})
+    }
+
+    function deleteSelectedInstance() {
+        if (!currentMenu || !session)
+            return
+        const menuId = String(currentMenu.id)
+        invoke("journey.studio.removal-impact", {sessionId: session.sessionId, menuId: menuId}, function(impact) {
+            if (impact.isEntry) {
+                panel.notice = qsTr("Defina outra entrada antes de excluir esta instância.")
+                panel.noticeIsError = true
+                return
+            }
+            const links = (impact.incomingConnectionIds || []).length + (impact.outgoingConnectionIds || []).length
+            const next = (menus.find(function(menu) { return menu.id !== menuId }) || {}).id || ""
+            panel.transact("delete-instance", {menuId: menuId}, function() {
+                panel.selectedMenuId = next
+                panel.notice = qsTr("Instância excluída com %1 ligação(ões). Use Desfazer para restaurar.").arg(links)
+                panel.noticeIsError = false
+            })
+        })
+    }
+
     function beginRemoveSelectedMenu() {
         if (!currentMenu)
             return
@@ -670,6 +756,17 @@ Rectangle {
         transact("reorder-menus", {menuIds: order})
     }
 
+    function isNavigationRoute(event) {
+        return ["select", "route", "complete", "context-missing"].includes(event)
+    }
+
+    function usesMenuDestination(event) {
+        return isNavigationRoute(event) && (!["complete", "context-missing"].includes(event)
+            || routeDestinationKind.currentIndex === 0)
+            || event === "play" && whenPicker.currentValue !== "user-input"
+                && routeDestinationKind.currentIndex === 0
+    }
+
     function addConnection() {
         if (menus.length < 1)
             return
@@ -683,7 +780,7 @@ Rectangle {
             : {kind: "menu", id: String(currentMenu ? currentMenu.id : menus[0].id)}
         let target
         let action = eventDefinition.action
-        if (event === "select") {
+        if (usesMenuDestination(event)) {
             const targetMenu = routeTargetPicker.currentIndex >= 0
                 ? menus[routeTargetPicker.currentIndex] : null
             if (!targetMenu || (source.kind === "menu" && targetMenu.id === source.id))
@@ -698,10 +795,15 @@ Rectangle {
                 exit: "exitFade", retry: "loading"
             }
             target = {kind: "stage", id: stageTargets[event]}
+            if (event === "complete" || event === "context-missing"
+                    || event === "play" && whenPicker.currentValue !== "user-input")
+                target.id = String(routeDestinationStage.currentValue || "")
+            if (!target.id) return
         }
         const connectionId = "route-" + String(Date.now()).slice(-8)
         const bindings = []
-        if (event === "select" && source.kind === "menu"
+        if ((event === "select" || event === "route") && source.kind === "menu"
+                && addRouteBinding.checked
                 && bindingSourcePicker.currentIndex >= 0
                 && bindingTargetPicker.currentIndex >= 0) {
             bindings.push({
@@ -709,20 +811,24 @@ Rectangle {
                 targetFieldId: String(routeTargetFields[bindingTargetPicker.currentIndex].id)
             })
         }
-        transact("add-connection", {
-            connection: {
+        const connection = {
                 id: connectionId,
                 from: source,
                 event: event,
                 when: String(whenPicker.currentValue),
                 action: action,
                 to: target,
-                label: event === "select"
-                    ? qsTr("Selecionar → %1").arg(target.id)
-                    : eventDefinition.name,
+                label: routeName.text.trim().slice(0, 80) || (target.kind === "menu"
+                    ? qsTr("%1 → %2").arg(eventDefinition.name)
+                        .arg(menus.find(menu => menu.id === target.id)?.name || target.id).slice(0, 80)
+                    : eventDefinition.name),
                 bindings: bindings
-            }
-        })
+        }
+        if (usesMenuDestination(event) && !carryRouteFilters.checked)
+            connection.inheritFilters = false
+        if (excludeOriginGame.visible && excludeOriginGame.checked)
+            connection.excludeSelectedGame = true
+        transact("add-connection", {connection: connection})
     }
 
     function addFilter() {
@@ -832,6 +938,33 @@ Rectangle {
         transact("set-stage-appearance", {stageId: stageId, appearance: appearance})
     }
 
+    readonly property var sessionMenu: (journeyDocument.sessionStages || [])
+        .find(stage => stage.stageId === "osd")?.sessionMenu || ({layout: "cards"})
+    readonly property var sessionActionLabels: ({
+        pause: qsTr("Pausar ou retomar"), resume: qsTr("Retomar"),
+        saveState: qsTr("Gravar save"), loadState: qsTr("Carregar save"),
+        listSaveStates: qsTr("Listar saves"), exit: qsTr("Sair do jogo"),
+        "open-controllers": qsTr("Controles"), "open-transmission": qsTr("Compartilhar tela"),
+        "open-hd-pack": qsTr("HD Pack"),
+        "record-video": qsTr("Gravar vídeo"), mute: qsTr("Silenciar"),
+        screenshot: qsTr("Capturar imagem"), fastForward: qsTr("Avançar rápido"),
+        rewind: qsTr("Rebobinar"), swapDisc: qsTr("Trocar disco"),
+        listDiscs: qsTr("Listar discos"), listPeripherals: qsTr("Listar periféricos")
+    })
+
+    function editSessionMenu(changes) {
+        return transact("set-session-menu", {sessionMenu: Object.assign({}, sessionMenu, changes)})
+    }
+
+    function moveSessionAction(action, step) {
+        const ids = (sessionMenu.actions || Object.keys(sessionActionLabels)).slice()
+        const index = ids.indexOf(action)
+        if (index < 0 || index + step < 0 || index + step >= ids.length) return
+        ids.splice(index, 1)
+        ids.splice(index + step, 0, action)
+        editSessionMenu({actions: ids})
+    }
+
     function stageBezelResource() {
         const stages = journeyDocument.sessionStages || []
         for (let i = 0; i < stages.length; ++i) {
@@ -851,6 +984,9 @@ Rectangle {
     }
 
     function selectedBezelStatus() {
+        const stage = (panel.journeyDocument.sessionStages || []).find(item => item.stageId === "bezel")
+        if (stage?.bezelFromScene)
+            return qsTr("A composição salva gera a moldura no próximo lançamento do RetroArch. Use imagens estáticas e deixe o centro transparente.")
         const selected = panel.stageBezelResource()
         if (!selected)
             return qsTr("AURA herdado. A alteração só vale no próximo lançamento de RetroArch Flatpak.")
@@ -896,6 +1032,28 @@ Rectangle {
         return themeId + " (dependência: " + state + ")"
     }
 
+    function packageDependencyDescription(item) {
+        const format = item.kind === "retrofe" ? qsTr("RetroFE") : qsTr("ES-DE")
+        const identity = format + " · " + String(item.id)
+        if (item.state === "included")
+            return qsTr("%1 incluído no ZIP").arg(identity)
+        switch (item.reason) {
+        case "license": return qsTr("%1 requer o pacote de origem pela licença declarada").arg(identity)
+        case "budget": return qsTr("%1 requer um pacote separado pelo tamanho").arg(identity)
+        case "incomplete": return qsTr("%1 tem arquivos ausentes ou inválidos").arg(identity)
+        default: return qsTr("%1 precisa ser obtido no destino").arg(identity)
+        }
+    }
+
+    function packageDescription(contents) {
+        const entries = contents || []
+        const scenes = entries.filter(name => name.startsWith("scenes/")).length
+        const masters = entries.filter(name => name.startsWith("masters/")).length
+        return scenes > 0
+            ? qsTr("Jornada, %1 projeto(s) de cena e %2 imagem(ns) original(is)").arg(scenes).arg(masters)
+            : qsTr("Documento da Jornada")
+    }
+
     function beginImport() {
         if (!selectedImportUrl) {
             importFileDialog.open()
@@ -906,14 +1064,23 @@ Rectangle {
             copyName: importNameField.text || qsTr("Cópia da jornada")
         }, function(result) {
             panel.applySnapshot(result)
+            const packaged = result.packageDependencies || []
             panel.importDependencies = result.dependencies || []
-            const unresolved = panel.importDependencies.map(panel.dependencyDescription)
-                .concat((result.sceneDependencies || []).map(function(sceneId) {
+            const details = packaged.map(panel.packageDependencyDescription)
+                .concat(panel.importDependencies.filter(item =>
+                    !packaged.some(dep => dep.kind === "es-de" && dep.id === item.themeId))
+                    .map(panel.dependencyDescription))
+                .concat((result.sceneDependencies || []).filter(sceneId =>
+                    !packaged.some(dep => dep.kind === "retrofe" && dep.id === sceneId)).map(function(sceneId) {
                     return qsTr("Cena RetroFE %1 (arquivo separado)").arg(sceneId)
+                })).concat((result.authoredSceneDependencies || []).map(function(projectId) {
+                    return qsTr("Projeto de cena %1 (arquivo separado)").arg(projectId)
                 }))
-            panel.notice = qsTr("Cópia importada; o ZIP contém somente experience.json. Dependências: %1")
-                .arg(unresolved.length ? unresolved.join(", ") : qsTr("nenhuma referência personalizada"))
-            panel.refreshListAfterSave()
+            panel.notice = qsTr("Cópia importada. Conteúdo: %1.").arg(panel.packageDescription(result.packageContents))
+            if (details.length)
+                panel.notice += qsTr(" Dependências: %1.").arg(details.join(", "))
+            panel.refreshListAfterSave((result.packageContents || []).some(name => name.startsWith("scenes/"))
+                || packaged.some(item => item.state === "included"))
             importDialog.close()
         })
     }
@@ -938,9 +1105,175 @@ Rectangle {
             confirmToken: exportPlan.confirmToken
         }, function() {
             exportConfirmDialog.close()
-            panel.notice = qsTr("Pacote exportado. O ZIP contém apenas experience.json.")
+            panel.notice = qsTr("Pacote exportado. Conteúdo: %1.").arg(panel.packageDescription(panel.exportPlan.packageContents))
             panel.exportPlan = null
         })
+    }
+
+    Dialog {
+        id: stagePreviewDialog
+        objectName: "journeyStagePreviewDialog"
+        anchors.centerIn: parent
+        width: Math.min(panel.width - 32, 960)
+        height: Math.min(panel.height - 32, 660)
+        modal: true
+        title: qsTr("Prévia da etapa · %1").arg((panel.sessionStages.find(stage => stage.id === panel.stagePreview?.stageId)?.label || ""))
+        standardButtons: Dialog.Close
+        onClosed: {
+            previewAudio.checked = false
+            panel.stagePreview = null
+        }
+        ColumnLayout {
+            anchors.fill: parent
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: panel.stagePreview?.diagnostic || qsTr("Dados de exemplo. As ações ficam no Launcher.")
+            }
+            RowLayout {
+                CheckBox {
+                    id: previewAudio
+                    visible: !!panel.stagePreview?.theme?.compiledScene
+                    text: qsTr("Ouvir áudio da cena")
+                }
+                ComboBox {
+                    id: displayRatio
+                    visible: panel.stagePreview?.stageId === "bezel"
+                    Accessible.name: qsTr("Proporção da tela")
+                    model: [qsTr("Tela 16:10"), qsTr("Tela 16:9")]
+                    readonly property real ratio: currentIndex === 0 ? 16 / 10 : 16 / 9
+                }
+                ComboBox {
+                    id: gameRatio
+                    visible: panel.stagePreview?.stageId === "bezel"
+                    Accessible.name: qsTr("Proporção do jogo")
+                    model: [qsTr("Jogo 4:3"), qsTr("Jogo 3:2"), qsTr("Jogo 16:9")]
+                    readonly property real ratio: [4 / 3, 3 / 2, 16 / 9][currentIndex] || 4 / 3
+                }
+                ComboBox {
+                    id: sampleProgress
+                    visible: panel.stagePreview?.stageId === "loading"
+                    Accessible.name: qsTr("Progresso de exemplo")
+                    model: [qsTr("Indeterminado"), qsTr("50%"), qsTr("Concluído")]
+                }
+            }
+            Rectangle {
+                id: stagePreviewCanvas
+                Layout.fillHeight: true
+                Layout.fillWidth: true
+                clip: true
+                color: panel.stagePreview?.theme?.resolved?.color?.background || "#071019"
+                readonly property var display: panel.stagePreview || ({})
+                readonly property bool menuStage: ["osd", "pause"].includes(display.stageId)
+                Loader {
+                    anchors.fill: parent
+                    active: stagePreviewDialog.opened && stagePreviewCanvas.menuStage
+                    sourceComponent: LauncherUi.LauncherSessionOverlay {
+                        overlayOpen: true
+                        gameTitle: qsTr("Jogo de exemplo")
+                        allowScenePlayback: previewAudio.checked
+                        hdPackPreview: ({
+                            state: "ready", selected: "original",
+                            reason: qsTr("Pacote de exemplo para revisar a apresentação."),
+                            choices: [
+                                {id: "inherit", label: qsTr("Usar configuração do RetroArch")},
+                                {id: "original", label: qsTr("Original")},
+                                {id: "enhanced", label: qsTr("HD Pack")}
+                            ],
+                            comparison: {
+                                liveReload: false,
+                                frames: "unavailable",
+                                reason: qsTr("O jogo em execução não é recarregado. A prévia mostra onde entram as capturas observadas.")
+                            }
+                        })
+                        overlayModel: {
+                            const data = stagePreviewCanvas.display
+                            const paused = data.stageId === "pause"
+                            return {
+                                state: paused ? "suspended" : "running",
+                                sessionMenuCatalog: true,
+                                transmissionSettingsAvailable: true,
+                                hdPackNextLaunch: true,
+                                actions: Object.keys(panel.sessionActionLabels).filter(id =>
+                                    id !== "resume" && !id.startsWith("open-")).map(id => ({
+                                        id, label: id === "pause" && paused ? qsTr("Retomar")
+                                            : panel.sessionActionLabels[id],
+                                        enabled: !paused || ["pause", "exit"].includes(id)
+                                    })),
+                                journeyAppearance: data
+                            }
+                        }
+                        onCloseRequested: stagePreviewDialog.close()
+                    }
+                }
+                Loader {
+                    anchors.fill: parent
+                    active: stagePreviewDialog.opened && !stagePreviewCanvas.menuStage
+                        && !!stagePreviewCanvas.display.theme?.compiledScene?.views?.length
+                    sourceComponent: SceneEsdeView {
+                        viewData: stagePreviewCanvas.display.theme.compiledScene.views[0]
+                        reducedMotion: panel.reducedMotion
+                        mediaMuted: !previewAudio.checked
+                        runtimeModel: ({ status: {
+                            stageGameTitle: qsTr("Jogo de exemplo"),
+                            stageMessage: qsTr("Carregando…"),
+                            progress: sampleProgress.currentIndex === 0 ? null
+                                : sampleProgress.currentIndex === 1 ? 0.5 : 1,
+                            saveSlot: qsTr("Checkpoint 1"), saveNote: qsTr("Nota de exemplo")
+                        } })
+                    }
+                }
+                Item {
+                    anchors.centerIn: parent
+                    visible: !!stagePreviewCanvas.display.bezelUrl
+                    width: Math.min(parent.width, parent.height * displayRatio.ratio)
+                    height: width / displayRatio.ratio
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: Math.min(parent.width, parent.height * gameRatio.ratio)
+                        height: width / gameRatio.ratio
+                        color: "#263a49"
+                        Label {
+                            anchors.centerIn: parent
+                            text: qsTr("Quadro de jogo de exemplo")
+                        }
+                    }
+                    Image {
+                        anchors.fill: parent
+                        source: stagePreviewCanvas.display.bezelUrl || ""
+                        fillMode: Image.Stretch
+                    }
+                }
+                Label {
+                    anchors.centerIn: parent
+                    visible: !stagePreviewCanvas.menuStage && !stagePreviewCanvas.display.bezelUrl
+                        && !stagePreviewCanvas.display.theme?.compiledScene?.views?.length
+                    text: qsTr("Esta etapa usa a apresentação padrão do Launcher.")
+                }
+            }
+        }
+    }
+
+    function previewSessionStage() {
+        if (!session || busy)
+            return
+        previewMenuAudio = false
+        invoke("journey.studio.stage-preview", {
+            sessionId: session.sessionId,
+            expectedGeneration: session.generation,
+            stageId: selectedStageId
+        }, function(result) {
+            stagePreview = result
+            stagePreviewDialog.open()
+        })
+    }
+
+    function previewEntryMenu() {
+        if (!session || !journeyDocument.entryMenuId)
+            return
+        selectedMenuId = journeyDocument.entryMenuId
+        selectedTab = "menus"
+        Qt.callLater(panel.preview)
     }
 
     function appearanceFor(stageId) {
@@ -950,6 +1283,11 @@ Rectangle {
                 return stage.appearance || null
         }
         return null
+    }
+
+    function effectiveStageAppearance(stageId) {
+        const assigned = appearanceFor(stageId)
+        return assigned || (stageId === "pause" ? appearanceFor("osd") : null)
     }
 
     function usedCoverageStages() {
@@ -979,7 +1317,7 @@ Rectangle {
             const menu = menus.find(function(item) { return item.id === menuId })
             return menu ? menu.appearance || null : null
         }
-        return appearanceFor(value)
+        return effectiveStageAppearance(value)
     }
 
     function implicitAuraStageIds() {
@@ -989,6 +1327,14 @@ Rectangle {
     }
 
     function appearanceLabel(appearance) {
+        if (appearance?.mode === "authored-scene") {
+            const scene = (panel.catalog.authoredScenes || []).find(item =>
+                item.projectId === appearance.projectId && item.sceneId === appearance.sceneId)
+            return scene ? scene.projectName + " · " + scene.name
+                : appearance.projectId + " / " + appearance.sceneId
+        }
+        if (appearance?.mode === "imported-scene")
+            return String(appearance.sceneId)
         if (appearance && appearance.mode === "custom")
             return String(appearance.themeId || qsTr("tema não identificado"))
         if (appearance && appearance.mode === "inherit-aura")
@@ -1025,6 +1371,21 @@ Rectangle {
                 font.pixelSize: Math.round(22 * panel.visualScale)
                 font.weight: Font.Bold
                 Layout.fillWidth: true
+            }
+            Button {
+                objectName: "journeyOpenScene"
+                text: qsTr("Compor cena")
+                Accessible.name: qsTr("Abrir autoria direta de cena")
+                Layout.minimumHeight: panel.minimumInteractiveTarget
+                onClicked: panel.sceneRequested("", "")
+            }
+            Button {
+                objectName: "journeyOpenMap"
+                text: qsTr("Mapa")
+                Accessible.name: qsTr("Abrir mapa e naturezas das instâncias")
+                enabled: panel.session !== null
+                Layout.minimumHeight: panel.minimumInteractiveTarget
+                onClicked: journeyMapPopup.open()
             }
             Button {
                 objectName: "journeyClose"
@@ -1096,6 +1457,17 @@ Rectangle {
 
         RowLayout {
             Layout.fillWidth: true
+            CheckBox {
+                objectName: "journeyLaunchOnStart"
+                text: qsTr("Abrir SteamZero nesta Jornada")
+                enabled: !panel.busy && !!panel.session
+                    && panel.session.isNew === false && panel.session.dirty === false
+                checked: panel.launchOnStart && panel.activeJourneyId === panel.journeyDocument.id
+                nextCheckState: function() {
+                    panel.activateJourney(!checked)
+                    return checkState
+                }
+            }
             ComboBox {
                 id: journeyPicker
                 objectName: "journeyPicker"
@@ -1209,6 +1581,17 @@ Rectangle {
                     color: panel.mutedColor
                     font.weight: Font.DemiBold
                 }
+                ComboBox {
+                    id: menuCreationSource
+                    objectName: "journeyNewMenuSource"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                    model: [{id: "", name: qsTr("Fonte do novo menu")}].concat(panel.catalog.readModels || [])
+                    textRole: "name"
+                    valueRole: "id"
+                    Accessible.name: qsTr("Fonte do novo menu")
+                }
                 Button {
                     objectName: "journeyAddMenu"
                     text: qsTr("Adicionar menu")
@@ -1217,7 +1600,7 @@ Rectangle {
                     Accessible.name: text
                     Layout.fillWidth: true
                     Layout.minimumHeight: panel.minimumInteractiveTarget
-                    onClicked: panel.addMenu()
+                    onClicked: panel.addMenu(menuCreationSource.currentValue)
                 }
                 ComboBox {
                     id: organizationParentPicker
@@ -1627,6 +2010,57 @@ Rectangle {
                                 color: panel.textColor
                                 Layout.fillWidth: true
                             }
+                            Label {
+                                visible: !!panel.currentMenu && !!panel.currentMenu.appearance
+                                    && panel.currentMenu.appearance.mode === "authored-scene"
+                                text: visible ? qsTr("Cena do Studio deste menu: %1 · %2")
+                                    .arg(panel.currentMenu.appearance.projectId)
+                                    .arg(panel.currentMenu.appearance.sceneId) : ""
+                                textFormat: Text.PlainText
+                                wrapMode: Text.WordWrap
+                                color: panel.textColor
+                                Layout.fillWidth: true
+                            }
+                            Label {
+                                visible: (panel.catalog.authoredScenes || []).length === 0
+                                text: qsTr("Salve uma cena no editor de Cena para usá-la como composição deste menu.")
+                                wrapMode: Text.WordWrap
+                                color: panel.mutedColor
+                                Layout.fillWidth: true
+                            }
+                            RowLayout {
+                                visible: authoredScenePicker.count > 0
+                                Layout.fillWidth: true
+                                ComboBox {
+                                    id: authoredScenePicker
+                                    objectName: "journeyAuthoredScenePicker"
+                                    Layout.fillWidth: true
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    model: (panel.catalog.authoredScenes || []).map(function(row) {
+                                        return {label: row.projectName + " · " + row.name, key: row.key,
+                                                projectId: row.projectId, sceneId: row.sceneId}
+                                    })
+                                    textRole: "label"
+                                    valueRole: "key"
+                                    Accessible.name: qsTr("Cena do Studio para este menu")
+                                }
+                                Button {
+                                    objectName: "journeyApplyAuthoredScene"
+                                    text: qsTr("Usar cena do Studio")
+                                    Accessible.name: text
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    enabled: !panel.busy && panel.currentMenu !== null
+                                        && authoredScenePicker.currentIndex >= 0
+                                    onClicked: {
+                                        const row = authoredScenePicker.model[authoredScenePicker.currentIndex]
+                                        panel.transact("set-menu-appearance", {
+                                            menuId: panel.currentMenu.id,
+                                            appearance: {mode: "authored-scene", projectId: row.projectId,
+                                                         sceneId: row.sceneId}
+                                        })
+                                    }
+                                }
+                            }
                             RowLayout {
                                 visible: scenePicker.count > 0
                                 Layout.fillWidth: true
@@ -1772,6 +2206,9 @@ Rectangle {
                                     Layout.minimumHeight: panel.minimumInteractiveTarget
                                     model: [
                                         {id: "select", action: "navigate", name: qsTr("Selecionar")},
+                                        {id: "route", action: "navigate", name: qsTr("Abrir submenu")},
+                                        {id: "complete", action: "navigate", name: qsTr("Concluir etapa")},
+                                        {id: "context-missing", action: "navigate", name: qsTr("Escolher jogo se faltar contexto")},
                                         {id: "back", action: "back", name: qsTr("Voltar")},
                                         {id: "play", action: "launch", name: qsTr("Jogar")},
                                         {id: "pause", action: "pause", name: qsTr("Pausar")},
@@ -1790,12 +2227,47 @@ Rectangle {
                                     id: whenPicker
                                     objectName: "journeyRouteWhen"
                                     Layout.minimumHeight: panel.minimumInteractiveTarget
-                                    model: ["user-input", "operation-success", "operation-failure", "timeout"]
+                                    textRole: "label"
+                                    valueRole: "id"
+                                    model: [{id: "user-input", label: qsTr("Ao confirmar")},
+                                        {id: "operation-success", label: qsTr("Ao confirmar a sessão")},
+                                        {id: "operation-failure", label: qsTr("Se falhar")},
+                                        {id: "timeout", label: qsTr("Se o tempo esgotar")}]
                                     Accessible.name: qsTr("Quando executar a conexão")
                                 }
                             }
                             RowLayout {
-                                visible: panel.routeEvent === "select"
+                                Layout.fillWidth: true
+                                visible: ["complete", "context-missing"].includes(panel.routeEvent)
+                                    || panel.routeEvent === "play" && whenPicker.currentValue !== "user-input"
+                                ComboBox {
+                                    id: routeDestinationKind
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    model: [qsTr("Para outro menu"), qsTr("Para uma etapa da sessão")]
+                                    Accessible.name: qsTr("Tipo de destino")
+                                }
+                                ComboBox {
+                                    id: routeDestinationStage
+                                    Layout.fillWidth: true
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    visible: routeDestinationKind.currentIndex === 1
+                                    model: panel.sessionStages
+                                    textRole: "label"
+                                    valueRole: "id"
+                                    Accessible.name: qsTr("Etapa de destino")
+                                }
+                            }
+                            TextField {
+                                id: routeName
+                                objectName: "journeyRouteLabel"
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: panel.minimumInteractiveTarget
+                                placeholderText: qsTr("Nome do atalho, como Favoritos ou Jogos do mesmo gênero")
+                                maximumLength: 80
+                                Accessible.name: qsTr("Nome do atalho")
+                            }
+                            RowLayout {
+                                visible: panel.usesMenuDestination(panel.routeEvent)
                                 Layout.fillWidth: true
                                 ComboBox {
                                     id: routeTargetPicker
@@ -1813,6 +2285,16 @@ Rectangle {
                                         return -1
                                     }
                                 }
+                            }
+                            CheckBox {
+                                id: addRouteBinding
+                                text: qsTr("Filtrar o destino pelo item selecionado")
+                                checked: true
+                                visible: panel.routeSourceKind === "menu" && ["select", "route"].includes(panel.routeEvent)
+                            }
+                            RowLayout {
+                                visible: addRouteBinding.visible && addRouteBinding.checked
+                                Layout.fillWidth: true
                                 ComboBox {
                                     id: bindingSourcePicker
                                     objectName: "journeyBindingSourceField"
@@ -1843,6 +2325,52 @@ Rectangle {
                                             + " · " + modelData.type
                                     }
                                 }
+                            }
+                            RowLayout {
+                                visible: addRouteBinding.visible && addRouteBinding.checked
+                                Layout.fillWidth: true
+                                Button {
+                                    text: qsTr("Relacionar pelo gênero")
+                                    visible: panel.currentFields.some(field => field.id === "primaryGenreId")
+                                        && panel.routeTargetFields.some(field => field.id === "genreIds")
+                                    onClicked: {
+                                        bindingSourcePicker.currentIndex = panel.currentFields.findIndex(field => field.id === "primaryGenreId")
+                                        bindingTargetPicker.currentIndex = panel.routeTargetFields.findIndex(field => field.id === "genreIds")
+                                        excludeOriginGame.checked = true
+                                        carryRouteFilters.checked = false
+                                        routeName.text = qsTr("Jogos do mesmo gênero")
+                                    }
+                                }
+                                Button {
+                                    text: qsTr("Usar gênero selecionado")
+                                    visible: panel.currentMenu?.source?.readModelId === "library.genres"
+                                        && panel.routeTargetFields.some(field => field.id === "genreIds")
+                                    onClicked: {
+                                        bindingSourcePicker.currentIndex = panel.currentFields.findIndex(field => field.id === "id")
+                                        bindingTargetPicker.currentIndex = panel.routeTargetFields.findIndex(field => field.id === "genreIds")
+                                    }
+                                }
+                                Button {
+                                    text: qsTr("Usar coleção selecionada")
+                                    visible: panel.currentMenu?.source?.readModelId === "library.collections"
+                                        && panel.routeTargetFields.some(field => field.id === "collectionIds")
+                                    onClicked: {
+                                        bindingSourcePicker.currentIndex = panel.currentFields.findIndex(field => field.id === "id")
+                                        bindingTargetPicker.currentIndex = panel.routeTargetFields.findIndex(field => field.id === "collectionIds")
+                                    }
+                                }
+                            }
+                            CheckBox {
+                                id: carryRouteFilters
+                                text: qsTr("Manter os filtros atuais no destino")
+                                checked: true
+                                visible: panel.usesMenuDestination(panel.routeEvent)
+                            }
+                            CheckBox {
+                                id: excludeOriginGame
+                                text: qsTr("Tirar o jogo selecionado dos resultados")
+                                visible: addRouteBinding.visible && panel.currentFields.some(field => field.id === "gameId")
+                                    && panel.routeTargetFields.some(field => field.id === "gameId")
                             }
                             Button {
                                 objectName: "journeyConnectionAdd"
@@ -1894,16 +2422,37 @@ Rectangle {
                             visible: panel.selectedTab === "stages"
                             Layout.fillWidth: true
                             Label {
-                                text: qsTr("Tema por etapa e capacidades operacionais")
+                                text: qsTr("Experiência do Launcher")
                                 color: panel.textColor
                                 font.pixelSize: Math.round(18 * panel.visualScale)
                                 font.weight: Font.DemiBold
                             }
-                            Label {
-                                text: qsTr("A aparência é independente da operação. O contrato da sessão decide se pausar, salvar ou retomar está disponível.")
-                                color: panel.mutedColor
-                                wrapMode: Text.WordWrap
+                            RowLayout {
                                 Layout.fillWidth: true
+                                Button {
+                                    objectName: "journeyPreviewEntryMenu"
+                                    text: qsTr("Prévia da tela inicial")
+                                    enabled: !!panel.session && !panel.busy
+                                    onClicked: panel.previewEntryMenu()
+                                }
+                                Button {
+                                    objectName: "journeyPreviewSessionStage"
+                                    text: qsTr("Prévia da etapa")
+                                    enabled: !!panel.session && !panel.busy
+                                    onClicked: panel.previewSessionStage()
+                                }
+                            }
+                            ComboBox {
+                                id: stageSelection
+                                objectName: "journeyStageSelection"
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: panel.minimumInteractiveTarget
+                                textRole: "label"
+                                valueRole: "id"
+                                model: panel.sessionStages
+                                currentIndex: panel.sessionStages.findIndex(stage => stage.id === panel.selectedStageId)
+                                onActivated: panel.selectedStageId = String(currentValue)
+                                Accessible.name: qsTr("Etapa da experiência")
                             }
                             ComboBox {
                                 id: stageThemePicker
@@ -1916,10 +2465,22 @@ Rectangle {
                                 onActivated: panel.selectedThemeId = String(
                                     panel.catalog.themes[currentIndex].id)
                             }
+                            ComboBox {
+                                id: stageAuthoredScenePicker
+                                objectName: "journeyStageAuthoredScenePicker"
+                                Layout.fillWidth: true
+                                Layout.minimumHeight: panel.minimumInteractiveTarget
+                                model: (panel.catalog.authoredScenes || []).map(scene => Object.assign(
+                                    {}, scene, {label: scene.projectName + " · " + scene.name}))
+                                textRole: "label"
+                                visible: count > 0
+                                Accessible.name: qsTr("Cena do Studio para a tela da sessão ou o bezel")
+                            }
                             Repeater {
                                 model: panel.sessionStages
                                 delegate: RowLayout {
                                     required property var modelData
+                                    visible: modelData.id === panel.selectedStageId
                                     Layout.fillWidth: true
                                     Layout.minimumHeight: 56
                                     Label {
@@ -1929,7 +2490,7 @@ Rectangle {
                                     }
                                     Label {
                                         objectName: "journeyStageAppearance_" + modelData.id
-                                        text: panel.appearanceLabel(panel.appearanceFor(modelData.id))
+                                        text: panel.appearanceLabel(panel.effectiveStageAppearance(modelData.id))
                                         color: panel.mutedColor
                                         Layout.fillWidth: true
                                         elide: Text.ElideRight
@@ -1952,51 +2513,174 @@ Rectangle {
                                         Layout.minimumHeight: panel.minimumInteractiveTarget
                                         onClicked: panel.setStageAppearance(modelData.id)
                                     }
+                                    Button {
+                                        text: qsTr("Usar cena")
+                                        visible: stageAuthoredScenePicker.currentIndex >= 0
+                                        enabled: !panel.busy
+                                        Layout.minimumHeight: panel.minimumInteractiveTarget
+                                        Accessible.name: qsTr("Usar cena do Studio em %1").arg(modelData.label)
+                                        onClicked: {
+                                            const scene = stageAuthoredScenePicker.model[stageAuthoredScenePicker.currentIndex]
+                                            panel.transact("set-stage-appearance", {
+                                                stageId: modelData.id, appearance: {
+                                                    mode: "authored-scene", projectId: scene.projectId, sceneId: scene.sceneId
+                                                }
+                                            })
+                                        }
+                                    }
                                 }
                             }
-                            Label {
-                                text: qsTr("Bezel da etapa Jogo + bezel")
-                                color: panel.textColor
-                                font.weight: Font.DemiBold
-                                Layout.fillWidth: true
-                                Layout.topMargin: 12
+                            Button {
+                                objectName: "journeyClearStageAppearance"
+                                visible: !!panel.appearanceFor(panel.selectedStageId)
+                                text: panel.selectedStageId === "pause" ? qsTr("Herdar do menu durante o jogo")
+                                    : qsTr("Remover aparência vinculada")
+                                enabled: !panel.busy
+                                onClicked: panel.transact("set-stage-appearance", {
+                                    stageId: panel.selectedStageId, appearance: null
+                                })
                             }
-                            ComboBox {
-                                id: journeyStageBezelPicker
-                                objectName: "journeyStageBezelPicker"
+                            Button {
+                                objectName: "journeyEditStageScene"
+                                readonly property var assignment: panel.effectiveStageAppearance(panel.selectedStageId)
+                                visible: assignment?.mode === "authored-scene"
+                                text: qsTr("Editar cena vinculada")
+                                enabled: !panel.busy
+                                onClicked: panel.sceneRequested(assignment.projectId, assignment.sceneId)
+                            }
+                            ColumnLayout {
+                                visible: panel.selectedStageId === "osd"
                                 Layout.fillWidth: true
-                                Layout.minimumHeight: panel.minimumInteractiveTarget
-                                model: panel.bezelChoices
-                                textRole: "label"
-                                currentIndex: panel.stageBezelChoiceIndex()
-                                Accessible.name: qsTr("Bezel da etapa de jogo")
-                                Accessible.description: qsTr("Escolha um bezel AURA ou PNG compatível; a seleção vale no próximo lançamento do RetroArch Flatpak")
-                                enabled: !panel.busy && panel.session !== null
-                                onActivated: function(index) {
-                                    const choice = panel.bezelChoices[index]
-                                    if (choice)
-                                        panel.setStageBezel(choice.resourceId)
+                                Label {
+                                    text: qsTr("Menu durante o jogo")
+                                    color: panel.textColor
+                                    font.bold: true
+                                }
+                                ComboBox {
+                                    objectName: "journeySessionMenuLayout"
+                                    Layout.fillWidth: true
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    readonly property var layouts: ["horizontal", "vertical", "list", "cards"]
+                                    model: [qsTr("Horizontal"), qsTr("Vertical"), qsTr("Lista"), qsTr("Cards")]
+                                    currentIndex: layouts.indexOf(panel.sessionMenu.layout)
+                                    enabled: !!panel.session && !panel.busy
+                                    Accessible.name: qsTr("Layout do menu durante o jogo")
+                                    onActivated: panel.editSessionMenu({layout: layouts[currentIndex]})
+                                }
+                                CheckBox {
+                                    text: qsTr("Ocultar ações indisponíveis nesta sessão")
+                                    enabled: !!panel.session && !panel.busy
+                                    checked: panel.sessionMenu.hideUnavailable === true
+                                    onToggled: panel.editSessionMenu({hideUnavailable: checked})
+                                }
+                                CheckBox {
+                                    text: qsTr("Usar botões desenhados na cena do menu")
+                                    enabled: !!panel.session && !panel.busy
+                                    checked: panel.sessionMenu.useSceneControls === true
+                                    onToggled: panel.editSessionMenu({useSceneControls: checked})
+                                }
+                                Button {
+                                    objectName: "journeySessionMenuActions"
+                                    text: qsTr("Escolher e ordenar ações")
+                                    enabled: !!panel.session && !panel.busy
+                                    onClicked: sessionActionPicker.visible = !sessionActionPicker.visible
+                                }
+                                ColumnLayout {
+                                    id: sessionActionPicker
+                                    visible: false
+                                    Layout.fillWidth: true
+                                    Repeater {
+                                        model: {
+                                            const selected = panel.sessionMenu.actions || Object.keys(panel.sessionActionLabels)
+                                            return selected.concat(Object.keys(panel.sessionActionLabels).filter(id => !selected.includes(id)))
+                                        }
+                                        delegate: RowLayout {
+                                            required property string modelData
+                                            Layout.fillWidth: true
+                                            CheckBox {
+                                                text: panel.sessionActionLabels[modelData]
+                                                checked: (panel.sessionMenu.actions || Object.keys(panel.sessionActionLabels)).includes(modelData)
+                                                enabled: !panel.busy
+                                                Layout.fillWidth: true
+                                                onToggled: {
+                                                    const selected = (panel.sessionMenu.actions || Object.keys(panel.sessionActionLabels)).filter(id => id !== modelData)
+                                                    if (checked) selected.push(modelData)
+                                                    panel.editSessionMenu({actions: selected})
+                                                }
+                                            }
+                                            Button {
+                                                text: "↑"
+                                                Accessible.name: qsTr("Subir %1").arg(panel.sessionActionLabels[modelData])
+                                                enabled: !panel.busy
+                                                onClicked: panel.moveSessionAction(modelData, -1)
+                                            }
+                                            Button {
+                                                text: "↓"
+                                                Accessible.name: qsTr("Descer %1").arg(panel.sessionActionLabels[modelData])
+                                                enabled: !panel.busy
+                                                onClicked: panel.moveSessionAction(modelData, 1)
+                                            }
+                                        }
+                                    }
                                 }
                             }
-                            Label {
-                                objectName: "journeyStageBezelStatus"
-                                text: panel.selectedBezelStatus()
-                                color: text.indexOf(qsTr("incompatível")) >= 0
-                                    || text.indexOf(qsTr("recusado")) >= 0
-                                    ? panel.amberColor : panel.mutedColor
-                                wrapMode: Text.WordWrap
+                            ColumnLayout {
+                                visible: panel.selectedStageId === "bezel"
                                 Layout.fillWidth: true
-                            }
-                            Repeater {
-                                objectName: "journeyUnavailableBezels"
-                                model: panel.unavailableBezels
-                                delegate: Label {
-                                    required property var modelData
-                                    text: String(modelData.label || qsTr("Bezel indisponível"))
-                                        + " · " + String(modelData.reason || qsTr("incompatível"))
-                                    color: panel.amberColor
+                                CheckBox {
+                                    objectName: "journeyBezelFromScene"
+                                    readonly property var assignment: (panel.journeyDocument.sessionStages || [])
+                                        .find(stage => stage.stageId === "bezel")
+                                    visible: assignment?.appearance?.mode === "authored-scene"
+                                    enabled: !panel.busy
+                                    checked: assignment?.bezelFromScene === true
+                                    text: qsTr("Usar imagens da cena como bezel do RetroArch")
+                                    onToggled: panel.transact("set-stage-bezel-from-scene", {enabled: checked})
+                                }
+                                Label {
+                                    text: qsTr("Bezel da etapa Jogo + bezel")
+                                    color: panel.textColor
+                                    font.weight: Font.DemiBold
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: 12
+                                }
+                                ComboBox {
+                                    id: journeyStageBezelPicker
+                                    objectName: "journeyStageBezelPicker"
+                                    Layout.fillWidth: true
+                                    Layout.minimumHeight: panel.minimumInteractiveTarget
+                                    model: panel.bezelChoices
+                                    textRole: "label"
+                                    currentIndex: panel.stageBezelChoiceIndex()
+                                    Accessible.name: qsTr("Bezel da etapa de jogo")
+                                    Accessible.description: qsTr("Escolha um bezel AURA ou PNG compatível; a seleção vale no próximo lançamento do RetroArch Flatpak")
+                                    enabled: !panel.busy && panel.session !== null
+                                    onActivated: function(index) {
+                                        const choice = panel.bezelChoices[index]
+                                        if (choice)
+                                            panel.setStageBezel(choice.resourceId)
+                                    }
+                                }
+                                Label {
+                                    objectName: "journeyStageBezelStatus"
+                                    text: panel.selectedBezelStatus()
+                                    color: text.indexOf(qsTr("incompatível")) >= 0
+                                        || text.indexOf(qsTr("recusado")) >= 0
+                                        ? panel.amberColor : panel.mutedColor
                                     wrapMode: Text.WordWrap
                                     Layout.fillWidth: true
+                                }
+                                Repeater {
+                                    objectName: "journeyUnavailableBezels"
+                                    model: panel.unavailableBezels
+                                    delegate: Label {
+                                        required property var modelData
+                                        text: String(modelData.label || qsTr("Bezel indisponível"))
+                                            + " · " + String(modelData.reason || qsTr("incompatível"))
+                                        color: panel.amberColor
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                    }
                                 }
                             }
                             Button {
@@ -2071,7 +2755,7 @@ Rectangle {
                                 text: panel.currentMenu
                                     ? qsTr("Prévia de %1 · %2").arg(panel.currentMenu.name)
                                         .arg(panel.themePreviewMode === "imported"
-                                            ? panel.currentMenu.appearance.sceneId
+                                            ? panel.importedScenePreview.scene.id
                                             : panel.themePreviewThemeId || panel.currentThemeId)
                                     : qsTr("Prévia da jornada")
                                 textFormat: Text.PlainText
@@ -2079,6 +2763,12 @@ Rectangle {
                                 font.weight: Font.DemiBold
                                 Layout.fillWidth: true
                                 wrapMode: Text.WordWrap
+                            }
+                            CheckBox {
+                                visible: panel.themePreviewMode === "imported" || panel.themePreviewMode === "esde"
+                                text: qsTr("Ouvir áudio da prévia")
+                                checked: panel.previewMenuAudio
+                                onToggled: panel.previewMenuAudio = checked
                             }
                             Rectangle {
                                 Layout.fillWidth: true
@@ -2111,6 +2801,7 @@ Rectangle {
                                     anchors.fill: parent
                                     visible: panel.themePreviewMode === "esde"
                                     themeId: panel.themePreviewThemeId
+                                    mediaMuted: !panel.previewMenuAudio
                                     viewId: panel.previewViewId()
                                     runtimeModelOverride: panel.journeyRuntimeModel()
                                     requestAction: panel.requestAction
@@ -2128,6 +2819,7 @@ Rectangle {
                                     importedScene: true
                                     rendered: panel.importedScenePreview
                                     reducedMotion: panel.reducedMotion
+                                    mediaMuted: !panel.previewMenuAudio
                                     viewId: panel.previewViewId()
                                     runtimeModelOverride: panel.journeyRuntimeModel()
                                     surfaceColor: panel.surfaceColor
@@ -2274,6 +2966,98 @@ Rectangle {
         }
     }
 
+    Popup {
+        id: journeyMapPopup
+        objectName: "journeyMapPopup"
+        parent: panel
+        x: Math.round(panel.width * 0.05)
+        y: Math.round(panel.height * 0.08)
+        width: Math.round(panel.width * 0.9)
+        height: Math.round(panel.height * 0.84)
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        background: Rectangle { color: panel.surfaceColor; border.color: panel.borderColor; radius: 10 }
+        contentItem: ColumnLayout {
+            spacing: 8
+            RowLayout {
+                Layout.fillWidth: true
+                Label {
+                    text: qsTr("Mapa da Jornada")
+                    color: panel.textColor
+                    font.bold: true
+                    Layout.fillWidth: true
+                }
+                Button {
+                    objectName: "journeyMapUndo"
+                    text: qsTr("Desfazer")
+                    enabled: !!panel.session && !!panel.session.history && panel.session.history.canUndo === true
+                    onClicked: panel.historyAction("journey.studio.undo")
+                }
+                Button { text: qsTr("Fechar"); onClicked: journeyMapPopup.close() }
+            }
+            Label {
+                text: panel.notice
+                visible: panel.notice !== ""
+                color: panel.noticeIsError ? panel.errorColor : panel.amberColor
+                wrapMode: Text.WordWrap
+                Layout.fillWidth: true
+            }
+                RowLayout {
+                    objectName: "journeyInstanceAuthoring"
+                    visible: panel.session !== null && panel.currentMenu !== null
+                    Layout.fillWidth: true
+                    spacing: 8
+                    Label { text: qsTr("Natureza"); color: panel.textColor }
+                    ComboBox {
+                        objectName: "journeyNaturePicker"
+                        model: panel.natureIds
+                        currentIndex: panel.currentMenu ? panel.natureIds.indexOf(panel.currentMenu.nature || "") : -1
+                        displayText: currentIndex >= 0 ? journeyMap.natureLabels[panel.natureIds[currentIndex]] : qsTr("Escolher")
+                        Accessible.name: qsTr("Natureza da instância")
+                        Layout.minimumHeight: panel.minimumInteractiveTarget
+                        onActivated: function(index) { panel.setNature(panel.natureIds[index]) }
+                    }
+                    Button {
+                        objectName: "journeyDeleteInstance"
+                        text: qsTr("Excluir instância")
+                        Accessible.name: text
+                        Layout.minimumHeight: panel.minimumInteractiveTarget
+                        onClicked: panel.deleteSelectedInstance()
+                    }
+                    Label {
+                        text: journeyMap.linkSourceId !== ""
+                            ? qsTr("Escolha o cartão de destino para ligar a saída.") : ""
+                        color: panel.accentColor
+                        Layout.fillWidth: true
+                    }
+                }
+
+                JourneyGraphMap {
+                    id: journeyMap
+                    visible: panel.session !== null
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    menus: panel.menus
+                    connections: panel.connections
+                    entryMenuId: panel.journeyDocument.entryMenuId || ""
+                    selectedMenuId: panel.selectedMenuId
+                    invalidConnectionIds: panel.invalidConnectionIds
+                    cardColor: panel.raisedColor
+                    borderColor: panel.borderColor
+                    accentColor: panel.accentColor
+                    textColor: panel.textColor
+                    mutedColor: panel.mutedColor
+                    errorColor: panel.errorColor
+                    onMenuSelected: function(menuId) { panel.selectedMenuId = menuId }
+                    onLayoutRequested: function(menuId, x, y) {
+                        panel.transact("set-layout", {menuId: menuId, x: Math.round(x), y: Math.round(y)})
+                    }
+                    onConnectRequested: function(fromId, toId) { panel.linkInstances(fromId, toId) }
+                }
+        }
+    }
+
     Dialog {
         id: deleteMenuDialog
         objectName: "journeyDeleteMenuDialog"
@@ -2407,16 +3191,28 @@ Rectangle {
         objectName: "journeyExportConfirmDialog"
         title: qsTr("Confirmar exportação")
         modal: true
+        width: Math.min(580, panel.width - 24)
         standardButtons: Dialog.Cancel | Dialog.Save
         onAccepted: panel.confirmExport()
-        contentItem: Label {
-            text: panel.exportPlan
-                ? qsTr("Exportar %1 (%2 bytes)? O ZIP inclui experience.json e referências não incorporadas aos temas.")
-                    .arg(panel.exportPlan.filename || qsTr("jornada.zip"))
-                    .arg(panel.exportPlan.size || 0)
-                : ""
-            color: panel.textColor
-            wrapMode: Text.WordWrap
+        contentItem: ScrollView {
+            id: exportDetails
+            implicitHeight: Math.min(exportSummary.implicitHeight, 260)
+            contentWidth: availableWidth
+            Label {
+                id: exportSummary
+                width: exportDetails.availableWidth
+                text: panel.exportPlan
+                    ? qsTr("Exportar %1 (%2 bytes)? Conteúdo: %3. Temas nativos usam seus próprios pacotes.%4")
+                        .arg(panel.exportPlan.filename || qsTr("jornada.zip"))
+                        .arg(panel.exportPlan.size || 0)
+                        .arg(panel.packageDescription(panel.exportPlan.packageContents))
+                        .arg((panel.exportPlan.packageDependencies || []).length
+                            ? "\n" + panel.exportPlan.packageDependencies.map(panel.packageDependencyDescription).join("\n") : "")
+                    : ""
+                textFormat: Text.PlainText
+                color: panel.textColor
+                wrapMode: Text.Wrap
+            }
         }
     }
 }

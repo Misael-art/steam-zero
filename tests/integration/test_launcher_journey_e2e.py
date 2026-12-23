@@ -51,6 +51,7 @@ class _JourneySessionControl:
         self.saved_slots: set[int] = {4}
         self.saved: list[int] = []
         self.loaded: list[int] = []
+        self.checkpoints = False
 
     def suspend(self) -> _JourneySessionRecord:
         self.current.state = "suspended"
@@ -60,8 +61,8 @@ class _JourneySessionControl:
         self.current.state = "running"
         return self.current
 
-    def list_save_states(self) -> list[dict[str, Any]]:
-        return [
+    def list_save_states(self) -> list[dict[str, Any]] | dict[str, Any]:
+        rows = [
             {
                 "slot": slot,
                 "timestamp": "2026-10-04T12:00:00Z",
@@ -70,6 +71,9 @@ class _JourneySessionControl:
             }
             for slot in sorted(self.saved_slots)
         ]
+        if self.checkpoints:
+            return {"entries": rows, "nextSlot": max(self.saved_slots) + 1}
+        return rows
 
     def save_state(self, slot: int) -> _JourneySessionRecord:
         self.saved.append(slot)
@@ -1075,7 +1079,9 @@ def test_journey_session_cycle_dispatches_confirmed_pause_resume_and_save_states
             bridge.token,
             _event(saved["view"], "load", "session-load-7", recordId=record_id, slot=7),
         )
-        assert loaded["state"] == "operation-confirmed"
+        assert loaded["state"] == "operation-pending"
+        assert loaded["diagnosticCode"] == "JOURNEY-SESSION-LOAD-PENDING"
+        assert loaded["operationResult"]["confirmed"] is False
         assert loaded["operationResult"]["operation"] == "loadState"
         assert loaded["operationResult"]["slot"] == 7
         assert loaded["operationResult"]["state"] == "running"
@@ -1095,6 +1101,7 @@ def test_journey_session_cycle_dispatches_confirmed_pause_resume_and_save_states
         assert exit_without_confirmation["state"] == "confirmation-required"
         assert control.current.state == "running"
 
+        control.checkpoints = True
         exit_result = _post_json(
             base,
             "/journey/event",
@@ -1105,12 +1112,15 @@ def test_journey_session_cycle_dispatches_confirmed_pause_resume_and_save_states
                 "session-exit-confirmed",
                 recordId=record_id,
                 confirmed=True,
+                saveBeforeExit=True,
             ),
         )
         assert exit_result["state"] == "operation-confirmed"
         assert exit_result["operationResult"]["operation"] == "exit"
         assert exit_result["operationResult"]["confirmed"] is True
         assert exit_result["operationResult"]["state"] == "closed"
+        assert exit_result["operationResult"]["recoverySlot"] == 8
+        assert control.saved == [7, 8]
         assert exit_result["view"]["menuId"] == "games"
 
         invalid_slot = _post_json(
@@ -1121,7 +1131,7 @@ def test_journey_session_cycle_dispatches_confirmed_pause_resume_and_save_states
         )
         assert invalid_slot["state"] == "rejected"
         assert invalid_slot["diagnosticCode"] == "JOURNEY-SAVE-SLOT-INVALID"
-        assert control.saved == [7]
+        assert control.saved == [7, 8]
 
 
 @pytest.mark.visual
@@ -1164,4 +1174,10 @@ def test_launcher_journey_qml_accepts_keyboard_facets_theme_and_stale_recovery(
     output = (completed.stdout or "") + (completed.stderr or "")
     assert completed.returncode == 0, f"interação QML da Jornada reprovou:\n{output[-6000:]}"
     assert "FAIL!" not in output
+    text_errors = [
+        line
+        for line in output.splitlines()
+        if "SceneText.qml:" in line and "Unable to assign" in line
+    ]
+    assert not text_errors, "\n".join(text_errors)
     assert "LauncherJourneyKeyboardAndTheme" in output or "Totals:" in output

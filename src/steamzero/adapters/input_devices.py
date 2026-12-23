@@ -29,6 +29,7 @@ falso verde que a G45 existe para não repetir.
 
 from __future__ import annotations
 
+import hashlib
 import os
 import stat
 from collections.abc import Mapping, Sequence
@@ -36,7 +37,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from steamzero.core import paths, transaction
+from steamzero.core import fs, paths, transaction
 from steamzero.core.errors import SteamZeroError
 from steamzero.domain import retroarch_autoconfig as autoconfig_mod
 from steamzero.domain.retroarch_autoconfig import (
@@ -372,6 +373,37 @@ def steamzero_autoconfig_directory() -> Path | None:
     return _STEAMZERO_BUNDLED if _STEAMZERO_BUNDLED.is_dir() else None
 
 
+_FLATPAK_CORE_INFO = Path("share/libretro/info")
+_SYSTEM_CORE_INFO = (Path("/usr/share/libretro/info"),)
+
+
+def retroarch_core_info_present(core_path: Path, home: Path | None = None) -> bool:
+    """Whether RetroArch can describe ``core_path`` from a core info file.
+
+    RetroArch 1.22.2 stops answering ``GET_STATUS`` for a core it cannot
+    describe; the reply reads the ``system_id`` of a placeholder entry. The
+    file is looked up beside the core and in the info directories bundled with
+    the Flatpak and with system packages. Presence is not proof that the
+    frontend loaded it, so callers still need the reply itself.
+    """
+    name = f"{core_path.stem}.info"
+    base = home or Path.home()
+    directories = [core_path.parent, *_SYSTEM_CORE_INFO]
+    for root in _FLATPAK_ROOTS:
+        absolute = root if root.is_absolute() else base / root
+        try:
+            directories.extend(sorted(absolute.glob(f"*/*/active/files/{_FLATPAK_CORE_INFO}")))
+        except OSError:
+            continue
+    for directory in directories:
+        try:
+            if (directory / name).is_file():
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def bundled_autoconfig_directories(home: Path | None = None) -> list[Path]:
     """Diretórios de autoconfig empacotados pelo RetroArch e pelo SteamZero.
 
@@ -478,19 +510,54 @@ def retroarch_launch_arguments(
     recebeu o overlay: "Abrir emulador" e "Jogar" — os botões que o usuário
     realmente aperta — lançavam o RetroArch sem o perfil.
 
-    Devolve vazio quando o overlay não existe: enquanto ninguém aplicou um
-    perfil, o lançamento continua idêntico ao que sempre foi, e não se passa
-    `--appendconfig` apontando para arquivo inexistente.
+    Enquanto ninguém aplicou um perfil nem ordenou os controles, o lançamento
+    conserva os argumentos anteriores.
     """
     if not flatpak_ref or RETROARCH_REF not in flatpak_ref:
         return ()
+    from steamzero.adapters.controller_board import ControllerBoard
+
     config = managed if managed is not None else managed_config()
+    overlay = _probe_target(config.overlay_path)
     try:
-        if not config.overlay_path.is_file():
-            return ()
+        arguments = config.launch_arguments() if config.overlay_path.is_file() else ()
     except OSError:
-        return ()
-    return config.launch_arguments()
+        arguments = ()
+    reservations = ControllerBoard.host().retroarch_reservations()
+    if reservations and overlay.kind in {"managed", "absent"}:
+        target = config.root / "controller-order.cfg"
+        if "|" not in str(target) and _write_controller_order(target, reservations, overlay.text):
+            return ("--appendconfig", str(target))
+    return arguments
+
+
+def _write_controller_order(target: Path, reservations: Mapping[int, str], base: str) -> bool:
+    lines = (
+        [base.rstrip()]
+        if base
+        else [autoconfig_mod.MANAGED_MARKER, 'config_save_on_exit = "false"']
+    )
+    for player, identity in reservations.items():
+        lines.extend(
+            (
+                f'input_player{player}_reserved_device = "{identity}"',
+                f'input_player{player}_device_reservation_type = "1"',
+            )
+        )
+    payload = ("\n".join(lines) + "\n").encode()
+    try:
+        probe = _probe_target(target)
+        if probe.kind == "absent":
+            fs.write_atomic(target, payload, must_not_exist=True)
+        elif probe.kind == "managed":
+            if probe.text != payload.decode():
+                digest = hashlib.sha256(probe.text.encode()).hexdigest()
+                fs.write_atomic(target, payload, expect_hash=digest)
+        else:
+            return False
+    except (OSError, SteamZeroError):
+        return False
+    return True
 
 
 def managed_config(home: Path | None = None) -> ManagedRetroArchConfig:
@@ -506,6 +573,16 @@ def managed_config(home: Path | None = None) -> ManagedRetroArchConfig:
         root=paths.config_home() / "retroarch",
         driver=driver or _DEFAULT_JOYPAD_DRIVER,
     )
+
+
+def retroarch_system_directory(home: Path | None = None) -> Path:
+    """Read the Flatpak's BIOS directory without changing its settings."""
+    root = (home or Path.home()) / _FLATPAK_CONFIG
+    text = _read_text_limited(root / "retroarch.cfg")
+    directory = _setting(text, "system_directory") if text else ""
+    if directory in ("", "default"):
+        return root / "system"
+    return Path(directory).expanduser()
 
 
 def host_controls(

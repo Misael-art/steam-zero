@@ -14,7 +14,7 @@
     "tests/integration/test_media_pipeline_platform_scope.py",
     "docs/09-operations/evidence/2026-09-22-media-pipeline-readonly"
   ],
-  "scopeDigest": "8e56252f4da82b18ba1951022651449182634d227265a510cb5f2806eaa3c67e",
+  "scopeDigest": "73375f2907936b960c315952fe1e4259912b2f9e3978fcdaf8b70758269437f7",
   "dependsOn": [
     "SZ-EMULATION-PLATFORM-SCOPE",
     "SZ-MEDIA-PROVIDER-PLATFORM-FILTER"
@@ -31,6 +31,78 @@
     "Chamadas globais preservam a semântica global existente."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
+      "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão, nome do emulador lido da apresentação do manifesto e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_media_pipeline_platform_scope.py",
+      "command": "19–20/12/2026, fonte sobre 0e914255. Mudança compartilhada em emulation.py. Permanecem iguais _execute_media_search, _ordered_media_providers e _media_global_job_handler. tools/run_tests_isolated.py tests/integration/test_media_pipeline_platform_scope.py tests/unit/test_emulation_controller.py tests/unit/test_provider_health.py -q (módulos verificados em lotes, resultados JUnit sem duplicatas). 175 aprovados, 0 pulados nos módulos relacionados. Sem promoção de aceite instalado.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_media_pipeline_platform_scope.py",
@@ -100,6 +172,6 @@
   ],
   "nextAction": "HARD-EXTERNAL-SUBITEM: preservar o diagnóstico e aguardar credencial ScreenScraper autorizada; recuperar qualquer job global stale pelo ciclo G25 antes de repetir. Depois medir qualidade por kind e publicar a cadeia de rollback. Não converter o lote degraded em cobertura garantida.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-10-19",
-  "notes": "O escopo por plataforma, denominador, fases, health persistida e providerDetails está integrado e presente na release ativa. A operação real comprovou busca individual e lote assíncrono com ScreenScraper rejeitado e SteamGridDB funcional, sem perder a causa no read model. Permanece degraded por credencial externa, falta de score perceptual/cobertura completa de kinds/publicação/rollback e qualquer job stale que precise de recovery antes de nova tentativa."
+  "updatedAt": "2026-12-23",
+  "notes": "O escopo por plataforma, denominador, fases, health persistida e providerDetails está integrado e presente na release ativa. A operação real comprovou busca individual e lote assíncrono com ScreenScraper rejeitado e SteamGridDB funcional, sem perder a causa no read model. Permanece degraded por credencial externa, falta de score perceptual/cobertura completa de kinds/publicação/rollback e qualquer job stale que precise de recovery antes de nova tentativa.\n20/12/2026. Escopo anterior 722b466efab86998318c3d1962be42392c826777e343ff8fafb7b45e6de0a58c, verificação hw, operação degraded, distribuição installed. Alteração compartilhada. O nível histórico se refere apenas ao comportamento já exercitado. Sem nova prova física."
 }

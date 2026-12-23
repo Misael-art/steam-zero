@@ -582,6 +582,13 @@ def list_bezel_resources(user_themes_dir: Path | None = None) -> list[dict[str, 
 
 def resolve_bezel_resource(resource_id: str, user_themes_dir: Path | None = None) -> dict[str, Any]:
     """Resolve and revalidate one logical resource immediately before launch."""
+    if resource_id.startswith("asset://bezel-scenes/"):
+        from steamzero.adapters.authored_bezel import resolve_authored_bezel
+
+        try:
+            return resolve_authored_bezel(resource_id)
+        except (OSError, ValueError) as exc:
+            raise SteamZeroError("E-THEME-INCOMPATIBLE", detail=str(exc)[:240]) from exc
     if user_themes_dir is None:
         from steamzero.core import paths
 

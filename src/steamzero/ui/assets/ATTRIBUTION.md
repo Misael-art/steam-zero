@@ -33,6 +33,9 @@
 - `melonds.svg`: ícone oficial em
   [`melonDS-emu/melonDS`](https://github.com/melonDS-emu/melonDS), arquivo
   `res/melon.svg`, distribuído com o projeto GPL-3.0.
+- `mgba.png`: ícone oficial em
+  [`mgba-emu/mgba`](https://github.com/mgba-emu/mgba), arquivo
+  `res/mgba-256.png`, distribuído com o projeto MPL-2.0.
 - `pcsx2.png`: ícone oficial em
   [`PCSX2/pcsx2`](https://github.com/PCSX2/pcsx2), arquivo
   `bin/resources/icons/AppIconLarge.png`, distribuído com o projeto GPL-3.0.
@@ -109,3 +112,5 @@
   domínio público (textlogo).
 
 Os nomes e logotipos de produtos permanecem marcas de seus respectivos titulares.
+
+Os ícones geométricos edition-java.svg e edition-bedrock.svg são desenhos originais do SteamZero sob GPL-3.0-or-later.

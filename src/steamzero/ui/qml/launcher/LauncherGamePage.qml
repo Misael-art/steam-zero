@@ -73,7 +73,16 @@ FocusScope {
             ? highContrastValue : lightValue
     }
 
-    readonly property var actions: model && model.actions ? model.actions : []
+    readonly property var baseActions: model && model.actions ? model.actions : []
+    // A blocked launch offers the Central, where its requirement is solved, as
+    // one more action reachable by keyboard, gamepad and touch.
+    readonly property bool centralAction: gameReadiness.observation.state === "blocked"
+        && gameReadiness.observation.resolveInCentral === true
+        && gameReadiness.observation.canPrepare !== true
+    readonly property var actions: centralAction
+        ? baseActions.concat([{"id": "resolveCentral", "focusId": "action:resolveCentral",
+            "label": qsTr("Resolver na Central"), "enabled": true, "reason": ""}])
+        : baseActions
     readonly property int actionCount: actions.length
     readonly property var focusedAction: {
         for (let i = 0; i < actions.length; ++i)
@@ -94,6 +103,8 @@ FocusScope {
     function activateAction(action) {
         if (action === undefined || action === null || action.enabled === false)
             return false
+        if (action.id === "resolveCentral")
+            return gameReadiness.openCentral()
         page.activated(String(action.id))
         return true
     }
@@ -121,10 +132,7 @@ FocusScope {
     }
 
     function activate() {
-        if (focusedAction === undefined || focusedAction.enabled === false)
-            return false
-        page.activated(focusedAction.id)
-        return true
+        return activateAction(focusedAction)
     }
 
     Keys.onLeftPressed: move(-1)
@@ -270,6 +278,7 @@ FocusScope {
                     width: detailScroll.width
                     spacing: 18
                     LauncherReadiness {
+                        id: gameReadiness
                         objectName: "gameReadiness"
                         width: parent.width
                         active: page.visible && page.readinessRequest !== null

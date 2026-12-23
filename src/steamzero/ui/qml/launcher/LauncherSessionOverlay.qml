@@ -7,6 +7,7 @@
 
 import QtQuick
 import QtQuick.Controls
+import ".."
 
 Item {
     id: overlay
@@ -18,21 +19,64 @@ Item {
     property string bridgeError: ""
     property string localError: ""
     property bool overlayOpen: false
+    property bool allowScenePlayback: true
     property bool saveGalleryOpen: false
     property bool peripheralOpen: false
+    property var hdPackPreview: null
+    readonly property bool hdPackOpen: hdPackDialog.visible
+    readonly property string hdPackComparisonText: hdPackDialog.profile?.comparison?.reason || ""
     property bool requestPending: false
     property int selectedIndex: _initialIndex()
     readonly property var actions: overlayModel && Array.isArray(overlayModel.actions)
         ? _visibleActions(overlayModel.actions) : []
     readonly property var saveStates: overlayModel && overlayModel.saveStates
         ? overlayModel.saveStates : null
+    readonly property string checkpointRestoreMessage: saveStates?.restoreStatus === "waiting"
+        ? qsTr("Aguardando o jogo para solicitar a restauração.")
+        : saveStates?.restoreStatus === "requested"
+            ? qsTr("Restauração solicitada. O núcleo não confirmou o progresso carregado.")
+            : saveStates?.restoreStatus === "failed"
+                ? qsTr("Não foi possível solicitar a restauração. Confira os checkpoints.")
+                : saveStates?.restoreStatus === "cancelled"
+                    ? qsTr("A restauração inicial foi cancelada.") : ""
     readonly property var peripherals: overlayModel && overlayModel.peripherals
         ? overlayModel.peripherals : null
-    readonly property var criticalError: overlayModel
-        ? overlayModel.criticalError : null
+    readonly property var criticalError: overlayModel?.criticalError || null
     readonly property var journeyAppearance: overlayModel && overlayModel.journeyAppearance
         ? overlayModel.journeyAppearance : ({})
     readonly property var journeyTheme: journeyAppearance.theme || ({})
+    readonly property var menuPresentation: journeyAppearance.sessionMenu || ({})
+    readonly property string menuLayout: menuPresentation.layout || "cards"
+    readonly property var drawnScene: journeyAppearance.appearance?.mode === "authored-scene"
+        ? journeyTheme.compiledScene?.views?.[0] : null
+    property bool forceStandardMenu: false
+    readonly property var authoredEventActions: ({
+        "session-pause": "pause", "session-save": "saveState", "session-load": "loadState",
+        "session-disc": "swapDisc", "session-exit": "exit", "session-screenshot": "screenshot",
+        "session-hd-pack": "open-hd-pack",
+        "session-mute": "mute", "session-fast-forward": "fastForward", "session-rewind": "rewind",
+        "open-controllers": "open-controllers", "session-transmission": "open-transmission",
+        "session-record-video": "record-video"
+    })
+    readonly property var authoredAvailability: {
+        const events = {"session-close": true}
+        for (const event in authoredEventActions)
+            events[event] = actions.some(
+                action => action.id === authoredEventActions[event] && action.enabled === true)
+        return events
+    }
+    readonly property var authoredEvents: requestPending ? {"session-close": true} : authoredAvailability
+    readonly property var drawnMenuView: {
+        if (!drawnScene || !menuPresentation.hideUnavailable)
+            return drawnScene
+        return Object.assign({}, drawnScene, {
+            elements: (drawnScene.elements || []).filter(element =>
+                !authoredEventActions[element.sceneAction] || authoredAvailability[element.sceneAction])
+        })
+    }
+    readonly property bool useDrawnControls: !forceStandardMenu && menuPresentation.useSceneControls === true
+        && !!drawnScene && (drawnScene.elements || []).some(element =>
+            !!authoredEventActions[element.sceneAction] && authoredAvailability[element.sceneAction])
     readonly property var themeTokens: journeyTheme.resolved || ({})
     readonly property var themeColors: themeTokens.color || ({})
     readonly property var sceneSurfaceBook: journeyTheme.sceneSurfaces || ({})
@@ -47,6 +91,12 @@ Item {
     readonly property string activeSurfaceSlot: journeyAppearance.stageId === "saves"
         ? "saveStates" : journeyAppearance.stageId === "bezel" ? "bezel" : "osd"
     readonly property var activeSurface: _surfaceComponent(activeSurfaceSlot)
+    readonly property int actionPageSize: !Array.isArray(menuPresentation.actions)
+        && Number(activeSurface?.maxItems) > 0 ? Math.max(1, Math.floor(Number(activeSurface.maxItems)))
+        : Math.max(1, actions.length)
+    readonly property int actionPageStart: Math.floor(selectedIndex / actionPageSize) * actionPageSize
+    readonly property int actionPageCount: Math.max(1, Math.ceil(actions.length / actionPageSize))
+    readonly property var visibleActions: actions.slice(actionPageStart, actionPageStart + actionPageSize)
     readonly property color backgroundColor: highContrast ? "#000000"
         : _safeColor(themeColors.background, "#071019")
     readonly property color panelColor: highContrast ? "#000000"
@@ -66,10 +116,15 @@ Item {
         ? String(actions[selectedIndex].id || "") : ""
 
     signal actionRequested(string actionId)
-    signal saveStateRequested(string actionId, int slot)
+    signal saveStateRequested(string actionId, int slot, string checkpointId)
     signal discRequested(string discId)
     signal appearanceStageRequested(string stageId)
+    signal checkpointAnnotationRequested(string identity, var changes)
     signal closeRequested()
+    signal controllersRequested()
+    signal transmissionRequested()
+    signal hdPackRequested(string mode)
+
 
     function _safeColor(value, fallback) {
         if (typeof value !== "string")
@@ -87,20 +142,47 @@ Item {
 
     function _visibleActions(source) {
         let result = source
-        if (activeSurface && Array.isArray(activeSurface.items) && activeSurface.items.length > 0) {
-            result = source.filter(function(action) {
+        if (overlayModel.sessionMenuCatalog === true) {
+            result = source.concat([
+                {id: "open-controllers", label: qsTr("Controles"), enabled: true},
+                {id: "open-transmission", label: qsTr("Compartilhar tela"),
+                    enabled: overlayModel.transmissionSettingsAvailable === true}
+            ])
+            if (overlayModel.hdPackNextLaunch === true)
+                result = result.concat([{id: "open-hd-pack", label: qsTr("HD Pack"), enabled: true}])
+        }
+        const hasSurfaceItems = activeSurface && Array.isArray(activeSurface.items)
+            && activeSurface.items.length > 0
+        const standardMenu = overlayModel.sessionMenuCatalog === true
+            && !Array.isArray(menuPresentation.actions) && !hasSurfaceItems
+        if (standardMenu) {
+            // The native menu groups play, saves and devices before optional
+            // capture and speed commands. Studio can still expose every action.
+            const order = ["pause", "saveState", "loadState", "open-hd-pack", "open-controllers",
+                "screenshot", "record-video", "open-transmission", "swapDisc",
+                "mute", "fastForward", "rewind", "exit"]
+            result = order.map(id => result.find(action => action.id === id))
+                .filter(action => !!action)
+        }
+        if (Array.isArray(menuPresentation.actions)) {
+            result = menuPresentation.actions.map(id => result.find(action => action.id === id))
+                .filter(action => !!action)
+        } else if (hasSurfaceItems) {
+            result = result.filter(function(action) {
                 return activeSurface.items.indexOf(String(action.id || "")) >= 0
             })
         }
-        if (activeSurface && Number(activeSurface.maxItems) > 0)
-            result = result.slice(0, Number(activeSurface.maxItems))
+        if (menuPresentation.hideUnavailable === true)
+            result = result.filter(action => action.enabled === true)
         return result
     }
 
     function _initialIndex() {
         if (!actions.length)
             return 0
-        const requested = String(overlayModel.focusedAction || "")
+        const requested = overlayModel.sessionMenuCatalog === true
+            ? String(actions.find(action => action.enabled === true)?.id || "")
+            : String(overlayModel.focusedAction || "")
         for (let i = 0; i < actions.length; ++i)
             if (String(actions[i].id || "") === requested)
                 return i
@@ -138,13 +220,6 @@ Item {
     function closeOverlay() {
         if (!overlay.overlayOpen)
             return false
-        overlay.overlayOpen = false
-        overlay.saveGalleryOpen = false
-        overlay.peripheralOpen = false
-        saveGallery.visible = false
-        peripheralSurface.visible = false
-        exitConfirmation.close()
-        overlay.localError = ""
         overlay.closeRequested()
         return true
     }
@@ -181,6 +256,10 @@ Item {
         if (actions.length === 0)
             return false
         let step = (direction === "left" || direction === "up") ? -1 : 1
+        if (menuLayout === "cards" && (direction === "up" || direction === "down"))
+            step *= actionGrid.columns
+        step %= actions.length
+        if (step === 0) step = direction === "left" || direction === "up" ? -1 : 1
         let next = overlay.selectedIndex
         for (let count = 0; count < actions.length; ++count) {
             next = (next + step + actions.length) % actions.length
@@ -202,15 +281,27 @@ Item {
                 : qsTr("Esta ação está indisponível nesta sessão.")
             return false
         }
+        if (action.id === "open-controllers") {
+            overlay.controllersRequested()
+            return true
+        }
+        if (action.id === "open-transmission") {
+            overlay.transmissionRequested()
+            return true
+        }
+        if (action.id === "open-hd-pack") {
+            hdPackDialog.profile = overlay.hdPackPreview
+            hdPackDialog.notice = ""
+            hdPackDialog.open()
+            if (!overlay.hdPackPreview)
+                overlay.hdPackRequested("")
+            return true
+        }
         if ((String(action.id) === "saveState" || String(action.id) === "loadState")
                 && overlay.saveStates
                 && (overlay.saveStates.saveAvailable === true
                     || overlay.saveStates.loadAvailable === true)) {
-            overlay.saveGalleryOpen = true
-            saveGallery.setModel(overlay.saveStates)
-            saveGallery.openGallery(String(action.id))
-            overlay.appearanceStageRequested("saves")
-            return true
+            return overlay.openSaveGallery(String(action.id))
         }
         if (String(action.id) === "swapDisc" && overlay.peripherals
                 && overlay.peripherals.available === true) {
@@ -228,11 +319,22 @@ Item {
         // livre padrão da UI (0) — o mesmo que a galeria oferece quando existe.
         if (String(action.id) === "saveState") {
             overlay.localError = ""
-            overlay.saveStateRequested("saveState", 0)
+            overlay.saveStateRequested("saveState", 0, "")
             return true
         }
         overlay.localError = ""
         overlay.actionRequested(String(action.id))
+        return true
+    }
+
+    function openSaveGallery(mode) {
+        if (!overlay.saveStates || !(overlay.saveStates.checkpoints || overlay.saveStates.saveAvailable
+                                     || overlay.saveStates.loadAvailable || overlay.saveStates.available))
+            return false
+        overlay.saveGalleryOpen = true
+        saveGallery.setModel(overlay.saveStates)
+        saveGallery.openGallery(mode)
+        overlay.appearanceStageRequested("saves")
         return true
     }
 
@@ -295,6 +397,7 @@ Item {
         border.width: overlay.highContrast ? 3 : 1
         border.color: overlay.borderColor
         visible: overlay.overlayOpen && !overlay.saveGalleryOpen && !overlay.peripheralOpen
+            && !overlay.useDrawnControls
         z: 1
         opacity: 1
 
@@ -307,8 +410,12 @@ Item {
                 width: parent.width
                 spacing: 18
 
+                readonly property bool showControllerShortcut: !overlay.actions.some(
+                    action => action.id === "open-controllers" && action.enabled)
+                id: sessionHeader
                 Column {
-                    width: parent.width - closeButton.width - 18
+                    width: Math.max(0, parent.width - closeButton.width - parent.spacing
+                        - (sessionHeader.showControllerShortcut ? controllersButton.width + parent.spacing : 0))
                     spacing: 4
                     Text {
                         text: qsTr("CONTROLE DA SESSÃO")
@@ -340,12 +447,21 @@ Item {
                     Accessible.role: Accessible.Button
                     Text {
                         anchors.centerIn: parent
-                        text: qsTr("Fechar")
+                        text: qsTr("Voltar ao jogo")
                         color: overlay.primaryTextColor
                         font.pixelSize: 14 * overlay.visualScale
                     }
                     Accessible.onPressAction: overlay.closeOverlay()
                     TapHandler { onTapped: overlay.closeOverlay() }
+                }
+                Button {
+                    id: controllersButton
+                    objectName: "sessionOverlayControllers"
+                    visible: sessionHeader.showControllerShortcut
+                    width: 116
+                    height: 44
+                    text: qsTr("Controles")
+                    onClicked: overlay.controllersRequested()
                 }
             }
 
@@ -365,30 +481,50 @@ Item {
                 }
             }
 
-            Grid {
-                id: actionGrid
+            Flickable {
+                id: actionViewport
                 width: parent.width
-                columns: 4
+                readonly property int inset: 2
+                height: Math.min(contentHeight, Math.max(80, panel.height - 250))
+                contentWidth: actionGrid.width + 2 * inset
+                contentHeight: actionGrid.height + 2 * inset
+                clip: true
+                ScrollBar.vertical: ScrollBar { }
+                ScrollBar.horizontal: ScrollBar { }
+
+                Grid {
+                id: actionGrid
+                x: actionViewport.inset
+                y: actionViewport.inset
+                readonly property real innerWidth: actionViewport.width - 2 * actionViewport.inset
+                readonly property real itemWidth: overlay.menuLayout === "horizontal" ? 156
+                    : Math.floor((innerWidth - columnSpacing * (columns - 1)) / columns)
+                width: overlay.menuLayout === "horizontal"
+                    ? Math.max(innerWidth, columns * itemWidth + (columns - 1) * columnSpacing)
+                    : innerWidth
+                columns: overlay.menuLayout === "horizontal" ? Math.max(1, overlay.visibleActions.length)
+                    : overlay.menuLayout === "cards" ? Math.min(overlay.actionPageSize, actionViewport.width < 540 ? 2 : 4) : 1
                 rowSpacing: 10
                 columnSpacing: 10
 
                 Repeater {
-                    model: overlay.actions
+                    id: actionRepeater
+                    model: overlay.visibleActions
                     delegate: Rectangle {
                         required property var modelData
                         required property int index
-                        width: (actionGrid.width - actionGrid.columnSpacing * 3) / 4
-                        height: 58
+                        width: actionGrid.itemWidth
+                        height: overlay.menuLayout === "vertical" ? 46 : 58
                         radius: 8
                         // Foco é borda e peso, como no botão Jogar e na
                         // confirmação: o preenchimento de destaque deixava o
                         // rótulo branco sobre azul claro.
                         color: modelData.enabled === true
-                            ? (index === overlay.selectedIndex ? overlay.backgroundColor : overlay.panelColor)
-                            : (index === overlay.selectedIndex ? "#3b2f20" : overlay.backgroundColor)
+                            ? (index + overlay.actionPageStart === overlay.selectedIndex ? overlay.backgroundColor : overlay.panelColor)
+                            : (index + overlay.actionPageStart === overlay.selectedIndex ? "#3b2f20" : overlay.backgroundColor)
                         opacity: modelData.enabled === true ? 1 : 0.62
-                        border.width: index === overlay.selectedIndex ? 3 : 1
-                        border.color: index === overlay.selectedIndex
+                        border.width: index + overlay.actionPageStart === overlay.selectedIndex ? 3 : 1
+                        border.color: index + overlay.actionPageStart === overlay.selectedIndex
                             ? (modelData.enabled === true ? overlay.accentColor : "#fbbf24")
                             : overlay.borderColor
                         Accessible.name: String(modelData.label || modelData.id || "")
@@ -400,30 +536,53 @@ Item {
                             anchors.fill: parent
                             anchors.margins: 8
                             text: String(modelData.label || modelData.id || "")
+                                + (overlay.menuLayout === "list" && modelData.enabled !== true && modelData.reason
+                                    ? "\n" + modelData.reason : "")
                             color: modelData.enabled === true
                                 ? overlay.primaryTextColor : overlay.mutedTextColor
                             font.pixelSize: 13 * overlay.visualScale
                             font.bold: index === overlay.selectedIndex
-                            horizontalAlignment: Text.AlignHCenter
+                            horizontalAlignment: overlay.menuLayout === "list" ? Text.AlignLeft : Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             wrapMode: Text.Wrap
                         }
                         Accessible.onPressAction: {
-                            overlay.selectedIndex = index
+                            overlay.selectedIndex = index + overlay.actionPageStart
                             overlay.activateFocused()
                         }
                         TapHandler {
                             onTapped: {
-                                overlay.selectedIndex = index
+                                overlay.selectedIndex = index + overlay.actionPageStart
                                 overlay.activateFocused()
                             }
                         }
                     }
                 }
+                }
             }
 
             // O motivo aparece com o foco, não só depois do Enter: a ação
             // esmaecida sem explicação parecia defeito.
+            Row {
+                visible: overlay.actionPageCount > 1
+                spacing: 12
+                Button {
+                    text: qsTr("Página anterior")
+                    enabled: overlay.actionPageStart > 0 && !overlay.requestPending
+                    onClicked: overlay.selectedIndex = Math.max(0, overlay.actionPageStart - overlay.actionPageSize)
+                }
+                Text {
+                    text: qsTr("Página %1 de %2").arg(Math.floor(overlay.actionPageStart / overlay.actionPageSize) + 1)
+                        .arg(overlay.actionPageCount)
+                    color: overlay.mutedTextColor
+                }
+                Button {
+                    text: qsTr("Próxima página")
+                    enabled: overlay.actionPageStart + overlay.actionPageSize < overlay.actions.length && !overlay.requestPending
+                    onClicked: overlay.selectedIndex = overlay.actionPageStart + overlay.actionPageSize
+                }
+            }
+
             Text {
                 objectName: "launcherSessionOverlayFocusedReason"
                 width: parent.width
@@ -434,6 +593,15 @@ Item {
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
                 elide: Text.ElideRight
+            }
+
+            Text {
+                width: parent.width
+                visible: overlay.checkpointRestoreMessage !== ""
+                text: overlay.checkpointRestoreMessage
+                color: overlay.mutedTextColor
+                font.pixelSize: 14 * overlay.visualScale
+                wrapMode: Text.Wrap
             }
 
             Rectangle {
@@ -483,6 +651,236 @@ Item {
         }
     }
 
+    function finishHdPackRequest(profile, message) {
+        if (!hdPackDialog.visible)
+            return
+        if (profile)
+            hdPackDialog.profile = profile
+        hdPackDialog.notice = message || ""
+    }
+
+    function closeHdPack() {
+        hdPackDialog.close()
+    }
+
+    Dialog {
+        id: hdPackDialog
+        objectName: "launcherSessionHdPack"
+        property var profile: null
+        property string notice: ""
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        modal: true
+        focus: true
+        width: Math.min(560, Math.max(280, overlay.width - 32))
+        padding: 20
+        onOpened: (profile ? hdPackMode : hdPackBack).forceActiveFocus()
+        onProfileChanged: {
+            if (opened && profile)
+                hdPackMode.forceActiveFocus()
+        }
+        onClosed: overlay.forceActiveFocus()
+        Overlay.modal: Rectangle { color: "#a6000000" }
+        background: Rectangle {
+            color: overlay.panelColor
+            radius: 12
+            border.width: 1
+            border.color: overlay.borderColor
+        }
+        contentItem: Column {
+            spacing: 12
+            Text {
+                width: parent.width
+                text: qsTr("NES / Famicom · HD Pack")
+                color: overlay.primaryTextColor
+                font.pixelSize: 20 * overlay.visualScale
+                font.bold: true
+            }
+            Text {
+                width: parent.width
+                text: qsTr("A escolha vale no próximo lançamento.")
+                color: overlay.primaryTextColor
+                font.pixelSize: 15 * overlay.visualScale
+                wrapMode: Text.WordWrap
+            }
+            Text {
+                objectName: "launcherSessionHdPackComparison"
+                width: parent.width
+                text: hdPackDialog.profile?.comparison?.reason || ""
+                visible: text !== ""
+                color: overlay.mutedTextColor
+                font.pixelSize: 13 * overlay.visualScale
+                wrapMode: Text.WordWrap
+            }
+            Row {
+                id: hdPackFrames
+                objectName: "launcherSessionHdPackFrames"
+                width: parent.width
+                spacing: 8
+                visible: hdPackDialog.profile !== null
+                readonly property var observedFrames: {
+                    const value = hdPackDialog.profile && hdPackDialog.profile.comparison
+                        ? hdPackDialog.profile.comparison.frames : null
+                    // A lista publicada pelo Python chega como sequência do Qt.
+                    // Array.isArray seria falso e os quadros sumiriam.
+                    if (value == null || typeof value === "string" || typeof value.length !== "number")
+                        return []
+                    const frames = []
+                    for (let index = 0; index < value.length; ++index) {
+                        if (value[index])
+                            frames.push(value[index])
+                    }
+                    return frames
+                }
+                function frameFor(modeId) {
+                    for (let index = 0; index < observedFrames.length; ++index) {
+                        const frame = observedFrames[index]
+                        if (frame && frame.id === modeId)
+                            return frame
+                    }
+                    return null
+                }
+                Repeater {
+                    model: [
+                        {modeId: "original", title: qsTr("Original")},
+                        {modeId: "enhanced", title: qsTr("HD Pack")}
+                    ]
+                    delegate: Column {
+                        id: frameColumn
+                        required property var modelData
+                        width: (hdPackFrames.width - hdPackFrames.spacing) / 2
+                        spacing: 4
+                        readonly property var frame: hdPackFrames.frameFor(modelData.modeId)
+                        Text {
+                            width: frameColumn.width
+                            text: modelData.title
+                            color: overlay.primaryTextColor
+                            font.pixelSize: 13 * overlay.visualScale
+                            font.bold: true
+                        }
+                        Rectangle {
+                            objectName: "launcherSessionHdPackFrame-" + modelData.modeId
+                            width: frameColumn.width
+                            height: 96
+                            radius: 8
+                            color: overlay.backgroundColor
+                            border.width: 1
+                            border.color: overlay.borderColor
+                            Loader {
+                                anchors.fill: parent
+                                anchors.margins: 6
+                                active: !!frameColumn.frame
+                                sourceComponent: Image {
+                                    objectName: "launcherSessionHdPackImage-" + frameColumn.modelData.modeId
+                                    anchors.fill: parent
+                                    source: frameColumn.frame.imageUrl
+                                    fillMode: Image.PreserveAspectFit
+                                    asynchronous: true
+                                    cache: false
+                                }
+                            }
+                            Text {
+                                anchors.centerIn: parent
+                                width: parent.width - 12
+                                visible: !frameColumn.frame
+                                text: qsTr("Sem captura observada")
+                                color: overlay.mutedTextColor
+                                font.pixelSize: 12 * overlay.visualScale
+                                horizontalAlignment: Text.AlignHCenter
+                                wrapMode: Text.WordWrap
+                            }
+                        }
+                        Text {
+                            width: frameColumn.width
+                            visible: !!frameColumn.frame
+                            text: frameColumn.frame
+                                ? frameColumn.frame.width + "×" + frameColumn.frame.height : ""
+                            color: overlay.mutedTextColor
+                            font.pixelSize: 12 * overlay.visualScale
+                        }
+                    }
+                }
+            }
+            Text {
+                width: parent.width
+                text: hdPackDialog.notice || hdPackDialog.profile?.reason
+                    || (overlay.requestPending ? qsTr("Consultando o jogo…") : "")
+                color: overlay.mutedTextColor
+                font.pixelSize: 13 * overlay.visualScale
+                wrapMode: Text.WordWrap
+                visible: text !== ""
+            }
+            SteamComboBox {
+                id: hdPackMode
+                objectName: "launcherSessionHdPackMode"
+                width: parent.width
+                visible: !!hdPackDialog.profile
+                enabled: !overlay.requestPending
+                model: hdPackDialog.profile?.choices || []
+                textRole: "label"
+                valueRole: "id"
+                currentIndex: Math.max(0, (hdPackDialog.profile?.choices || []).findIndex(
+                    choice => choice.id === hdPackDialog.profile?.selected))
+                surfaceColor: overlay.backgroundColor
+                raisedColor: overlay.panelColor
+                borderColor: overlay.borderColor
+                textColor: overlay.primaryTextColor
+                mutedColor: overlay.mutedTextColor
+                focus: visible
+                KeyNavigation.priority: KeyNavigation.BeforeItem
+                KeyNavigation.down: hdPackSave.enabled ? hdPackSave : hdPackBack
+            }
+            DarkButton {
+                id: hdPackSave
+                objectName: "launcherSessionHdPackSave"
+                width: parent.width
+                implicitHeight: Math.max(44, 44 * overlay.visualScale)
+                text: qsTr("Salvar para o próximo lançamento")
+                visible: !!hdPackDialog.profile
+                enabled: !overlay.requestPending && !!hdPackMode.currentValue
+                    && hdPackMode.currentValue !== hdPackDialog.profile?.selected
+                    && (hdPackMode.currentValue !== "enhanced" || hdPackDialog.profile?.state === "ready")
+                palette.button: overlay.panelColor
+                palette.buttonText: overlay.primaryTextColor
+                labelColor: enabled ? overlay.backgroundColor : overlay.mutedTextColor
+                background: Rectangle {
+                    color: hdPackSave.enabled ? overlay.accentColor : overlay.backgroundColor
+                    radius: 8
+                    border.width: hdPackSave.activeFocus ? 2 : 1
+                    border.color: hdPackSave.activeFocus ? overlay.primaryTextColor : overlay.borderColor
+                }
+                KeyNavigation.up: hdPackMode
+                KeyNavigation.down: hdPackBack
+                onClicked: {
+                    hdPackDialog.notice = ""
+                    if (overlay.hdPackPreview) {
+                        hdPackDialog.profile = Object.assign({}, hdPackDialog.profile,
+                            {selected: hdPackMode.currentValue})
+                        hdPackDialog.notice = qsTr("Escolha de exemplo.")
+                    } else {
+                        overlay.hdPackRequested(String(hdPackMode.currentValue))
+                    }
+                }
+            }
+            DarkButton {
+                id: hdPackBack
+                width: parent.width
+                implicitHeight: Math.max(44, 44 * overlay.visualScale)
+                text: qsTr("Voltar")
+                palette.button: overlay.panelColor
+                palette.buttonText: overlay.primaryTextColor
+                background: Rectangle {
+                    color: overlay.panelColor
+                    radius: 8
+                    border.width: hdPackBack.activeFocus ? 2 : 1
+                    border.color: hdPackBack.activeFocus ? overlay.accentColor : overlay.borderColor
+                }
+                KeyNavigation.up: hdPackSave.enabled ? hdPackSave : hdPackMode
+                onClicked: hdPackDialog.close()
+            }
+        }
+    }
+
     Dialog {
         id: exitConfirmation
         objectName: "launcherSessionExitConfirmation"
@@ -493,12 +891,15 @@ Item {
         padding: 20
         title: qsTr("Sair do jogo?")
         parent: Overlay.overlay
-        // 0 = Cancelar, 1 = Sair. O foco nasce em Cancelar: Enter repetido por
-        // engano não pode encerrar a sessão.
+        // O foco nasce em Cancelar para evitar encerramentos acidentais.
         property int choice: 0
-        readonly property var choices: [qsTr("Cancelar"), qsTr("Sair do jogo")]
+        readonly property bool canSave: overlay.overlayModel?.state === "running"
+            && overlay.saveStates?.saveAvailable === true && Number.isInteger(overlay.saveStates?.nextSlot)
+        readonly property var choices: canSave
+            ? [qsTr("Cancelar"), qsTr("Sair sem checkpoint"), qsTr("Salvar checkpoint e sair")]
+            : [qsTr("Cancelar"), qsTr("Sair do jogo")]
         function activateChoice() {
-            if (exitConfirmation.choice === 1)
+            if (exitConfirmation.choice > 0 && exitConfirmation.choice < exitConfirmation.choices.length)
                 exitConfirmation.accept()
             else
                 exitConfirmation.reject()
@@ -509,7 +910,8 @@ Item {
         }
         onAccepted: {
             overlay.localError = ""
-            overlay.actionRequested("exit")
+            overlay.actionRequested(exitConfirmation.choice === 2 && exitConfirmation.canSave
+                ? "saveAndExit" : "exit")
             overlay.forceActiveFocus()
         }
         onRejected: overlay.forceActiveFocus()
@@ -534,8 +936,10 @@ Item {
             objectName: "launcherSessionExitChoices"
             implicitHeight: exitColumn.implicitHeight
             focus: true
-            Keys.onLeftPressed: exitConfirmation.choice = 0
-            Keys.onRightPressed: exitConfirmation.choice = 1
+            Keys.onLeftPressed: exitConfirmation.choice = Math.max(0, exitConfirmation.choice - 1)
+            Keys.onRightPressed: exitConfirmation.choice = Math.min(exitConfirmation.choices.length - 1, exitConfirmation.choice + 1)
+            Keys.onUpPressed: exitConfirmation.choice = Math.max(0, exitConfirmation.choice - 1)
+            Keys.onDownPressed: exitConfirmation.choice = Math.min(exitConfirmation.choices.length - 1, exitConfirmation.choice + 1)
             Keys.onReturnPressed: exitConfirmation.activateChoice()
             Keys.onEnterPressed: exitConfirmation.activateChoice()
             Keys.onSpacePressed: exitConfirmation.activateChoice()
@@ -546,22 +950,24 @@ Item {
                 spacing: 16
                 Text {
                     width: parent.width
-                    text: qsTr("Confirme que não há progresso pendente. O SteamZero enviará um pedido de encerramento e aguardará a confirmação real da sessão; não forçará o fechamento.")
+                    text: exitConfirmation.canSave
+                        ? qsTr("Salvar e sair cria um checkpoint em um slot livre antes de encerrar a sessão.")
+                        : qsTr("Confirme que o progresso está salvo antes de encerrar a sessão.")
                     color: overlay.primaryTextColor
                     font.pixelSize: 14 * overlay.visualScale
                     wrapMode: Text.WordWrap
                 }
-                Row {
-                    anchors.right: parent.right
-                    spacing: 12
+                Column {
+                    width: parent.width
+                    spacing: 8
                     Repeater {
                         model: exitConfirmation.choices
                         delegate: Rectangle {
                             required property string modelData
                             required property int index
                             objectName: index === 1 ? "launcherSessionExitConfirm"
-                                                    : "launcherSessionExitCancel"
-                            width: Math.max(140, choiceText.implicitWidth + 32)
+                                : index === 2 ? "launcherSessionSaveAndExit" : "launcherSessionExitCancel"
+                            width: parent.width
                             height: Math.max(48, 40 * overlay.visualScale)
                             radius: 8
                             color: overlay.backgroundColor
@@ -600,6 +1006,69 @@ Item {
         }
     }
 
+    onSelectedIndexChanged: Qt.callLater(function() {
+        const item = actionRepeater.itemAt(overlay.selectedIndex - overlay.actionPageStart)
+        if (!item || !actionViewport.visible) return
+        const right = item.x + item.width + 2 * actionViewport.inset
+        const bottom = item.y + item.height + 2 * actionViewport.inset
+        if (item.x < actionViewport.contentX) actionViewport.contentX = item.x
+        else if (right > actionViewport.contentX + actionViewport.width)
+            actionViewport.contentX = right - actionViewport.width
+        if (item.y < actionViewport.contentY) actionViewport.contentY = item.y
+        else if (bottom > actionViewport.contentY + actionViewport.height)
+            actionViewport.contentY = bottom - actionViewport.height
+    })
+
+    Loader {
+        id: authoredMenu
+        objectName: "launcherAuthoredSessionMenu"
+        anchors.fill: parent
+        z: overlay.useDrawnControls ? 2 : 0
+        focus: overlay.useDrawnControls
+        active: overlay.overlayOpen && !overlay.saveGalleryOpen && !overlay.peripheralOpen
+            && !!overlay.drawnScene
+        onLoaded: if (overlay.useDrawnControls) item.forceActiveFocus()
+        sourceComponent: SceneEsdeView {
+            viewData: overlay.drawnMenuView
+            highContrast: overlay.highContrast
+            reducedMotion: overlay.reducedMotion
+            mediaPlaybackEnabled: overlay.allowScenePlayback && overlay.visible
+            interactive: overlay.useDrawnControls
+            authoredActionNavigation: overlay.useDrawnControls
+            sceneActions: overlay.authoredEvents
+            onSceneActionRequested: event => {
+                if (event === "session-close") overlay.closeOverlay()
+                else if (overlay.focusAction(overlay.authoredEventActions[event]))
+                    overlay.activateFocused()
+            }
+            runtimeModel: ({status: {
+                stageGameTitle: overlay.gameTitle,
+                stageMessage: overlay.stateLabel(overlay.overlayModel?.state)
+            }})
+        }
+    }
+    Button {
+        z: 3
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 16
+        visible: overlay.useDrawnControls && authoredMenu.active
+        text: qsTr("Ver opções da sessão")
+        onClicked: {
+            overlay.forceStandardMenu = true
+            overlay.forceActiveFocus()
+        }
+    }
+    onOverlayOpenChanged: {
+        if (overlayOpen)
+            return
+        forceStandardMenu = false
+        exitConfirmation.close()
+        hdPackDialog.close()
+        localError = ""
+    }
+    onUseDrawnControlsChanged: if (useDrawnControls && authoredMenu.item) authoredMenu.item.forceActiveFocus()
+
     LauncherSaveStateGallery {
         id: saveGallery
         objectName: "launcherSessionSaveStateGallery"
@@ -607,8 +1076,14 @@ Item {
         model: overlay.saveStates
         accessibility: overlay.accessibility
         theme: overlay.journeyTheme
-        onSlotRequested: function(actionId, slot) {
-            overlay.saveStateRequested(actionId, slot)
+        authoringEnabled: overlay.journeyAppearance.stageId === "saves"
+            && overlay.journeyAppearance.appearance?.mode === "authored-scene"
+        gameTitle: overlay.gameTitle
+        busy: overlay.requestPending
+        message: overlay.localError || overlay.bridgeError || overlay.checkpointRestoreMessage
+        onAnnotationRequested: (identity, changes) => overlay.checkpointAnnotationRequested(identity, changes)
+        onSlotRequested: function(actionId, slot, checkpointId) {
+            overlay.saveStateRequested(actionId, slot, checkpointId)
         }
         onCloseRequested: overlay.closeSaveGallery()
     }

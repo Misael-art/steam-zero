@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "minVersion": "0.8.7",
+  "package": "org.steamzero.minecraft.mixins",
+  "compatibilityLevel": "JAVA_17",
+  "client": ["GlfwKeyboardGate", "GlfwMouseGate", "SdlDesktopGate", "PolledKeyGate"]
+}

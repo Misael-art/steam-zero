@@ -1,0 +1,85 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "id": "SZ-SPLIT-PLAY",
+  "title": "Tela dividida com entrada de jogadores pelo Start",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "scopePaths": [
+    "src/steamzero/domain/split_play.py",
+    "src/steamzero/adapters/split_play.py",
+    "src/steamzero/adapters/player_join.py",
+    "src/steamzero/adapters/session_notice.py",
+    "src/steamzero/ui/session_notice_overlay.py",
+    "tests/unit/test_split_play.py",
+    "docs/09-operations/evidence/2026-12-23-split-play",
+    "src/steamzero/adapters/psp_split.py",
+    "tests/unit/test_psp_split.py",
+    "tests/integration/test_psp_group_live.py",
+    "docs/09-operations/evidence/2026-12-23-psp-group",
+    "docs/09-operations/evidence/2026-12-23-ds-group",
+    "docs/09-operations/evidence/2026-12-23-gb-link",
+    "src/steamzero/adapters/gb_link.py",
+    "src/steamzero/adapters/sandboxed_process.py",
+    "tests/unit/test_gb_link.py",
+    "tests/integration/test_gb_link_live.py",
+    "src/steamzero/adapters/gba_link.py",
+    "tests/unit/test_gba_link.py",
+    "tests/unit/test_sandboxed_process.py",
+    "tests/integration/test_gba_group_live.py",
+    "docs/09-operations/evidence/2026-12-23-gba-group",
+    "src/steamzero/adapters/manifests/mgba.adapter.json"
+  ],
+  "dependsOn": [
+    "SZ-MINECRAFT-PLATFORM",
+    "SZ-CONTROLS-INPUT-PROFILES"
+  ],
+  "knownGaps": [],
+  "acceptanceCriteria": [
+    "Durante um jogo compatível, um controle livre que se conecta ou aperta Start vê o aviso do próximo jogador sem tirar o foco do jogo.",
+    "Um novo Start adiciona o jogador com aquele controle, e a tela se divide para 2, 3 ou 4 jogadores dentro do limite do jogo.",
+    "Um controle desconectado libera a vaga sem encerrar os demais jogadores.",
+    "Cada sistema declara o mecanismo de ligação, o limite e o que falta; duas cópias sem troca de dados não contam como ligação."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5506 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-ds-group/README.md",
+      "command": "23/12/2026: pesquisa do melonDS 1.1 para DS em grupo e texto do catálogo atualizado; sem mudança de comportamento.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
+      "command": "23/12/2026: PSP em grupo no PPSSPP Flatpak com prova real de 2 e 4 janelas isoladas e encaixadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-split-play/README.md",
+      "command": "23/12/2026: domínio, observador, aviso e coordenador com o Minecraft Java. Testes unitários, prova com controle virtual no kernel e abertura do aviso no KDE Wayland passaram.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "GBA em grupo de até quatro entregue em 23/12/2026 com o mGBA 0.11 de desenvolvimento e prova real de 2, 3 e 4 janelas encaixadas; rever o pin do AppImage quando o mGBA publicar um build novo, porque o endereço latest muda e a instalação falha fechada. Validar com controles físicos no Launcher instalado o aviso e a reabertura de GBA, Game Boy e PSP, e uma troca pelo cabo num jogo com modo link. DS segue bloqueado pelo melonDS 1.1: a segunda janela só nasce pelo menu, sem carregar o jogo. Validar o Minecraft com dois controles físicos numa partida licenciada.",
+  "activeWorkstreams": [],
+  "updatedAt": "2026-12-23",
+  "notes": "Minecraft Java, PSP (PPSSPP Flatpak), Game Boy/Color (TGB Dual no RetroArch Flatpak) e Game Boy Advance (mGBA 0.11) têm mecanismo ligado; os demais sistemas do catálogo ainda não.",
+  "scopeDigest": "abac75f24f1a84b80c5c94f09a91fa693923466f55a3fa500add552f7430a540"
+}

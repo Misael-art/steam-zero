@@ -129,8 +129,11 @@ class FakeFlatpak:
         return FlatpakState(False, ref)
 
 
+@pytest.mark.parametrize(
+    ("backend", "expected"), [(None, "software"), ("vulkan", "software"), ("opengl", "opengl")]
+)
 def test_ui_bootstrap_does_not_put_snapshot_in_process_arguments(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, backend: str | None, expected: str
 ) -> None:
     argv: list[str] = []
     launch_env: dict[str, str] = {}
@@ -166,6 +169,10 @@ def test_ui_bootstrap_does_not_put_snapshot_in_process_arguments(
         return Process()
 
     monkeypatch.setenv("QT_QUICK_BACKEND", "hostile-host-default")
+    if backend is None:
+        monkeypatch.delenv("STEAMZERO_DESKTOP_QT_QUICK_BACKEND", raising=False)
+    else:
+        monkeypatch.setenv("STEAMZERO_DESKTOP_QT_QUICK_BACKEND", backend)
     monkeypatch.setattr(desktop_ui.shutil, "which", lambda _name: "/usr/bin/qml6")
     monkeypatch.setattr(desktop_ui, "DesktopDashboard", lambda: object())
     monkeypatch.setattr(desktop_ui, "DesktopControlServer", Server)
@@ -179,7 +186,7 @@ def test_ui_bootstrap_does_not_put_snapshot_in_process_arguments(
     assert "--steamzero-token" in argv
     assert "--steamzero-qtquick-effects" in argv
     assert sum(len(value) for value in argv) < 4096
-    assert launch_env["QT_QUICK_BACKEND"] == "software"
+    assert launch_env["QT_QUICK_BACKEND"] == expected
 
 
 class FakeDashboard:

@@ -39,8 +39,15 @@ from steamzero.adapters.emulation import EmulationController
 from steamzero.adapters.flatpak import FlatpakCLI
 from steamzero.adapters.journey_studio import JourneyStudioService
 from steamzero.adapters.lifecycle import ComponentLifecycle, route_for
+from steamzero.adapters.minecraft_journey import (
+    MinecraftJourney,
+    minecraft_profile_summaries,
+    profile_runtime_available,
+    profile_runtime_installable,
+)
 from steamzero.adapters.registry import AdapterManifest, AdapterRegistry
 from steamzero.adapters.resource_probe import ResourceProbe
+from steamzero.adapters.roblox_favorites import RobloxFavorites
 from steamzero.adapters.steam_gameplay import SteamGameplayController
 from steamzero.adapters.theme_catalog import ThemeCatalog, validate_theme_directory
 from steamzero.core import ids, log, paths, transaction
@@ -110,10 +117,19 @@ def _session_emulator_provider(
     return provider
 
 
+_MINECRAFT_COMPONENT_LABELS = {
+    "minecraft-java": ("Minecraft Java", "Edição de PC pelo Prism Launcher", "applications-games"),
+    "minecraft-bedrock": (
+        "Minecraft Bedrock",
+        "Edição Android adquirida no Google Play",
+        "applications-games",
+    ),
+}
 _COMPONENT_LABELS: dict[str, tuple[str, str, str]] = {
     "dolphin": ("Dolphin", "Emulador de Wii e GameCube", "dolphin-emu"),
     "duckstation": ("DuckStation", "Emulador de PlayStation", "duckstation"),
     "retroarch": ("RetroArch", "Plataforma multi-emulador", "retroarch"),
+    **_MINECRAFT_COMPONENT_LABELS,
 }
 _PLATFORM_LABELS = {
     "gamecube": "GameCube",
@@ -589,6 +605,8 @@ class DesktopDashboard:
                 spawn=spawn,
             ),
         )
+        self._minecraft = MinecraftJourney(persist_preparations=True)
+        self._roblox = RobloxFavorites(collections=self._collections, which=which)
 
     def close_request_context(self) -> None:
         """Libera recursos locais à thread usados pelo read model."""
@@ -895,7 +913,12 @@ class DesktopDashboard:
                 "highContrast": high_contrast,
                 "visualScale": visual_scale,
             },
-            "components": components,
+            "components": [
+                row for row in components if row["id"] not in _MINECRAFT_COMPONENT_LABELS
+            ],
+            "minecraftComponents": [
+                row for row in components if row["id"] in _MINECRAFT_COMPONENT_LABELS
+            ],
             "steam": [*self._steam.rows(desktop_status), self._frontend_shortcut_row()],
             "steamGameplay": steam_gameplay,
             "sync": sync,
@@ -933,10 +956,10 @@ class DesktopDashboard:
         return self._emulation.plan_action(payload)
 
     def apply_emulation_action(self, plan_id: str, confirm_token: str) -> dict[str, Any]:
-        return self._emulation.apply_action(plan_id, confirm_token)
+        return self._emulation.apply_action(plan_id, confirm_token, background_scan=True)
 
     def rollback_emulation_action(self, operation_id: str) -> dict[str, Any]:
-        return self._emulation.rollback_action(operation_id)
+        return self._emulation.rollback_action(operation_id, background_scan=True)
 
     def verify_emulation_requirements(self) -> dict[str, Any]:
         return self._emulation.verify_requirements()
@@ -983,7 +1006,7 @@ class DesktopDashboard:
         return self._emulation.bios_audit()
 
     def scan_emulation_library(self) -> dict[str, Any]:
-        return self._emulation.scan_library()
+        return self._emulation.queue_library_scan()
 
     def get_emulation_job_status(self, job_id: str) -> dict[str, Any] | None:
         component_jobs = cast(ComponentJobService | None, getattr(self, "_component_jobs", None))
@@ -1404,6 +1427,104 @@ class DesktopDashboard:
             )
             return lifecycle.launch(adapter_id)
 
+    def open_minecraft_profile(
+        self, adapter_id: str, profile_id: str | None = None
+    ) -> dict[str, Any]:
+        payload = {
+            "action": "create" if profile_id is None else "open",
+            "componentId": adapter_id,
+        }
+        if profile_id is not None:
+            payload["profileId"] = profile_id
+        return self._minecraft.request(payload)
+
+    def poll_minecraft_profile_preparation(
+        self, adapter_id: str, job_id: str, *, retry_opening: bool = False
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "action": "prepare-profile",
+            "componentId": adapter_id,
+            "jobId": job_id,
+        }
+        if retry_opening:
+            payload["retryOpening"] = True
+        return self._minecraft.request(payload)
+
+    def minecraft_control_preferences(self, component_id: str, profile_id: str) -> dict[str, Any]:
+        return self._minecraft.control_preferences(component_id, profile_id)
+
+    def minecraft_match_diagnostics(self) -> dict[str, Any]:
+        try:
+            world = self._minecraft.local_view(include_avatars=False)
+        except SteamZeroError as exc:
+            return {"state": "unavailable", "players": [], "message": exc.detail}
+        match_fields = (
+            "state",
+            "componentId",
+            "version",
+            "layout",
+            "layoutBackend",
+            "message",
+            "serverReadyMs",
+            "firstPlayMs",
+            "serverRssBytes",
+            "serverPeakRssBytes",
+        )
+        player_fields = (
+            "name",
+            "pane",
+            "connection",
+            "joinMs",
+            "reconnectMs",
+            "rssBytes",
+            "peakRssBytes",
+            "frameTiming",
+        )
+        players = world.get("players")
+        return {
+            **{key: world[key] for key in match_fields if key in world},
+            "players": [
+                {key: player[key] for key in player_fields if key in player}
+                for player in players
+                if isinstance(player, dict)
+            ]
+            if isinstance(players, list)
+            else [],
+        }
+
+    def save_minecraft_control_preferences(
+        self, component_id: str, profile_id: str, controls: object
+    ) -> dict[str, Any]:
+        self._minecraft.save_control_preferences(component_id, profile_id, controls)
+        return {"status": "saved"}
+
+    def roblox_favorites(self) -> dict[str, Any]:
+        return self._roblox.view()
+
+    def save_roblox_favorite(self, url: str) -> dict[str, Any]:
+        return self._roblox.request({"action": "save", "url": url})
+
+    def remove_roblox_favorite(self, favorite_id: str) -> dict[str, Any]:
+        return self._roblox.request({"action": "remove", "id": favorite_id})
+
+    def open_roblox_page(self, favorite_id: str) -> dict[str, Any]:
+        return self._roblox.request({"action": "page", "id": favorite_id})
+
+    def open_roblox_client(self, favorite_id: str) -> dict[str, Any]:
+        return self._roblox.request({"action": "client", "id": favorite_id})
+
+    def record_roblox_opening(
+        self, favorite_id: str, attempt_id: str, opened: bool
+    ) -> dict[str, Any]:
+        return self._roblox.request(
+            {
+                "action": "record-opening",
+                "id": favorite_id,
+                "attemptId": attempt_id,
+                "opened": opened,
+            }
+        )
+
     def component_operation_history(self, adapter_id: str) -> dict[str, Any]:
         """Histórico limitado a operações cujo dono é o componente solicitado."""
         with self._store_factory() as store:
@@ -1659,7 +1780,7 @@ class DesktopDashboard:
         )
         current = str(version) if version else "—"
         target = str(target_version) if target_version else "—"
-        return {
+        row = {
             "id": manifest.id,
             "name": label,
             "description": description,
@@ -1686,6 +1807,36 @@ class DesktopDashboard:
             "blockedReason": blocked_reason,
             "action": action,
         }
+        if manifest.id in _MINECRAFT_COMPONENT_LABELS:
+            row["detail"] = status.get("detail") or description
+            try:
+                row["profiles"] = minecraft_profile_summaries(manifest.id)
+            except OSError:
+                row["detail"] = "O armazenamento privado dos perfis precisa de atenção."
+            else:
+                preparing = self._minecraft.profile_preparing(manifest.id)
+                pending = self._minecraft.pending_profile_preparation(manifest.id)
+                row["profilesAvailable"] = not preparing and profile_runtime_available(status)
+                row["profilesCanPrepare"] = not conflicts and (
+                    pending is not None or preparing or profile_runtime_installable(status)
+                )
+                row["profilesPreparing"] = preparing
+                row["profilePreparation"] = pending
+            if state == "missing":
+                action["label"] = "Preparar launcher"
+            elif state == "installed":
+                action["label"] = "Abrir launcher"
+            if status.get("management") == "external":
+                row["statusLabel"] = "Instalação existente"
+                row["pinned"] = False
+            if raw_state == "outdated" and installable and not conflicts:
+                row["updateAction"] = {
+                    "kind": "component-plan",
+                    "operation": "update",
+                    "label": "Atualizar",
+                    "enabled": True,
+                }
+        return row
 
     def _degraded_component_row(
         self, manifest: AdapterManifest, error: Exception

@@ -58,9 +58,10 @@ from typing import Any
 
 from jsonschema import ValidationError
 
-from steamzero.adapters import input_devices
+from steamzero.adapters import input_devices, minecraft_input, minecraft_profiles, minecraft_runtime
 from steamzero.adapters.engine import AdapterEngine, HttpsArtifactPort, PreparedComponent
 from steamzero.adapters.flatpak import FlatpakCLI, FlatpakExecutor
+from steamzero.adapters.host_emulators import ExternalEmulator, portable_emulator
 from steamzero.adapters.libretro_cores import (
     ArchiveReader,
     LibretroCoreExecutor,
@@ -190,9 +191,9 @@ def _component_environment() -> dict[str, str]:
     }
 
 
-def _daemon_component_spawn(argv: Sequence[str]) -> int:
+def _daemon_component_spawn(argv: Sequence[str]) -> subprocess.Popen[bytes]:
     """Entrega um emulador JIT ao user manager sem enfraquecer o core."""
-    process = subprocess.Popen(  # noqa: S603
+    return subprocess.Popen(  # noqa: S603
         _component_transient_argv(argv, environment=_component_environment()),
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -200,23 +201,34 @@ def _daemon_component_spawn(argv: Sequence[str]) -> int:
         start_new_session=True,
         env=os.environ.copy(),
     )
-    return process.pid
 
 
-def spawn_detached(argv: Sequence[str]) -> int | None:
+def spawn_detached(argv: Sequence[str], *, observe_startup: bool = False) -> int | None:
     """Inicia um processo sem shell, em grupo próprio, sem herdar stdio."""
     if not argv:
         return None
     if os.environ.get("STEAMZERO_CLASS") == "daemon":
-        return _daemon_component_spawn(argv)
-    process = subprocess.Popen(  # noqa: S603
-        list(argv),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-        env={**os.environ, "APPIMAGELAUNCHER_DISABLE": "true"},
-    )
+        process = _daemon_component_spawn(argv)
+    else:
+        process = subprocess.Popen(  # noqa: S603
+            list(argv),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            env={**os.environ, "APPIMAGELAUNCHER_DISABLE": "true"},
+        )
+    if observe_startup:
+        try:
+            status = process.wait(timeout=0.5)
+        except subprocess.TimeoutExpired:
+            pass
+        else:
+            if status != 0:
+                raise SteamZeroError(
+                    "E-COMPONENT-DEGRADED",
+                    detail=f"O cliente Minecraft recusou a abertura (código {status}).",
+                )
     return process.pid
 
 
@@ -559,6 +571,97 @@ class ComponentLifecycle:
         self._libretro_core_root = libretro_core_root
         self._libretro_archive_reader = libretro_archive_reader
 
+    def external_emulator(
+        self, adapter_id: str, *, observed: dict[str, Any] | None = None
+    ) -> ExternalEmulator | None:
+        manifest = self._registry.get(adapter_id)
+        if manifest.kind != "emulator" or self._registry.retired(adapter_id) is not None:
+            return None
+        status = observed if observed is not None else self._observe_state(adapter_id)
+        route = route_for(manifest)
+        if route.source_type in FLATPAK_SOURCES:
+            state = status["state"]
+            if state in {"installed", "outdated"}:
+                owner = self._store.get_component(adapter_id) or {}
+                if owner.get("origin") == "flatpak" and owner.get("version"):
+                    return None
+                return ExternalEmulator(
+                    "external-ready", "flatpak-user", "Flatpak do usuário encontrado no host."
+                )
+            if state == "missing":
+                probe = getattr(self._flatpak_factory(), "system_status", None)
+                if callable(probe):
+                    try:
+                        source = manifest.preferred_source("flatpak", allow_eol=True)
+                        installed = source.ref is not None and probe(source.ref).installed
+                    except (OSError, SteamZeroError):
+                        return ExternalEmulator(
+                            "external-unverified",
+                            "flatpak-system",
+                            "Não foi possível verificar os Flatpaks do sistema.",
+                        )
+                    if installed:
+                        return ExternalEmulator(
+                            "external-ready",
+                            "flatpak-system",
+                            "Flatpak do sistema encontrado no host.",
+                        )
+        if status["state"] in {"installed", "repairing"}:
+            return None
+        return portable_emulator(adapter_id)
+
+    def require_managed_emulator_action(self, adapter_id: str, action: str) -> None:
+        if action not in {"install", "update", "repair", "uninstall"}:
+            return
+        external = self.external_emulator(adapter_id)
+        if external is not None:
+            raise SteamZeroError(
+                "E-COMPONENT-DEGRADED",
+                detail=f"{adapter_id} tem uma origem externa. {external.detail}",
+            )
+
+    def _external_minecraft_runtime(
+        self, adapter_id: str, observed: dict[str, Any]
+    ) -> minecraft_runtime.ExternalMinecraftRuntime | None:
+        if self._flatpak().deployment_pending(adapter_id):
+            raise SteamZeroError(
+                "E-TX-LOCKED", detail="O launcher precisa concluir a verificação ou recuperação."
+            )
+        source = self._registry.get(adapter_id).preferred_source("flatpak")
+        if source.ref is None:
+            return None
+        user_deployment = observed.get("origin") == "flatpak"
+        if user_deployment:
+            owner = self._store.get_component(adapter_id) or {}
+            if owner.get("origin") == "flatpak" and owner.get("version"):
+                return None
+        return minecraft_runtime.find_external_runtime(
+            adapter_id,
+            source.ref,
+            user_deployment=user_deployment,
+            user_commit=observed.get("version"),
+            which=self._which,
+            system_status=getattr(self._flatpak_factory(), "system_status", None),
+        )
+
+    def _require_managed_component_action(
+        self, adapter_id: str, action: str
+    ) -> dict[str, Any] | None:
+        self.require_managed_emulator_action(adapter_id, action)
+        if adapter_id in minecraft_runtime.NATIVE_LAUNCHERS and action in {
+            "install",
+            "update",
+            "repair",
+            "uninstall",
+        }:
+            status = self.status(adapter_id)
+            if action == "install" and status["origin"] == "native" and status["installable"]:
+                return {**status, "state": "missing"}
+            if status.get("management") == "external" or status["state"] == "unavailable":
+                raise SteamZeroError("E-COMPONENT-DEGRADED", detail=str(status["detail"]))
+            return status
+        return None
+
     # ------------------------------------------------------------------ status
     def status(self, adapter_id: str) -> dict[str, Any]:
         """Status normalizado do componente, roteado pela família da fonte.
@@ -581,6 +684,26 @@ class ComponentLifecycle:
                 "dataPolicy": tombstone.data_policy,
                 "deploymentState": observed["state"],
             }
+        if adapter_id in minecraft_runtime.NATIVE_LAUNCHERS:
+            try:
+                runtime = self._external_minecraft_runtime(adapter_id, observed)
+            except (OSError, SteamZeroError) as exc:
+                return failed_status(route_for(self._registry.get(adapter_id)), exc)
+            if runtime is not None:
+                return {
+                    **observed,
+                    "state": "installed",
+                    "installed": True,
+                    "installable": (
+                        runtime.can_install_for_profiles
+                        and observed["state"] == "missing"
+                        and observed["installable"]
+                    ),
+                    "origin": runtime.origin,
+                    "version": runtime.version,
+                    "management": "external",
+                    "detail": "A instalação é externa ao SteamZero e pode ser aberta como está.",
+                }
         return self._reconcile_repairing(adapter_id, observed)
 
     def _observe_state(self, adapter_id: str) -> dict[str, Any]:
@@ -736,7 +859,7 @@ class ComponentLifecycle:
         """
         status = self.status(adapter_id)
         state = str(status["state"])
-        status["verified"] = state == "installed"
+        status["verified"] = state == "installed" and status.get("management") != "external"
         status["repairable"] = state in _REPAIRABLE_STATES
         if status["verified"]:
             status.setdefault("detail", None)
@@ -781,6 +904,7 @@ class ComponentLifecycle:
         aplicar o envelope pelo ``planId``.
         """
         manifest = self._registry.get(adapter_id)
+        observed_status = self._require_managed_component_action(adapter_id, action)
         tombstone = self._registry.retired(adapter_id)
         route = route_for(manifest)
         if tombstone is not None and action != "uninstall":
@@ -819,11 +943,15 @@ class ComponentLifecycle:
         # o plano transacional são preparo da execução: começam apenas depois
         # que o operador confirma este envelope.
         fingerprint = self._source_fingerprint(manifest, route)
-        effective = (
-            "noop"
-            if action in {"install", "update"} and self._persisted_target_matches(manifest, route)
-            else action
-        )
+        effective = action
+        if action in {"install", "update"}:
+            at_target = (
+                observed_status["state"] == "installed"
+                if observed_status is not None
+                else self._persisted_target_matches(manifest, route)
+            )
+            if at_target:
+                effective = "noop"
         delegated: dict[str, Any] = {}
         target = route.target_version or "versão fixada no manifesto"
         preview = (
@@ -923,6 +1051,7 @@ class ComponentLifecycle:
         raw = self._validated_confirmation(plan_id, confirm_token)
         schema_version = int(raw.get("schemaVersion", 0))
         if schema_version == 1:
+            self._require_managed_component_action(str(raw["adapterId"]), str(raw["action"]))
             fingerprint = raw.get("sourceFingerprint")
             return self._apply_job_metadata(
                 str(raw["adapterId"]),
@@ -931,6 +1060,7 @@ class ComponentLifecycle:
                 fingerprint if isinstance(fingerprint, dict) else None,
             )
         envelope = ComponentPlan.from_dict(raw)
+        self._require_managed_component_action(envelope.adapter_id, envelope.action)
         manifest = self._registry.get(envelope.adapter_id)
         tombstone = self._registry.retired(envelope.adapter_id)
         if tombstone is not None and envelope.action != "uninstall":
@@ -1230,6 +1360,12 @@ class ComponentLifecycle:
                 if envelope.action == "uninstall"
                 else executor.plan_install(envelope.adapter_id)
             )
+            if (
+                envelope.adapter_id in minecraft_runtime.NATIVE_LAUNCHERS
+                and envelope.action == "install"
+                and delegated.action != "install"
+            ):
+                raise SteamZeroError("E-TX-STALE-PLAN", detail="O deployment Flatpak mudou.")
             envelope = replace(envelope, delegated={"flatpakPlanId": delegated.plan_id})
             self._save_plan(envelope)
             if envelope.action == "repair":
@@ -1462,6 +1598,16 @@ class ComponentLifecycle:
                 "E-COMPONENT-NO-LAUNCH",
                 detail="core Libretro é carregado pelo RetroArch e não possui launch próprio",
             )
+        if adapter_id in minecraft_runtime.NATIVE_LAUNCHERS:
+            try:
+                runtime = self._external_minecraft_runtime(
+                    adapter_id, self._observe_state(adapter_id)
+                )
+            except (OSError, SteamZeroError) as exc:
+                raise SteamZeroError("E-COMPONENT-DEGRADED", detail=str(exc)) from exc
+            if runtime is not None:
+                pid = self._spawn(runtime.argv)
+                return {"status": "started", "componentId": adapter_id, "pid": pid}
         current = self.status(adapter_id)
         if current["state"] not in {"installed", "outdated"}:
             raise SteamZeroError(
@@ -1486,6 +1632,95 @@ class ComponentLifecycle:
                 ]
             )
         return {"status": "started", "componentId": adapter_id, "pid": pid}
+
+    def open_minecraft_profile(
+        self,
+        adapter_id: str,
+        profile_id: str | None = None,
+        *,
+        destination: minecraft_profiles.JavaDestination | None = None,
+        controls: minecraft_input.PreparedInput | None = None,
+        bedrock_play: bool = False,
+        bedrock_target: minecraft_profiles.BedrockServer
+        | minecraft_profiles.BedrockWorld
+        | None = None,
+        verify_account: Callable[[tuple[str, ...]], None] | None = None,
+    ) -> dict[str, Any]:
+        """Open the provider with just this player's home and its existing deployment."""
+        profile, argv = self.minecraft_profile_launch(
+            adapter_id,
+            profile_id,
+            destination=destination,
+            controls=controls,
+            bedrock_play=bedrock_play,
+            bedrock_target=bedrock_target,
+        )
+        if verify_account is not None:
+            verify_account(argv)
+        try:
+            pid = (
+                spawn_detached(argv, observe_startup=True)
+                if self._spawn is spawn_detached
+                else self._spawn(argv)
+            )
+        except OSError as exc:
+            raise SteamZeroError(
+                "E-COMPONENT-DEGRADED", detail="Não foi possível abrir o cliente Minecraft."
+            ) from exc
+        return {"status": "started", "profile": profile.public_view(), "pid": pid}
+
+    def minecraft_flatpak(self, adapter_id: str) -> tuple[str, ...]:
+        if adapter_id not in minecraft_runtime.NATIVE_LAUNCHERS:
+            raise SteamZeroError("E-API-SCHEMA", detail="Edição de Minecraft desconhecida.")
+        observed = self._observe_state(adapter_id)
+        runtime = self._external_minecraft_runtime(adapter_id, observed)
+        if runtime is not None and runtime.origin in {"flatpak-user", "flatpak-system"}:
+            return runtime.argv
+        if runtime is None and observed.get("origin") == "flatpak":
+            ref = self._registry.get(adapter_id).preferred_source("flatpak").ref
+            executable = self._which("flatpak")
+            if executable is None or ref is None:
+                raise SteamZeroError("E-COMPONENT-DEGRADED", detail="Flatpak indisponível.")
+            return (executable, "run", "--user", ref)
+        raise SteamZeroError(
+            "E-COMPONENT-DEGRADED", detail="O perfil separado requer o launcher Flatpak."
+        )
+
+    def minecraft_profile_launch(
+        self,
+        adapter_id: str,
+        profile_id: str | None = None,
+        *,
+        destination: minecraft_profiles.JavaDestination | None = None,
+        controls: minecraft_input.PreparedInput | None = None,
+        bedrock_play: bool = False,
+        bedrock_target: minecraft_profiles.BedrockServer
+        | minecraft_profiles.BedrockWorld
+        | None = None,
+    ) -> tuple[minecraft_profiles.MinecraftProfile, tuple[str, ...]]:
+        if (
+            destination is not None or bedrock_play or bedrock_target is not None
+        ) and profile_id is None:
+            raise SteamZeroError("E-API-SCHEMA", detail="Escolha o perfil para jogar.")
+        argv = self.minecraft_flatpak(adapter_id)
+        profiles = minecraft_profiles.MinecraftProfiles()
+        profile = (
+            profiles.create(adapter_id)
+            if profile_id is None
+            else profiles.get(adapter_id, profile_id)
+        )
+        if controls is None:
+            controls = minecraft_input.MinecraftInputs().prepare(
+                minecraft_input.InputChoice("keyboard-mouse"), adapter_id
+            )
+        return profile, minecraft_profiles.profile_command(
+            argv,
+            profile,
+            destination=destination,
+            controls=controls,
+            bedrock_play=bedrock_play,
+            bedrock_target=bedrock_target,
+        )
 
     def _retroarch_config(self) -> input_devices.ManagedRetroArchConfig:
         if self._retroarch_config_override is not None:
@@ -1679,6 +1914,8 @@ class ComponentLifecycle:
                 continue
             if operation.state not in {_REPAIR_OP_APPLYING, _REPAIR_OP_RECOVERY_REQUIRED}:
                 continue
+            if flatpak.deployment_pending(operation.adapter_id):
+                continue
             try:
                 obs = self._observe_state(operation.adapter_id)
                 final = (
@@ -1865,6 +2102,8 @@ class ComponentLifecycle:
                     delegated_status = str(delegated_raw.get("status"))
                 executor = "flatpak"
             else:
+                continue
+            if delegated_status == "pending":
                 continue
             if not delegated_was_pending and outer_status != "pending":
                 continue

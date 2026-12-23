@@ -20,8 +20,9 @@ Nada é escrito por este módulo. Ele lê, valida e entrega.
 
 from __future__ import annotations
 
+import posixpath
 import tarfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
@@ -161,3 +162,108 @@ def _iter_validated(
                 detail=f"total extraído > {limits.max_total_bytes} bytes",
             )
         yield TarMember(path=str(relative), payload=payload)
+
+
+def extract_runtime_tree(
+    archive_path: Path,
+    stage: Path,
+    *,
+    limits: SafeTarLimits,
+    check_cancel: Callable[[], None],
+) -> None:
+    """Extract a verified executable archive with one root into a new private tree.
+
+    Files are streamed and links are published only after all ordinary paths.
+    The caller owns the stage and publishes it after checking the executable.
+    """
+    if stage.is_symlink() or not stage.is_dir() or any(stage.iterdir()):
+        raise SteamZeroError(
+            "E-CONTENT-UNSAFE-PATH", detail="staging do runtime precisa estar vazio"
+        )
+    seen: set[PurePosixPath] = set()
+    links: list[tuple[PurePosixPath, PurePosixPath, bool]] = []
+    root: str | None = None
+    total = 0
+    try:
+        with tarfile.open(archive_path, mode="r|gz") as archive:
+            for count, entry in enumerate(archive, 1):
+                check_cancel()
+                outer = fs.validate_relative_entry(entry.name)
+                root = root or (outer.parts[0] if outer.parts else "")
+                if (
+                    count > limits.max_entries
+                    or not outer.parts
+                    or outer.parts[0] != root
+                    or len(outer.parts) > limits.max_depth
+                    or outer in seen
+                ):
+                    raise SteamZeroError(
+                        "E-CONTENT-UNSAFE-ARCHIVE", detail="árvore do runtime inválida"
+                    )
+                seen.add(outer)
+                if len(outer.parts) == 1:
+                    if not entry.isdir():
+                        raise SteamZeroError("E-CONTENT-UNSAFE-PATH", detail="archive sem raiz")
+                    continue
+                relative = PurePosixPath(*outer.parts[1:])
+                if entry.isdir():
+                    fs.ensure_dir(stage / relative)
+                elif entry.issym() or entry.islnk():
+                    links.append((relative, _runtime_link(relative, entry, root), entry.issym()))
+                elif entry.isfile():
+                    total += entry.size
+                    if (
+                        entry.size < 0
+                        or entry.size > limits.max_entry_bytes
+                        or total > limits.max_total_bytes
+                    ):
+                        raise SteamZeroError(
+                            "E-CONTENT-UNSAFE-ARCHIVE", detail="runtime excede o limite de extração"
+                        )
+                    payload = archive.extractfile(entry)
+                    if payload is None:
+                        raise SteamZeroError(
+                            "E-CONTENT-INCOMPLETE", detail="arquivo do runtime ausente"
+                        )
+                    with payload:
+                        written = fs.write_stream_atomic(
+                            stage / relative,
+                            payload,
+                            max_bytes=entry.size,
+                            mode=0o500 if entry.mode & 0o111 else 0o400,
+                        )
+                    if written != entry.size:
+                        raise SteamZeroError(
+                            "E-CONTENT-INCOMPLETE", detail="arquivo do runtime incompleto"
+                        )
+                else:
+                    raise SteamZeroError(
+                        "E-CONTENT-UNSAFE-PATH", detail="entrada especial em archive de runtime"
+                    )
+            for relative, source, symbolic in links:
+                check_cancel()
+                resolved = stage / source
+                if resolved.is_symlink() or not (
+                    resolved.is_file() or (symbolic and resolved.is_dir())
+                ):
+                    raise SteamZeroError(
+                        "E-CONTENT-UNSAFE-PATH", detail="link do runtime sem alvo regular"
+                    )
+                fs.create_tree_link(stage, resolved, stage / relative, symbolic=symbolic)
+    except (tarfile.TarError, EOFError) as exc:
+        raise SteamZeroError(
+            "E-CONTENT-UNSAFE-ARCHIVE", detail="runtime compactado ilegível"
+        ) from exc
+
+
+def _runtime_link(relative: PurePosixPath, entry: tarfile.TarInfo, root: str) -> PurePosixPath:
+    if entry.issym():
+        combined = posixpath.normpath(posixpath.join(str(relative.parent), entry.linkname))
+        target = fs.validate_relative_entry(combined)
+        if target == relative or target in relative.parents:
+            raise SteamZeroError("E-CONTENT-UNSAFE-PATH", detail="link cíclico no runtime")
+        return target
+    source = fs.validate_relative_entry(entry.linkname)
+    if len(source.parts) < 2 or source.parts[0] != root:
+        raise SteamZeroError("E-CONTENT-UNSAFE-PATH", detail="hardlink fora do runtime")
+    return PurePosixPath(*source.parts[1:])

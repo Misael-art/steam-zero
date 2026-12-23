@@ -10,7 +10,16 @@
   "operation": "unknown",
   "distribution": "not-packaged",
   "scopePaths": [
-    "docs/recovery/2026-10-16/CAPACIDADES-COMPONIVEIS.md"
+    "docs/recovery/2026-10-16/CAPACIDADES-COMPONIVEIS.md",
+    "src/steamzero/domain/scene_surfaces.py",
+    "src/steamzero/ui/qml/launcher/LauncherSaveStateGallery.qml",
+    "src/steamzero/ui/qml/launcher/LauncherSessionOverlay.qml",
+    "tests/unit/test_scene_surfaces.py",
+    "tests/qml/launcher/check_launcher_save_state_gallery.qml",
+    "tests/qml/launcher/check_launcher_session_overlay_trigger.qml",
+    "src/steamzero/ui/qml/SceneEsdeView.qml",
+    "tests/qml/check_scene_esde_view.qml",
+    "tests/unit/test_scene_authoring.py"
   ],
   "dependsOn": [
     "SZ-THEME-ENGINE",
@@ -25,13 +34,25 @@
   ],
   "evidence": [
     {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: duas camadas vinculadas ao mesmo estado preservadas no round-trip e ações de texto executadas uma vez por clique em QML offscreen.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: paginação de galeria e OSD em QML offscreen e projeção de superfícies com páginas verificadas. Não cobre autoria livre completa.",
+      "result": "passed"
+    },
+    {
       "kind": "design",
       "reference": "docs/recovery/2026-10-16/ESTADO-E-EXECUCAO.md",
       "command": "Segunda orientação do proprietário em 2026-10-16: backlog de jornada/integração. Componentes existentes permanecem nos itens dependsOn; esta linha não promove runtime.",
       "result": "recorded"
     }
   ],
-  "nextAction": "C0 em R0/R1: inventariar ações/fontes existentes; em R3/R4 entregar primeiro slice componível de discos ou saves.",
+  "nextAction": "Completar a autoria e persistência de duas instâncias da mesma capacidade no Studio e validar foco, resultados atrasados e execução no Launcher.",
   "activeWorkstreams": [],
   "updatedAt": "2026-10-16",
   "notes": "Item de jornada a implementar. Scope documental define o contrato inicial; o agente executor deve registrar código/testes/evidências e workstream antes de implementar. planned não nega os componentes parciais existentes, explicitados na matriz de estado. Nenhuma prova de hardware nova."

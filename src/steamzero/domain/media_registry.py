@@ -24,6 +24,16 @@ MEDIA_ROLE_URL_FIELDS = {
     "marquee": "marqueeUrl",
     "video": "videoUrl",
     "screenshot": "screenshotUrl",
+    "cover3d": "cover3dUrl",
+    "cover-scan": "coverScanUrl",
+    "wheel": "wheelUrl",
+    "spin": "spinUrl",
+    "flyer": "flyerUrl",
+    "cartridge": "cartridgeUrl",
+    "title": "titleScreenUrl",
+    "manual": "manualImageUrl",
+    "map": "mapImageUrl",
+    "mix": "mixImageUrl",
 }
 MEDIA_FIELD_TYPES = {
     **{field: "string" for field in MEDIA_ROLE_URL_FIELDS.values()},
@@ -33,12 +43,22 @@ IMAGE_MEDIA_FIELDS = frozenset(
     field for role, field in MEDIA_ROLE_URL_FIELDS.items() if role != "video"
 )
 IMAGE_ASSIGNMENT_KINDS = {
-    "logo": ("logo",),
-    "cover": ("box2d", "boxart", "grid"),
-    "fanart": ("hero", "fanart"),
-    "icon": ("icon",),
-    "marquee": ("marquee",),
-    "screenshot": ("screenshot",),
+    "logo": ("logo", "clearlogo", "logos"),
+    "cover": ("box2d", "boxart", "grid", "cover-front", "cover", "covers", "box"),
+    "fanart": ("hero", "fanart", "background", "backgrounds", "wallpaper"),
+    "icon": ("icon", "icons"),
+    "marquee": ("marquee", "marquees"),
+    "screenshot": ("screenshot", "screenshots"),
+    "cover3d": ("boxart3d", "box3d", "cover-3d", "3dboxes"),
+    "cover-scan": ("boxartfull", "box-scan", "cover-back", "cover-full", "backcovers"),
+    "wheel": ("wheel", "wheelhd", "wheel-hd", "wheels"),
+    "spin": ("spin", "spine"),
+    "flyer": ("flyer", "flyers"),
+    "cartridge": ("cartridge", "cartridges", "support-texture", "cart-front", "physicalmedia"),
+    "title": ("title", "sstitle", "screentitle", "titlescreens"),
+    "manual": ("manual-image",),
+    "map": ("map",),
+    "mix": ("miximage", "miximages"),
 }
 SOURCE_ASSIGNMENT_KIND = "media.source-assignment"
 ASSIGNMENTS_RELATIVE_PATH = "registry/assignments-v1.json"

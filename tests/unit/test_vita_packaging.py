@@ -20,6 +20,7 @@ from steamzero.adapters.discovery.vita_packaging import (
 from steamzero.adapters.emulation import EmulationController
 from steamzero.core.errors import SteamZeroError
 from steamzero.core.state import StateStore
+from steamzero.domain import managed_derivatives
 
 
 def _sfo(*, title: str, title_id: str) -> bytes:
@@ -105,6 +106,37 @@ def test_vita_package_rejects_symlinked_content(tmp_path: Path) -> None:
         raise AssertionError("symlink Vita3K deveria ser rejeitado")
 
 
+def test_existing_vita_package_is_linked_only_after_content_verification(tmp_path: Path) -> None:
+    root = tmp_path / "roms"
+    source = _app(root / "source")
+    destination = root / ".steamzero" / "derived" / "playstation-vita"
+    original = plan_from_app(source, derived_root=destination)
+    package_vita_app(original)
+    existing = plan_from_app(source, derived_root=destination, allow_existing=True)
+    assert existing.existing
+    result = package_vita_app(existing, library_root=root)
+    assert result["status"] == "verified"
+    group = managed_derivatives.read_manifest(
+        root, managed_derivatives.manifest_path(existing.destination)
+    )
+    assert group is not None and group["owners"] == [source]
+    managed_derivatives.verified_files(group)
+
+
+def test_existing_vita_package_with_different_content_is_never_linked(tmp_path: Path) -> None:
+    root = tmp_path / "roms"
+    source = _app(root / "source")
+    destination = root / ".steamzero" / "derived" / "playstation-vita"
+    original = plan_from_app(source, derived_root=destination)
+    package_vita_app(original)
+    (source / "eboot.bin").write_bytes(b"evil")
+    existing = plan_from_app(source, derived_root=destination, allow_existing=True)
+    with pytest.raises(SteamZeroError, match="não confere"):
+        package_vita_app(existing, library_root=root)
+    assert not managed_derivatives.manifest_path(existing.destination).exists()
+    assert existing.destination.is_file()
+
+
 def test_controller_exposes_governed_vita_package_job(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -147,3 +179,8 @@ def test_controller_exposes_governed_vita_package_job(
     )
     assert destination.is_file()
     assert source.is_dir()
+    group = managed_derivatives.read_manifest(root, managed_derivatives.manifest_path(destination))
+    assert group is not None
+    assert group["owners"] == [source]
+    assert destination in managed_derivatives.verified_files(group)
+    controller.close()

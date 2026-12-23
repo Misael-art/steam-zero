@@ -502,6 +502,46 @@ class TestMetadataOnlyPlanning:
         assert plan.status == "pending"
         assert not [call for call in flatpak.calls if call[0] == "resolve"]
 
+    def test_apply_refuses_flatpak_installed_externally_after_plan(
+        self, store: state.StateStore
+    ) -> None:
+        fake = FakeFlatpak()
+        lifecycle = bundled_with_fake(fake, store)
+        planned = lifecycle.plan("retroarch")
+        fake.current = FlatpakState(True, "org.libretro.RetroArch", "flathub", "f" * 64)
+        with pytest.raises(SteamZeroError, match="origem externa"):
+            lifecycle.apply(planned.plan_id, planned.confirm_token)
+        assert not any(call[0] in {"install", "deploy", "uninstall"} for call in fake.calls)
+        assert store.get_component("retroarch") is None
+
+    @pytest.mark.parametrize("updating", [False, True])
+    def test_flatpak_failed_smoke_preserves_external_deployment(
+        self, store: state.StateStore, monkeypatch: pytest.MonkeyPatch, updating: bool
+    ) -> None:
+        adapter = "minecraft-java"
+        ref = "org.prismlauncher.PrismLauncher"
+        previous = FlatpakState(True, ref, "flathub", "b" * 64) if updating else None
+        external = FlatpakState(True, ref, "flathub", "c" * 64)
+        fake = FakeFlatpak(previous)
+        executor = bundled_with_fake(fake, store)._flatpak()
+        plan = executor.plan_install(adapter)
+        assert plan.action == ("update" if updating else "install")
+
+        def failed_smoke(*_args: object) -> None:
+            fake.current = external
+            fake.calls.clear()
+            raise RuntimeError("opening failed")
+
+        monkeypatch.setattr(fake, "smoke", failed_smoke)
+        with pytest.raises(SteamZeroError) as error:
+            executor.apply(plan.plan_id, plan.confirm_token)
+        assert error.value.code == "E-TX-STALE-PLAN"
+        assert fake.current == external
+        assert all(call[0] == "status" for call in fake.calls)
+        assert not executor.deployment_pending(adapter)
+        assert executor.recover_plan(plan.plan_id) == "aborted"
+        assert executor.recover() == []
+
     def test_flatpak_commit_crash_rolls_outer_plan_and_job_fact_forward(
         self,
         store: state.StateStore,
@@ -561,12 +601,10 @@ class TestMetadataOnlyPlanning:
     ) -> None:
         registry = AdapterRegistry.bundled()
         manifests = registry.list()
-        # 34 -> 35 em 2026-09-10: `shadps4` entrou ao completar PlayStation 4;
-        # 35 -> 36 em 2026-09-17: `sharpemu` entrou ao completar PlayStation 5.
-        # O numero fica na asserção, não no nome do teste: um nome
-        # que crava o denominador envelhece a cada componente novo e passa
-        # a mentir antes de reprovar.
-        assert len(manifests) == 36
+        # O catálogo passa de 36 a 38 com Minecraft Java e Bedrock, a 39 com o
+        # núcleo TGB Dual e a 40 com o mGBA (GBA em grupo).
+        assert len(manifests) == 40
+        assert {"minecraft-java", "minecraft-bedrock"} <= {manifest.id for manifest in manifests}
         artifacts = FakeArtifacts({})
         flatpak = FakeFlatpak()
         lifecycle = ComponentLifecycle(
@@ -585,7 +623,7 @@ class TestMetadataOnlyPlanning:
 
         assert max(durations.values()) < 2.0, durations
         assert artifacts.requests == []
-        assert flatpak.calls == []
+        assert all(call[0] == "status" for call in flatpak.calls)
 
     def test_apply_validation_is_read_only_and_rejects_wrong_token(
         self, store: state.StateStore
@@ -604,7 +642,7 @@ class TestMetadataOnlyPlanning:
         assert metadata["sourceRevision"]
         assert metadata["targetVersion"] == metadata["sourceRevision"]
         assert "artifactDigest" not in metadata
-        assert flatpak.calls == []
+        assert flatpak.calls == [("status", "org.libretro.RetroArch")] * 2
         with pytest.raises(SteamZeroError) as error:
             lifecycle.validate_apply(plan.plan_id, "token-incorreto")
         assert error.value.code == "E-TX-CONFIRM-REQUIRED"
@@ -727,8 +765,8 @@ class TestPlanSurvivesProcess:
         assert persisted["delegated"] == {}
         assert persisted["status"] == "pending"
 
-        # Nenhuma resolução, instalação ou deploy antes da confirmação.
-        assert fake.calls == [], f"plan() tocou a porta Flatpak: {fake.calls}"
+        # Só a sondagem local para impedir uma segunda instalação.
+        assert fake.calls == [("status", "org.libretro.RetroArch")]
 
         second = bundled_with_fake(fake, store)
         result = second.apply(envelope.plan_id, envelope.confirm_token)
@@ -1551,6 +1589,7 @@ class TestRepairTransactionality:
         expected = AdapterRegistry.bundled().get("retroarch").preferred_source("flatpak").version
         fake = FakeFlatpak(FlatpakState(True, "org.libretro.RetroArch", "flathub", "b" * 64))
         lifecycle = bundled_with_fake(fake, store)
+        lifecycle._flatpak()._persist(AdapterRegistry.bundled().get("retroarch"), fake.current)
         assert lifecycle.status("retroarch")["state"] == "outdated"
 
         envelope = lifecycle.plan("retroarch", "repair")
@@ -1569,6 +1608,7 @@ class TestRepairTransactionality:
         fake = FakeFlatpak(FlatpakState(True, "org.libretro.RetroArch", "flathub", "b" * 64))
         fake.smoke_error = RuntimeError("não iniciou")
         lifecycle = bundled_with_fake(fake, store)
+        lifecycle._flatpak()._persist(AdapterRegistry.bundled().get("retroarch"), fake.current)
         envelope = lifecycle.plan("retroarch", "repair")
 
         with pytest.raises(SteamZeroError) as error:
@@ -1622,6 +1662,7 @@ class TestAdversarialLifecycleClosure:
             )
             lifecycle = bundled_with_fake(fake, store)
             adapter_id = "retroarch"
+            lifecycle._flatpak()._persist(AdapterRegistry.bundled().get(adapter_id), fake.current)
         assert lifecycle.status(adapter_id)["state"] in {"degraded", "outdated"}
         return lifecycle, adapter_id, config
 

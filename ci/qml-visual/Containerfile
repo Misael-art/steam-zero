@@ -18,7 +18,9 @@
 # O runner do Ubuntu 24.04 não serve: `/usr/lib/qt6/bin/` traz qmldom, qmllint,
 # qmltestrunner e mais nove binários, e NENHUM `qml`. Verificado no CI, não
 # suposto — o `skipif` dos harnesses legados escondeu isso desde sempre.
-FROM manjarolinux/base@sha256:bbf1f1d746f28e138eea610e140d2f28cbb5b7c5da2fbff034b883527aa604e9
+# O push recebe o digest do gate. A atualização manual parte do Manjaro.
+ARG QML_RUNTIME=refresh
+FROM manjarolinux/base@sha256:bbf1f1d746f28e138eea610e140d2f28cbb5b7c5da2fbff034b883527aa604e9 AS refresh
 
 # `-Syu`, não `-Sy`. Upgrade PARCIAL no Arch quebra por design, e quebrou aqui:
 # a primeira versão usava `-Sy` para "preservar" a base fixada e produziu um
@@ -39,6 +41,9 @@ RUN pacman -Syu --noconfirm --needed \
         python-pip \
         git \
     && pacman -Scc --noconfirm
+
+# BuildKit usa somente a etapa de atualização quando ela é solicitada.
+FROM ${QML_RUNTIME}
 
 # O Manjaro já fornece `qml6` em /usr/sbin, resolvendo para
 # /usr/lib/qt6/bin/qml. Nenhum symlink é criado: a primeira versão deste arquivo
@@ -61,14 +66,14 @@ ENV QT_QPA_PLATFORM=offscreen \
 # Registra o que a imagem realmente contém. É o que `environment.lock.json`
 # compara na entrada do gate — divergência reprova antes de renderizar, em vez
 # de virar diferença de pixel sem causa aparente.
-RUN mkdir -p /opt/steamzero-visual \
-    && { \
+RUN set -eu; mkdir -p /opt/steamzero-visual; \
+    { \
         echo "qml=$(qml6 --version 2>&1)"; \
         pacman -Q qt6-declarative qt6-base qt6-svg fontconfig freetype2 harfbuzz python; \
         echo "qmlPath=$(readlink -f "$(command -v qml6)")"; \
         echo "qmlSha256=$(sha256sum "$(readlink -f "$(command -v qml6)")" | cut -d' ' -f1)"; \
-       } > /opt/steamzero-visual/environment.txt \
-    && cat /opt/steamzero-visual/environment.txt
+       } > /opt/steamzero-visual/environment.txt; \
+    cat /opt/steamzero-visual/environment.txt
 
 LABEL org.opencontainers.image.source="https://github.com/Misael-art/SteamZero" \
       org.opencontainers.image.description="Ambiente canônico do gate visual QML do SteamZero" \

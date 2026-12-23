@@ -57,6 +57,10 @@ def _registry(archive: bytes, payload: bytes) -> AdapterRegistry:
     bundled = AdapterRegistry.bundled()
     retroarch = bundled.get("retroarch")
     raw = json.loads(json.dumps(bundled.get("libretro-mgba").raw))
+    # The stable cores package path; mGBA itself now comes as a single-core zip.
+    raw["sources"][0]["url"] = (
+        "https://buildbot.libretro.com/stable/1.22.2/linux/x86_64/RetroArch_cores.7z"
+    )
     raw["sources"][0]["sha256"] = hashlib.sha256(archive).hexdigest()
     raw["core"]["sha256"] = hashlib.sha256(payload).hexdigest()
     return AdapterRegistry([retroarch, load_manifest(raw)])
@@ -320,3 +324,68 @@ def test_crash_after_commit_keeps_core_and_cleans_staging(
     assert report.orphan_staging == [], (
         f"crash pós-commit deixou staging órfã: {report.orphan_staging}"
     )
+
+
+def _zip(members: dict[str, bytes]) -> bytes:
+    import io
+    import zipfile
+
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as bundle:
+        for name, data in members.items():
+            bundle.writestr(name, data)
+    return buffer.getvalue()
+
+
+def _single_core_registry(archive: bytes, payload: bytes) -> AdapterRegistry:
+    bundled = AdapterRegistry.bundled()
+    raw = json.loads(json.dumps(bundled.get("libretro-tgbdual").raw))
+    raw["sources"][0]["sha256"] = hashlib.sha256(archive).hexdigest()
+    raw["core"]["sha256"] = hashlib.sha256(payload).hexdigest()
+    return AdapterRegistry([bundled.get("retroarch"), load_manifest(raw)])
+
+
+def test_a_single_core_zip_installs_only_its_one_declared_core(
+    store: state.StateStore, tmp_path: Path
+) -> None:
+    payload = b"tgbdual-core"
+    archive = _zip({"tgbdual_libretro.so": payload})
+    root = tmp_path / "cores"
+
+    def never(_archive: bytes, _target: str) -> bytes:
+        raise AssertionError("a single-core zip does not use the 7z reader")
+
+    executor = LibretroCoreExecutor(
+        store,
+        _single_core_registry(archive, payload),
+        Artifacts(archive),
+        core_root=root,
+        archive_reader=never,
+    )
+    prepared = executor.plan_install("libretro-tgbdual")
+    executor.apply(prepared, prepared.plan.confirm_token)
+    assert (root / "tgbdual_libretro.so").read_bytes() == payload
+    assert executor.status("libretro-tgbdual")["state"] == "installed"
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        {"tgbdual_libretro.so": b"core", "extra.so": b"other"},
+        {"other_libretro.so": b"core"},
+        {"../tgbdual_libretro.so": b"core"},
+    ],
+)
+def test_a_single_core_zip_with_other_members_is_refused(
+    store: state.StateStore, tmp_path: Path, members: dict[str, bytes]
+) -> None:
+    archive = _zip(members)
+    executor = LibretroCoreExecutor(
+        store,
+        _single_core_registry(archive, b"core"),
+        Artifacts(archive),
+        core_root=tmp_path / "cores",
+    )
+    with pytest.raises(SteamZeroError, match="somente o core declarado"):
+        executor.plan_install("libretro-tgbdual")
+    assert not (tmp_path / "cores" / "tgbdual_libretro.so").exists()

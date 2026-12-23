@@ -9,7 +9,7 @@
   "verification": "hw",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "8143736b45b4336b7879e8a6d36aa33d7789c169af910ef5bfac0a3027adbc64",
+  "scopeDigest": "2ff5d8c64fb6934dd4c1b843a99bc231ba592d22b18cdf6ab84d6bda104d449e",
   "scopePaths": [
     "src/steamzero/adapters/scraping",
     "docs/09-operations/evidence/2026-08-29-media-pipeline-installed",
@@ -36,6 +36,12 @@
     "403 do ScreenScraper e classificado pelo que o servidor disse, nao presumido como cota."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/unit/scraping/test_cache.py",
+      "command": "20/12/2026, fonte sobre 8fda3886. Runner isolado, 22 testes do cache SQLite. Contenção inicial recuperada, SQLITE_LOCKED propagado após 20 tentativas e SQLITE_READONLY imediato. A falha original gerava RuntimeError sem a causa do SQLite.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/scraping",

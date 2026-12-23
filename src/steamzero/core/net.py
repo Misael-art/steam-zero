@@ -20,7 +20,8 @@ import urllib.request
 from collections.abc import Callable, Collection, Iterator, Mapping
 from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 from types import TracebackType
 from typing import IO, Protocol, cast
@@ -243,20 +244,35 @@ class HttpClient:
         cancel: CancellationToken | None = None,
         http_error_classifier: HttpErrorClassifier | None = None,
     ) -> HttpResult:
-        with self.open(
-            url,
-            policy=policy,
-            headers=headers,
-            cancel=cancel,
-            http_error_classifier=http_error_classifier,
-        ) as response:
-            body = _read_limited(response, policy.max_bytes, cancel)
-            return HttpResult(
-                url=_response_url(response, url),
-                status=int(getattr(response, "status", 200)),
-                headers=dict(_response_headers(response).items()),
-                body=body,
-            )
+        once = replace(policy, retry=RetryPolicy(attempts=1))
+        for attempt in range(policy.retry.attempts):
+            try:
+                with self.open(
+                    url,
+                    policy=once,
+                    headers=headers,
+                    cancel=cancel,
+                    http_error_classifier=http_error_classifier,
+                ) as response:
+                    try:
+                        body = _read_limited(response, policy.max_bytes, cancel)
+                    except HTTPException as exc:
+                        raise NetworkFailure(
+                            "E-NET-OFFLINE", "resposta interrompida", retryable=True
+                        ) from exc
+                    return HttpResult(
+                        url=_response_url(response, url),
+                        status=int(getattr(response, "status", 200)),
+                        headers=dict(_response_headers(response).items()),
+                        body=body,
+                    )
+            except NetworkFailure as exc:
+                if not exc.retryable or attempt + 1 == policy.retry.attempts:
+                    raise
+            if cancel is not None:
+                cancel.raise_if_cancelled()
+            self._sleep(policy.retry.delay_for(attempt, random_value=self._random()))
+        raise AssertionError("retry loop sem resultado")  # pragma: no cover
 
     @contextmanager
     def open(
@@ -276,10 +292,12 @@ class HttpClient:
                 cancel.raise_if_cancelled()
             if self._limiter is not None:
                 self._limiter.acquire(cancel)
+            handed_off = False
             try:
                 with self._transport(request, policy.timeout_seconds) as response:
                     _validate_url(_response_url(response, url), policy, redirect=True)
                     _validate_declared_size(response, policy.max_bytes)
+                    handed_off = True
                     yield response
                     return
             except NetworkFailure:
@@ -318,7 +336,9 @@ class HttpClient:
             except (OSError, urllib.error.URLError) as exc:
                 failure = NetworkFailure("E-NET-OFFLINE", "conexão indisponível", retryable=True)
                 failure.__cause__ = exc
-            if not failure.retryable or attempt + 1 >= policy.retry.attempts:
+            # A caller that already received the stream owns its consumption.
+            # Only a complete new operation can safely retry a failed body.
+            if handed_off or not failure.retryable or attempt + 1 >= policy.retry.attempts:
                 raise failure
             if cancel is not None:
                 cancel.raise_if_cancelled()
@@ -349,6 +369,90 @@ class HttpClient:
                         "E-NET-CONTENT-LIMIT", "download excedeu o limite"
                     ) from exc
                 raise
+
+    def download_resumable(
+        self,
+        url: str,
+        stage: Path,
+        *,
+        size: int,
+        policy: NetworkPolicy,
+        cancel: CancellationToken | None = None,
+    ) -> None:
+        """Download to a locked stage keyed by content identity. The caller verifies its digest."""
+        if not 0 < size <= policy.max_bytes:
+            raise NetworkFailure("E-NET-CONTENT-LIMIT", "tamanho de download inválido")
+        once = replace(policy, retry=RetryPolicy(attempts=1))
+        observer = _TRANSFER_OBSERVER.get()
+        with fs.download_stage(stage) as target:
+            for attempt in range(policy.retry.attempts):
+                if cancel is not None:
+                    cancel.raise_if_cancelled()
+                if observer is not None:
+                    observer.cancel_check()
+                offset = target.seek(0, os.SEEK_END)
+                if offset > size:
+                    target.seek(0)
+                    target.truncate()
+                    offset = 0
+                if offset == size:
+                    if observer is not None:
+                        observer.progress(size, size)
+                    return
+                try:
+                    self._download_range(url, target, offset, size, once, cancel)
+                    return
+                except NetworkFailure as exc:
+                    if not exc.retryable or attempt + 1 == policy.retry.attempts:
+                        raise
+                self._sleep(policy.retry.delay_for(attempt, random_value=self._random()))
+
+    def _download_range(
+        self,
+        url: str,
+        target: IO[bytes],
+        offset: int,
+        size: int,
+        policy: NetworkPolicy,
+        cancel: CancellationToken | None,
+    ) -> None:
+        headers = {"Accept-Encoding": "identity"}
+        if offset:
+            headers["Range"] = f"bytes={offset}-"
+        observer = _TRANSFER_OBSERVER.get()
+        try:
+            with self.open(url, policy=policy, headers=headers, cancel=cancel) as response:
+                offset = _resume_offset(response, offset, size)
+                if observer is not None:
+                    observer.cancel_check()
+                target.seek(offset)
+                if offset == 0:
+                    target.truncate()
+                if observer is not None:
+                    observer.progress(offset, size)
+                reader = _CancelableReader(response, cancel)
+                while offset < size:
+                    if observer is not None:
+                        observer.cancel_check()
+                    chunk = reader.read(min(_CHUNK, size - offset))
+                    if not chunk:
+                        raise NetworkFailure(
+                            "E-NET-OFFLINE", "download interrompido", retryable=True
+                        )
+                    length = len(chunk)
+                    if length > size - offset:
+                        raise NetworkFailure("E-NET-CONTENT-LIMIT", "download excedeu o tamanho")
+                    if target.write(chunk) != length:
+                        raise OSError("gravação incompleta do download")
+                    offset += length
+                    if observer is not None:
+                        observer.progress(offset, size)
+                if observer is not None:
+                    observer.cancel_check()
+                if reader.read(1):
+                    raise NetworkFailure("E-NET-CONTENT-LIMIT", "download excedeu o tamanho")
+        except HTTPException as exc:
+            raise NetworkFailure("E-NET-OFFLINE", "download interrompido", retryable=True) from exc
 
 
 def fetch_bytes(
@@ -401,6 +505,49 @@ def fetch_bytes(
     if observer is not None and observer.diagnostic is not None:
         observer.diagnostic(_network_diagnostic(host=host, phase="completed", dns="resolved"))
     return body
+
+
+def post_loopback_json(port: int, path: str, body: bytes, headers: Mapping[str, str]) -> int:
+    """Send a small local IPC request directly, with no proxies or redirects."""
+    if not 1 <= port <= 65535 or not path.startswith("/"):
+        return 0
+    connection = HTTPConnection("127.0.0.1", port, timeout=2)
+    try:
+        connection.request(
+            "POST",
+            path,
+            body=body,
+            headers={**headers, "Content-Type": "application/json", "Connection": "close"},
+        )
+        response = connection.getresponse()
+        response.read(512)
+        return response.status
+    except (OSError, ValueError, HTTPException):
+        return 0
+    finally:
+        connection.close()
+
+
+def get_loopback_json(
+    port: int, path: str, *, max_bytes: int, timeout_seconds: float
+) -> bytes | None:
+    """Read a bounded local response directly, without proxies or redirects."""
+    if not 1 <= port <= 65535 or not path.startswith("/") or path.startswith("//"):
+        return None
+    connection = HTTPConnection("127.0.0.1", port, timeout=timeout_seconds)
+    try:
+        connection.request(
+            "GET", path, headers={"Accept": "application/json", "Connection": "close"}
+        )
+        with connection.getresponse() as response:
+            if not 200 <= response.status < 300:
+                return None
+            body = response.read(max_bytes + 1)
+            return body if len(body) <= max_bytes else None
+    except (OSError, ValueError, HTTPException):
+        return None
+    finally:
+        connection.close()
 
 
 def network_environment_snapshot() -> dict[str, object]:
@@ -493,7 +640,14 @@ def _response_url(response: ResponsePort, requested_url: str) -> str:
 
 
 def _validate_declared_size(response: ResponsePort, max_bytes: int) -> int | None:
-    declared = _response_headers(response).get("Content-Length")
+    declared = next(
+        (
+            value
+            for key, value in _response_headers(response).items()
+            if key.casefold() == "content-length"
+        ),
+        None,
+    )
     if declared is None:
         return None
     try:
@@ -507,7 +661,29 @@ def _validate_declared_size(response: ResponsePort, max_bytes: int) -> int | Non
 
 def _response_headers(response: ResponsePort) -> Mapping[str, str]:
     headers = getattr(response, "headers", None)
+    if isinstance(headers, email.message.Message):
+        return dict(headers.items())
     return headers if isinstance(headers, Mapping) else {}
+
+
+def _resume_offset(response: ResponsePort, offset: int, size: int) -> int:
+    headers = {key.casefold(): value for key, value in _response_headers(response).items()}
+    status = getattr(response, "status", 200)
+    if headers.get("content-encoding", "identity").casefold() != "identity":
+        raise NetworkFailure("E-NET-HTTP", "codificação inesperada no download")
+    if status == 200 and "content-range" not in headers:
+        start = 0
+    elif (
+        status == 206
+        and offset
+        and headers.get("content-range") == (f"bytes {offset}-{size - 1}/{size}")
+    ):
+        start = offset
+    else:
+        raise NetworkFailure("E-NET-HTTP", "faixa inesperada no download", status=status)
+    if "content-length" in headers and headers["content-length"].strip() != str(size - start):
+        raise NetworkFailure("E-NET-HTTP", "comprimento inesperado no download", status=status)
+    return start
 
 
 def _read_limited(
@@ -527,6 +703,10 @@ def _read_limited(
             observer.cancel_check()
         chunk = response.read(min(_CHUNK, max_bytes + 1 - received))
         if not chunk:
+            if total is not None and received < total:
+                raise NetworkFailure("E-NET-OFFLINE", "resposta interrompida", retryable=True)
+            if total is not None and received > total:
+                raise NetworkFailure("E-NET-HTTP", "resposta excedeu o tamanho declarado")
             return b"".join(chunks)
         received += len(chunk)
         if received > max_bytes:

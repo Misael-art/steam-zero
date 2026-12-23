@@ -3,8 +3,11 @@ from __future__ import annotations
 import io
 import json
 import socket
+import threading
 import urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlunsplit
 
 import pytest
 
@@ -166,7 +169,11 @@ def test_transfer_observer_distinguishes_dns_failure_from_generic_offline() -> N
     [
         ("http://downloads.example/file", "E-NET-INSECURE-URL"),
         ("https://denied.example/file", "E-NET-HOST-DENIED"),
-        ("https://user:secret@downloads.example/file", "E-NET-INSECURE-URL"),
+        pytest.param(
+            urlunsplit(("https", "user:secret@downloads.example", "/file", "", "")),
+            "E-NET-INSECURE-URL",
+            id="embedded-credentials",
+        ),
     ],
 )
 def test_http_client_rejects_unsafe_initial_urls(url: str, code: str) -> None:
@@ -215,6 +222,50 @@ def test_retry_uses_backoff_only_for_retryable_failures() -> None:
     assert result.body == b"ok"
     assert sleeps == [0.5]
     assert len(transport.requests) == 2
+
+
+def test_get_retries_a_real_connection_that_closes_mid_body() -> None:
+    received = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            received.append(self.path)
+            self.send_response(200)
+            self.send_header("content-length", "7")
+            self.end_headers()
+            self.wfile.write(b"pay" if len(received) == 1 else b"payload")
+
+        def log_message(self, _format: str, *_args: object) -> None:
+            pass
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        worker = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
+        worker.start()
+        try:
+            result = HttpClient().get(
+                f"http://127.0.0.1:{server.server_port}/manifest",
+                policy=policy(
+                    allowed_hosts=frozenset({"127.0.0.1"}),
+                    allow_http_loopback=True,
+                    retry=RetryPolicy(attempts=2, base_delay_seconds=0),
+                ),
+            )
+        finally:
+            server.shutdown()
+            worker.join(timeout=1)
+    assert result.body == b"payload"
+    assert received == ["/manifest", "/manifest"]
+
+
+def test_open_does_not_retry_a_consumer_that_already_has_the_stream() -> None:
+    url = "https://downloads.example/file"
+    transport = FakeTransport([FakeResponse(b"payload", url)])
+    with (
+        pytest.raises(NetworkFailure, match="E-NET-TIMEOUT"),
+        HttpClient(transport=transport).open(url, policy=policy(retry=RetryPolicy(attempts=2))),
+    ):
+        raise TimeoutError
+    assert len(transport.requests) == 1
 
 
 def test_http_status_is_normalized_and_not_retried_when_terminal() -> None:
@@ -293,6 +344,68 @@ def test_download_publishes_atomically_and_cancellation_leaves_no_file(tmp_path:
             cancel=cancel,
         )
     assert not cancelled_destination.exists()
+
+
+def test_resumable_download_reopens_at_the_last_persisted_byte(tmp_path: Path) -> None:
+    target = tmp_path / "download.partial"
+    url = "https://downloads.example/file"
+    first = FakeTransport([FakeResponse(b"abc", url, headers={"Content-Length": "8"})])
+    with pytest.raises(NetworkFailure, match="download interrompido"):
+        HttpClient(transport=first).download_resumable(url, target, size=8, policy=policy())
+    assert target.read_bytes() == b"abc"
+
+    second = FakeTransport(
+        [
+            FakeResponse(
+                b"defgh",
+                url,
+                status=206,
+                headers={"Content-Range": "bytes 3-7/8", "Content-Length": "5"},
+            )
+        ]
+    )
+    progress = []
+    with net.transfer_observer(
+        progress=lambda current, total: progress.append((current, total)),
+        cancel_check=lambda: None,
+    ):
+        HttpClient(transport=second).download_resumable(url, target, size=8, policy=policy())
+    assert progress == [(3, 8), (8, 8)]
+    assert second.requests[0][2]["Range"] == "bytes=3-"
+    assert target.read_bytes() == b"abcdefgh"
+
+
+def test_resumable_download_rejects_bad_range_and_can_restart_safely(tmp_path: Path) -> None:
+    target = tmp_path / "download.partial"
+    target.write_bytes(b"old")
+    target.chmod(0o600)
+    url = "https://downloads.example/file"
+    cancelled = net.CancellationToken()
+    cancelled.cancel()
+    unused = FakeTransport([])
+    with (
+        net.transfer_observer(progress=lambda *_: None, cancel_check=cancelled.raise_if_cancelled),
+        pytest.raises(NetworkFailure, match="operação cancelada"),
+    ):
+        HttpClient(transport=unused).download_resumable(url, target, size=8, policy=policy())
+    assert not unused.requests and target.read_bytes() == b"old"
+
+    broken = FakeTransport(
+        [FakeResponse(b"abcdefgh", url, status=206, headers={"Content-Range": "bytes 0-7/8"})]
+    )
+    with pytest.raises(NetworkFailure, match="faixa inesperada"):
+        HttpClient(transport=broken).download_resumable(url, target, size=8, policy=policy())
+    assert target.read_bytes() == b"old"
+    full = FakeTransport([FakeResponse(b"really!!", url, headers={"Content-Length": "8"})])
+    progress = []
+    with net.transfer_observer(
+        progress=lambda current, total: progress.append((current, total)),
+        cancel_check=lambda: None,
+    ):
+        HttpClient(transport=full).download_resumable(url, target, size=8, policy=policy())
+    assert progress == [(0, 8), (8, 8)]
+    assert full.requests[0][2]["Range"] == "bytes=3-"
+    assert target.read_bytes() == b"really!!"
 
 
 def test_token_bucket_waits_for_capacity_and_honors_cancellation() -> None:

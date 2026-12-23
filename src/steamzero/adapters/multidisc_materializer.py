@@ -23,6 +23,7 @@ from typing import Any, Literal
 
 from steamzero.core import fs, ids, paths, safezip, transaction
 from steamzero.core.errors import SteamZeroError
+from steamzero.domain import managed_derivatives
 from steamzero.domain.library import PlatformRomScanner
 from steamzero.domain.multidisc import (
     ArchiveAwareMultiDiscResolver,
@@ -268,15 +269,17 @@ def _external_member_bytes(archive: Path, member: str, *, executable: str) -> by
     return b"".join(chunks)
 
 
-def _external_archive_members(archive: Path, *, executable: str) -> tuple[tuple[str, int], ...]:
+def list_external_archive_members(
+    archive: Path, *, executable: str, timeout: float = _SEVEN_ZIP_TIMEOUT
+) -> tuple[tuple[str, int], ...]:
     """Lista qualquer membro regular de 7z/RAR com limites de segurança."""
 
     completed = subprocess.run(  # noqa: S603 - argv sem shell e executável allowlisted
-        [executable, "l", "-slt", "-y", str(archive)],
+        [executable, "l", "-slt", "-ba", "-y", "--", str(archive)],
         capture_output=True,
         check=False,
         text=True,
-        timeout=_SEVEN_ZIP_TIMEOUT,
+        timeout=timeout,
     )
     if completed.returncode != 0:
         raise SteamZeroError("E-CONTENT-UNSAFE-ARCHIVE", detail=completed.stderr[-400:])
@@ -288,11 +291,23 @@ def _external_archive_members(archive: Path, *, executable: str) -> tuple[tuple[
         if line.strip():
             key, separator, value = line.partition("=")
             if separator:
-                current[key] = value
+                current[key.strip()] = value.removeprefix(" ")
             continue
         name = current.get("Path", "")
         attributes = current.get("Attributes", "")
-        if name and not any(flag in attributes for flag in ("D", "L", "H")):
+        dos_attributes, _, permissions = attributes.partition(" ")
+        if name and (
+            current.get("Encrypted") == "+"
+            or current.get("Symbolic Link")
+            or current.get("Hard Link")
+            or any(flag in dos_attributes for flag in ("L", "H"))
+            or permissions.startswith("l")
+        ):
+            raise SteamZeroError(
+                "E-CONTENT-UNSAFE-ARCHIVE",
+                detail="archive contém membro vinculado ou criptografado",
+            )
+        if name and current.get("Folder") != "+" and "D" not in dos_attributes:
             relative = fs.validate_relative_entry(name)
             rendered = relative.as_posix()
             if rendered in seen:
@@ -463,7 +478,7 @@ class ArchiveMaterializer:
                 executable = shutil.which("7z") or shutil.which("7zz")
                 if executable is None:
                     raise SteamZeroError("E-CONTENT-UNSUPPORTED", detail="backend 7z ausente")
-                _external_archive_members(request.source_path, executable=executable)
+                list_external_archive_members(request.source_path, executable=executable)
         except (OSError, ValueError, zipfile.BadZipFile, SteamZeroError) as exc:
             return ArchiveMaterializationInspection(
                 "unsafe" if isinstance(exc, SteamZeroError) else "conflict",
@@ -624,6 +639,22 @@ class ArchiveMaterializer:
     ) -> dict[str, Any]:
         inspection = self.inspect(request)
         if inspection.state == "current":
+            relation_path = inspection.destination / ".steamzero-derived.json"
+            if not relation_path.exists() and not relation_path.is_symlink():
+                if safepoint is not None:
+                    safepoint()
+                outputs = {
+                    path: fs.hash_file(path, algo="sha256")
+                    for path in (*inspection.entries, inspection.manifest_path)
+                }
+                if not inspection.entries:
+                    raise SteamZeroError("E-CONTENT-INCOMPLETE", detail="archive sem arquivos")
+                content = managed_derivatives.manifest_bytes(
+                    request.library_root, inspection.entries[0], [request.source_path], outputs
+                )
+                fs.write_atomic(relation_path, content, must_not_exist=True)
+            elif managed_derivatives.read_manifest(request.library_root, relation_path) is None:
+                raise SteamZeroError("E-TX-STALE-PLAN", detail="vínculo derivado inválido")
             return {"status": "current", "destination": str(inspection.destination)}
         if inspection.state != "needs-extraction":
             raise SteamZeroError("E-CONTENT-INCOMPLETE", detail=inspection.reason)
@@ -642,7 +673,7 @@ class ArchiveMaterializer:
                 if executable is None:
                     raise SteamZeroError("E-CONTENT-UNSUPPORTED", detail="backend 7z ausente")
                 staged_files = []
-                entries = _external_archive_members(request.source_path, executable=executable)
+                entries = list_external_archive_members(request.source_path, executable=executable)
                 for index, (member, _size) in enumerate(entries, start=1):
                     if safepoint is not None:
                         safepoint()
@@ -657,11 +688,13 @@ class ArchiveMaterializer:
             copies: list[tuple[Path, Path]] = []
             for staged in staged_files:
                 relative = staged.relative_to(staging_root)
-                if relative.as_posix() == ".steamzero-archive.json":
+                if relative.as_posix() in {".steamzero-archive.json", ".steamzero-derived.json"}:
                     raise SteamZeroError(
                         "E-CONTENT-UNSAFE-ARCHIVE", detail="nome reservado ao manifesto"
                     )
                 copies.append((staged, inspection.destination / relative))
+            if not copies:
+                raise SteamZeroError("E-CONTENT-INCOMPLETE", detail="archive sem arquivos")
             manifest = {
                 "schemaVersion": 2,
                 "ownership": "SteamZero-Archive-Managed: true",
@@ -676,12 +709,24 @@ class ArchiveMaterializer:
                 },
             }
             content = json.dumps(manifest, sort_keys=True, ensure_ascii=False).encode("utf-8")
+            derived_content = managed_derivatives.manifest_bytes(
+                request.library_root,
+                copies[0][1],
+                [request.source_path],
+                {
+                    **{target: fs.hash_file(staged, algo="sha256") for staged, target in copies},
+                    inspection.manifest_path: fs.hash_bytes(content, algo="sha256"),
+                },
+            )
             managed = inspection.manifest_path.is_file()
             plan = transaction.plan_copy_files(
                 copies,
                 root=request.library_root,
                 kind="archive.materialize.commit",
-                writes={inspection.manifest_path: content},
+                writes={
+                    inspection.manifest_path: content,
+                    inspection.destination / ".steamzero-derived.json": derived_content,
+                },
                 replace_existing=managed,
                 requirements_extra={
                     "sourceHash": source_hash,
@@ -924,6 +969,15 @@ class MultiDiscMaterializer:
             descriptor_origin="generated",
         )
         descriptor_content = render_descriptor(logical_set).encode("utf-8")
+        derived_content = managed_derivatives.manifest_bytes(
+            request.library_root,
+            inspection.descriptor_path,
+            list(source_hashes),
+            {
+                **{target: fs.hash_file(staged, algo="sha256") for staged, target in copies},
+                inspection.descriptor_path: fs.hash_bytes(descriptor_content, algo="sha256"),
+            },
+        )
         existing_targets = [target for _source, target in copies if target.exists()]
         replace_existing = bool(existing_targets or inspection.descriptor_path.exists())
         if replace_existing and not inspection.descriptor_path.is_file():
@@ -934,7 +988,10 @@ class MultiDiscMaterializer:
             copies,
             root=request.library_root,
             kind="multidisc.materialize.commit",
-            writes={inspection.descriptor_path: descriptor_content},
+            writes={
+                inspection.descriptor_path: descriptor_content,
+                inspection.destination / ".steamzero-derived.json": derived_content,
+            },
             replace_existing=replace_existing,
             requirements_extra={
                 "setId": resolution.set_id,
@@ -1010,4 +1067,5 @@ __all__ = [
     "MaterializationRequest",
     "MultiDiscMaterializer",
     "PreparedMaterialization",
+    "list_external_archive_members",
 ]

@@ -1,5 +1,43 @@
 # Retomada em host novo — 24/10/2026
 
+## Ponto de partida após a formatação — 22/11/2026
+
+Recupere a branch `codex/product-recovery-2026-10-16` do repositório público
+[`Misael-art/steam-zero`](https://github.com/Misael-art/steam-zero), na raiz única
+`$HOME/Projects/SteamZero`. O [PR #269](https://github.com/Misael-art/steam-zero/pull/269)
+segue aberto como rascunho. O checkpoint de produto `b5e0909c743a1f192cdc6e85563e5a2b5f219cfb`
+tem oito verificações de produto aprovadas no
+[CI 42328899282](https://github.com/Misael-art/steam-zero/actions/runs/42328899282).
+Essas verificações são daquele SHA. A `main` verificada (`c58195919b07`) contém
+o merge do PR #268. A árvore desse merge coincide com a do segundo pai
+`f4617285`, ancestral da continuidade. O desenvolvimento do Studio permanece
+na branch do PR #269.
+
+No Linux x86_64, siga [Preparar o novo host](#preparar-o-novo-host).
+O `bootstrap-dev.sh` executado fora do checkout cria a raiz, busca a branch e
+prepara o ambiente isolado pelos locks do projeto. No checkout recém-criado,
+carregue `.steamzero-dev/env.sh` e confira `steamzero --help`. Para o primeiro
+teste do Studio, use o [comando focado de autoria visual](../../01-product/STUDIO-AUTORIA-VISUAL.md#retomada).
+Os arquivos de governança necessários estão no Git, em `AGENTS.md` e `RTK.md`.
+
+A [referência aprovada do Studio](../../09-operations/evidence/2026-11-06-studio-autoria-visual/README.md)
+inclui o protótipo navegável, a Jornada de exemplo e as capturas. O código do
+resultado observado de lançamento já está integrado ao Launcher na branch.
+O próximo passo de produto é preparar a candidata governada após a autorização
+necessária e validar no Launcher instalado os critérios 2–4 do Studio,
+incluindo bezel, foco e retorno com controle. O perfil isolado permite retomar
+e testar o código com dados sintéticos enquanto o aceite instalado está aberto.
+
+Antes de apagar o disco, preserve os dados privados que você queira recuperar.
+O arquivo de 3.351.864.629 bytes continua no disco a formatar, em
+`$HOME/.local/share/project-recovery/SteamZero/host-handoff-20261024/private-backup/`.
+A [restauração privada](#dados-privados-recuperar-exige-cópia-externa) descreve
+o conteúdo, o SHA-256 e o verificador. Esse é um snapshot de 24/10. Preserve
+alterações posteriores de configurações, cenas, Jornadas, mídia ou saves pelo
+fluxo privado antes de formatar, se precisar delas. O acervo pessoal e os
+arquivos históricos privados também dependem de cópia externa. A disponibilidade
+destes dados após a formatação continua sem comprovação.
+
 ## Prioridade de contenção — 05/11/2026
 
 A unit privada `codex-quota-panel.service` foi parada e desabilitada após

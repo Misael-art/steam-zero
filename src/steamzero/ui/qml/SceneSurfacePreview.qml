@@ -66,6 +66,15 @@ Item {
             }
         }
 
+        Text {
+            visible: Number(surfacePreview.gallery.pageCount) > 1
+            text: qsTr("Prévia · Página %1 de %2 · %3 entradas")
+                .arg(Number(surfacePreview.gallery.pageIndex) + 1)
+                .arg(surfacePreview.gallery.pageCount).arg(surfacePreview.gallery.totalCount)
+            color: "#b6bec7"
+            font.pixelSize: Math.round(11 * surfacePreview.visualScale)
+        }
+
         Rectangle {
             width: parent.width
             height: 8

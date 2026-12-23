@@ -25,7 +25,7 @@ Toda plataforma deve ter biblioteca e contexto coerentes, sessão/retorno observ
 |---|---|---|---|
 | Nintendo Switch (`switch`) | Amiibo virtual com inserir/remover e escrita observada; perfil por controle/jogador; seleção de update e melhorias por versão do jogo | nfc, packs, players | Hipótese de design; pesquisa pendente |
 | Game Boy, Game Boy Color e Game Boy Advance (`nintendo-handheld`) | GB/GBC com link e perfis por cartucho; GBA com dupla/link e e-Reader; câmera/impressora e sensores somente nos modelos compatíveis | link, cards, sensors | [mgba](https://github.com/mgba-emu/mgba/blob/master/README.md), [sameboy](https://sameboy.github.io/features/) |
-| Nintendo Entertainment System e Famicom (`nes-famicom`) | Troca de lado/disquete Famicom Disk System; mira e calibração em títulos compatíveis; perfis de periféricos e paleta por jogo | drives, lightgun, presentation | Hipótese de design; pesquisa pendente |
+| Nintendo Entertainment System e Famicom (`nes-famicom`) | Troca de lado/disquete Famicom Disk System; mira e calibração em títulos compatíveis; perfis de periféricos e paleta por jogo | drives, lightgun, presentation | [Mesen](https://docs.libretro.com/library/mesen/) |
 | Super Nintendo Entertainment System (`snes`) | Perfis Super Game Boy; expansão MSU-1 como opção compatível e reversível; mouse/multitap por título | packs, players, presentation | Hipótese de design; pesquisa pendente |
 | Sega Mega Drive e Genesis (`mega-drive`) | Multitap por jogo; apresentação por região e proporção; perfis de áudio e melhorias compatíveis | players, presentation, packs | Hipótese de design; pesquisa pendente |
 | Arcade, CPS, Neo Geo e MAME (`arcade`) | Créditos/start por jogador; orientação vertical automática com input coerente; controles de pistola/volante/trackball por máquina | arcade, lightgun, rotation | Hipótese de design; pesquisa pendente |
@@ -37,7 +37,7 @@ Toda plataforma deve ter biblioteca e contexto coerentes, sessão/retorno observ
 | Sega Master System (`master-system`) | Mira nos jogos compatíveis; paleta e região; coleção com manuais e dicas de controle | lightgun, presentation, companion | Hipótese de design; pesquisa pendente |
 | Sega Game Gear (`game-gear`) | Link quando runtime comprovar; composição de tela portátil com LCD opcional; perfil de escala e cores por jogo | link, presentation, display | Hipótese de design; pesquisa pendente |
 | NEC PC Engine e TurboGrafx-16 (`pc-engine-turbografx`) | CD e conjunto lógico; multitap por título; perfis de sistema/expansão coerentes | drives, players, presentation | Hipótese de design; pesquisa pendente |
-| Atari 2600, 5200, 7800, Lynx e Jaguar (`atari-classics`) | Perfis separados 2600/5200/7800/Lynx/Jaguar; teclado/paddle quando aplicável; rotação e link apenas nos sistemas compatíveis | keypad, rotation, link | Hipótese de design; pesquisa pendente |
+| Atari 2600, 5200, 7800, Lynx e Jaguar (`atari-classics`) | Perfis separados 2600/5200/7800/Lynx/Jaguar; teclado/paddle quando aplicável; rotação e link apenas nos sistemas compatíveis | keypad, rotation, link | [Stella para 2600](https://docs.libretro.com/library/stella/) |
 | SNK Neo Geo Pocket e Pocket Color (`neo-geo-pocket`) | Orientação e moldura portátil; conexão entre participantes quando suportada; perfis por jogo com saves separados | rotation, link, memory | Hipótese de design; pesquisa pendente |
 | Bandai WonderSwan e WonderSwan Color (`wonderswan`) | Alternar vertical/horizontal com remapeamento; link condicionado ao runtime; LCD/paleta acessíveis | rotation, link, presentation | Hipótese de design; pesquisa pendente |
 | MSX e MSX2 (`msx`) | Máquina e expansão recomendadas por título; cartucho/disquete/fita com rótulos; teclado e atalhos contextualizados | machine, drives, keyboard | Hipótese de design; pesquisa pendente |
@@ -94,6 +94,43 @@ Toda plataforma deve ter biblioteca e contexto coerentes, sessão/retorno observ
 |---|---|---|
 | PC nativo e bibliotecas de jogos | Perfis de execução por jogo e dispositivo; Controles e ajustes contextuais; Sessão, captura e retorno com saves preservados | mods, players, display |
 | Jogos e aplicações web | Abrir URL permitida e restaurar sessão de navegação; Perfis de input e fullscreen; Retornar à biblioteca sem supor save-state do navegador | cloud, players, display |
+
+## Evidências e pendências por variante
+
+| Sistema | Implementação validada | O que ainda exige prova |
+|---|---|---|
+| Atari 2600 · Stella | Emulação → Biblioteca → Detalhes do jogo permite salvar o sinal de vídeo e escolher joystick, paddles ou teclado numérico para cada porta. A sessão do RetroArch Flatpak existente abriu um cartucho a 60 Hz em NTSC e 50 Hz em PAL. O core publicou os tipos de controle e passou a consultar entrada de mouse e analógico ao ativar Paddles. | Input físico dos periféricos, bezel, áudio e retomada no Deck. |
+| NES/Famicom · Mesen | O detalhe do cartucho oferece composto, RGB, PAL e herança. O HD Pack aplica-se no lançamento a cartuchos soltos e a ZIP/7z com um único cartucho, em `HdPacks/<nome do arquivo externo sem extensão>/`. As capturas com cartucho e arte sintéticos confirmaram o resultado visual. O botão HD Pack pode ser posicionado no Studio. Em fonte, a sessão real do RetroArch permaneceu suspensa ao salvar a preferência do próximo lançamento e retomou no mesmo processo. Uma sonda direta do núcleo alternou o pacote no mesmo processo. Um ZIP com um único FDS passa pelo gate da BIOS sem extração. O detalhe do disco solto ou desse ZIP nomeia o botão L para inserir o próximo disco e o botão R para trocar o lado, sem publicar troca de CD. | Captura e comparação ao vivo, continuidade com o pacote aplicado durante a partida e autoria da apresentação antes/depois. A inserção e a troca efetivas ainda dependem de BIOS e disco próprios. O 7z não entra nessa lista e a prova de Zapper continua aberta. |
+| SNES/Super Famicom · Snes9x | O detalhe de cartuchos descompactados reconhece os arquivos MSU-1 e informa faixas válidas ou incompletas. O núcleo existente produziu amostras de áudio de uma faixa sintética com o mesmo cartucho de teste que produziu silêncio sem a faixa. | Acervo autorizado com patch MSU-1, escolha entre versões do cartucho, suporte a pacotes, Super Game Boy e tipos de controle por jogo. |
+| Game Boy e Game Boy Color · mGBA | O modelo é salvo por cartucho. O mesmo jogo de Game Boy abriu a 160×144 no modelo original e a 256×224 com a borda do Super Game Boy. Um cartucho Game Boy Color abriu a 160×144 com seleção Color explícita e com opções herdadas. O arquivo temporário de opções foi usado apenas com seleção explícita. | Conferir a apresentação no Deck e o link em um runtime compatível. |
+| Game Boy Advance · mGBA | O detalhe admite luz inicial de 0–10 para cartuchos com sensor solar ou a configuração herdada do RetroArch. O core existente abriu um cartucho com opções temporárias de nível 7 e voltou a usar o perfil herdado em outro lançamento. Em fonte, cada passo do cursor de save tem o próprio prazo, e a sessão gerenciada anexa `udp-commands.log`. | Medir a resposta do jogo à luz com cartucho compatível. Repetir os slots 7 e 8 numa sessão RetroArch observável. Validar controles e investigar link/e-Reader. |
+| Mega Drive/Genesis · Genesis Plus GX | Cada porta admite controle de 3 ou 6 botões, Team Player, escolha pelo cartucho ou herança. O core instalado reconheceu os IDs de Team Player e passou a consultar os botões adicionais e os jogadores na sonda Libretro. O 4-Way Play de 3 ou 6 botões é uma escolha separada: o lançamento repete o mesmo ID (1025 ou 1281) nas duas portas e recusa um segundo dispositivo diferente. | Provar a participação física, o Team Player em jogo compatível e o adaptador 4-Way Play no hardware. Sega CD/32X seguem separados. |
+| PlayStation · DuckStation/SwanStation | O preflight compartilhado confere arquivos das trilhas CUE e cada disco de uma M3U, incluindo CUEs internos, antes de iniciar. A lista M3U local passou na leitura sem escrita no acervo. | Confirmar a BIOS usada pelo DuckStation, executar discos reais, testar troca de disco e cartões de memória por jogo. |
+| Master System · Genesis Plus GX | Cada porta admite controle de dois botões, Light Phaser, paddle e Sports Pad por cartucho. A sonda do core observou consultas de ponteiro para o Light Phaser e entrada analógica para o paddle. | Calibração, acionamento e resposta em gameplay compatível com cada periférico. |
+| Game Gear · Genesis Plus GX | O detalhe do cartucho permite manter a tela portátil, aplicar persistência LCD ou experimentar a área expandida. Com o mesmo cartucho, o núcleo passou de 160×144 para 256×192 no modo expandido e manteve 59,92 Hz. | Provar o efeito LCD no Deck, a apresentação do bezel e o link num runtime que o ofereça. |
+| Atari 5200, 7800, Lynx, Jaguar | O preflight resolve Atari800, ProSystem, Handy e Virtual Jaguar pelos respectivos `systemId`. | Separar o aceite de controles, vídeo, saves e retomada para cada sistema. |
+| Portáteis Nintendo, GameCube/Wii e Dreamcast | O catálogo descreve as propostas específicas de cada aparelho. | Link por variante, mais de uma tela, controles de movimento e VMU exigem etapas e provas próprias. |
+| PlayStation e computadores clássicos com mídias removíveis | O serviço oferece catálogo e composição de conjuntos nos formatos suportados. | Confirmar seleção e troca de mídia, estado ativo e preservação de saves por runtime. |
+
+## Revisão em fonte
+
+Na Central de desenvolvimento, abra **Emulação → Biblioteca → Detalhes
+do jogo**. Confira um cartucho de Game Boy, um de Game Boy Color e um de
+Game Boy Advance. Salve o modelo original ou Super Game Boy para o
+primeiro. Ao alternar os jogos, confira as opções próprias do Color e
+o sensor solar do Advance. Ao voltar ao primeiro, confira o valor salvo.
+
+No mesmo painel, confira vídeo e controles por cartucho no Atari 2600,
+as portas no Mega Drive e Master System e a área visível do Game Gear.
+Para a revisão do Launcher use a Jornada salva da fonte. O efeito da
+troca de modelo aparece no lançamento seguinte. Deixe a instalação e o
+boot para o aceite final.
+
+Os itens [Game Boy](../../status/items/game-boy-display-experience.json),
+[Atari 2600](../../status/items/atari-2600-experience.json),
+[NES/Famicom](../../status/items/nes-famicom-experience.json) e
+[Famicom Disk System](../../status/items/famicom-disk-experience.json)
+registram os recortes entregues em fonte.
 
 ## Regras de variante e prioridade
 

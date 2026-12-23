@@ -42,21 +42,48 @@ def test_status_parses_machine_columns() -> None:
     assert runner.calls[1][0] == ("flatpak", "info", "--user", "--show-commit", REF)
 
 
+def test_snapshot_reuses_inventory_only_within_the_same_scope() -> None:
+    runner = FakeRunner([CommandResult(0, ""), CommandResult(0, "")])
+    cli = FlatpakCLI(runner=runner, snapshot=True)
+
+    for ref in (REF, "org.example.Other"):
+        assert not cli.status(ref).installed
+        assert not cli.system_status(ref).installed
+
+    assert [argv[2] for argv, _ in runner.calls] == ["--user", "--system"]
+
+
 def test_mutations_are_user_scoped_noninteractive_and_fixed_argv() -> None:
-    runner = FakeRunner([CommandResult(0, ""), CommandResult(0, ""), CommandResult(0, "")])
+    runner = FakeRunner([CommandResult(0, "")] * 4)
     cli = FlatpakCLI(runner=runner)
 
     cli.install("flathub", REF)
     cli.deploy(REF, COMMIT)
     cli.uninstall(REF)
 
-    for argv, _timeout in runner.calls:
+    assert runner.calls[0][0] == ("flatpak", "list", "--app", "--columns=application")
+    for argv, _timeout in runner.calls[1:]:
         assert argv[0] == "flatpak"
         assert "--user" in argv
         assert "--noninteractive" in argv
         assert "--assumeyes" in argv
-    assert f"--commit={COMMIT}" in runner.calls[1][0]
-    assert "--delete-data" not in runner.calls[2][0]
+    assert f"--commit={COMMIT}" in runner.calls[2][0]
+    assert "--delete-data" not in runner.calls[3][0]
+
+
+@pytest.mark.parametrize(
+    "result",
+    [CommandResult(0, f"{REF}\n"), CommandResult(1, "", "inventário indisponível")],
+)
+def test_install_refuses_duplicate_or_unverified_flatpak(result: CommandResult) -> None:
+    runner = FakeRunner([result])
+
+    with pytest.raises(SteamZeroError):
+        FlatpakCLI(runner=runner).install("flathub", REF)
+
+    assert [call[0] for call in runner.calls] == [
+        ("flatpak", "list", "--app", "--columns=application")
+    ]
 
 
 def test_real_runner_terminates_flatpak_when_job_cancels(

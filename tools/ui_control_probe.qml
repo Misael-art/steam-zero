@@ -382,7 +382,12 @@ Main {
             return true
         }
         if (item.clicked !== undefined && typeof item.clicked.connect === "function") {
-            item.clicked()
+            // MouseArea.clicked exige o parâmetro mouse mesmo para handlers
+            // sem coordenadas. A sonda mede apenas o sinal de clique.
+            if (item instanceof MouseArea)
+                item.clicked(null)
+            else
+                item.clicked()
             return true
         }
         return false
@@ -642,6 +647,17 @@ Main {
 
     function prepareControl(record, then) {
         restoreShell(record.sectionIndex)
+        // Os controles foram coletados com o Studio aberto. O clique na
+        // aba anterior pode ter ocultado o alvo sem destruir seu delegate.
+        if (record.surface === "themes") {
+            const page = responsiveContent.children[sectionIndexFor("themes")]
+            const themes = findObjectName(page, "themeTabs")
+            const workspace = findObjectName(page, "studioWorkspaceTabs")
+            if (themes && !["themeStudioTab", "themeCatalogTab", "themeEditorTab"].includes(record.objectName))
+                themes.currentIndex = 0
+            if (workspace && !["studioScenesTab", "studioJourneysTab"].includes(record.objectName))
+                workspace.currentIndex = 0
+        }
 
         function openTargetDrawer() {
             let drawer = null

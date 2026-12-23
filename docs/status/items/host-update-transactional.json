@@ -6,9 +6,9 @@
   "domain": "distribution",
   "implementation": "partial",
   "integration": "feature-branch",
-  "verification": "hw",
-  "operation": "ready",
-  "distribution": "installed",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
   "scopePaths": [
     "docs/09-operations/RELEASE-HOST-AUTOMATION.md",
     "docs/09-operations/UPDATE-AND-ROLLBACK.md",
@@ -26,7 +26,7 @@
     "tools/release_host.py",
     "docs/09-operations/evidence/2026-08-26-host-update-preflight"
   ],
-  "scopeDigest": "4fec13d47bbd1fbe8d0f0eff386e57c6d2ee781e10d333b1f2a72ed881613cde",
+  "scopeDigest": "4eccea3b78f75e105137957614b31a8037ced9e87cc9f4b8ee2bfa89dcff1f81",
   "dependsOn": [],
   "knownGaps": [
     "GAP-HOST-UPDATE-VM-CYCLE"
@@ -44,6 +44,12 @@
     "Journal parado em descoberta pura nao prende update futuro; cada guarda da supersessao recusa journal que ja avancou."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/failure_injection/test_fi05_hostile_target.py",
+      "command": "19–20/12/2026, fonte sobre 0e914255. A camada de rede mudou a leitura de limites, cabeçalhos e retomada. A injeção de falhas não exercita o boot. tools/run_tests_isolated.py tests/failure_injection/test_fi05_hostile_target.py tests/failure_injection/test_fi06_custody_recovery.py tests/failure_injection/test_fi06_rename_window.py tests/failure_injection/test_fi06_symlink_move_safety.py tests/integration/test_host_installer.py tests/integration/test_transaction.py tests/unit/test_core_net.py tests/unit/test_release_host.py -q (módulos verificados em lotes, resultados JUnit sem duplicatas). 188 aprovados, 0 pulados nos módulos relacionados. Sem promoção de aceite instalado.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/integration/test_transaction.py",
@@ -127,12 +133,18 @@
       "reference": "tests/integration/test_host_installer.py",
       "command": "2026-11-05: 44 testes por runner isolado em 3.14 s. Cinco novos casos preservam units não gerenciadas e a unit privada de cotas entre ativações repetidas. Nenhuma mutação de host, mudança do instalador ou renovação de aceite físico.",
       "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-11-05-retrofe-exit-locale/README.md",
+      "command": "05/11/2026 75ab8ac8: guarda de runtime de sessão no release_host; 632 testes de release/install/host, ruff/format/mypy/independence verdes. Sem promoção de eixos.",
+      "result": "passed"
     }
   ],
-  "nextAction": "Preflight de recusa e caminho de sucesso do update provados fisicamente (evidencia 2026-08-26, secoes 1-6). Falta so a quarentena de candidata invalida DURANTE a ativacao, que exige uma release deliberadamente quebrada — nao fabricada sem pedido explicito do operador.. Gap recuperado de branch orfa (codex/physical-functional-closure, item SZ-HOST-RELEASE-UPDATE nunca mergeado): GAP-HOST-UPDATE-VM-CYCLE. O item vivo declarava knownGaps vazio para uma capacidade partial, o que subdeclarava o estado. Verificacao feita antes de migrar: tests/integration/test_vm_harness.py exercita install->update->rollback->roll-forward, mas o passo de update ali e NOOP (fonte Flatpak pinada, mesmo commit) e o ciclo e de componente, nao de release do host — logo nao fecha este gap. O segundo gap do orfao, GAP-HOST-UPDATE-PHYSICAL-CERTIFICATION, NAO foi migrado porque ja esta fechado: a evidencia de hardware de 2026-08-26/27 (preflight com injecao de falha e caminho de sucesso com autorizacao explicita do operador) e posterior a branch orfa, que parou em 2026-08-23.",
+  "nextAction": "Validar recusa, atualização e rollback na release candidata pelo fluxo governado. Preflight de recusa e caminho de sucesso do update provados fisicamente (evidencia 2026-08-26, secoes 1-6). Falta so a quarentena de candidata invalida DURANTE a ativacao, que exige uma release deliberadamente quebrada — nao fabricada sem pedido explicito do operador.. Gap recuperado de branch orfa (codex/physical-functional-closure, item SZ-HOST-RELEASE-UPDATE nunca mergeado): GAP-HOST-UPDATE-VM-CYCLE. O item vivo declarava knownGaps vazio para uma capacidade partial, o que subdeclarava o estado. Verificacao feita antes de migrar: tests/integration/test_vm_harness.py exercita install->update->rollback->roll-forward, mas o passo de update ali e NOOP (fonte Flatpak pinada, mesmo commit) e o ciclo e de componente, nao de release do host — logo nao fecha este gap. O segundo gap do orfao, GAP-HOST-UPDATE-PHYSICAL-CERTIFICATION, NAO foi migrado porque ja esta fechado: a evidencia de hardware de 2026-08-26/27 (preflight com injecao de falha e caminho de sucesso com autorizacao explicita do operador) e posterior a branch orfa, que parou em 2026-08-23.",
   "activeWorkstreams": [
     "WS-2026-08-HOST-UPDATE"
   ],
-  "updatedAt": "2026-11-05",
-  "notes": "Item recriado em 2026-08-24. A capacidade veio no porte (d681f34 update transacional recuperavel, 1df693e candidata falha segura, d1f8048 publicacao/rollback por identidade do alvo, 7b02e39/9291d43/b75db77/98215d8 custodia durave da FI-06, f876f27 identidade do daemon na convergencia, e65bd66 HTTPS do daemon, 63341ae observacoes volateis, a9116da falhas de preservacao de estado, fef3678 restauracao da ConvergenceError perdida no auto-merge). O item normativo se perdeu na integracao interrompida e os arquivos ficaram apenas sob SZ-AGG-CORE e SZ-AGG-TOOLS. O eixo operacional e 'unknown' de proposito: nada aqui foi exercido contra o host nesta frente ainda, e o commit d67ae16 existe justamente porque o auto-merge do porte havia removido smokes do doctor e a exigencia de ownership seguro. 2026-08-24: a auditoria de perdas do auto-merge que o item 6.7 pede foi FEITA, por comparacao de AST contra a origem do porte. Achou tres perdas reais, todas em release_host.py e todas no caminho de falha — que e o caminho que menos se exercita e mais importa. Os outros dez arquivos de updater/lifecycle estao integros. 2026-08-24: as TRES perdas do auto-merge foram recuperadas e a auditoria por AST fecha em zero. Cada uma entrou isolada, com prova negativa sobre estado observavel, e ligada aos pontos de chamada — definir sem chamar nao corrigiria nada."
+  "updatedAt": "2026-12-20",
+  "notes": "Item recriado em 2026-08-24. A capacidade veio no porte (d681f34 update transacional recuperavel, 1df693e candidata falha segura, d1f8048 publicacao/rollback por identidade do alvo, 7b02e39/9291d43/b75db77/98215d8 custodia durave da FI-06, f876f27 identidade do daemon na convergencia, e65bd66 HTTPS do daemon, 63341ae observacoes volateis, a9116da falhas de preservacao de estado, fef3678 restauracao da ConvergenceError perdida no auto-merge). O item normativo se perdeu na integracao interrompida e os arquivos ficaram apenas sob SZ-AGG-CORE e SZ-AGG-TOOLS. O eixo operacional e 'unknown' de proposito: nada aqui foi exercido contra o host nesta frente ainda, e o commit d67ae16 existe justamente porque o auto-merge do porte havia removido smokes do doctor e a exigencia de ownership seguro. 2026-08-24: a auditoria de perdas do auto-merge que o item 6.7 pede foi FEITA, por comparacao de AST contra a origem do porte. Achou tres perdas reais, todas em release_host.py e todas no caminho de falha — que e o caminho que menos se exercita e mais importa. Os outros dez arquivos de updater/lifecycle estao integros. 2026-08-24: as TRES perdas do auto-merge foram recuperadas e a auditoria por AST fecha em zero. Cada uma entrou isolada, com prova negativa sobre estado observavel, e ligada aos pontos de chamada — definir sem chamar nao corrigiria nada.\n20/12/2026. Escopo anterior f1bc1fe05964d539c92be5a733bb73fa1adc14d1e8b25b9eb0b8f3aaa91c2242, verificação hw, operação ready, distribuição installed. Esta revisão mudou código funcional. Os aceites e os registros físicos anteriores continuam preservados e não certificam o novo código."
 }

@@ -17,12 +17,14 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import fcntl
 import os
 import secrets
 import shutil
 import signal
 import stat
-from collections.abc import Iterator
+import struct
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path, PurePosixPath
@@ -303,6 +305,69 @@ def publish_link(tmp: Path, path: Path) -> None:
     _fsync_dir(path.parent)
 
 
+def reflink_cache_file(
+    source: IO[bytes], directory_fd: int, name: str, *, validate: Callable[[IO[bytes]], bool]
+) -> bool:
+    """Verify and publish a copy-on-write cache file without replacing a private file."""
+    if "/" in name or name in ("", ".", ".."):
+        raise ValueError("Invalid cache file name")
+    # Linux FICLONE (_IOW(0x94, 9, int)) shares the underlying extents, with writes isolated.
+    temporary = f".reflink-{secrets.token_hex(8)}"
+    fd = os.open(
+        temporary,
+        os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC,
+        _FILE_MODE,
+        dir_fd=directory_fd,
+    )
+    try:
+        with os.fdopen(fd, "r+b") as clone:
+            fcntl.ioctl(clone.fileno(), 0x40049409, source.fileno())
+            if not validate(clone):
+                return False
+        # These bytes can be recovered from the provider cache. Their publication
+        # is atomic, and verification remains the responsibility of the consumer.
+        os.link(temporary, name, src_dir_fd=directory_fd, dst_dir_fd=directory_fd)
+        return True
+    except FileExistsError:
+        return False
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temporary, dir_fd=directory_fd)
+
+
+def deduplicate_equal_range(source: int, target: int, offset: int, length: int) -> int:
+    """Ask Linux to share a range only if both open files have identical bytes."""
+    # FIDEDUPERANGE is _IOWR(0x94, 54, struct file_dedupe_range).
+    header = struct.pack("=QQHHI", offset, length, 1, 0, 0)
+    info = struct.pack("=qQQiI", target, offset, 0, 0, 0)
+    request = bytearray(header + info)
+    fcntl.ioctl(source, 0xC0189436, request, True)
+    _, _, shared, status, _ = struct.unpack_from("=qQQiI", request, len(header))
+    if status < 0:
+        raise OSError(-status, os.strerror(-status))
+    return int(shared) if status == 0 else 0
+
+
+@contextlib.contextmanager
+def owned_directory_child(parent_fd: int, name: str, *, create: bool = False) -> Iterator[int]:
+    """Open an owned directory relative to a pinned parent without following symlinks."""
+    if "/" in name or name in ("", ".", ".."):
+        raise ValueError("Invalid directory name")
+    if create:
+        with contextlib.suppress(FileExistsError):
+            os.mkdir(name, _DIR_MODE, dir_fd=parent_fd)
+    fd = os.open(
+        name, os.O_RDONLY | os.O_NOFOLLOW | os.O_DIRECTORY | os.O_CLOEXEC, dir_fd=parent_fd
+    )
+    try:
+        state = os.fstat(fd)
+        if state.st_uid != os.getuid() or state.st_mode & 0o022:
+            raise PermissionError("Directory is not owned and private")
+        yield fd
+    finally:
+        os.close(fd)
+
+
 def publish_symlink(tmp: Path, path: Path) -> None:
     """Publica um symlink por link exclusivo do próprio symlink.
 
@@ -540,6 +605,26 @@ def write_stream_atomic(
     return written
 
 
+@contextlib.contextmanager
+def download_stage(path: Path) -> Iterator[IO[bytes]]:
+    """Open a private resumable download whose caller owns the directory lock."""
+    flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK
+    fd = os.open(path, flags, _FILE_MODE)
+    with os.fdopen(fd, "r+b", buffering=0) as staged:
+        info = os.fstat(staged.fileno())
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != _FILE_MODE
+            or info.st_nlink != 1
+        ):
+            raise SteamZeroError("E-CONTENT-UNSAFE-PATH", detail="download parcial inseguro")
+        try:
+            yield staged
+        finally:
+            os.fsync(staged.fileno())
+
+
 def _write_all(fd: int, data: bytes) -> None:
     view = memoryview(data)
     while view:
@@ -613,6 +698,29 @@ def copy_file_atomic(src: Path, dest: Path, *, mode: int = _FILE_MODE) -> None:
         os.close(dst_fd)
     os.replace(tmp, dest)
     _fsync_dir(parent)
+
+
+def copy_file_new(src: Path, dest: Path, *, expected: tuple[int, int, int, int, int]) -> None:
+    """Stream a verified regular file into a new destination without replacing it."""
+
+    def signature(info: os.stat_result) -> tuple[int, int, int, int, int]:
+        return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+    staged = dest.parent / (".copy-" + secrets.token_hex(16))
+    fd = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL, _FILE_MODE)
+    os.close(fd)
+    try:
+        with os.fdopen(os.open(src, os.O_RDONLY | os.O_NOFOLLOW), "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if not stat.S_ISREG(info.st_mode) or signature(info) != expected:
+                raise RuntimeError("A origem mudou durante a cópia.")
+            copied = write_stream_atomic(staged, stream, max_bytes=expected[2])
+        if copied != expected[2] or signature(src.lstat()) != expected:
+            raise RuntimeError("A origem mudou durante a cópia.")
+        os.link(staged, dest)
+    finally:
+        _silent_unlink(staged)
+    _fsync_dir(dest.parent)
 
 
 def copy_file_range_atomic(
@@ -713,6 +821,19 @@ def symlink_atomic(source: Path, target: Path) -> None:
         raise
 
 
+def create_tree_link(root: Path, source: Path, target: Path, *, symbolic: bool) -> None:
+    """Create an internal link in an unpublished, private staging tree."""
+    source = resolve_within(root, source)
+    if not is_within(root, target.parent) or not source.exists():
+        raise SteamZeroError("E-CONTENT-UNSAFE-PATH", detail="alvo de link fora da árvore")
+    ensure_dir(target.parent)
+    if symbolic:
+        os.symlink(os.path.relpath(source, target.parent), target)
+    else:
+        os.link(source, target, follow_symlinks=False)
+    _fsync_dir(target.parent)
+
+
 def rotate_log(path: Path, *, keep: int = 3) -> None:
     """Rotaciona ``path`` -> ``path.1`` -> ... -> ``path.<keep>`` (o mais antigo cai).
 
@@ -767,6 +888,12 @@ class AppendWriter:
         _write_all(self._fd, (text + "\n").encode("utf-8"))
         if fsync:
             os.fsync(self._fd)
+
+    def fileno(self) -> int:
+        """Return the live log descriptor for a child process's stdout."""
+        if self._closed:
+            raise ValueError("log fechado")
+        return self._fd
 
     def flush_fsync(self) -> None:
         os.fsync(self._fd)

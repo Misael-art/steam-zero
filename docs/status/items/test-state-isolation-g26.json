@@ -15,7 +15,7 @@
     "tests/unit/test_test_state_isolation.py",
     "tests/unit/test_service_core.py"
   ],
-  "scopeDigest": "ecd197d34a4a288015f14250845461c27a127e0ff599117143286d2323210c4f",
+  "scopeDigest": "f5f51c8c56a8f66c910ad67410e7691b311a2c8ab4c9d1a4c6d3c7d9e9e34975",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -25,6 +25,18 @@
     "A suíte canônica executa sem criar, remover ou alterar entradas no state home real."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado do runner e temporários em disco validado em cinco testes focados com /var/tmp. Evidências anteriores preservadas; integral pendente.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_host_installer.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/integration/test_host_installer.py tests/unit/test_service_core.py tests/unit/test_test_state_isolation.py — 132 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_test_state_isolation.py",
@@ -82,6 +94,6 @@
   ],
   "nextAction": "Checkpoint técnico e7bb579c aprovado: 7.117 testes passaram, 48 skips; cobertura 85,70961552128492% >= 85,66169677501884%, oito hashes e guardas críticos preservados, sem sinais ou delta no perfil. Publicar/conferir o fechamento documental no PR #268 com SHA remoto e novo CI; depois registrar claims prospectivos e implementar a wheel da seção 22.5: autoria nativa genérica, master canônico preservado e compartilhado, receitas/movimento, round-trip e mesmo Launcher. Wheel ainda não entregue; Studio/Engine parciais. Origem externa histórica do SIGTERM desconhecida. Sem auth, instalação, release, merge, deploy ou boot.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-10-30",
+  "updatedAt": "2026-12-20",
   "notes": "GAP-G26 fechado no software: além do isolamento HOME/XDG antes da coleta, a raiz temporária agora evita TMPDIR profundo da sessão Codex, que excedia o limite AF_UNIX em testes de serviço. O state home real observado durante os gates permaneceu byte-a-byte e mtime-a-mtime idêntico; os artefatos históricos do operador não foram removidos."
 }

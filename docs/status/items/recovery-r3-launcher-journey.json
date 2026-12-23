@@ -32,6 +32,36 @@
   "evidence": [
     {
       "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de catálogo, checkpoints, isolamento e saída validado em testes focados e QML. Evidências anteriores preservadas. Integral e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta compartilhado de catálogo, checkpoints, isolamento e saída validado em testes focados e QML. Evidências anteriores preservadas. Integral e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_launcher_journey_e2e.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/integration/test_launcher_journey_e2e.py — 5 aprovados. Qt offscreen com check_launcher_journey.qml. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_launcher_journey_e2e.py",
+      "command": "19/12/2026, runner isolado. Fonte sobre 0e914255 em Qt 6.12.0 offscreen. 5 testes após reproduzir no Qt o aceite de recibo alheio e a construção indevida de um nó de texto para uma capa. Respostas de outra sessão, ilegíveis ou após fechar a galeria são descartadas. Mudança da composição comum para wheel e retorno sem avisos de atribuição do SceneText.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_launcher_journey_e2e.py",
+      "command": "19/12/2026, runner isolado em fonte sobre 0e914255. 5 aprovados, incluindo confirmação de pausa, retomada, save e saída e estado pendente do load sem recibo do núcleo. Qt offscreen diferencia essa resposta do encerramento.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
       "reference": "docs/09-operations/evidence/2026-10-23-r3-refresh-recovery/02-focused.log",
       "command": "Runner isolado: 14 passed; QtTest negativo falhou em JSON malformado/null antes da correção; erro HTTP, view inativa, recuperação, seleção, resposta atrasada e recusa válida de uma só exibição. Offscreen/fixtures; não prova jornada instalada.",
       "result": "passed"
@@ -59,13 +89,19 @@
       "reference": "docs/09-operations/evidence/2026-10-03-journey-engine-preview/studio-native-wheel.json",
       "command": "2026-10-31: escopo compartilhado renovado pelo incremento nativo d9392bec. Integral oficial7181passed/48skipped/26warnings, cobertura com branches85,72395128552097%>=85,71972259810555%, guardas/hashes/perfil preservados. Provas de fonte/Qt e PCM virtual; sem revalidar instalação/hardware deste item, promover eixos ou fechar gaps. Histórico preservado.",
       "result": "recorded"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_launcher_journey_e2e.py",
+      "command": "2026-12-05: 5 testes no runner isolado, incluindo o harness Qt offscreen check_launcher_journey.qml. Regressão da Jornada e da recuperação de respostas inválidas após publicar os seletores Minecraft em LauncherJourney.qml. Prova de fonte com dados descartáveis.",
+      "result": "passed"
     }
   ],
   "nextAction": "Slice refresh integrado e instalado em 2.0.0rc1-59ecc2d8f0f6, CI push40083592868 oito jobs verdes; controlador confirmou CLI/daemon e smoke QML. Executar aceite de erro/recuperacao instalado e sessao real D-08 overlay/D-12/D-22/D-23 com perfil/hardware apropriados; sem promover jornada completa. Year-alias7d89ab0f permanece fora desta release.",
   "activeWorkstreams": [
     "WS-2026-10-RECOVERY-R3-LAUNCHER-JOURNEY"
   ],
-  "updatedAt": "2026-10-31",
+  "updatedAt": "2026-12-20",
   "notes": "Slice de R3/D-08 do PLANO existente, assumido apos conclusao local de R2 conforme autorizacao para ausencia. Um executor, checkout e branch existentes. Handoffs prospectivos dos dois paths pela WS-JOURNEY-PLATFORM-PROJECTION e README pela WS-RECOVERY-R2; nao ha implementacao concorrente. Fixtures/offscreen nao provam gameplay, instalacao, hardware ou recuperacao de sessao.\n\n2026-10-31: escopo compartilhado renovado pelo incremento nativo d9392bec. Integral oficial7181passed/48skipped/26warnings, cobertura com branches85,72395128552097%>=85,71972259810555%, guardas/hashes/perfil preservados. Provas de fonte/Qt e PCM virtual; sem revalidar instalação/hardware deste item, promover eixos ou fechar gaps. Histórico preservado.",
-  "scopeDigest": "79b66986ba04ba662e3e16ac812567975157902b2bdfacb18a2609982c865cf7"
+  "scopeDigest": "3be7cd158a8e4e191f327141b8db58966c4659d60573f4f48f64fad99f5c7441"
 }

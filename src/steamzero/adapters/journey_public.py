@@ -84,6 +84,7 @@ def journey_public_field_types() -> dict[str, str]:
         "genre": "string",
         **game_record_public_field_types(),
         **MEDIA_FIELD_TYPES,
+        **JOURNEY_MEMBERSHIP_FIELDS,
     }
 
 
@@ -161,3 +162,109 @@ def project_game_row(record: dict[str, Any], *, source: str) -> dict[str, Any] |
     if isinstance(platform_label, str):
         row["platformName"] = platform_label[:256]
     return row
+
+
+JOURNEY_LIBRARY_SOURCES = {
+    "library.genres": "Gêneros",
+    "library.favorites": "Jogos favoritos",
+    "library.collections": "Coleções inteligentes",
+}
+JOURNEY_MEMBERSHIP_FIELDS = {
+    "genreIds": "string[]",
+    "primaryGenreId": "string",
+    "collectionIds": "string[]",
+    "favorite": "boolean",
+}
+_COLLECTION_LIST_FIELDS = {
+    "id": "string",
+    "title": "string",
+    "name": "string",
+    "gameCount": "integer",
+}
+
+
+def journey_collection_stamp() -> tuple[int, int, int] | None:
+    from steamzero.core import paths
+
+    try:
+        info = paths.collection_config_path().lstat()
+    except OSError:
+        return None
+    return info.st_ino, info.st_ctime_ns, info.st_size
+
+
+def journey_library_sources(
+    game_rows: list[dict[str, Any]] | None,
+) -> dict[str, dict[str, Any]]:
+    """Publish aggregate entries and the same catalog membership in both consumers."""
+    from steamzero.core.errors import SteamZeroError
+    from steamzero.domain.collections import CollectionManager
+
+    genres: dict[str, dict[str, Any]] = {}
+    result: dict[str, dict[str, Any]] = {
+        "library.genres": {"rows": None, "fields": _COLLECTION_LIST_FIELDS, "state": "unavailable"},
+        "library.favorites": {
+            "rows": None,
+            "fields": journey_public_field_types(),
+            "state": "unavailable",
+        },
+        "library.collections": {
+            "rows": None,
+            "fields": _COLLECTION_LIST_FIELDS,
+            "state": "unavailable",
+        },
+    }
+    if game_rows is None:
+        return result
+    for row in game_rows:
+        values = [*row.get("genres", []), row.get("genre", "")]
+        names = {value.strip().casefold(): value.strip() for value in values if value.strip()}
+        row["genreIds"] = sorted(names)
+        if primary := row.get("genre"):
+            row["primaryGenreId"] = primary.strip().casefold()
+        for identity, label in names.items():
+            genre = genres.setdefault(
+                identity,
+                {
+                    "id": identity,
+                    "title": label,
+                    "name": label,
+                    "gameCount": 0,
+                },
+            )
+            genre["gameCount"] += 1
+    result["library.genres"].update(
+        rows=list(genres.values()), state="ready" if genres else "empty"
+    )
+    try:
+        state = CollectionManager().state(
+            [
+                {"gameRef": row["id"], "platformId": row.get("platformId"), "source": row["source"]}
+                for row in game_rows
+            ]
+        )
+    except (OSError, SteamZeroError):
+        for row in game_rows:
+            row.pop("favorite", None)
+            row.pop("collectionIds", None)
+        return result
+    favorites = set(state["favorites"])
+    memberships: dict[str, list[str]] = {}
+    collections = []
+    for collection in state["collections"]:
+        identity, label, members = collection["id"], collection["name"], collection["members"]
+        collections.append(
+            {"id": identity, "name": label, "title": label, "gameCount": len(members)}
+        )
+        for member in members:
+            memberships.setdefault(member, []).append(identity)
+    for row in game_rows:
+        identity = row["id"]
+        row["favorite"] = identity in favorites
+        row["collectionIds"] = memberships.get(identity, [])
+    selected = [row for row in game_rows if row["favorite"]]
+    result["library.favorites"].update(rows=selected, state="ready" if selected else "empty")
+    result["library.collections"].update(
+        rows=collections, state="ready" if collections else "empty"
+    )
+    return result

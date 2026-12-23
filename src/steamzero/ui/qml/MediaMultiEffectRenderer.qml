@@ -12,6 +12,7 @@ Item {
     property Item sourceItem: null
     property Item maskItem: null
     property var effects: []
+    property real animatedBlurRadius: -1
 
     function effect(type) {
         for (let i = 0; i < effects.length; ++i) {
@@ -37,8 +38,8 @@ Item {
         readonly property var glowEffect: root.effect("glow")
         readonly property var opacityEffect: root.effect("opacity")
 
-        blurEnabled: blurEffect !== null
-        blur: blurEffect ? blurEffect.radius / 64.0 : 0.0
+        blurEnabled: root.animatedBlurRadius >= 0 || blurEffect !== null
+        blur: (root.animatedBlurRadius >= 0 ? root.animatedBlurRadius : blurEffect?.radius || 0) / 64.0
         saturation: saturationEffect ? saturationEffect.amount : 0.0
         brightness: brightnessEffect ? brightnessEffect.amount : 0.0
         contrast: contrastEffect ? contrastEffect.amount : 0.0

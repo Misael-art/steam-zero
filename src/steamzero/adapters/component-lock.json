@@ -190,13 +190,13 @@
     },
     {
       "id": "libretro-mgba",
-      "manifestHash": "7ca5216f43e95a1ae4f9148cecc931ff641bf9fc5e48403981402701067da48f",
+      "manifestHash": "5e86612a9a3d21a013871072a4d1225526d732bce20e6a3a03c5613bbacb2a4d",
       "source": {
         "type": "archive",
-        "version": "1.22.2",
+        "version": "0.11-199-0756cfb",
         "priority": 1,
-        "url": "https://buildbot.libretro.com/stable/1.22.2/linux/x86_64/RetroArch_cores.7z",
-        "sha256": "4b7ed8dc97d4bf035fce182c64b5658c7662e2e9e5d42129538afbd4b6096307"
+        "url": "https://buildbot.libretro.com/nightly/linux/x86_64/latest/mgba_libretro.so.zip",
+        "sha256": "1ba761be87e4979d1126acca73c57ea80c1c0c4d63dea0e22021d390e1b4f4dc"
       }
     },
     {
@@ -255,6 +255,17 @@
       }
     },
     {
+      "id": "libretro-tgbdual",
+      "manifestHash": "a96b2bc8fc778d9571a9544f9c27910147474b678ac65833b1c5d182a5bbe4f7",
+      "source": {
+        "type": "archive",
+        "version": "v0.8.3-0392c9c",
+        "priority": 1,
+        "url": "https://buildbot.libretro.com/nightly/linux/x86_64/latest/tgbdual_libretro.so.zip",
+        "sha256": "161cb557bf5292cf4c9cc37d9ab3cbc00dfbaf60d6e027aebe73eb8cfdad48a8"
+      }
+    },
+    {
       "id": "libretro-vice-x64",
       "manifestHash": "6df7fd81170715f92f036d6256e0cd12dce5a1481763c8824d53e5c60eb34579",
       "source": {
@@ -273,6 +284,39 @@
         "version": "66752a190012baa6d929936577818db9f70ab178a3651f4bc86a5b02d2d350d7",
         "priority": 1,
         "ref": "net.kuribo64.melonDS",
+        "remote": "flathub"
+      }
+    },
+    {
+      "id": "mgba",
+      "manifestHash": "f096c31710da7b5e77a8d2ffbf051e0d9b20da65cdf006d550f30292661c0547",
+      "source": {
+        "type": "appimage",
+        "version": "0.11-9240-d77f1f6be",
+        "priority": 1,
+        "url": "https://s3.amazonaws.com/mgba/mGBA-build-latest-appimage-x64.appimage",
+        "sha256": "acc9d0aec94734556213264e0b0cad6d231d9a786cfe85faf6e1d0b25d496772"
+      }
+    },
+    {
+      "id": "minecraft-bedrock",
+      "manifestHash": "2e255760870c85de3f15994f45d52035de8895a14c8940ddb78c4c0c183eef21",
+      "source": {
+        "type": "flatpak",
+        "version": "9aed27dcc365dbf250846ac3d97d4b930dab19c40c4cb1351f312b574d3ccaa1",
+        "priority": 1,
+        "ref": "io.mrarm.mcpelauncher",
+        "remote": "flathub"
+      }
+    },
+    {
+      "id": "minecraft-java",
+      "manifestHash": "c6a12c57de186017fea2d4361f21737050b23c9102840694cb1c9e5ffa553824",
+      "source": {
+        "type": "flatpak",
+        "version": "52f498f5687bd7389e6b935baf58c919f4f7bb7b3255910d1ee2125c5fbacc92",
+        "priority": 1,
+        "ref": "org.prismlauncher.PrismLauncher",
         "remote": "flathub"
       }
     },

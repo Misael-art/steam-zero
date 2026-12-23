@@ -286,6 +286,8 @@ ApplicationWindow {
     readonly property var emulatorItems: desktopStatus.dashboard && desktopStatus.dashboard.components
         ? desktopStatus.dashboard.components
         : (statusHasData ? fallbackComponents : pendingRows(fallbackComponents))
+    readonly property var minecraftComponents: desktopStatus.dashboard
+        ? (desktopStatus.dashboard.minecraftComponents || []) : []
     readonly property var emulationData: desktopStatus.dashboard
         && desktopStatus.dashboard.emulation
         ? desktopStatus.dashboard.emulation : ({
@@ -309,7 +311,7 @@ ApplicationWindow {
         ? desktopStatus.dashboard.collections
         : ({"schemaVersion": 1, "favorites": [], "tags": [], "collections": []})
     readonly property var libraryHealthData: desktopStatus.dashboard
-        && desktopStatus.dashboard.libraryHealth
+        && desktopStatus.dashboard.libraryHealth?.counts
         ? desktopStatus.dashboard.libraryHealth
         : ({"schemaVersion": 1, "state": "unchecked",
             "counts": {"verified": 0, "suspect": 0, "missing": 0,
@@ -319,7 +321,8 @@ ApplicationWindow {
     readonly property var castData: desktopStatus.dashboard && desktopStatus.dashboard.cast
         ? desktopStatus.dashboard.cast : fallbackCast
     readonly property var resourcesData: desktopStatus.dashboard
-        && desktopStatus.dashboard.resources
+        && desktopStatus.dashboard.resources?.totals?.attributed
+        && desktopStatus.dashboard.resources.totals.unattributable
         ? desktopStatus.dashboard.resources : fallbackResources
     property var liveTasks: null
     property bool taskLoading: false
@@ -327,6 +330,8 @@ ApplicationWindow {
     property int taskRequestGeneration: 0
     property string auditJobId: ""
     property bool auditRunning: false
+    property string libraryScanJobId: ""
+    property bool libraryScanPollPending: false
     readonly property var taskItems: liveTasks !== null ? liveTasks
         : emulationData && emulationData.jobs ? emulationData.jobs : []
     readonly property var uiContracts: desktopStatus.dashboard
@@ -357,6 +362,10 @@ ApplicationWindow {
     // Argumentos explícitos e ações internas continuam selecionando as demais
     // seções pela fonte única `navigationSections`.
     property int sectionIndex: 0
+    onSectionIndexChanged: {
+        if (sectionIndex === sectionIndexOf("themes") && !closeAfterThemeDraft)
+            themeTabs.currentIndex = 0
+    }
     // Fechar a janela com um tema em edição perderia o rascunho sem aviso. O
     // fechamento espera a escolha do diálogo do editor e só então prossegue.
     property bool closeAfterThemeDraft: false
@@ -366,7 +375,7 @@ ApplicationWindow {
         close.accepted = false
         root.closeAfterThemeDraft = true
         root.sectionIndex = root.sectionIndexOf("themes")
-        themeTabs.currentIndex = 1
+        themeTabs.currentIndex = 2
         themeEditorPanel.requestCloseEditor()
     }
     Connections {
@@ -681,8 +690,9 @@ ApplicationWindow {
     // A linha da quarentena é lida em massa pelo delegate; separada aqui para que
     // o gate de unidades a verifique sem abrir o diálogo.
     function auditItemLabel(item) {
-        return qsTr("%1 · %2 · %3")
+        const label = qsTr("%1 · %2 · %3")
             .arg(item.category).arg(item.relativePath).arg(Sizes.bytes(item.sizeBytes))
+        return item.ownerPath ? label + qsTr(" · origem: %1").arg(item.ownerPath) : label
     }
 
     function taskTraceSummary(job) {
@@ -739,6 +749,8 @@ ApplicationWindow {
                     return qsTr("Verificação concluída; finalizando a tarefa.")
                 if (progress.stage === "installing")
                     return qsTr("Aplicando o deployment do componente.")
+                if (progress.stage === "protecting-rollback")
+                    return qsTr("Guardando a versão atual para poder restaurá-la.")
                 if (progress.stage === "preparing")
                     return qsTr("Preparando a aplicação do componente.")
             }
@@ -819,6 +831,42 @@ ApplicationWindow {
             liveTasks = []
             taskLoadError = String(message || qsTr("Não foi possível carregar as tarefas"))
             taskLoading = false
+        })
+    }
+
+    function trackLibraryScan(response) {
+        // A scan that already finished answers with its result instead of a task.
+        if (response && !response.jobId && typeof response.games === "number") {
+            refreshStatus(qsTr("Biblioteca atualizada: %1 jogo(s)").arg(response.games))
+            return
+        }
+        if (!response || !response.jobId) {
+            notify(qsTr("A biblioteca não confirmou o início da varredura."), true)
+            return
+        }
+        libraryScanJobId = String(response.jobId)
+        refreshTasks()
+        notify(qsTr("Varredura iniciada. Acompanhe em Tarefas."), false)
+    }
+
+    function pollLibraryScan() {
+        if (!libraryScanJobId || libraryScanPollPending) return
+        const jobId = libraryScanJobId
+        libraryScanPollPending = true
+        requestAction("job.status", {"jobId": jobId}, function(job) {
+            libraryScanPollPending = false
+            if (libraryScanJobId !== jobId) return
+            if (!["completed", "failed", "cancelled", "rolled-back", "rollback-failed"].includes(String(job.rawState || ""))) return
+            libraryScanJobId = ""
+            refreshTasks()
+            if (job.rawState === "completed")
+                refreshStatus(qsTr("Biblioteca atualizada: %1 jogo(s)").arg(job.result?.games || 0))
+            else
+                notify(qsTr("A varredura não foi concluída. Confira Tarefas."), true)
+        }, function(message) {
+            libraryScanPollPending = false
+            if (libraryScanJobId === jobId) libraryScanJobId = ""
+            notify(message, true)
         })
     }
 
@@ -1021,9 +1069,12 @@ ApplicationWindow {
         if (tokenMarker >= 0 && tokenMarker + 1 < args.length)
             apiToken = args[tokenMarker + 1]
         if (sectionMarker >= 0 && sectionMarker + 1 < args.length) {
-            const requested = sectionIndexOf(args[sectionMarker + 1])
+            const section = args[sectionMarker + 1]
+            const requested = sectionIndexOf(section === "library-add" ? "emulators" : section)
             if (requested >= 0)
                 sectionIndex = requested
+            if (section === "library-add")
+                Qt.callLater(function() { emulationPage.openLibraryFolder() })
         }
         if (steamAreaMarker >= 0 && steamAreaMarker + 1 < args.length
                 && ["performance", "controls", "library", "desktop"]
@@ -1106,9 +1157,8 @@ ApplicationWindow {
         if (!apiUrl || !apiToken) {
             var msg = qsTr("Bridge local indisponível; nenhuma mudança foi feita")
             bridgeUnavailable = true
-            if (errorCallback)
-                errorCallback(msg)
-            notify(msg, true)
+            if (!errorCallback || errorCallback(msg, 0) !== true)
+                notify(msg, true)
             return
         }
         bridgeUnavailable = false
@@ -1141,33 +1191,29 @@ ApplicationWindow {
                 if (xhr.status < 200 || xhr.status >= 300) {
                     var errObj = root.errorObject(response)
                     var msg = root.errorMessage(response, qsTr("Ação recusada"))
-                    if (errorCallback)
-                        errorCallback(errObj ? errObj : msg)
-                    root.notify(msg, true, errObj)
+                    if (!errorCallback || errorCallback(errObj ? errObj : msg, xhr.status) !== true)
+                        root.notify(msg, true, errObj)
                     return
                 }
                 callback(response)
             } catch (error) {
                 var msg = qsTr("Resposta inválida; nenhuma mudança adicional foi feita")
-                if (errorCallback)
-                    errorCallback(msg)
-                root.notify(msg, true)
+                if (!errorCallback || errorCallback(msg, xhr.status) !== true)
+                    root.notify(msg, true)
             }
         }
         xhr.onerror = function() {
             if (finish()) {
                 const message = qsTr("A central local não respondeu; o estado foi preservado")
-                if (errorCallback)
-                    errorCallback(message)
-                root.notify(message, true)
+                if (!errorCallback || errorCallback(message, 0) !== true)
+                    root.notify(message, true)
             }
         }
         xhr.ontimeout = function() {
             if (finish()) {
                 const message = qsTr("A operação excedeu o tempo esperado; verifique o estado antes de repetir")
-                if (errorCallback)
-                    errorCallback(message)
-                root.notify(message, true)
+                if (!errorCallback || errorCallback(message, 0) !== true)
+                    root.notify(message, true)
             }
         }
         xhr.send(isGet ? "" : JSON.stringify(payload || {}))
@@ -1231,6 +1277,65 @@ ApplicationWindow {
         pendingActionKeys = next
     }
 
+    function openLauncher() {
+        root.requestAction("launcher.open", {}, function(response) {
+            if (response.status === "already-open")
+                root.notify(qsTr("O Launcher já está aberto."), false)
+        })
+    }
+
+    function minecraftPreparationResult(componentId, response) {
+        emulationPage.minecraftRows.updatePreparation(componentId, response)
+        if (response.status === "preparing")
+            return
+        if (response.status === "requested") {
+            root.refreshStatus(qsTr("Cliente aberto para este perfil."))
+        } else {
+            root.notify(response.message || qsTr("O cliente não ficou pronto."), true)
+            root.refreshStatus("")
+        }
+    }
+
+    function applyRobloxView(response) {
+        emulationPage.robloxPending = false
+        if (response && Array.isArray(response.favorites))
+            emulationPage.robloxView = response
+    }
+
+    function refreshRobloxFavorites() {
+        emulationPage.robloxPending = true
+        if (!root.requestAction("roblox.favorites", {}, function(response) {
+            root.applyRobloxView(response)
+        }, function() {
+            emulationPage.robloxPending = false
+            return false
+        }))
+            emulationPage.robloxPending = false
+    }
+
+    function submitRoblox(actionId, payload) {
+        emulationPage.robloxPending = true
+        const started = root.requestAction(actionId, payload, function(response) {
+            if (actionId === "roblox.favorite.save")
+                emulationPage.robloxLinkDraft = ""
+            if (response && Array.isArray(response.favorites))
+                root.applyRobloxView(response)
+            else if (emulationPage.servicePlatformId === "roblox")
+                root.refreshRobloxFavorites()
+            else
+                emulationPage.robloxPending = false
+            if (response && response.status === "requested")
+                root.notify(response.route === "client"
+                    ? qsTr("Cliente Roblox solicitado.")
+                    : qsTr("Página do Roblox solicitada."))
+        }, function() {
+            emulationPage.robloxPending = false
+            return false
+        })
+        if (!started)
+            emulationPage.robloxPending = false
+    }
+
     function requestAction(actionId, payload, callback, errorCallback) {
         const action = backendAction(actionId)
         if (!action || action.applicability !== "applicable" || action.enabled !== true
@@ -1252,21 +1357,27 @@ ApplicationWindow {
         request(action.method, action.endpoint, payload, function(response) {
             if (mutation)
                 setActionPending(actionId, payload, false)
+            if (response && response.library && response.library.status === "queued")
+                root.trackLibraryScan(response.library)
+            else if (response && response.library && response.library.status === "not-started")
+                root.notify(qsTr("Alteração salva. Atualize a biblioteca em seguida: %1")
+                    .arg(response.library.reason || ""), true)
             callback(response)
-        }, function(errArg) {
+        }, function(errArg, status) {
             if (mutation)
                 setActionPending(actionId, payload, false)
             var errObj = (errArg && typeof errArg === "object" && errArg.code) ? errArg : null
             var msg = errObj
                 ? root.errorMessage({"error": errObj}, qsTr("Ação recusada"))
                 : (typeof errArg === "string" ? errArg : qsTr("Ação recusada"))
+            if (errorCallback && errorCallback(msg, status) === true)
+                return true
             root.recordActionFailure(actionId, msg)
             if (errObj)
                 root.pushError(errObj)
             else
                 root.notify(msg, true)
-            if (errorCallback)
-                errorCallback(msg)
+            return false
         })
         return true
     }
@@ -1621,7 +1732,7 @@ ApplicationWindow {
         }
         if (action.id === "library.scan") {
             requestAction("library.scan", {}, function(response) {
-                refreshStatus(qsTr("Biblioteca atualizada: %1 jogo(s)").arg(response.games))
+                root.trackLibraryScan(response)
             })
             return
         }
@@ -1675,7 +1786,12 @@ ApplicationWindow {
         }
         if (["library.root.add", "keys.import", "keys.repair", "firmware.import", "firmware.download", "nsz.install", "nsz.convert",
                 "content.update.import", "content.dlc.import", "content.save.import",
-                "content.shader.import", "storage.recover", "game.emulator.set",
+                "content.shader.import", "storage.recover", "game.emulator.set", "game.atari-presentation.set",
+                "game.atari-controller.set", "game.mega-drive-controller.set", "game.master-system-controller.set",
+                "game.nes-presentation.set", "game.nes-hd-pack.set",
+                "game.gba-solar.set",
+                "game.game-gear-screen.set",
+                "game.game-boy-display.set",
                 "mod.import", "cheat.import",
                 "game.steam.set", "steam.shortcuts.sync", "cloud.shortcuts.sync",
                 "steam.frontend-shortcut.sync"]
@@ -1698,6 +1814,7 @@ ApplicationWindow {
                 || action.id.indexOf("game.media.unpublish-steam:") === 0
                 || action.id.indexOf("media.") === 0
                 || action.id.indexOf("library.root.") === 0
+                || action.id.indexOf("library.file.") === 0
                 || action.id.indexOf("game.save.") === 0
                 || action.id.indexOf("game.shader.") === 0
                 || action.id === "game.emulator.default"
@@ -1720,6 +1837,16 @@ ApplicationWindow {
                 "deferAudit": action.id.indexOf("library.root.audit:") === 0,
                 "steamUserId": action.steamUserId || "",
                 "mediaKinds": action.mediaKinds || []
+            }
+            if (action.id === "library.file.add")
+                payload.platformId = action.platformId || ""
+            if (["game.atari-presentation.set", "game.nes-presentation.set", "game.nes-hd-pack.set", "game.gba-solar.set",
+                    "game.game-gear-screen.set", "game.game-boy-display.set"].includes(action.id))
+                payload.presentationId = action.presentationId
+            if (["game.atari-controller.set", "game.mega-drive-controller.set",
+                    "game.master-system-controller.set"].includes(action.id)) {
+                payload.controllerId = action.controllerId
+                payload.port = action.port
             }
             requestAction("emulation.action.plan", payload, function(response) {
                 emulationPage.setActionMessage(action.id, "")
@@ -1989,7 +2116,8 @@ ApplicationWindow {
                     result.push({
                         "relativePath": items[itemIndex].relativePath,
                         "category": category,
-                        "sizeBytes": items[itemIndex].sizeBytes || 0
+                        "sizeBytes": items[itemIndex].sizeBytes || 0,
+                        "ownerPath": items[itemIndex].ownerPath || ""
                     })
                 }
             }
@@ -2081,7 +2209,7 @@ ApplicationWindow {
                     Label {
                         width: parent.width
                         visible: emulationDialog.auditItems().length > 0
-                        text: qsTr("Selecione apenas itens não jogáveis para mover à quarentena. Jogos base, updates e DLCs nunca são oferecidos aqui.")
+                        text: qsTr("Selecione os arquivos relacionados ou derivados que deseja mover à quarentena. A origem dos derivados será preservada.")
                         color: root.amberColor
                         wrapMode: Text.WordWrap
                     }
@@ -2146,6 +2274,14 @@ ApplicationWindow {
                         const applyAction = emulatorLifecycle
                             ? "emulator.apply" : "emulation.action.apply"
                         root.requestAction(applyAction, applyPayload, function(response) {
+                            const isScan = root.emulationPlan
+                                && String(root.emulationPlan.action).indexOf("library.root.scan:") === 0
+                            if (isScan) {
+                                emulationDialog.close()
+                                root.emulationPlan = null
+                                root.trackLibraryScan(response)
+                                return
+                            }
                             const isAudit = root.emulationPlan
                                 && String(root.emulationPlan.action).indexOf("library.root.audit:") === 0
                             if (isAudit && response.jobId) {
@@ -3724,6 +3860,13 @@ ApplicationWindow {
     }
 
     Timer {
+        interval: 1500
+        repeat: true
+        running: root.libraryScanJobId !== ""
+        onTriggered: root.pollLibraryScan()
+    }
+
+    Timer {
         id: auditJobTimer
         interval: 1000
         repeat: true
@@ -3881,6 +4024,17 @@ ApplicationWindow {
                                     }
                                 }
                             }
+                        }
+
+                        Button {
+                            objectName: "desktopOpenLauncher"
+                            text: qsTr("Launcher")
+                            icon.name: "applications-games"
+                            Layout.fillWidth: true
+                            Layout.minimumHeight: 48
+                            Accessible.name: qsTr("Abrir Launcher")
+                            enabled: !root.actionIsPending("launcher.open", {})
+                            onClicked: root.openLauncher()
                         }
 
                         Button {
@@ -4088,6 +4242,18 @@ ApplicationWindow {
                                     Layout.preferredWidth: 32
                                     Layout.preferredHeight: 32
                                     Accessible.name: qsTr("Operação em andamento")
+                                }
+                                ToolButton {
+                                    objectName: "compactOpenLauncher"
+                                    icon.name: "applications-games"
+                                    icon.color: root.textColor
+                                    Layout.minimumWidth: 48
+                                    Layout.minimumHeight: 48
+                                    Accessible.name: qsTr("Abrir Launcher")
+                                    ToolTip.visible: hovered
+                                    ToolTip.text: Accessible.name
+                                    enabled: !root.actionIsPending("launcher.open", {})
+                                    onClicked: root.openLauncher()
                                 }
                                 ToolButton {
                                     id: compactTaskButton
@@ -4799,7 +4965,79 @@ ApplicationWindow {
                                     onActionRequested: function(action) {
                                         root.performEmulationAction(action)
                                     }
+                                    minecraftComponents: root.minecraftComponents
                                     onSystemRequested: root.sectionIndex = 6
+                                    onServicePlatformIdChanged: {
+                                        if (servicePlatformId === "roblox")
+                                            root.refreshRobloxFavorites()
+                                    }
+                                    onMinecraftComponentActionRequested: function(row) {
+                                        root.performRowAction(row)
+                                    }
+                                    onMinecraftAddProfile: function(componentId) {
+                                        root.requestAction("minecraft.profile.create", {
+                                            "componentId": componentId
+                                        }, function(response) {
+                                            root.minecraftPreparationResult(componentId, response)
+                                        })
+                                    }
+                                    onMinecraftOpenProfile: function(componentId, profileId) {
+                                        root.requestAction("minecraft.profile.open", {
+                                            "componentId": componentId, "profileId": profileId
+                                        }, function(response) {
+                                            root.minecraftPreparationResult(componentId, response)
+                                        })
+                                    }
+                                    onMinecraftPollPreparation: function(componentId, jobId, retryOpening) {
+                                        const payload = {
+                                            "componentId": componentId, "jobId": jobId
+                                        }
+                                        if (retryOpening)
+                                            payload.retryOpening = true
+                                        root.requestAction("minecraft.profile.prepare", payload, function(response) {
+                                            root.minecraftPreparationResult(componentId, response)
+                                        }, function(message, status) {
+                                            if (emulationPage.minecraftRows.preparationRequestFailed(
+                                                    componentId, jobId, status))
+                                                return true
+                                            root.refreshStatus("")
+                                            return false
+                                        })
+                                    }
+                                    onMinecraftLoadControls: function(componentId, profileId, profileName) {
+                                        root.requestAction("minecraft.profile.controls", {
+                                            "componentId": componentId, "profileId": profileId
+                                        }, function(preferences) {
+                                            emulationPage.minecraftRows.showControls(
+                                                componentId, profileId, profileName, preferences)
+                                        })
+                                    }
+                                    onMinecraftLoadMatchDiagnostics: function(requestId) {
+                                        const update = function(result) {
+                                            emulationPage.minecraftRows.updateMatchDiagnostics(
+                                                requestId, result)
+                                        }
+                                        if (!root.requestAction("minecraft.match.diagnostics", {}, update,
+                                            function() { update(null) }))
+                                            update(null)
+                                    }
+                                    onMinecraftSaveControls: function(componentId, profileId, controls) {
+                                        const started = root.requestAction("minecraft.profile.controls.save", {
+                                            "componentId": componentId,
+                                            "profileId": profileId,
+                                            "controls": controls
+                                        }, function() {
+                                            emulationPage.minecraftRows.finishSavingControls(true)
+                                            root.notify(qsTr("Controles salvos para a próxima abertura."), false)
+                                        }, function() {
+                                            emulationPage.minecraftRows.finishSavingControls(false)
+                                        })
+                                        if (!started)
+                                            emulationPage.minecraftRows.finishSavingControls(false)
+                                    }
+                                    onRobloxRequested: function(actionId, payload) {
+                                        root.submitRoblox(actionId, payload)
+                                    }
                                 }
                                 ColumnLayout {
                                     visible: false
@@ -6257,12 +6495,30 @@ ApplicationWindow {
                                         wrapMode: Text.WordWrap
                                     }
                                     Label {
-                                        text: qsTr("Componentes de gameplay")
+                                        text: qsTr("Minecraft e Roblox")
                                         color: root.textColor
                                         font.pixelSize: root.scaledTextSize(20)
                                         font.bold: true
                                         Layout.leftMargin: 28
                                         Layout.topMargin: 8
+                                    }
+                                    Label {
+                                        text: qsTr("Lançamento e configuração ficam em Emulação, no seletor de plataforma.")
+                                        color: root.mutedColor
+                                        wrapMode: Text.WordWrap
+                                        Layout.fillWidth: true
+                                        Layout.leftMargin: 28
+                                        Layout.rightMargin: 28
+                                    }
+                                    Button {
+                                        text: qsTr("Abrir em Emulação")
+                                        Layout.leftMargin: 28
+                                        Layout.minimumHeight: 48
+                                        Accessible.name: text
+                                        onClicked: {
+                                            root.sectionIndex = root.sectionIndexOf("emulators")
+                                            emulationPage.openServicePlatform("minecraft")
+                                        }
                                     }
                                     Rectangle {
                                         color: root.surfaceColor
@@ -6705,13 +6961,8 @@ ApplicationWindow {
                                     Item { Layout.fillWidth: true; Layout.preferredHeight: root.bottomSafeInset }
                                 }
                             }
-                            // Temas. Uma seção só, com duas abas: obter um tema e
-                            // editar a aparência são capacidades independentes
-                            // (AGENTS §10), mas pertencem ao mesmo lugar na
-                            // cabeça de quem usa. Abas, e não uma seção nova,
-                            // porque o índice do StackLayout vem da ordem de
-                            // `navigationSections` — inserir página aqui
-                            // deslocaria todas as seções seguintes.
+                            // Temas abre na autoria visual. O editor de aparência
+                            // compartilha a instância do painel para preservar seus rascunhos.
                             ColumnLayout {
                                 spacing: 0
 
@@ -6719,6 +6970,12 @@ ApplicationWindow {
                                     id: themeTabs
                                     objectName: "themeTabs"
                                     Layout.fillWidth: true
+                                    TabButton {
+                                        objectName: "themeStudioTab"
+                                        text: qsTr("Studio de temas")
+                                        Accessible.name: text
+                                        implicitHeight: 48
+                                    }
                                     TabButton {
                                         objectName: "themeCatalogTab"
                                         text: qsTr("Obter temas")
@@ -6736,7 +6993,7 @@ ApplicationWindow {
                                 StackLayout {
                                     Layout.fillWidth: true
                                     Layout.fillHeight: true
-                                    currentIndex: themeTabs.currentIndex
+                                    currentIndex: themeTabs.currentIndex === 1 ? 0 : 1
 
                                     ScrollView {
                                         id: themeCatalogScroll
@@ -6782,6 +7039,9 @@ ApplicationWindow {
                                 ThemeEditorPanel {
                                     id: themeEditorPanel
                                     objectName: "themeEditorPanel"
+                                    studioWorkspace: themeTabs.currentIndex === 0
+                                        && root.sectionIndex === root.sectionIndexOf("themes")
+                                    studioWorkspaceReady: root.backendAction("studio.scene.list") !== null
                                     width: Math.min(themeEditorScroll.availableWidth, root.contentMaxWidth)
                                     // Preenche a viewport do shell; o painel tem
                                     // ScrollViews internos para lista e tokens.

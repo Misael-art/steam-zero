@@ -17,11 +17,14 @@ import pytest
 from steamzero.adapters import emulation, input_devices
 from steamzero.adapters.converters import NszToolManager, nsz_tool_manifest
 from steamzero.adapters.emulation import EmulationController
+from steamzero.adapters.flatpak import FlatpakState
 from steamzero.adapters.ps5_runtime import Ps5RuntimeReadiness
+from steamzero.adapters.session_peripherals import rom_is_famicom_disk
 from steamzero.api.contracts import validate
 from steamzero.core.errors import SteamZeroError
 from steamzero.core.state import StateStore
 from steamzero.domain.emulation_workspace import build_emulation_workspace
+from steamzero.domain.nes_famicom import MesenHdPack
 from steamzero.domain.readiness import READINESS_CONTRACT_VERSION
 from steamzero.ports import CheatCandidate, CheatIdentity, ModCandidate, ModIdentity
 
@@ -44,6 +47,80 @@ def _controller(monkeypatch, tmp_path: Path, controls=None) -> EmulationControll
 
 def _apply(controller: EmulationController, plan: dict[str, object]) -> dict[str, object]:
     return controller.apply_action(str(plan["planId"]), str(plan["confirmToken"]))
+
+
+def test_launch_reuses_retroarch_installed_at_a_different_commit(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class InstalledDeployment:
+        def status(self, ref: str) -> FlatpakState:
+            return FlatpakState(True, ref, "flathub", "f" * 64)
+
+    controller = _controller(monkeypatch, tmp_path)
+    monkeypatch.setattr(controller, "_flatpak_factory", InstalledDeployment)
+    try:
+        controller._require_launchable_emulator("retroarch")
+        row = next(item for item in controller._emulator_rows() if item["id"] == "retroarch")
+        assert row["deploymentState"] == "external-ready"
+        assert row["deploymentOrigin"] == "flatpak-user"
+        assert [action["id"] for action in row["actions"]] == ["emulator.launch:retroarch"]
+        with pytest.raises(SteamZeroError, match="origem externa"):
+            controller.plan_emulator("retroarch", "update")
+    finally:
+        controller.close()
+
+
+def test_external_duckstation_uses_the_existing_binary_without_installing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    folder = Path.home() / "emulation/emulator/linux/duckstation"
+    folder.mkdir(parents=True)
+    binary = folder / "DuckStation-x64.AppImage"
+    binary.write_bytes(b"\x7fELF\x02\x01\x01\x00AI\x02\x00")
+    binary.chmod(0o755)
+    launched = []
+    monkeypatch.setattr(controller, "_spawn", lambda argv: launched.append(tuple(argv)))
+    monkeypatch.setenv("STEAMZERO_HOST_XDG_CONFIG_HOME", str(tmp_path / "host-settings"))
+    try:
+        result = controller.launch_emulator("duckstation")
+        assert result["status"] == "started"
+        assert launched == [
+            ("/usr/bin/env", f"XDG_CONFIG_HOME={tmp_path / 'host-settings'}", str(binary))
+        ]
+        with pytest.raises(SteamZeroError, match="origem externa"):
+            controller.plan_emulator("duckstation", "install")
+        (folder / "DuckStation-other.AppImage").touch()
+        external = controller._external_emulator("duckstation")
+        assert external is not None and external.state == "external-ambiguous"
+        with pytest.raises(SteamZeroError):
+            controller.launch_emulator("duckstation")
+        assert len(launched) == 1
+    finally:
+        controller.close()
+
+
+def test_existing_system_flatpak_is_reused_in_its_own_scope(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class SystemDeployment:
+        def status(self, ref: str) -> FlatpakState:
+            return FlatpakState(False, ref)
+
+        def system_status(self, ref: str) -> FlatpakState:
+            return FlatpakState(True, ref, "flathub", "f" * 64)
+
+    controller = _controller(monkeypatch, tmp_path)
+    monkeypatch.setattr(controller, "_flatpak_factory", SystemDeployment)
+    launched = []
+    monkeypatch.setattr(controller, "_spawn", lambda argv: launched.append(tuple(argv)))
+    try:
+        controller.launch_emulator("ppsspp")
+        assert launched[0][:4] == ("flatpak", "run", "--system", "org.ppsspp.PPSSPP")
+        with pytest.raises(SteamZeroError, match="origem externa"):
+            controller.plan_emulator("ppsspp", "install")
+    finally:
+        controller.close()
 
 
 def _wait_job(controller: EmulationController, job_id: str):  # type: ignore[no-untyped-def]
@@ -940,6 +1017,9 @@ def test_library_keeps_games_without_title_id_as_unverified(monkeypatch, tmp_pat
                 "reason": None,
                 "requiresConfirmation": True,
             },
+            # Contrato alterado em 2026-12-22: só arquivos adicionados um a um
+            # publicam a remoção da biblioteca; jogos de pastas mantêm a exclusão.
+            "removeFromLibraryAction": None,
             "modsCount": 0,
             "cheatsCount": 0,
             "coverUrl": "",
@@ -1520,6 +1600,97 @@ def test_retroarch_launch_carries_the_session_bezel_config(tmp_path: Path) -> No
     assert argv[-1] == str(rom)
 
 
+def test_atari2600_presentation_is_saved_per_game_and_passed_to_stella(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    game = {
+        "id": "atari-game",
+        "name": "Cartucho de teste",
+        "platformId": "atari-classics",
+        "systemId": "atari2600",
+        "fingerprint": "a" * 64,
+    }
+    controller._game_settings_path.parent.mkdir(parents=True)
+    controller._game_settings_path.write_text(
+        json.dumps({"schemaVersion": 1, "games": {"a" * 16: {"steamSelected": True}}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(controller, "_current_game", lambda _game_id: game)
+    monkeypatch.setattr(controller, "game_readiness", lambda _game_id: {"playable": True})
+    launch_profile = controller._launch_profile_for("atari-classics", "retroarch")
+    assert launch_profile is not None
+    request = {"actionId": "game.atari-presentation.set", "gameId": "atari-game"}
+    with pytest.raises(SteamZeroError, match="apresentação Stella desconhecida"):
+        controller.plan_action({**request, "presentationId": "invalid"})
+    _apply(controller, controller.plan_action({**request, "presentationId": "pal"}))
+    assert controller._load_game_settings(strict=True)["atari-game"] == {
+        "steamSelected": True,
+        "stellaPresentation": "pal",
+    }
+    assert controller._enrich_platform_games([game])[0]["stellaPresentation"]["selected"] == "pal"
+    device_request = {
+        "actionId": "game.atari-controller.set",
+        "gameId": "atari-game",
+        "controllerId": "paddles",
+    }
+    with pytest.raises(SteamZeroError, match="porta do console"):
+        controller.plan_action({**device_request, "port": 3})
+    _apply(controller, controller.plan_action({**device_request, "port": 1}))
+    _apply(
+        controller,
+        controller.plan_action({**device_request, "port": 2, "controllerId": "keypad"}),
+    )
+    assert controller._enrich_platform_games([game])[0]["stellaControllers"]["ports"] == [
+        "paddles",
+        "keypad",
+    ]
+
+    def preflight(_game_id: str) -> dict[str, object]:
+        return {
+            "game": game,
+            "game_settings": controller._load_game_settings(strict=True)["atari-game"],
+            "emulator_id": "retroarch",
+            "platform_id": "atari-classics",
+            "rom": tmp_path / "game.a26",
+            "profile": launch_profile,
+            "source_type": "flatpak-user",
+            "flatpak_ref": "org.libretro.RetroArch",
+            "payload": None,
+            "core_path": tmp_path / "core.so",
+        }
+
+    sessions: list[tuple[Path, str, list[str]]] = []
+
+    def spawn(argv: Sequence[str]) -> None:
+        config = Path(argv[argv.index("--appendconfig") + 1].split("|")[-1])
+        options = config.with_name("stella-session.opt")
+        sessions.append(
+            (
+                options,
+                options.read_text(encoding="utf-8") if options.exists() else "",
+                [argument for argument in argv if argument.startswith("--device=")],
+            )
+        )
+
+    monkeypatch.setattr(controller, "_launch_preflight", preflight)
+    monkeypatch.setattr(controller, "_spawn", spawn)
+    controller.launch_game("atari-game")
+    assert 'stella_console = "pal"' in sessions[0][1]
+    assert 'stella_filter = "composite"' in sessions[0][1]
+    assert sessions[0][2] == ["--device=1:1281", "--device=2:1793"]
+    assert not sessions[0][0].exists()
+
+    game["systemId"] = "atari7800"
+    with pytest.raises(SteamZeroError, match="o perfil requer Atari 2600"):
+        controller.plan_action({**request, "presentationId": "pal"})
+    assert "stellaPresentation" not in controller._enrich_platform_games([game])[0]
+    controller.launch_game("atari-game")
+    assert sessions[1][1] == ""
+    assert sessions[1][2] == []
+    controller.close()
+
+
 def test_session_and_controls_configs_share_one_ordered_appendconfig(
     monkeypatch, tmp_path: Path
 ) -> None:  # type: ignore[no-untyped-def]
@@ -1544,6 +1715,608 @@ def test_session_and_controls_configs_share_one_ordered_appendconfig(
     append_value = argv[argv.index("--appendconfig") + 1]
     assert append_value == f"{managed.overlay_path}|{session_config}"
     assert append_value.index(str(managed.overlay_path)) < append_value.index(str(session_config))
+
+
+def test_famicom_disk_bios_gates_disk_and_never_the_nes_cartridge(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    game = {
+        "id": "game",
+        "name": "Jogo de teste",
+        "platformId": "nes-famicom",
+        "systemId": "famicom",
+        "path": str(tmp_path / "disk.FDS"),
+    }
+    monkeypatch.setattr(controller, "_current_game", lambda _game_id: game)
+    monkeypatch.setattr(controller, "_require_launchable_emulator", lambda _emulator: None)
+    monkeypatch.setattr(
+        controller,
+        "_emulator_source",
+        lambda _emulator: ("flatpak-user", "org.libretro.RetroArch", None),
+    )
+    monkeypatch.setattr(emulation, "find_core", lambda core: tmp_path / f"{core}_libretro.so")
+    config = Path.home() / ".var/app/org.libretro.RetroArch/config/retroarch/retroarch.cfg"
+    config.parent.mkdir(parents=True)
+    bios_root = tmp_path / "custom-system"
+    bios_root.mkdir()
+    config_contents = f'system_directory = "{bios_root}"\n'
+    config.write_text(config_contents, encoding="utf-8")
+    bios = bios_root / "disksys.rom"
+
+    missing = controller.game_readiness("game")
+    assert missing["code"] == "E-CONTENT-BIOS-MISSING"
+    assert "coloque o seu disksys.rom" in missing["reason"]
+    with pytest.raises(SteamZeroError, match=r"coloque o seu disksys\.rom"):
+        controller.launch_game("game")
+    bios.write_bytes(bytes(8192))
+    wrong = controller.game_readiness("game")
+    assert "não corresponde à BIOS esperada" in wrong["reason"]
+    assert bios.read_bytes() == bytes(8192)
+    assert config.read_text(encoding="utf-8") == config_contents
+    presentation = {
+        "actionId": "game.nes-presentation.set",
+        "gameId": "game",
+        "presentationId": "rgb",
+    }
+    with pytest.raises(SteamZeroError, match="cartucho NES ou Famicom"):
+        controller.plan_action(presentation)
+
+    game.update(path=str(tmp_path / "game.nes"), systemId="nes")
+    assert controller.game_readiness("game")["playable"] is True
+    _apply(controller, controller.plan_action(presentation))
+    assert controller._enrich_platform_games([game])[0]["mesenPresentation"]["selected"] == "rgb"
+    settings: list[tuple[Path, str]] = []
+
+    def spawn(argv: Sequence[str]) -> None:
+        session = Path(argv[argv.index("--appendconfig") + 1].split("|")[-1])
+        options = session.with_name("mesen-session.opt")
+        settings.append((options, options.read_text(encoding="utf-8")))
+
+    monkeypatch.setattr(controller, "_spawn", spawn)
+    controller.launch_game("game")
+    assert 'mesen_region = "Auto"' in settings[0][1]
+    assert 'mesen_ntsc_filter = "RGB (Blargg)"' in settings[0][1]
+    assert not settings[0][0].exists()
+    controller.close()
+
+
+def test_famicom_disk_inside_a_native_archive_still_requires_bios(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    archive = tmp_path / "disk.zip"
+    with zipfile.ZipFile(archive, "w") as container:
+        container.writestr("manual/Disk.FDS", b"fds-image")
+        container.writestr("cover.png", b"not-media")
+    before = archive.read_bytes()
+    game = {
+        "id": "game",
+        "name": "Disco de teste",
+        "platformId": "nes-famicom",
+        "systemId": "famicom",
+        "path": str(archive),
+        "evidence": "archive-native",
+    }
+    monkeypatch.setattr(controller, "_current_game", lambda _game_id: game)
+    monkeypatch.setattr(controller, "_require_launchable_emulator", lambda _emulator: None)
+    monkeypatch.setattr(
+        controller,
+        "_emulator_source",
+        lambda _emulator: ("flatpak-user", "org.libretro.RetroArch", None),
+    )
+    monkeypatch.setattr(emulation, "find_core", lambda core: tmp_path / f"{core}_libretro.so")
+    config = Path.home() / ".var/app/org.libretro.RetroArch/config/retroarch/retroarch.cfg"
+    config.parent.mkdir(parents=True)
+    bios_root = tmp_path / "custom-system"
+    bios_root.mkdir()
+    config.write_text(f'system_directory = "{bios_root}"\n', encoding="utf-8")
+
+    assert rom_is_famicom_disk(archive) is True
+    missing = controller.game_readiness("game")
+    assert missing["code"] == "E-CONTENT-BIOS-MISSING"
+    assert "coloque o seu disksys.rom" in missing["reason"]
+    with pytest.raises(SteamZeroError, match=r"coloque o seu disksys\.rom"):
+        controller.launch_game("game")
+    (bios_root / "disksys.rom").write_bytes(bytes(8192))
+    wrong = controller.game_readiness("game")
+    assert "não corresponde à BIOS esperada" in wrong["reason"]
+    assert archive.read_bytes() == before
+    assert not list(tmp_path.glob("**/Disk.FDS"))
+
+    cartridge = tmp_path / "cart.zip"
+    with zipfile.ZipFile(cartridge, "w") as container:
+        container.writestr("folder/game.nes", b"cart")
+    game.update(path=str(cartridge), systemId="nes")
+    assert rom_is_famicom_disk(cartridge) is False
+    assert controller.game_readiness("game")["playable"] is True
+
+    with zipfile.ZipFile(archive, "w") as container:
+        container.writestr("disk.fds", b"fds-image")
+        container.writestr("also.nes", b"cart")
+    game.update(path=str(archive), systemId="famicom")
+    assert rom_is_famicom_disk(archive) is False
+    assert controller.game_readiness("game")["playable"] is True
+    empty = tmp_path / "empty.zip"
+    with zipfile.ZipFile(empty, "w") as container:
+        container.writestr("blank.fds", b"")
+    assert rom_is_famicom_disk(empty) is False
+    controller.close()
+
+
+def test_famicom_disk_detail_names_core_buttons_and_never_a_cd_swap(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    monkeypatch.setattr(controller, "_platform_emulator_for", lambda _platform: "retroarch")
+    monkeypatch.setattr(controller, "game_readiness", lambda _game_id: {"playable": True})
+    disk = tmp_path / "disk.fds"
+    disk.write_bytes(b"fds")
+    game = {
+        "id": "fds-game",
+        "platformId": "nes-famicom",
+        "systemId": "famicom",
+        "path": str(disk),
+    }
+
+    def row(path: Path) -> dict[str, object]:
+        game["path"] = str(path)
+        return controller._enrich_platform_games([game])[0]
+
+    published = row(disk)["famicomDisk"]
+    assert published["discSwap"] is False
+    assert published["controls"] == [
+        {"id": "insert-next", "button": "L", "label": "Inserir o próximo disco"},
+        {"id": "switch-side", "button": "R", "label": "Trocar o lado do disco"},
+    ]
+    assert "troca de CD" in published["reason"]
+    assert "swapDisc" not in published
+
+    cartridge = tmp_path / "cart.nes"
+    cartridge.write_bytes(b"nes")
+    assert "famicomDisk" not in row(cartridge)
+
+    archive = tmp_path / "disk.zip"
+    payload = b"fds-image"
+    with zipfile.ZipFile(archive, "w") as container:
+        container.writestr("manual/Disk.FDS", payload)
+    before = archive.read_bytes()
+    assert row(archive)["famicomDisk"]["controls"][1]["id"] == "switch-side"
+    assert archive.read_bytes() == before
+    with zipfile.ZipFile(archive, "w") as container:
+        container.writestr("folder/game.nes", b"cart")
+    assert "famicomDisk" not in row(archive)
+    assert "famicomDisk" not in row(tmp_path / "disk.7z")
+    controller.close()
+
+
+def test_nes_hd_pack_is_scoped_to_the_cartridge_and_rechecked_at_launch(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    rom = tmp_path / "Visual Probe.nes"
+    game = {
+        "id": "game",
+        "name": "Cartucho de teste",
+        "platformId": "nes-famicom",
+        "systemId": "nes",
+        "path": str(rom),
+    }
+    monkeypatch.setattr(controller, "_current_game", lambda _game_id: game)
+    monkeypatch.setattr(controller, "_require_launchable_emulator", lambda _emulator: None)
+    monkeypatch.setattr(
+        controller,
+        "_emulator_source",
+        lambda _emulator: ("flatpak-user", "org.libretro.RetroArch", None),
+    )
+    monkeypatch.setattr(emulation, "find_core", lambda core: tmp_path / f"{core}_libretro.so")
+    monkeypatch.setattr(input_devices, "retroarch_system_directory", lambda: tmp_path)
+    action = {"actionId": "game.nes-hd-pack.set", "gameId": "game", "presentationId": "enhanced"}
+    assert controller._enrich_platform_games([game])[0]["mesenHdPack"]["state"] == "missing"
+    assert controller.game_readiness("game")["playable"] is True
+    with pytest.raises(SteamZeroError, match="Coloque o pacote"):
+        controller.plan_action(action)
+
+    pack = tmp_path / "HdPacks" / rom.stem
+    pack.mkdir(parents=True)
+    image = pack / "visual.png"
+    image.write_bytes(b"\x89PNG\r\n\x1a\n")
+    definition = pack / "hires.txt"
+    valid = "<ver>106\n<scale>2\n<background>visual.png,1\n"
+    definition.write_text(valid + "<patch>cart.ips,hash\n")
+    assert controller._enrich_platform_games([game])[0]["mesenHdPack"]["state"] == "unsupported"
+    definition.write_text("<background>../visual.png,1\n")
+    assert controller._enrich_platform_games([game])[0]["mesenHdPack"]["state"] == "invalid"
+    definition.write_text(valid)
+    _apply(controller, controller.plan_action(action))
+    model = controller._enrich_platform_games([game])[0]["mesenHdPack"]
+    assert model["state"] == "ready"
+    assert model["selected"] == "enhanced"
+
+    launches: list[tuple[Path, str]] = []
+
+    def spawn(argv: Sequence[str]) -> None:
+        config = Path(argv[argv.index("--appendconfig") + 1].split("|")[-1])
+        options = config.with_name("mesen-session.opt")
+        launches.append((options, options.read_text()))
+
+    monkeypatch.setattr(controller, "_spawn", spawn)
+    controller.launch_game("game")
+    assert 'mesen_hdpacks = "enabled"' in launches[-1][1]
+    assert not launches[-1][0].exists()
+
+    image.unlink()
+    assert controller.game_readiness("game")["playable"] is False
+    with pytest.raises(SteamZeroError, match="Selecione Original"):
+        controller.launch_game("game")
+    assert len(launches) == 1
+    assert controller._session_hd_pack_profile("game", None)["selected"] == "enhanced"
+    saved = controller._session_hd_pack_profile("game", MesenHdPack.ORIGINAL)
+    assert saved["selected"] == "original" and saved["applyMode"] == "next-launch"
+    assert saved["options"] == ['mesen_hdpacks = "disabled"']
+    assert saved["comparison"]["liveReload"] is False
+    assert saved["comparison"]["frames"] == "unavailable"
+    assert saved["comparison"]["modes"] == [
+        {"id": "original", "options": ['mesen_hdpacks = "disabled"']},
+        {"id": "enhanced", "options": ['mesen_hdpacks = "enabled"']},
+    ]
+    controller.launch_game("game")
+    assert 'mesen_hdpacks = "disabled"' in launches[-1][1]
+    _apply(controller, controller.plan_action({**action, "presentationId": "inherit"}))
+    assert controller._load_game_settings(strict=True)["game"]["mesenHdPack"] == "inherit"
+    archive = rom.with_suffix(".zip")
+    game.update(path=str(archive))
+    assert "mesenHdPack" not in controller._enrich_platform_games([game])[0]
+
+    game.update(evidence="archive-native")
+    image.write_bytes(b"\x89PNG\r\n\x1a\n")
+    with zipfile.ZipFile(archive, "w") as container:
+        container.writestr("folder/internal-name.nes", b"test cartridge")
+        container.writestr("cover.png", b"unrelated image")
+    assert controller._enrich_platform_games([game])[0]["mesenHdPack"]["state"] == "ready"
+    _apply(controller, controller.plan_action(action))
+    controller.launch_game("game")
+    assert 'mesen_hdpacks = "enabled"' in launches[-1][1]
+    assert not list(tmp_path.glob("**/internal-name.nes"))
+
+    with zipfile.ZipFile(archive, "a") as container:
+        container.writestr("another.fds", b"test disk")
+    assert controller._enrich_platform_games([game])[0]["mesenHdPack"]["state"] == "unsupported"
+    assert controller.game_readiness("game")["playable"] is False
+    controller.close()
+
+
+def test_playstation_preflight_checks_all_m3u_cue_tracks_after_a_scan(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    library = tmp_path / "library"
+    library.mkdir()
+    playlist = library / "jogo.m3u"
+    cue = library / "Disco 1.cue"
+    data_track = library / "Dados CD.bin"
+    audio = library / "Faixa 2.wav"
+    cue.write_text(
+        'FILE "Dados CD.bin" BINARY\n  TRACK 01 MODE2/2352\n'
+        "FILE Faixa 2.wav WAVE\n  TRACK 02 AUDIO\n",
+        encoding="utf-8",
+    )
+    playlist.write_text("\ufeff#EXTM3U\nDisco 1.cue\n", encoding="utf-8")
+    data_track.write_bytes(b"disc")
+    audio.write_bytes(b"track")
+    game = {"id": "disc", "name": "Exemplo", "platformId": "playstation", "path": str(playlist)}
+    monkeypatch.setattr(controller, "_current_game", lambda _game_id: game)
+    monkeypatch.setattr(controller, "_root_for_game", lambda _path: library)
+    monkeypatch.setattr(controller, "_require_launchable_emulator", lambda _emulator: None)
+    monkeypatch.setattr(
+        controller,
+        "_emulator_source",
+        lambda _emulator: ("external-appimage", None, tmp_path / "DuckStation.AppImage"),
+    )
+    assert controller.game_readiness("disc")["playable"] is True
+    audio.unlink()
+    assert controller.game_readiness("disc")["code"] == "E-CONTENT-INCOMPLETE"
+    with pytest.raises(SteamZeroError, match="falta um arquivo referenciado"):
+        controller.launch_game("disc")
+    external = tmp_path / "unrelated.wav"
+    external.write_bytes(b"external")
+    audio.symlink_to(external)
+    assert controller.game_readiness("disc")["code"] == "E-CONTENT-UNSAFE-PATH"
+    assert external.read_bytes() == b"external"
+    controller.close()
+
+
+def test_gba_solar_level_is_persisted_and_scoped_to_mgba_gba_sessions(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    game = {
+        "id": "gba-game",
+        "name": "Cartucho GBA",
+        "platformId": "nintendo-handheld",
+        "systemId": "gba",
+        "path": str(tmp_path / "cart.gba"),
+    }
+    monkeypatch.setattr(controller, "_current_game", lambda _game_id: game)
+    monkeypatch.setattr(controller, "_require_launchable_emulator", lambda _emulator: None)
+    monkeypatch.setattr(
+        controller,
+        "_emulator_source",
+        lambda _emulator: ("flatpak-user", "org.libretro.RetroArch", None),
+    )
+    monkeypatch.setattr(emulation, "find_core", lambda core: tmp_path / f"{core}_libretro.so")
+    action = {"actionId": "game.gba-solar.set", "gameId": game["id"]}
+    with pytest.raises(SteamZeroError, match="fora de 0 a 10"):
+        controller.plan_action({**action, "presentationId": "11"})
+    _apply(controller, controller.plan_action({**action, "presentationId": "7"}))
+    assert controller._enrich_platform_games([game])[0]["mgbaSolar"]["selected"] == "7"
+    observed: list[str] = []
+
+    def spawn(argv: Sequence[str]) -> None:
+        session = Path(argv[argv.index("--appendconfig") + 1].split("|")[-1])
+        options = session.with_name("mgba-session.opt")
+        observed.append(options.read_text(encoding="utf-8") if options.exists() else "")
+
+    monkeypatch.setattr(controller, "_spawn", spawn)
+    controller.launch_game(game["id"])
+    assert 'mgba_solar_sensor_level = "7"' in observed[0]
+    _apply(controller, controller.plan_action({**action, "presentationId": "inherit"}))
+    controller.launch_game(game["id"])
+    assert observed[1] == ""
+    game.update(path=str(tmp_path / "cart.gbc"), systemId="gbc")
+    assert "mgbaSolar" not in controller._enrich_platform_games([game])[0]
+    with pytest.raises(SteamZeroError, match="requer Game Boy Advance"):
+        controller.plan_action({**action, "presentationId": "7"})
+    controller.close()
+
+
+def test_game_boy_model_and_sgb_border_are_scoped_to_compatible_cartridge_types(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    game = {
+        "id": "game-boy-cart",
+        "name": "Cartucho Game Boy",
+        "platformId": "nintendo-handheld",
+        "systemId": "gb",
+        "path": str(tmp_path / "cart.gb"),
+    }
+    monkeypatch.setattr(controller, "_current_game", lambda _game_id: game)
+    monkeypatch.setattr(controller, "_require_launchable_emulator", lambda _emulator: None)
+    monkeypatch.setattr(
+        controller,
+        "_emulator_source",
+        lambda _emulator: ("flatpak-user", "org.libretro.RetroArch", None),
+    )
+    monkeypatch.setattr(emulation, "find_core", lambda core: tmp_path / f"{core}_libretro.so")
+    action = {
+        "actionId": "game.game-boy-display.set",
+        "gameId": game["id"],
+        "presentationId": "sgb-border",
+    }
+    _apply(controller, controller.plan_action(action))
+    assert (
+        controller._enrich_platform_games([game])[0]["gameBoyDisplay"]["selected"] == "sgb-border"
+    )
+    observed: list[str] = []
+
+    def spawn(argv: Sequence[str]) -> None:
+        session = Path(argv[argv.index("--appendconfig") + 1].split("|")[-1])
+        options = session.with_name("mgba-session.opt")
+        observed.append(options.read_text(encoding="utf-8") if options.exists() else "")
+
+    monkeypatch.setattr(controller, "_spawn", spawn)
+    controller.launch_game(game["id"])
+    assert 'mgba_gb_model = "Super Game Boy"' in observed[0]
+    assert 'mgba_sgb_borders = "ON"' in observed[0]
+    game.update(systemId="gbc", path=str(tmp_path / "cart.gbc"))
+    assert controller._enrich_platform_games([game])[0]["gameBoyDisplay"]["selected"] == "inherit"
+    with pytest.raises(SteamZeroError, match="modelo incompatível"):
+        controller.plan_action(action)
+    controller.launch_game(game["id"])
+    assert observed[1] == ""
+    controller.close()
+
+
+def test_game_gear_screen_leaves_genesis_plus_gx_other_systems_untouched(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    game = {
+        "id": "game-gear-cart",
+        "name": "Cartucho Game Gear",
+        "platformId": "game-gear",
+        "systemId": "gamegear",
+        "path": str(tmp_path / "cart.gg"),
+    }
+    monkeypatch.setattr(controller, "_current_game", lambda _game_id: game)
+    monkeypatch.setattr(controller, "_require_launchable_emulator", lambda _emulator: None)
+    monkeypatch.setattr(
+        controller,
+        "_emulator_source",
+        lambda _emulator: ("flatpak-user", "org.libretro.RetroArch", None),
+    )
+    monkeypatch.setattr(emulation, "find_core", lambda core: tmp_path / f"{core}_libretro.so")
+    action = {
+        "actionId": "game.game-gear-screen.set",
+        "gameId": game["id"],
+        "presentationId": "extended",
+    }
+    _apply(controller, controller.plan_action(action))
+    assert controller._enrich_platform_games([game])[0]["gameGearScreen"]["selected"] == "extended"
+    observed: list[str] = []
+
+    def spawn(argv: Sequence[str]) -> None:
+        session = Path(argv[argv.index("--appendconfig") + 1].split("|")[-1])
+        options = session.with_name("game-gear-session.opt")
+        observed.append(options.read_text(encoding="utf-8") if options.exists() else "")
+
+    monkeypatch.setattr(controller, "_spawn", spawn)
+    controller.launch_game(game["id"])
+    assert 'genesis_plus_gx_gg_extra = "enabled"' in observed[0]
+    assert 'genesis_plus_gx_lcd_filter = "disabled"' in observed[0]
+    game.update(platformId="master-system", systemId="sms", path=str(tmp_path / "cart.sms"))
+    controller.launch_game(game["id"])
+    assert observed[1] == ""
+    assert "gameGearScreen" not in controller._enrich_platform_games([game])[0]
+    with pytest.raises(SteamZeroError, match="o perfil requer Game Gear"):
+        controller.plan_action(action)
+    controller.close()
+
+
+@pytest.mark.parametrize(
+    ("platform", "system", "field", "suffix", "devices", "device_ids"),
+    (
+        (
+            "mega-drive",
+            "genesis",
+            "megaDriveControllers",
+            "md",
+            ("pad-6", "teamplayer-3"),
+            (513, 1537),
+        ),
+        (
+            "master-system",
+            "sms",
+            "masterSystemControllers",
+            "sms",
+            ("light-phaser", "paddle"),
+            (260, 261),
+        ),
+    ),
+)
+def test_sega_controller_is_persisted_per_port_without_affecting_sega_cd(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    platform: str,
+    system: str,
+    field: str,
+    suffix: str,
+    devices: tuple[str, str],
+    device_ids: tuple[int, int],
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    game = {
+        "id": "sega-game",
+        "name": "Cartucho Sega",
+        "platformId": platform,
+        "systemId": system,
+        "path": str(tmp_path / f"cart.{suffix}"),
+    }
+    monkeypatch.setattr(controller, "_current_game", lambda _game_id: game)
+    monkeypatch.setattr(controller, "_require_launchable_emulator", lambda _emulator: None)
+    monkeypatch.setattr(
+        controller,
+        "_emulator_source",
+        lambda _emulator: ("flatpak-user", "org.libretro.RetroArch", None),
+    )
+    monkeypatch.setattr(emulation, "find_core", lambda core: tmp_path / f"{core}_libretro.so")
+    action = {"actionId": f"game.{platform}-controller.set", "gameId": game["id"]}
+    for port, device in enumerate(devices, start=1):
+        _apply(controller, controller.plan_action({**action, "port": port, "controllerId": device}))
+    assert controller._enrich_platform_games([game])[0][field]["ports"] == list(devices)
+    observed: list[str] = []
+
+    def spawn(argv: Sequence[str]) -> None:
+        observed.extend(value for value in argv if value.startswith("--device="))
+
+    monkeypatch.setattr(controller, "_spawn", spawn)
+    controller.launch_game(game["id"])
+    assert observed == [
+        f"--device={port}:{device}" for port, device in enumerate(device_ids, start=1)
+    ]
+    game.update(platformId="sega-cd-32x", systemId="segacd", path=str(tmp_path / "disc.cue"))
+    assert field not in controller._enrich_platform_games([game])[0]
+    with pytest.raises(SteamZeroError, match="incompatível com a plataforma"):
+        controller.plan_action({**action, "port": 1, "controllerId": devices[0]})
+    controller.close()
+
+
+def test_mega_drive_four_way_play_binds_both_ports_and_rejects_a_second_device(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    game = {
+        "id": "mega-drive-four-way",
+        "name": "Cartucho Mega Drive",
+        "platformId": "mega-drive",
+        "systemId": "genesis",
+        "path": str(tmp_path / "cart.md"),
+    }
+    monkeypatch.setattr(controller, "_current_game", lambda _game_id: game)
+    monkeypatch.setattr(controller, "_require_launchable_emulator", lambda _emulator: None)
+    monkeypatch.setattr(
+        controller,
+        "_emulator_source",
+        lambda _emulator: ("flatpak-user", "org.libretro.RetroArch", None),
+    )
+    monkeypatch.setattr(emulation, "find_core", lambda core: tmp_path / f"{core}_libretro.so")
+    action = {"actionId": "game.mega-drive-controller.set", "gameId": game["id"]}
+    _apply(controller, controller.plan_action({**action, "port": 1, "controllerId": "wayplay-3"}))
+    ports = controller._enrich_platform_games([game])[0]["megaDriveControllers"]
+    assert [choice["id"] for choice in ports["choices"] if "wayplay" in choice["id"]] == [
+        "wayplay-3",
+        "wayplay-6",
+    ]
+    assert ports["ports"] == ["wayplay-3", "inherit"]
+    observed: list[str] = []
+
+    def spawn(argv: Sequence[str]) -> None:
+        observed.clear()
+        observed.extend(value for value in argv if value.startswith("--device="))
+
+    monkeypatch.setattr(controller, "_spawn", spawn)
+    controller.launch_game(game["id"])
+    assert observed == ["--device=1:1025", "--device=2:1025"]
+    _apply(controller, controller.plan_action({**action, "port": 2, "controllerId": "wayplay-3"}))
+    with pytest.raises(SteamZeroError, match="4-Way Play ocupa as duas portas"):
+        controller.plan_action({**action, "port": 2, "controllerId": "pad-6"})
+    assert controller._enrich_platform_games([game])[0]["megaDriveControllers"]["ports"] == [
+        "wayplay-3",
+        "wayplay-3",
+    ]
+    _apply(controller, controller.plan_action({**action, "port": 1, "controllerId": "inherit"}))
+    _apply(controller, controller.plan_action({**action, "port": 2, "controllerId": "wayplay-6"}))
+    controller.launch_game(game["id"])
+    assert observed == ["--device=1:1281", "--device=2:1281"]
+    with pytest.raises(SteamZeroError, match="4-Way Play ocupa as duas portas"):
+        controller.plan_action({**action, "port": 1, "controllerId": "wayplay-3"})
+    assert controller._enrich_platform_games([game])[0]["megaDriveControllers"]["ports"] == [
+        "inherit",
+        "wayplay-6",
+    ]
+    controller.close()
+
+
+def test_snes_msu_audio_is_observed_in_place_without_promoting_bad_tracks(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    cart = tmp_path / "cartucho.sfc"
+    cart.write_bytes(b"cart")
+    game = {"id": "snes-game", "platformId": "snes", "path": str(cart)}
+    monkeypatch.setattr(controller, "_platform_emulator_for", lambda _platform: "retroarch")
+    monkeypatch.setattr(controller, "game_readiness", lambda _game_id: {"playable": True})
+
+    assert "snesMsuAudio" not in controller._enrich_platform_games([game])[0]
+    cart.with_suffix(".msu").touch()
+    assert controller._enrich_platform_games([game])[0]["snesMsuAudio"]["state"] == "incomplete"
+    track = cart.with_name("cartucho-1.pcm")
+    valid = b"MSU1" + bytes(8)
+    track.write_bytes(valid)
+    cart.with_name("outro-cartucho-1.pcm").write_bytes(valid)
+    assert controller._enrich_platform_games([game])[0]["snesMsuAudio"] == {
+        "state": "detected",
+        "trackCount": 1,
+        "invalidTrackCount": 0,
+    }
+    cart.with_name("cartucho-2.pcm").write_bytes(b"MSU1" + (16).to_bytes(4, "little") + bytes(4))
+    cart.with_name("cartucho-3.pcm").symlink_to(track)
+    row = controller._enrich_platform_games([game])[0]
+    assert row["snesMsuAudio"] == {"state": "incomplete", "trackCount": 1, "invalidTrackCount": 2}
+    assert row["playAction"]["enabled"] is True
+    assert track.read_bytes() == valid
+    controller.close()
 
 
 def test_a_non_retroarch_emulator_is_launched_unchanged(monkeypatch, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
@@ -1784,6 +2557,22 @@ def test_runtime_prepare_mutes_interactive_update_checks(monkeypatch, tmp_path: 
         home / ".config/citron/qt-config.ini"
     ).read_text(encoding="utf-8")
     assert '"check_updates_on_start": false' in ryubing.read_text(encoding="utf-8")
+
+
+def test_runtime_prepare_preserves_external_eden_configuration(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    controller = _controller(monkeypatch, tmp_path)
+    portable = Path.home() / "emulation/emulator/linux/eden-nx2"
+    portable.mkdir(parents=True)
+    (portable / "Eden-NX2.AppImage").touch()
+    config = Path.home() / ".config/eden/qt-config.ini"
+    config.parent.mkdir(parents=True)
+    config.write_text("[UI]\ncheck_for_updates_on_start=true\n", encoding="utf-8")
+    try:
+        assert config not in controller._runtime_config_writes()
+    finally:
+        controller.close()
 
 
 def test_library_discovers_existing_lowercase_emulation_root(monkeypatch, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
@@ -5065,3 +5854,63 @@ def test_verify_requirements_returns_the_real_readiness_verdict(
     assert {"keys", "firmware"} <= set(verdict["requirements"])
     # Ambiente vazio: keys e firmware ausentes bloqueiam; nada aqui alega "ok".
     assert verdict["state"] == "blocked"
+
+
+def test_readiness_lists_what_the_launch_uses_and_where_it_stops(
+    monkeypatch, tmp_path: Path
+) -> None:  # type: ignore[no-untyped-def]
+    controller = _controller(monkeypatch, tmp_path)
+    rom = tmp_path / "atari5200" / "jogo.a52"
+    rom.parent.mkdir()
+    rom.write_bytes(b"rom")
+    game = {
+        "id": "atari-game",
+        "name": "Jogo Atari 5200",
+        "path": str(rom),
+        "platformId": "atari-classics",
+        "systemId": "atari5200",
+        "format": "a52",
+        "contentKind": "base",
+    }
+    monkeypatch.setattr(controller, "_current_game", lambda _game_id: game)
+    monkeypatch.setattr(controller, "_load_game_settings", lambda strict=False: {})
+    monkeypatch.setattr(
+        controller,
+        "_settings_for_game_with_global",
+        lambda _game, _settings: {"emulatorId": "retroarch"},
+    )
+    monkeypatch.setattr(controller, "_require_launchable_emulator", lambda _id: None)
+    monkeypatch.setattr(
+        controller, "_emulator_source", lambda _id: ("flatpak", "org.libretro.RetroArch", None)
+    )
+    monkeypatch.setattr(controller, "_managed_process_groups", lambda _payload: set())
+    monkeypatch.setattr(controller, "_archive_needs_preparation", lambda _game_id: False)
+    core = tmp_path / "atari800_libretro.so"
+    monkeypatch.setattr(emulation, "find_core", lambda _core: core)
+
+    ready = controller.game_readiness("atari-game")  # type: ignore[attr-defined]
+    assert ready["playable"] is True
+    steps = {step["id"]: step for step in ready["steps"]}
+    assert [step["id"] for step in ready["steps"]] == [
+        "game",
+        "emulator",
+        "platform",
+        "media",
+        "profile",
+        "runtime",
+        "core",
+    ]
+    assert all(step["state"] == "ok" for step in ready["steps"])
+    assert steps["core"]["detail"] == "atari800"
+    assert steps["runtime"]["detail"] == "Flatpak gerenciado"
+    assert steps["emulator"]["detail"] == "RetroArch"
+
+    monkeypatch.setattr(emulation, "find_core", lambda _core: None)
+    blocked = controller.game_readiness("atari-game")  # type: ignore[attr-defined]
+    assert blocked["playable"] is False
+    last = blocked["steps"][-1]
+    assert (last["id"], last["state"]) == ("core", "blocked")
+    assert "atari800" in last["detail"]
+    assert "núcleo" in last["resolution"]
+    # The steps before the failure stay visible as passed.
+    assert [step["state"] for step in blocked["steps"][:-1]] == ["ok"] * 6

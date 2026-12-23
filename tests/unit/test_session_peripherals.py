@@ -5,14 +5,19 @@ from __future__ import annotations
 
 import hashlib
 import io
+import json
+import os
 from pathlib import Path
 
 import pytest
 
+from steamzero.adapters import session_peripherals
 from steamzero.adapters.session_peripherals import (
     RetroArchSessionPeripheral,
+    allocate_retroarch_command_port,
     cleanup_retroarch_session_artifacts,
     prepare_retroarch_session_config,
+    retroarch_session_udp_log,
 )
 from steamzero.core import paths
 from steamzero.domain.session_peripherals import resolve_session_peripherals
@@ -63,6 +68,8 @@ def test_retroarch_session_config_publishes_managed_aura_bezel(
 
     assert "SteamZero-Session-Managed: true" in text
     assert 'input_overlay_enable = "true"' in text
+    assert 'state_slot = "0"' in text
+    assert 'savestate_auto_index = "false"' in text
     assert f'input_overlay = "{bezel_config}"' in text
     bezel_text = bezel_config.read_text(encoding="utf-8")
     assert bezel_text.startswith("# SteamZero-Session-Managed: true")
@@ -82,6 +89,20 @@ def test_retroarch_session_config_creates_managed_state_root(
     state_root = tmp_path / "saves" / "states"
     assert state_root.is_dir()
     assert state_root.stat().st_mode & 0o777 == 0o700
+
+
+def test_retroarch_config_uses_the_session_command_port(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(paths, "config_home", lambda: tmp_path / "config")
+    monkeypatch.setattr(paths, "saves_dir", lambda: tmp_path / "saves")
+    port = allocate_retroarch_command_port()
+    assert 1024 <= port <= 65535
+    config = prepare_retroarch_session_config(command_port=port)
+    assert f'network_cmd_port = "{port}"' in config.read_text()
+    for invalid in (0, 1023, 65536, True):
+        with pytest.raises(ValueError, match="porta RetroArch"):
+            prepare_retroarch_session_config(command_port=invalid)
 
 
 def test_retroarch_complete_peripheral_projection_uses_logical_bezel_asset(
@@ -143,6 +164,9 @@ def test_custom_bezel_config_is_session_private_and_cleanup_is_idempotent(
     assert 'config_save_on_exit = "false"' in session_text
     assert overlay_asset.read_bytes() == png
     assert unrelated_config.read_text(encoding="utf-8") == "third-party = true\n"
+    (config.parent / "udp-commands.log").write_text(
+        '{"command":"SAVE_STATE","cursor":0}\n', encoding="utf-8"
+    )
     assert cleanup_retroarch_session_artifacts(session_id, config_home=tmp_path / "config") is True
     assert cleanup_retroarch_session_artifacts(session_id, config_home=tmp_path / "config") is True
     assert config.parent.is_dir()
@@ -201,7 +225,30 @@ def test_retroarch_save_state_slot_zero_waits_for_a_real_file(tmp_path: Path) ->
     result = adapter.save_state(0)
     assert result.state == "running"
     assert commands == ["SAVE_STATE"]
-    assert adapter.list_save_states()["entries"][0]["compatibility"] == "native"
+    assert adapter.list_save_states()["entries"][0]["compatibility"] == "unknown"
+
+
+def test_retroarch_save_detects_replacement_with_unchanged_timestamp(tmp_path: Path) -> None:
+    states = tmp_path / "states"
+    states.mkdir()
+    current = states / "game.state"
+    current.write_bytes(b"old")
+    stamp = current.stat().st_mtime_ns
+
+    def send(command: str) -> None:
+        assert command == "SAVE_STATE"
+        replacement = states / "replacement"
+        replacement.write_bytes(b"new")
+        os.utime(replacement, ns=(stamp, stamp))
+        replacement.replace(current)
+
+    adapter = RetroArchSessionPeripheral(
+        tmp_path / "game.sfc", states, send_command=send, sleep=lambda _: None
+    )
+    adapter.save_state(0)
+    assert current.read_bytes() == b"new"
+    assert current.stat().st_mtime_ns == stamp
+    assert (states / ".backups" / "game.slot0.state").read_bytes() == b"old"
 
 
 def test_retroarch_save_state_backups_the_previous_snapshot_atomically(tmp_path: Path) -> None:
@@ -240,6 +287,139 @@ def test_retroarch_gallery_saves_and_loads_a_bounded_nonzero_slot(tmp_path: Path
     assert commands == ["STATE_SLOT_PLUS", "STATE_SLOT_PLUS", "SAVE_STATE"]
     assert adapter.load_state(2).state == "running"
     assert commands[-1] == "LOAD_STATE_SLOT 2"
+
+
+def test_loading_a_different_slot_does_not_move_the_managed_save_cursor(tmp_path: Path) -> None:
+    content = tmp_path / "game.zip"
+    states = tmp_path / "states"
+    states.mkdir()
+    (states / "game.state2").write_bytes(b"old checkpoint")
+    logs = tmp_path / "logs" / "Core Name"
+    logs.mkdir(parents=True)
+    (logs / "game.lrtl").write_text('{"state_slot":"7"}', encoding="utf-8")
+    commands: list[str] = []
+    retroarch_slot = 0
+
+    def send(command: str) -> None:
+        nonlocal retroarch_slot
+        commands.append(command)
+        if command == "STATE_SLOT_PLUS":
+            retroarch_slot += 1
+        elif command == "SAVE_STATE":
+            (states / f"game.state{retroarch_slot}").write_bytes(b"new checkpoint")
+
+    adapter = RetroArchSessionPeripheral(
+        content,
+        states,
+        send_command=send,
+        sleep=lambda _: None,
+        runtime_log_root=tmp_path / "logs",
+        managed_slots=True,
+    )
+    adapter.load_state(2)
+    adapter.save_state(3)
+
+    assert commands == ["LOAD_STATE_SLOT 2", *["STATE_SLOT_PLUS"] * 3, "SAVE_STATE"]
+    assert (states / "game.state2").read_bytes() == b"old checkpoint"
+    assert (states / "game.state3").read_bytes() == b"new checkpoint"
+
+
+def test_managed_save_gives_slots_seven_and_eight_a_fresh_step_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    content = tmp_path / "game.gba"
+    content.write_bytes(b"content")
+    states = tmp_path / "states"
+    states.mkdir()
+    log = tmp_path / "session" / "udp-commands.log"
+    log.parent.mkdir()
+    commands: list[str] = []
+    cursor = 0
+    clock = {"now": 1_000.0}
+
+    def send(command: str) -> None:
+        nonlocal cursor
+        commands.append(command)
+        if command == "STATE_SLOT_PLUS":
+            cursor += 1
+        elif command == "STATE_SLOT_MINUS":
+            cursor -= 1
+        elif command == "SAVE_STATE":
+            name = "game.state" if cursor == 0 else f"game.state{cursor}"
+            (states / name).write_bytes(b"saved")
+
+    def poll(deadline: float) -> None:
+        clock["now"] += 0.4
+        if clock["now"] > deadline:
+            raise RuntimeError("O RetroArch ainda não respondeu ao canal de comandos.")
+
+    adapter = RetroArchSessionPeripheral(
+        content,
+        states,
+        managed_slots=True,
+        sleep=lambda _: None,
+        command_log=log,
+    )
+    monkeypatch.setattr(session_peripherals.time, "monotonic", lambda: clock["now"])
+    monkeypatch.setattr(adapter, "_send", send)
+    monkeypatch.setattr(adapter, "_wait_for_command_poll", poll)
+
+    adapter.save_state(8)
+    adapter.save_state(7)
+
+    assert commands == [*["STATE_SLOT_PLUS"] * 8, "SAVE_STATE", "STATE_SLOT_MINUS", "SAVE_STATE"]
+    assert (states / "game.state8").read_bytes() == b"saved"
+    assert (states / "game.state7").read_bytes() == b"saved"
+    records = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    assert [row["command"] for row in records] == commands
+    assert records[8]["cursor"] == 8
+    assert records[10]["cursor"] == 7
+
+
+def test_udp_command_log_stays_inside_the_managed_session(tmp_path: Path) -> None:
+    assert retroarch_session_udp_log("not-a-session", config_home=tmp_path) is None
+    session_id = "B" * 26
+    root = tmp_path / "retroarch" / "sessions" / session_id
+    root.mkdir(parents=True)
+    assert retroarch_session_udp_log(session_id, config_home=tmp_path) == root / "udp-commands.log"
+    outside = tmp_path / "outside.log"
+    outside.write_text("secret", encoding="utf-8")
+    link = root / "udp-commands.log"
+    link.symlink_to(outside)
+    adapter = RetroArchSessionPeripheral(
+        tmp_path / "game.gba",
+        tmp_path / "states",
+        send_command=lambda _command: None,
+        sleep=lambda _: None,
+        command_log=link,
+    )
+    adapter.toggle_mute()
+    assert outside.read_text(encoding="utf-8") == "secret"
+
+
+def test_managed_save_does_not_write_if_retroarch_cannot_confirm_command_poll(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    commands: list[str] = []
+    adapter = RetroArchSessionPeripheral(
+        tmp_path / "game.zip", tmp_path / "states", managed_slots=True, sleep=lambda _: None
+    )
+    monkeypatch.setattr(adapter, "_send", commands.append)
+    polls = 0
+
+    def poll(_deadline: float) -> None:
+        nonlocal polls
+        polls += 1
+        if polls == 2:
+            raise RuntimeError("RetroArch sem resposta")
+
+    monkeypatch.setattr(adapter, "_wait_for_command_poll", poll)
+    with pytest.raises(RuntimeError, match="sem resposta"):
+        adapter.save_state(2)
+    assert commands == ["STATE_SLOT_PLUS"]
+    with pytest.raises(RuntimeError, match="Slot atual incerto"):
+        adapter.save_state(0)
+    assert commands == ["STATE_SLOT_PLUS"]
 
 
 def test_retroarch_session_cursor_starts_from_per_content_runtime_log(tmp_path: Path) -> None:
@@ -411,3 +591,260 @@ def test_retroarch_managed_m3u_preserves_stable_disc_identity(tmp_path: Path) ->
     assert [entry["id"] for entry in discs] == ["psx:game:disc-1", "psx:game:disc-2"]
     adapter.swap_disc("psx:game:disc-2")
     assert commands == ["DISK_EJECT_TOGGLE", "DISK_NEXT", "DISK_EJECT_TOGGLE"]
+
+
+def test_retroarch_refuses_confirmation_if_only_old_state_is_visible(tmp_path: Path) -> None:
+    content = tmp_path / "game.zip"
+    states = tmp_path / "states"
+    states.mkdir()
+    current = states / "game.state"
+    current.write_bytes(b"old")
+    adapter = RetroArchSessionPeripheral(
+        content, states, send_command=lambda _: None, sleep=lambda _: None
+    )
+    with pytest.raises(RuntimeError, match="nova gravação"):
+        adapter.save_state(0)
+    assert current.read_bytes() == b"old"
+    assert adapter.list_save_states()["nextSlot"] == 1
+
+
+def test_retroarch_checkpoint_reuses_only_unoccupied_slots(tmp_path: Path) -> None:
+    states = tmp_path / "states"
+    states.mkdir()
+    (states / "game.state").symlink_to(tmp_path / "missing")
+    (states / "game.state31").write_bytes(b"last checkpoint")
+    commands: list[str] = []
+
+    def send(command: str) -> None:
+        commands.append(command)
+        if command == "SAVE_STATE":
+            (states / "game.state1").write_bytes(b"new checkpoint")
+
+    adapter = RetroArchSessionPeripheral(
+        tmp_path / "game.zip", states, send_command=send, sleep=lambda _: None
+    )
+
+    gallery = adapter.list_save_states()
+    assert gallery["nextSlot"] == 1
+    assert [entry["slot"] for entry in gallery["entries"]] == [31]
+    adapter.save_state(gallery["nextSlot"])
+    assert commands == ["STATE_SLOT_PLUS", "SAVE_STATE"]
+    assert (states / "game.state1").read_bytes() == b"new checkpoint"
+    assert (states / "game.state31").read_bytes() == b"last checkpoint"
+
+    for slot in range(2, 31):
+        (states / f"game.state{slot}").write_bytes(b"checkpoint")
+    assert adapter.list_save_states()["nextSlot"] is None
+    assert (states / "game.state31").read_bytes() == b"last checkpoint"
+
+
+def test_saved_authored_bezel_is_materialized_for_retroarch_without_covering_game(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from PIL import Image
+
+    from steamzero.adapters.authored_bezel import authored_bezel_reference
+    from steamzero.adapters.scene_studio import SceneStudioService
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    root = paths.data_home() / "scenes"
+    service = SceneStudioService(root)
+    project = "org.test.bezel"
+    token = service.create(project, "Moldura")["sessionId"]
+    art = tmp_path / "edge.png"
+    Image.new("RGBA", (32, 32), (220, 90, 30, 255)).save(art)
+    master = service.import_media(token, art, origin="folder")["mediaId"]
+    layer = service.transact(token, "drop", {"mediaId": master, "x": 0.12, "y": 0.5})["selection"][
+        0
+    ]
+    service.transact(
+        token,
+        "set-geometry",
+        {
+            "layerId": layer,
+            "aspect": "16:9",
+            "x": 0,
+            "y": 0,
+            "w": 0.18,
+            "h": 1,
+        },
+    )
+    service.save(token)
+    resource = authored_bezel_reference({"projectId": project, "sceneId": "scene-1"})
+    config = prepare_retroarch_session_config(resource)
+    with Image.open(config.with_name("aura-bezel.png")) as image:
+        assert image.getpixel((40, 360)) == (220, 90, 30, 255)
+        assert image.getpixel((640, 360))[3] == 0
+    assert 'input_overlay_enable = "true"' in config.read_text()
+    service.transact(token, "add-text", {"text": "Não pode rasterizar texto", "x": 0.1, "y": 0.1})
+    service.save(token)
+    with pytest.raises(ValueError, match="imagens estáticas"):
+        authored_bezel_reference({"projectId": project, "sceneId": "scene-1"})
+
+
+def test_recording_sends_toggle_only_when_session_has_recording_directory(tmp_path: Path) -> None:
+    commands: list[str] = []
+    unavailable = _ephemeral_adapter(tmp_path, commands)
+    assert unavailable.list_peripherals()["recordingAvailable"] is False
+    with pytest.raises(RuntimeError, match="gravação"):
+        unavailable.toggle_recording()
+
+    available = RetroArchSessionPeripheral(
+        tmp_path / "game.nes",
+        tmp_path / "states",
+        send_command=commands.append,
+        recording_directory=tmp_path / "recordings",
+    )
+    assert available.list_peripherals()["recordingAvailable"] is True
+    available.toggle_recording()
+    available.toggle_recording()
+    assert commands == ["RECORDING_TOGGLE", "RECORDING_TOGGLE"]
+
+
+def test_empty_state_is_not_loadable_even_after_gallery_selection(tmp_path: Path) -> None:
+    commands: list[str] = []
+    adapter = RetroArchSessionPeripheral(
+        tmp_path / "game.gba", tmp_path, send_command=commands.append, managed_slots=True
+    )
+    state = tmp_path / "game.state7"
+    state.write_bytes(b"snapshot")
+    assert adapter.list_save_states()["entries"][0]["slot"] == 7
+    state.write_bytes(b"")
+    with pytest.raises(RuntimeError, match="vazio"):
+        adapter.load_state(7)
+    assert not commands
+
+
+def test_direct_runtime_log_matches_flat_save_directory(tmp_path: Path) -> None:
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    (logs / "game.lrtl").write_text('{"state_slot":7}', encoding="utf-8")
+    states = tmp_path / "states"
+    states.mkdir()
+    (states / "game.state7").write_bytes(b"flat")
+    adapter = RetroArchSessionPeripheral(tmp_path / "game.gba", states, runtime_log_root=logs)
+    assert adapter.state_path(7) == states / "game.state7"
+    assert adapter.list_save_states()["entries"][0]["slot"] == 7
+
+
+def test_slot_discovery_ignores_orphan_thumbnails_and_rechecks_after_empty_listing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    states = tmp_path / "states"
+    old = states / "A"
+    old.mkdir(parents=True)
+    (old / "game.state7.png").write_bytes(b"thumbnail")
+    (old / "game.state8.tmp").write_bytes(b"partial")
+    adapter = RetroArchSessionPeripheral(tmp_path / "game.gba", states, managed_slots=True)
+    inspections = []
+    discover = adapter._discover_state_subdir
+
+    def count() -> str | None:
+        inspections.append(True)
+        return discover()
+
+    monkeypatch.setattr(adapter, "_discover_state_subdir", count)
+    assert adapter.list_save_states()["entries"] == []
+    assert inspections == [True]
+    active = states / "B"
+    active.mkdir()
+    (active / "game.state8").write_bytes(b"new")
+    assert adapter.list_save_states()["entries"][0]["slot"] == 8
+    assert adapter.state_path(8) == active / "game.state8"
+
+
+def test_duplicate_core_slots_never_choose_the_first_core_by_name(tmp_path: Path) -> None:
+    commands: list[str] = []
+    for name in ("A", "B"):
+        core = tmp_path / name
+        core.mkdir()
+        (core / "game.state7").write_bytes(name.encode())
+    adapter = RetroArchSessionPeripheral(
+        tmp_path / "game.gba",
+        tmp_path,
+        managed_slots=True,
+        send_command=commands.append,
+        sleep=lambda _: None,
+    )
+    with pytest.raises(RuntimeError, match="diretório"):
+        adapter.load_state(7)
+    with pytest.raises(RuntimeError, match="diretório"):
+        adapter.save_state(7)
+    assert not commands
+
+
+def test_slot_change_during_cursor_selection_prevents_overwrite(tmp_path: Path) -> None:
+    commands: list[str] = []
+    target = tmp_path / "game.state7"
+
+    def send(command: str) -> None:
+        commands.append(command)
+        if len(commands) == 6:
+            target.write_bytes(b"concurrent progress")
+
+    adapter = RetroArchSessionPeripheral(
+        tmp_path / "game.gba", tmp_path, managed_slots=True, send_command=send, sleep=lambda _: None
+    )
+    with pytest.raises(RuntimeError, match="mudou"):
+        adapter.save_state(7)
+    assert commands == ["STATE_SLOT_PLUS"] * 7
+    assert target.read_bytes() == b"concurrent progress"
+
+
+def test_linked_backup_directory_blocks_overwrite_before_any_command(tmp_path: Path) -> None:
+    commands: list[str] = []
+    root = tmp_path / "states"
+    root.mkdir()
+    outside = tmp_path / "other"
+    outside.mkdir(mode=0o700)
+    (root / ".backups").symlink_to(outside, target_is_directory=True)
+    (root / "game.state8").write_bytes(b"save")
+    adapter = RetroArchSessionPeripheral(
+        tmp_path / "game.gba",
+        root,
+        managed_slots=True,
+        send_command=commands.append,
+        sleep=lambda _: None,
+    )
+    with pytest.raises((RuntimeError, OSError)):
+        adapter.save_state(8)
+    assert not commands
+    assert not list(outside.iterdir())
+
+
+def test_checkpoint_revision_rejects_replaced_file_with_same_timestamp(tmp_path: Path) -> None:
+    import os
+
+    from steamzero.adapters.save_journal import SaveJournal
+    from steamzero.domain.save_states import resolve_save_state_gallery
+
+    adapter = RetroArchSessionPeripheral(tmp_path / "game.nes", tmp_path, managed_slots=True)
+    state = tmp_path / "game.state"
+    state.write_bytes(b"first")
+    info = state.stat()
+
+    def gallery():
+        raw = adapter.list_save_states()
+        return resolve_save_state_gallery(raw, save_available=True, load_available=True).to_dict()
+
+    journal = SaveJournal(tmp_path / "journal")
+    first = gallery()
+    legacy = journal.legacy_identity("game", 0, first["entries"][0]["timestamp"])
+    journal.update("game", legacy, {"favorite": True})
+    old = journal.decorate("game", first)["entries"][0]
+    assert old["favorite"]
+    journal.update("game", old["checkpointId"], {"note": "keep"}, legacy_identity=legacy)
+    migrated = journal.decorate("game", first)["entries"][0]
+    assert migrated["favorite"] and migrated["note"] == "keep"
+
+    replacement = tmp_path / "replacement"
+    replacement.write_bytes(b"other")
+    os.utime(replacement, ns=(info.st_atime_ns, info.st_mtime_ns))
+    replacement.replace(state)
+    second = gallery()
+    assert second["entries"][0]["timestamp"] == first["entries"][0]["timestamp"]
+    assert second["entries"][0]["stateRevision"] != first["entries"][0]["stateRevision"]
+    new = journal.decorate("game", second)["entries"][0]
+    assert new["checkpointId"] != old["checkpointId"]
+    assert not new["favorite"] and new["note"] == ""

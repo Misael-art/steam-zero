@@ -25,7 +25,7 @@
     "src/steamzero/adapters/cheats",
     "docs/diagnostics/evidence/SZ-EMULATION-ENHANCEMENTS"
   ],
-  "scopeDigest": "4978bc710f3789b4a641beca62219075a69b651e6dd1c2084528841cf3d342cc",
+  "scopeDigest": "f0a4411710c351bb42627d2cf3e8b28da145709950815df24792cbadee3bf6cf",
   "dependsOn": [
     "SZ-EMULATION-M10"
   ],
@@ -39,6 +39,90 @@
     "Nenhuma segunda implementação de identidade de ROM, resolução de emulador, escrita de config, rollback ou store de preferências."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
+      "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão, nome do emulador lido da apresentação do manifesto e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: arquivo individual adicionado no lugar pela Central, correções de mypy e da varredura em segundo plano. 5 testes novos, 321 casos relacionados e 6 casos QML de varredura passaram. Integral pelo CI da branch; release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "22/12/2026: lock próprio do catálogo no Launcher e proteção da retomada inicial sem arquivo de informações do núcleo. 402 casos da candidata, 69 do Launcher e 131 de checkpoints e sessão passaram após a correção. Prova real instrumentada do RetroArch 1.22.2 passou duas vezes. Integral local, release instalada e aceite físico pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: testes focados e QML offscreen conforme evidência. Nenhuma promoção física ou de release.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de continuidade, galeria e biblioteca. Rodadas focadas de 44, 52 e 60 casos passaram. Gates leves passaram. A evidência cobre os casos descritos, com integral e provas instaladas pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: portas de arquivo e processo corrigidas após o gate de fronteiras. 104 testes focados passaram. Integral e prova real pendentes.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
+      "command": "20/12/2026: delta de checkpoints, sessão e Launcher validado em 99 testes focados e um teste de CLI, com QML offscreen. Prova real e integral pendentes. Evidências anteriores preservadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_controller.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_emulation_controller.py tests/unit/test_emulation_enhancements.py tests/unit/test_enhancement_coverage.py tests/unit/test_enhancement_installer.py tests/unit/test_enhancement_renderers.py tests/unit/test_game_enhancements.py tests/unit/test_game_identity.py tests/unit/test_game_identity_readers.py tests/unit/test_known_good_catalog.py — 299 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_emulation_enhancements.py",
+      "command": "19/12/2026, runner isolado em fonte sobre 0e914255. 132 aprovados. Identidade, leitores, catálogo, políticas, renderizadores, instalação, cobertura, controlador e revalidação de HD Pack NES por cartucho no lançamento.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_game_identity.py",
@@ -128,6 +212,6 @@
   "activeWorkstreams": [
     "WS-2026-08-EMULATOR-ENHANCEMENT"
   ],
-  "updatedAt": "2026-10-31",
+  "updatedAt": "2026-12-23",
   "notes": "Ondas 1-6 commitadas em codex/emulator-enhancement-platform (003fbdf.. onwards); Onda 6 fecha a costura com base na revisao de 2026-08-20: instalador transacional (adapters/enhancements/installer.py) monta writes por formato (render def -> alvo -> filtragem de ownership: cria, substitui so com marcador, nunca toca arquivo de terceiros; idempotente por conteudo identico), acoes game.enhancements.set/clear persistindo definicoes no settings do jogo (precedencia jogo->global intacta), e launch_game aplica antes do argv com degradacao (falha nunca impede o jogo de lancar; motivo em enhancementsSkipped) e re-checagem de politica anti-cheat no ponto de uso. Correcao de defeito: render_pcsx2_pnach rejeitava seriais PS1/PS2 com '_' e '.' (ex.: SLUS_005.55), agora aceita o alfabeto do esquema. Fix estrutural de base: jogos de plataforma (PSX etc.) ainda nao chegam a launch_game porque _load_library_cache filtra por Title ID 0100... (pipeline de plataforma 'planned' no manifesto); a costura usa a identidade do cache switch (scheme derivado switch-title-id) e ficara valida quando o pipeline de plataforma entregar games com identityScheme. Lacunas registradas: manifestos existentes ainda sem secao enhancements (capacidade vazia na cobertura ate instalador real consumir o formato). Nenhuma promocao de SZ-AURA-UI/LAUNCHER/THEME-ENGINE/STUDIO. Instalacao e validacao fisica na sessao viva exigem Portao 5.1 e autorizacao da thread; reboot/entrada de sessao continuam acao exclusiva do operador. P0 de perda de plataforma: a varredura grava `platform`, o lancamento lia `platformId` e caia num default \"switch\". Nenhuma das 231 entradas do acervo real declarava plataforma para quem lanca, entao todo jogo era tratado como Switch — o emulador correto era recusado e um emulador de Switch era aceito para ROM de outra plataforma. Corrigido normalizando a chave na fronteira do cache e removendo o palpite. As fixtures escreviam `platformId`, chave que a varredura nunca produz, e por isso a suite concordava consigo mesma. Digest renovado pela correcao dos defaults de plataforma na busca de midia (2026-09-01); nenhum estagio deste item foi promovido. Digest renovado pelo suporte a container nativo e pela correcao de contagem de incompativeis na varredura (2026-09-01); nenhum estagio deste item foi promovido. Digest renovado por mudança compartilhada em emulation.py para reconciliação do catálogo; nenhuma capacidade de melhorias foi promovida. 2026-09-02: `defaultEmulatorId` global valia para TODO jogo. Com o default em `eden` (emulador de Switch), 1104 de 1119 jogos do acervo real paravam em 'plataforma nao declara um perfil de launch' — o emulador correto estava declarado no manifesto e nunca era consultado. Agora o default global so vale onde declara perfil para a plataforma do jogo; senao decide o manifesto (`role: primary`, depois `precedence`), exigindo emulador instalado. Escolha explicita por jogo continua soberana. Resultado medido: 1100 jogaveis; os 19 restantes (sega-saturn, neo-geo-cd) recusados por core RetroArch ausente, com motivo acionavel. Novo `game_readiness()` roda as MESMAS pre-condicoes de `launch_game` (ambos chamam `_launch_preflight`), entao a tela e o lancamento nao podem divergir. `_load_library_cache` memoizado por mtime+tamanho: 877 ms por chamada tornava a checagem do catalogo inviavel (~19 min); agora o catalogo inteiro fecha em 154 s. NAO provado: que os jogos rodam. Provado que o argv correto seria montado para o emulador correto. BIOS (2026-09-02): a view canonica `bios/platforms/<p>/<nome>` — escrita pelo importador ativo `BiosLibrary` (UI, ponte, CLI) — divergia da view legada `bios/<p>/<nome>`, unica lida pela projecao e pela sonda de presenca. BIOS importada corretamente ficava invisivel e o jogo continuava pedindo importacao. Nunca apareceu porque o diretorio `bios/` nem existe no host (conferido). Corrigido: leitura aceita as duas views, escrita so na canonica, caminho centralizado em `bios_view_path`. Novo `BiosCatalog.required_names_for(platform, adapter)` deriva o requisito do catalogo (que tem hash, variante e consumidor), e um gate reprova se `requiresBios` do manifesto divergir dele. Minimo atrito na BIOS (2026-09-02): os diretorios conhecidos passam a ser FACILITADOR, como as raizes de ROM — o que estiver la e casar por SHA-256 com o catalogo e incorporado; o que faltar o usuario importa, como em keys e firmware. Descoberta ampliada: pacotes um nivel abaixo da raiz de emulacao (por forma, sem citar terceiro) e diretorios dos emuladores instalados, incluindo sandbox Flatpak. `_emulator_bios_targets` ganhou os destinos Flatpak: `~/.config/retroarch/system` NAO existe no host e `~/.var/app/org.libretro.RetroArch/...` existe, entao a projecao gravava onde o emulador nao le. Terceiro defeito da mesma cadeia: a view canonica e um LINK para `objects/sha256/…` e a projecao recusava symlink por seguranca — recusava exatamente o que o importador produz. A regra passou a ser 'resolve dentro do store', e o caminho resolvido e entregue ao hash para preservar O_NOFOLLOW no nucleo. Medido no host: 1629 arquivos examinados, 6 BIOS incorporadas (amiga, sega-cd-32x, three-do), 0 erros; amiga/three-do/ sega-cd-32x passam a projetar, playstation segue bloqueada por ausencia real da BIOS. NAO provado: que os jogos rodam.\n\n2026-10-31: escopo compartilhado renovado pelo incremento nativo d9392bec. Integral oficial7181passed/48skipped/26warnings, cobertura com branches85,72395128552097%>=85,71972259810555%, guardas/hashes/perfil preservados. Provas de fonte/Qt e PCM virtual; sem revalidar instalação/hardware deste item, promover eixos ou fechar gaps. Histórico preservado."
 }

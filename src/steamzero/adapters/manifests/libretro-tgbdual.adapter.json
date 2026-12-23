@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1, "id": "libretro-tgbdual", "kind": "core", "presentation": {"displayName": "Libretro: TGB Dual", "iconAsset": "../assets/retroarch.svg"}, "platforms": ["nintendo-handheld"],
+  "capabilities": ["detect", "status", "install", "update", "verify", "repair", "uninstall"],
+  "sources": [{"type": "archive", "version": "v0.8.3-0392c9c", "priority": 1, "url": "https://buildbot.libretro.com/nightly/linux/x86_64/latest/tgbdual_libretro.so.zip", "sha256": "161cb557bf5292cf4c9cc37d9ab3cbc00dfbaf60d6e027aebe73eb8cfdad48a8"}],
+  "core": {"id": "tgbdual", "sha256": "70f09ec43da44ab690bd91efac04b6b51704e0c7d3ba48e5efb3564b96221815"}, "requires": ["retroarch"], "license": "GPL-2.0-or-later", "upstream": "https://github.com/libretro/tgbdual-libretro", "verify": {"smokeTest": ["core-present"]}
+}

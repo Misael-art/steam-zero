@@ -25,7 +25,21 @@ from steamzero.core import fs
 
 SCHEMA_V1 = "experience-journey-v1.schema.json"
 SCHEMA_V2 = "experience-journey-v2.schema.json"
+SCHEMA_V3 = "experience-journey-v3.schema.json"
 SCHEMA = SCHEMA_V2
+#: Instance natures the Studio can author (v3). Each nature publishes which
+#: events its outputs may answer; operations stay owned by session services.
+NATURE_EVENTS: Mapping[str, frozenset[str]] = {
+    "free": frozenset({"select", "route", "back"}),
+    "platforms": frozenset({"select", "route", "back"}),
+    "categories": frozenset({"select", "route", "back"}),
+    "games": frozenset({"select", "route", "back", "play"}),
+    "direct-launch": frozenset({"play", "context-missing", "back", "retry"}),
+    "transition": frozenset({"complete"}),
+    "session": frozenset({"exit", "pause", "resume", "open-saves", "save", "load", "back"}),
+    "recovery": frozenset({"retry", "select", "route", "back"}),
+}
+V3_MENU_KEYS = ("nature", "layout", "launchRequest")
 MAX_DOCUMENT_BYTES = 4 * 1024 * 1024
 MAX_MENUS = 4096
 MAX_CONNECTIONS = 16384
@@ -48,8 +62,22 @@ SESSION_STAGES = frozenset(
     }
 )
 _INPUT_ONLY = "user-input"
+JOURNEY_ROUTE_MODEL = "journey.routes"
+JOURNEY_ROUTE_FIELDS = {"id": "string", "title": "string", "name": "string"}
 JsonScalar: TypeAlias = str | int | float | bool | None
 _UNSET = object()
+
+
+def journey_route_rows(document: JourneyDocument, menu_id: str) -> list[dict[str, str]]:
+    """Project the current menu's explicit navigation edges in authored order."""
+    return [
+        {"id": edge["id"], "title": edge["label"], "name": edge["label"]}
+        for edge in document.data["connections"]
+        if edge["from"] == {"kind": "menu", "id": menu_id}
+        and edge["event"] == "route"
+        and edge["action"] == "navigate"
+        and edge["when"] == _INPUT_ONLY
+    ]
 
 
 def migrate_journey_v1_to_v2(raw: Mapping[str, Any]) -> dict[str, Any]:
@@ -69,6 +97,67 @@ def migrate_journey_v1_to_v2(raw: Mapping[str, Any]) -> dict[str, Any]:
     for connection in upgraded.get("connections", []):
         connection.setdefault("bindings", [])
     return upgraded
+
+
+def migrate_journey_v2_to_v3(raw: Mapping[str, Any]) -> dict[str, Any]:
+    """Upgrade v2 additively; IDs, menus, connections and stages are preserved."""
+    upgraded = json.loads(json.dumps(raw, ensure_ascii=False))
+    if not isinstance(upgraded, dict):
+        raise ValueError("documento de jornada exige objeto raiz")
+    if upgraded.get("schemaVersion") == 3:
+        return upgraded
+    if (
+        upgraded.get("schemaVersion") != 2
+        or upgraded.get("kind") != "steamzero-experience-journey-v2"
+    ):
+        raise ValueError("a migração exige uma jornada v2")
+    upgraded["schemaVersion"] = 3
+    upgraded["kind"] = "steamzero-experience-journey-v3"
+    return upgraded
+
+
+def uses_v3_features(raw: Mapping[str, Any]) -> bool:
+    """True when a document needs v3 to be represented."""
+    for menu in raw.get("menus", []):
+        if isinstance(menu, Mapping) and any(key in menu for key in V3_MENU_KEYS):
+            return True
+    for item in [*raw.get("menus", []), *raw.get("sessionStages", [])]:
+        appearance = item.get("appearance") if isinstance(item, Mapping) else None
+        if isinstance(appearance, Mapping) and appearance.get("mode") == "authored-scene":
+            return True
+    return any(
+        isinstance(item, Mapping)
+        and (
+            item.get("event") in {"complete", "context-missing"}
+            or "excludeSelectedGame" in item
+            or "inheritFilters" in item
+        )
+        for item in raw.get("connections", [])
+    )
+
+
+def session_stage_appearance(document: Mapping[str, Any], stage_id: str) -> dict[str, Any] | None:
+    """Resolve the saved assignment, including the OSD fallback while paused."""
+    stages = {stage["stageId"]: stage for stage in document["sessionStages"]}
+    appearance = stages.get(stage_id, {}).get("appearance")
+    if stage_id == "pause" and appearance is None:
+        appearance = stages.get("osd", {}).get("appearance")
+    return dict(appearance) if isinstance(appearance, Mapping) else None
+
+
+def scene_reference_key(appearance: object) -> str | None:
+    """Key of a scene appearance in the scene-state maps shared by both consumers.
+
+    Imported RetroFE scenes keep their bare ``sceneId``; scenes authored in the
+    Studio are ``authored:<projectId>/<sceneId>`` so the two never collide.
+    """
+    if not isinstance(appearance, Mapping):
+        return None
+    if appearance.get("mode") == "imported-scene":
+        return str(appearance["sceneId"])
+    if appearance.get("mode") == "authored-scene":
+        return f"authored:{appearance['projectId']}/{appearance['sceneId']}"
+    return None
 
 
 @dataclass(frozen=True)
@@ -171,7 +260,9 @@ class JourneyStore:
             )
         return JourneyDocument.parse(payload)
 
-    def set_active(self, document: JourneyDocument) -> str | None:
+    def set_active(
+        self, document: JourneyDocument, *, launch_on_start: bool | None = None
+    ) -> str | None:
         """Persist an explicit pointer to an already-saved canonical document."""
         if self.root.is_symlink() or not self.root.is_dir():
             raise ValueError("diretório das jornadas indisponível ou inseguro")
@@ -181,7 +272,9 @@ class JourneyStore:
         pointer = self.root / "active.json"
         if pointer.is_symlink():
             raise ValueError("ponteiro ativo da jornada não pode ser link simbólico")
-        previous = self.active_id()
+        previous, starts_launcher = self.active_selection()
+        if launch_on_start is not None:
+            starts_launcher = launch_on_start
         fs.write_atomic(
             pointer,
             json.dumps(
@@ -189,6 +282,7 @@ class JourneyStore:
                     "schemaVersion": 1,
                     "kind": "steamzero-active-journey-v1",
                     "journeyId": document.id,
+                    "launchOnStart": starts_launcher,
                 },
                 ensure_ascii=False,
                 sort_keys=True,
@@ -198,14 +292,17 @@ class JourneyStore:
         return previous
 
     def active_id(self) -> str | None:
-        """Read the explicit active pointer without following symbolic links."""
+        return self.active_selection()[0]
+
+    def active_selection(self) -> tuple[str | None, bool]:
+        """Read the active journey and its startup mode from the same pointer."""
         if self.root.is_symlink() or not self.root.is_dir():
-            return None
+            return None, False
         pointer = self.root / "active.json"
         try:
             descriptor = os.open(pointer, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
         except FileNotFoundError:
-            return None
+            return None, False
         except OSError as exc:
             raise ValueError("ponteiro ativo da jornada não pôde ser aberto") from exc
         with os.fdopen(descriptor, "rb") as stream:
@@ -214,15 +311,16 @@ class JourneyStore:
             raw = json.loads(stream.read(4097).decode("utf-8"))
         if (
             not isinstance(raw, dict)
-            or set(raw) != {"schemaVersion", "kind", "journeyId"}
+            or set(raw) - {"schemaVersion", "kind", "journeyId", "launchOnStart"}
             or raw.get("schemaVersion") != 1
             or raw.get("kind") != "steamzero-active-journey-v1"
             or not isinstance(raw.get("journeyId"), str)
+            or not isinstance(raw.get("launchOnStart", False), bool)
         ):
             raise ValueError("ponteiro ativo da jornada inválido")
         journey_id = str(raw["journeyId"])
         self.load(journey_id)
-        return journey_id
+        return journey_id, raw.get("launchOnStart", False)
 
     @staticmethod
     def export_copy(document: JourneyDocument) -> bytes:
@@ -321,7 +419,10 @@ class JourneyDocument:
         if snapshot.get("schemaVersion") == 1:
             contracts.validate(snapshot, SCHEMA_V1)
             snapshot = migrate_journey_v1_to_v2(snapshot)
-        contracts.validate(snapshot, SCHEMA)
+        if snapshot.get("schemaVersion") == 3:
+            contracts.validate(snapshot, SCHEMA_V3)
+        else:
+            contracts.validate(snapshot, SCHEMA)
         serialized = json.dumps(
             snapshot, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False
         ).encode("utf-8")
@@ -448,6 +549,107 @@ def _automatic_cycle(connections: Sequence[Mapping[str, Any]]) -> bool:
             if indegree[target] == 0:
                 queue.append(target)
     return visited != len(adjacency)
+
+
+def _nature_diagnostics(
+    raw: Mapping[str, Any],
+    menus: Sequence[Mapping[str, Any]],
+    connections: Sequence[Mapping[str, Any]],
+    menu_ids: set[str],
+) -> list[JourneyDiagnostic]:
+    """Check authored natures, launch outcomes and safe exits (v3 documents)."""
+    issues: list[JourneyDiagnostic] = []
+    outgoing: dict[str, list[Mapping[str, Any]]] = {}
+    for connection in connections:
+        source = connection.get("from")
+        if isinstance(source, Mapping) and source.get("kind") == "menu":
+            outgoing.setdefault(str(source.get("id", "")), []).append(connection)
+    natures = {str(menu.get("id", "")): str(menu["nature"]) for menu in menus if "nature" in menu}
+    for menu_id, nature in natures.items():
+        allowed = NATURE_EVENTS.get(nature, frozenset())
+        for connection in outgoing.get(menu_id, []):
+            if connection.get("event") not in allowed:
+                issues.append(
+                    JourneyDiagnostic(
+                        "JOURNEY-NATURE-OUTPUT-INCOMPATIBLE",
+                        f"a saída {connection.get('event')} não existe para a natureza "
+                        f"{nature}; remapeie ou remova a ligação",
+                        str(connection.get("id", "")),
+                    )
+                )
+        plays = [item for item in outgoing.get(menu_id, []) if item.get("event") == "play"]
+        if nature == "direct-launch" or plays:
+            outcomes = {str(item.get("when", "")) for item in plays}
+            for outcome, label in (
+                ("operation-success", "sessão confirmada"),
+                ("operation-failure", "falha"),
+                ("timeout", "tempo esgotado"),
+            ):
+                if outcome not in outcomes:
+                    issues.append(
+                        JourneyDiagnostic(
+                            "JOURNEY-LAUNCH-OUTCOME-MISSING",
+                            f"lançamento sem destino para {label}",
+                            menu_id,
+                        )
+                    )
+        if nature == "direct-launch":
+            request = None
+            for menu in menus:
+                if str(menu.get("id", "")) == menu_id:
+                    request = menu.get("launchRequest")
+            if not isinstance(request, Mapping):
+                issues.append(
+                    JourneyDiagnostic(
+                        "JOURNEY-LAUNCH-REQUEST-MISSING",
+                        "lançamento direto exige jogo do contexto ou jogo vinculado",
+                        menu_id,
+                    )
+                )
+            elif request.get("gameSource") == "context" and not any(
+                item.get("event") == "context-missing" for item in outgoing.get(menu_id, [])
+            ):
+                issues.append(
+                    JourneyDiagnostic(
+                        "JOURNEY-LAUNCH-CONTEXT-ROUTE",
+                        "sem jogo no contexto não há caminho para escolher um jogo",
+                        menu_id,
+                    )
+                )
+        if nature == "transition" and not any(
+            item.get("event") == "complete" for item in outgoing.get(menu_id, [])
+        ):
+            issues.append(
+                JourneyDiagnostic(
+                    "JOURNEY-TRANSITION-UNROUTED",
+                    "o término da transição não encaminha para nenhuma instância",
+                    menu_id,
+                )
+            )
+    if natures:
+        entry = str(raw.get("entryMenuId", ""))
+        reachable: set[str] = set()
+        pending = [entry] if entry in menu_ids else []
+        while pending:
+            current = pending.pop()
+            if current in reachable:
+                continue
+            reachable.add(current)
+            for connection in outgoing.get(current, []):
+                target = connection.get("to")
+                if isinstance(target, Mapping) and target.get("kind") == "menu":
+                    pending.append(str(target.get("id", "")))
+        for menu_id in sorted(reachable):
+            if not outgoing.get(menu_id):
+                issues.append(
+                    JourneyDiagnostic(
+                        "JOURNEY-DEAD-END",
+                        "instância sem saída; adicione voltar, um destino ou uma recuperação",
+                        menu_id,
+                        "warning",
+                    )
+                )
+    return issues
 
 
 def _organization_cycle(nodes: Sequence[Mapping[str, Any]]) -> bool:
@@ -639,6 +841,23 @@ def validate_journey(
     issues.extend(_unique_ids(connections, "id", "CONNECTION"))
     issues.extend(_unique_ids(organization, "id", "ORGANIZATION"))
     issues.extend(_unique_ids(session_stages, "stageId", "STAGE"))
+    for stage in session_stages:
+        if (
+            isinstance(stage, Mapping)
+            and stage.get("bezelFromScene") is True
+            and (
+                stage.get("stageId") != "bezel"
+                or stage.get("appearance", {}).get("mode") != "authored-scene"
+                or "bezelResource" in stage
+            )
+        ):
+            issues.append(
+                JourneyDiagnostic(
+                    "JOURNEY-BEZEL-SCENE-INVALID",
+                    "Use uma cena salva como origem exclusiva da etapa Bezel.",
+                    "bezel",
+                )
+            )
     expected_actions = {
         "select": "navigate",
         "route": "navigate",
@@ -651,6 +870,8 @@ def validate_journey(
         "load": "load",
         "exit": "exit",
         "retry": "retry",
+        "complete": "navigate",
+        "context-missing": "navigate",
     }
     route_keys: set[tuple[str, str, str]] = set()
     for menu in menus:
@@ -736,6 +957,8 @@ def validate_journey(
                 "ciclo automático pode não terminar; adicione uma saída ou torne a ação manual",
             )
         )
+
+    issues.extend(_nature_diagnostics(raw, menus, connections, menu_ids))
 
     organization_ids = {str(node.get("id", "")) for node in organization}
     for node in organization:
@@ -865,6 +1088,32 @@ def validate_journey(
                         )
                     )
     return tuple(issues)
+
+
+def _matches_context_value(value: object, field_type: str) -> bool:
+    if field_type == "string[]" and isinstance(value, str):
+        return True
+    return _value_matches_type(value, field_type)
+
+
+def navigation_filters(
+    values: Iterable[tuple[str, JsonScalar]],
+    fields: Mapping[str, str],
+    excluded_game_id: str | None = None,
+) -> list[dict[str, Any]]:
+    rules = [
+        {
+            "fieldId": field_id,
+            "operator": "isUnknown"
+            if value is None
+            else ("contains" if fields.get(field_id) == "string[]" else "equals"),
+            **({} if value is None else {"value": value}),
+        }
+        for field_id, value in values
+    ]
+    if excluded_game_id is not None:
+        rules.append({"fieldId": "gameId", "operator": "notEquals", "value": excluded_game_id})
+    return rules
 
 
 def _matches_filter(
@@ -1110,6 +1359,7 @@ class JourneyNavigationContext:
     menu_id: str
     selected_item_id: str | None = None
     filters: tuple[tuple[str, JsonScalar], ...] = ()
+    excluded_game_id: str | None = None
     scroll_position: float = 0.0
     focus_id: str | None = None
 
@@ -1209,6 +1459,7 @@ class JourneyNavigator:
             menu_id=self.context.menu_id,
             selected_item_id=next_selected_item_id,
             filters=next_filters,
+            excluded_game_id=previous.excluded_game_id,
             scroll_position=next_scroll_position,
             focus_id=next_focus_id,
         )
@@ -1222,6 +1473,7 @@ class JourneyNavigator:
         target_menu_id: str,
         *,
         filters: Mapping[str, JsonScalar] | None = None,
+        excluded_game_id: str | None = None,
     ) -> JourneyNavigationContext:
         if target_menu_id not in self._menu_ids:
             raise JourneyRouteError(f"menu de destino não existe: {target_menu_id}")
@@ -1233,6 +1485,7 @@ class JourneyNavigator:
         self._history.append(self.context)
         next_context = JourneyNavigationContext(
             menu_id=target_menu_id,
+            excluded_game_id=excluded_game_id,
             filters=tuple(
                 sorted((filters if filters is not None else dict(self.context.filters)).items())
             ),
@@ -1303,6 +1556,137 @@ class JourneyExecutor:
             published_read_models=published_read_models,
         )
         self._menus = {str(menu["id"]): menu for menu in document.menus}
+        self._pending: dict[str, Any] | None = None
+        self._operation_serial = 0
+
+    @property
+    def pending_operation(self) -> Mapping[str, Any] | None:
+        return dict(self._pending) if self._pending is not None else None
+
+    def request_operation(self, event: str) -> JourneyExecutionResult:
+        """Register one operation intent; a second request while pending is refused.
+
+        The session service executes and observes the operation; the journey only
+        advances when :meth:`resolve_operation` receives the observed outcome.
+        """
+        if self._pending is not None:
+            return JourneyExecutionResult(
+                "operation-pending",
+                diagnostic_code="JOURNEY-OPERATION-PENDING",
+                diagnostic_message="Já existe um pedido em andamento; aguarde o resultado.",
+                recovery_action="wait-operation",
+            )
+        source = {"kind": "menu", "id": self.navigator.context.menu_id}
+        menu = self._menus.get(self.navigator.context.menu_id, {})
+        if event == "play" and menu.get("nature") == "direct-launch":
+            request = menu.get("launchRequest") or {}
+            game_id = request.get("gameId") if request.get("gameSource") == "fixed" else None
+            if game_id is None:
+                field = str(request.get("contextFieldId", "gameId"))
+                game_id = dict(self.navigator.context.filters).get(field)
+            if not isinstance(game_id, str) or not game_id:
+                missing = [
+                    item
+                    for item in self.document.data["connections"]
+                    if item["from"] == source and item["event"] == "context-missing"
+                ]
+                if missing and missing[0]["to"].get("kind") == "menu":
+                    self.navigator.navigate(str(missing[0]["to"]["id"]))
+                return JourneyExecutionResult(
+                    "context-missing",
+                    connection_id=str(missing[0]["id"]) if missing else "",
+                    diagnostic_code="JOURNEY-LAUNCH-CONTEXT-MISSING",
+                    diagnostic_message="Nenhum jogo no contexto; escolha um jogo para continuar.",
+                    recovery_action="choose-game" if missing else "edit-connections",
+                    context=self.navigator.context,
+                )
+        else:
+            game_id = None
+        if not any(
+            item["from"] == source and item["event"] == event
+            for item in self.document.data["connections"]
+        ):
+            return JourneyExecutionResult(
+                "unmatched",
+                diagnostic_code="JOURNEY-CONNECTION-NOT-FOUND",
+                diagnostic_message="Nenhuma conexão atende a este evento.",
+                recovery_action="stay-current",
+            )
+        self._operation_serial += 1
+        token = f"op-{self._operation_serial}"
+        self._pending = {
+            "token": token,
+            "event": event,
+            "source": source,
+            "gameId": game_id,
+            "generation": self.navigator.generation,
+        }
+        return JourneyExecutionResult(
+            "operation-request",
+            connection_id=token,
+            action=event,
+            context=self.navigator.context,
+            return_context=self.navigator.capture_return_context(),
+        )
+
+    def cancel_operation(self, token: str) -> bool:
+        """Drop a pending intent the adapter refused before dispatching it."""
+        if self._pending is not None and self._pending["token"] == token:
+            self._pending = None
+            return True
+        return False
+
+    def routes_outcomes(self, menu_id: str, event: str) -> bool:
+        """True when ``event`` from ``menu_id`` waits for an observed outcome (v3)."""
+        source = {"kind": "menu", "id": menu_id}
+        return any(
+            item["from"] == source and item["event"] == event and item["when"] != _INPUT_ONLY
+            for item in self.document.data["connections"]
+        )
+
+    def resolve_operation(self, token: str, outcome: str) -> JourneyExecutionResult:
+        """Route the outcome observed by the owning service to its declared destination."""
+        pending = self._pending
+        if pending is None or pending["token"] != token:
+            return JourneyExecutionResult(
+                "stale-response",
+                diagnostic_code="JOURNEY-RESPONSE-STALE",
+                diagnostic_message=(
+                    "A resposta pertence a um pedido anterior; o contexto atual foi mantido."
+                ),
+                recovery_action="keep-current-route",
+            )
+        if outcome not in {"operation-success", "operation-failure", "timeout"}:
+            raise ValueError(f"resultado de operação desconhecido: {outcome}")
+        self._pending = None
+        connection = next(
+            (
+                item
+                for item in self.document.data["connections"]
+                if item["from"] == pending["source"]
+                and item["event"] == pending["event"]
+                and item["when"] == outcome
+            ),
+            None,
+        )
+        if connection is None:
+            return JourneyExecutionResult(
+                "recovery-required",
+                diagnostic_code="JOURNEY-LAUNCH-OUTCOME-MISSING",
+                diagnostic_message="O resultado observado não tem destino declarado.",
+                recovery_action="stay-current",
+                context=self.navigator.context,
+            )
+        target = connection["to"]
+        if target.get("kind") == "menu":
+            self.navigator.navigate(str(target["id"]))
+        return JourneyExecutionResult(
+            "navigated" if target.get("kind") == "menu" else "stage",
+            connection_id=str(connection["id"]),
+            action=str(connection["action"]),
+            target=dict(target),
+            context=self.navigator.context,
+        )
 
     def execute(
         self,
@@ -1455,9 +1839,10 @@ class JourneyExecutor:
             {
                 field_id: value
                 for field_id, value in self.navigator.context.filters
+                if connection.get("inheritFilters", True) is True
                 if field_id in target_field_types
                 and field_id not in binding_targets
-                and _value_matches_type(value, target_field_types[field_id])
+                and _matches_context_value(value, target_field_types[field_id])
             }
         )
 
@@ -1502,7 +1887,7 @@ class JourneyExecutor:
                 not isinstance(value, str | int | float | bool)
                 or (isinstance(value, float) and not math.isfinite(value))
                 or not _value_matches_type(value, source_fields[source_field])
-                or not _value_matches_type(value, target_type)
+                or not _matches_context_value(value, target_type)
             ):
                 return JourneyExecutionResult(
                     "invalid-binding",
@@ -1519,14 +1904,14 @@ class JourneyExecutor:
 
         read_model_rows = (read_models or {}).get(target_read_model_id)
         field_definitions = target_field_types
-        carried_and_bound_filters = [
-            {
-                "fieldId": field_id,
-                "operator": "isUnknown" if value is None else "equals",
-                **({} if value is None else {"value": value}),
-            }
-            for field_id, value in sorted(context_filters.items())
-        ]
+        excluded = None
+        if connection.get("excludeSelectedGame") is True and selected_record is not None:
+            game_id = selected_record.get("gameId")
+            if isinstance(game_id, str) and "gameId" in target_field_types:
+                excluded = game_id
+        carried_and_bound_filters = navigation_filters(
+            context_filters.items(), field_definitions, excluded
+        )
         query = query_public_records(
             read_model_rows,
             [*target_menu["filters"], *carried_and_bound_filters],
@@ -1534,7 +1919,9 @@ class JourneyExecutor:
             sort=target_menu["sort"],
             group_by=target_menu.get("groupBy", []),
         )
-        context = self.navigator.navigate(target_menu_id, filters=context_filters)
+        context = self.navigator.navigate(
+            target_menu_id, filters=context_filters, excluded_game_id=excluded
+        )
         return JourneyExecutionResult(
             "navigated",
             connection_id=str(connection["id"]),
@@ -1562,9 +1949,11 @@ def resolve_theme_coverage(
     omitted assignment and an explicit AURA choice remain distinguishable.
     """
     menu_appearance = {f"menu:{menu['id']}": menu.get("appearance") for menu in document.menus}
+    data = document.data
     stage_appearance = {
-        str(stage["stageId"]): stage.get("appearance") for stage in document.data["sessionStages"]
+        str(stage["stageId"]): stage.get("appearance") for stage in data["sessionStages"]
     }
+    stage_appearance["pause"] = session_stage_appearance(data, "pause")
     required_theme_capabilities = required_theme_capabilities or {}
     operation_requirements = operation_requirements or {}
     adapter_caps = None if adapter_capabilities is None else frozenset(adapter_capabilities)
@@ -1612,16 +2001,20 @@ def resolve_theme_coverage(
             packaged_aura = themes.get("org.steamzero.aura")
             if isinstance(packaged_aura, Mapping) and packaged_aura.get("version"):
                 source_version = str(packaged_aura["version"])
-        elif isinstance(assignment, Mapping) and assignment.get("mode") == "imported-scene":
-            scene_id = str(assignment["sceneId"])
-            state = (imported_scenes or {}).get(scene_id, "missing")
-            scene_details = {"declaredSceneId": scene_id, "sceneResolutionState": state}
+        elif isinstance(assignment, Mapping) and assignment.get("mode") in (
+            "imported-scene",
+            "authored-scene",
+        ):
+            prefix = str(assignment["mode"])
+            scene_key = scene_reference_key(assignment) or ""
+            state = (imported_scenes or {}).get(scene_key, "missing")
+            scene_details = {"declaredSceneId": scene_key, "sceneResolutionState": state}
             if state in ("resolved", "degraded"):
                 appearance_state = "custom"
-                reason = "imported-scene" if state == "resolved" else "imported-scene-degraded"
+                reason = prefix if state == "resolved" else f"{prefix}-degraded"
             else:
                 appearance_state = "missing-reference" if state == "missing" else "incompatible"
-                reason = "imported-scene-unavailable"
+                reason = f"{prefix}-unavailable"
         elif isinstance(assignment, Mapping) and assignment.get("mode") == "custom":
             theme_id = str(assignment.get("themeId", ""))
             declared_theme_id = theme_id

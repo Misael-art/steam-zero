@@ -55,6 +55,57 @@ def test_contract_version(capsys: pytest.CaptureFixture[str]) -> None:
     assert code == cli.EXIT_OK
 
 
+@pytest.mark.parametrize(
+    ("startup", "launcher_status", "expected"),
+    [
+        (None, 0, ["central"]),
+        (False, 0, ["central"]),
+        (True, 0, ["launcher"]),
+        (True, 42, ["launcher", "central"]),
+        (True, 3, ["launcher", "central"]),
+    ],
+)
+def test_desktop_open_uses_saved_journey_preference(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    startup: bool | None,
+    launcher_status: int,
+    expected: list[str],
+) -> None:
+    from steamzero.adapters.journey_studio import JourneyStudioService
+    from steamzero.core import paths
+    from steamzero.launcher import app
+
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    if startup is not None:
+        studio = JourneyStudioService(paths.data_home() / "journeys")
+        draft = studio.create(journey_id="org.test.startup")
+        studio.save(draft["sessionId"])
+        studio.activate(
+            draft["sessionId"],
+            expected_generation=draft["generation"],
+            published_read_models={"library.games": {"id": "string", "gameId": "string"}},
+            launch_on_start=startup,
+        )
+    calls = []
+
+    def launch(args: list[str]) -> int:
+        assert args == ["--desktop-return", "open"]
+        calls.append("launcher")
+        return launcher_status
+
+    def central(_args: list[str], _correlation_id: str) -> tuple[dict[str, str], int]:
+        calls.append("central")
+        return {"action": "ui"}, 0
+
+    monkeypatch.setattr(app, "main", launch)
+    monkeypatch.setattr(cli, "_cmd_desktop_ui", central)
+    envelope, code = cli._cmd_desktop_open([], "test")
+    assert envelope["action"] == "open"
+    assert code == 0
+    assert calls == expected
+
+
 def test_component_rollback_reports_rolled_back_as_success(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1055,4 +1106,106 @@ def test_component_launch_stop_and_open_config_are_reachable_from_the_cli(
         "demo-flatpak",
         "demo-flatpak",
         "demo-flatpak",
+    )
+
+
+@pytest.mark.parametrize("section", ["cast", "library-add"])
+def test_desktop_ui_opens_requested_supported_section(monkeypatch, capsys, section: str) -> None:
+    from contextlib import nullcontext
+
+    from steamzero.adapters import desktop_ui
+
+    coordinator = object()
+    calls = []
+    monkeypatch.setattr(cli, "_desktop_coordinator", lambda: nullcontext(coordinator))
+    monkeypatch.setattr(
+        desktop_ui,
+        "launch_desktop_ui",
+        lambda instance, *, section: calls.append((instance, section)) or 0,
+    )
+    assert cli.main(["desktop", "ui", "--section", section, "--json"]) == cli.EXIT_OK
+    result = json.loads(capsys.readouterr().out)
+    assert result["data"]["returnCode"] == 0
+    assert calls == [(coordinator, section)]
+
+
+def test_checkpoint_cli_routes_require_confirmation_and_preserve_identity(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from steamzero.adapters import emulation
+
+    calls = []
+
+    class Controller:
+        def checkpoint_gallery(self, game: str):
+            calls.append(("gallery", game))
+            return {"gameId": game, "saveStates": {"entries": []}}
+
+        def recover_checkpoint_backup(
+            self, game: str, checkpoint: str, revision: str, *, confirmed: bool
+        ):
+            calls.append(("recover", game, checkpoint, revision, confirmed))
+            return {"gameId": game, "slot": 1}
+
+        def launch_game(self, game: str, **options):
+            calls.append(("launch", game, options))
+            return {"status": "started"}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(emulation, "EmulationController", Controller)
+    identity, revision = "a" * 64, "b" * 64
+    gallery, code = cli._cmd_emulation_checkpoints(["--game-id", "game"], "test")
+    assert code == cli.EXIT_OK and gallery["data"]["gameId"] == "game"
+    with pytest.raises(SteamZeroError):
+        cli._cmd_emulation_recover_checkpoint(
+            ["--game-id", "game", "--checkpoint-id", identity, "--backup-revision", revision],
+            "test",
+        )
+    _, code = cli._cmd_emulation_recover_checkpoint(
+        [
+            "--game-id",
+            "game",
+            "--checkpoint-id",
+            identity,
+            "--backup-revision",
+            revision,
+            "--confirm",
+        ],
+        "test",
+    )
+    assert code == cli.EXIT_OK
+    _, code = cli._cmd_emulation_launch(["--game-id", "game", "--checkpoint-id", identity], "test")
+    assert code == cli.EXIT_OK
+    assert calls == [
+        ("gallery", "game"),
+        ("recover", "game", identity, revision, True),
+        ("launch", "game", {"checkpoint_id": identity}),
+    ]
+
+
+def test_native_save_restore_cli_requires_confirmation(monkeypatch: pytest.MonkeyPatch) -> None:
+    from steamzero.adapters import emulation
+
+    calls = []
+
+    class Controller:
+        def restore_native_save(self, game: str, key: str, backup: str, *, confirmed: bool):
+            calls.append((game, key, backup, confirmed))
+            return {"gameId": game, "saveKey": key, "backupId": backup}
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(emulation, "EmulationController", Controller)
+    args = ["--game-id", "game", "--save-key", "a" * 64, "--backup-id", "b" * 64]
+    with pytest.raises(SteamZeroError):
+        cli._cmd_emulation_restore_native_save(args, "test")
+    envelope, code = cli._cmd_emulation_restore_native_save([*args, "--confirm"], "test")
+    assert code == cli.EXIT_OK
+    assert envelope["data"]["backupId"] == "b" * 64
+    assert calls == [("game", "a" * 64, "b" * 64, True)]
+    assert cli.HANDLERS[("emulation", "restore-native-save")] is (
+        cli._cmd_emulation_restore_native_save
     )

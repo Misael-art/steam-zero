@@ -16,7 +16,7 @@
     "tests/unit/test_packaged_assets.py",
     "docs/09-operations/evidence/2026-09-04-release-cf9c47e7"
   ],
-  "scopeDigest": "5a0af9eac08a783f3eaec68619a2f7632be1da66f20767a3feb95080266a9aa6",
+  "scopeDigest": "7081b912235fcad4ad35b71bfe27b10dd909a05fb83f863d4a6c4e4d968f6ba2",
   "dependsOn": [
     "SZ-UI-DESKTOP-AUDIT"
   ],
@@ -32,6 +32,18 @@
     "Plataforma sem logo oficial permanece no fallback geométrico, sem substituir por arte de sistema."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_packaged_assets.py",
+      "command": "20/12/2026 · Fonte local sobre 0e914255. Runner isolado com tests/unit/test_packaged_assets.py — 103 aprovados. Sem validação de instalação ou hardware nesta revisão.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_packaged_assets.py",
@@ -57,8 +69,8 @@
       "result": "partial"
     }
   ],
-      "nextAction": "Capturar evidencia visual dos icones no Launcher instalado. Sem essa captura, a troca esta provada como empacotamento e gate visual, nao como aparencia na tela instalada.",
+  "nextAction": "Capturar evidencia visual dos icones no Launcher instalado. Sem essa captura, a troca esta provada como empacotamento e gate visual, nao como aparencia na tela instalada.",
   "notes": "Item aberto pela frente de integracao para dar dono de status a uma capacidade que nao tinha nenhum: nenhum item declarava src/steamzero/ui/assets nem PackagedAssets.qml, que so eram cobertos de forma transitiva pelo diretorio src/steamzero/ui de SZ-UI-DESKTOP-AUDIT. O teste guarda a sincronia das tres listas, que e o defeito provavel aqui: trocar o arquivo e esquecer o hash ou a atribuicao. O que este item NAO prova e o que o usuario ve — nenhuma captura do Launcher com os icones novos existe, e por isso a verificacao para em 'unit'.",
-  "updatedAt": "2026-09-04",
+  "updatedAt": "2026-12-23",
   "activeWorkstreams": []
 }

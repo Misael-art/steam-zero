@@ -15,6 +15,7 @@ from __future__ import annotations
 import importlib.resources
 import json
 import os
+import re
 import secrets
 import shutil
 import threading
@@ -23,10 +24,16 @@ from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
+from steamzero.adapters.controller_board import ControllerBoard
+from steamzero.adapters.launcher_menu_trigger import publish_menu_endpoint
 from steamzero.adapters.launcher_process import supervised_child
 from steamzero.adapters.launcher_receipt import LaunchAttempt
+from steamzero.adapters.minecraft_journey import MinecraftJourney
+from steamzero.adapters.minecraft_tiling import KWinTiling
+from steamzero.adapters.roblox_favorites import RobloxFavorites
+from steamzero.adapters.save_journal import SaveJournal
 from steamzero.adapters.session_overlay import SessionOverlayAdapter
 from steamzero.core import ids, log, paths
 from steamzero.core.errors import ERROR_CATALOG, SteamZeroError
@@ -40,6 +47,7 @@ from steamzero.core.title_variants import (
 )
 from steamzero.domain.catalog_search import CatalogSearchQuery, search_records
 from steamzero.domain.experience_journey import SESSION_STAGES
+from steamzero.domain.nes_famicom import MesenHdPack
 from steamzero.domain.scene_layout import LayoutBounds, LayoutRecipe
 from steamzero.domain.session_overlay import resolve_session_overlay
 from steamzero.launcher.cinema import resolve_cinema_covers
@@ -47,6 +55,9 @@ from steamzero.launcher.journey_runtime import JourneyRuntime
 from steamzero.launcher.launch import forget_context, read_recovery_context, recovery_context
 from steamzero.launcher.navigation import HomeSection, resolve_home_focus
 from steamzero.launcher.session import restore_context
+
+if TYPE_CHECKING:
+    from subprocess import Popen
 
 #: Devolve a tentativa com recibo (ou ``None`` na rota Steam, sem recibo).
 LaunchCallback = Callable[[str, str], LaunchAttempt | None]
@@ -74,6 +85,12 @@ def _valid_client_request_id(value: object) -> bool:
     )
 
 
+def _valid_checkpoint_id(value: object) -> bool:
+    return (
+        isinstance(value, str) and len(value) == 64 and all(c in "0123456789abcdef" for c in value)
+    )
+
+
 def _retained_terminal(result: Mapping[str, Any]) -> bool:
     return result.get("state") == "closed" or (
         result.get("state") == "failed" and result.get("failureCode") == "E-SESSION-ORPHANED"
@@ -85,6 +102,7 @@ class _LaunchRequest:
     client_id: str
     game_id: str
     focus_id: str
+    checkpoint_id: str | None
     attempt: LaunchAttempt | None
 
 
@@ -127,6 +145,15 @@ class _Handler(BaseHTTPRequestHandler):
         if self.path == "/model":
             self._send(200, self._bridge.model())
             return
+        if self.path in {"/minecraft", "/minecraft/local", "/roblox"} or self.path.startswith(
+            "/minecraft/profile?"
+        ):
+            self._platform_request()
+            return
+        if self.path == "/controllers":
+            board = self._bridge.controllers
+            self._send(200, board.view() if board else {"available": False, "devices": []})
+            return
         if self.path == "/readiness" or self.path.startswith("/readiness?"):
             game_id = self._query_param("gameId")
             if not game_id:
@@ -139,8 +166,22 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             self._send(200, result)
             return
+        if self.path == "/checkpoints" or self.path.startswith("/checkpoints?"):
+            try:
+                checkpoints = self._bridge.checkpoints(self._query_param("gameId") or "")
+            except (KeyError, ValueError, OSError, RuntimeError, SteamZeroError):
+                self._send(409, {"error": "checkpoints indisponíveis"})
+                return
+            self._send(200, dict(checkpoints))
+            return
+        if self.path == "/journey/launch-stages":
+            self._send(200, self._bridge.journey_launch_stages())
+            return
         if self.path == "/journey/current":
             self._send(200, self._bridge.journey_current())
+            return
+        if self.path == "/session/menu":
+            self._send(200, self._bridge.minecraft_menu())
             return
         if self.path.startswith("/session?"):
             client_id = self._query_param("clientRequestId")
@@ -203,6 +244,21 @@ class _Handler(BaseHTTPRequestHandler):
             "/session/action",
             "/session/recover",
             "/journey/event",
+            "/controllers",
+            "/input/focus",
+            "/split/start",
+            "/library/open",
+            "/central/open",
+            "/library/refresh",
+            "/session/checkpoint",
+            "/checkpoints/recover",
+            "/checkpoints/native/restore",
+            "/session/transmission",
+            "/session/hd-pack",
+            "/session/menu",
+            "/session/menu/focus",
+            "/minecraft",
+            "/roblox",
         }:
             self._send(404, {"error": "rota desconhecida"})
             return
@@ -221,6 +277,77 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if not isinstance(payload, dict):
             self._send(400, {"error": "corpo inválido"})
+            return
+        if self.path in {"/minecraft", "/roblox"}:
+            self._platform_request(payload)
+            return
+        if self.path == "/checkpoints/recover":
+            status, result = self._bridge.recover_checkpoint(payload)
+            self._send(status, result)
+            return
+        if self.path == "/split/start":
+            status, result = self._bridge.start_group(payload)
+            self._send(status, result)
+            return
+        if self.path == "/input/focus":
+            status, result = self._bridge.input_focus(payload)
+            self._send(status, result)
+            return
+        if self.path == "/checkpoints/native/restore":
+            status, result = self._bridge.restore_native_save(payload)
+            self._send(status, result)
+            return
+        if self.path == "/session/menu":
+            session_id = payload.get("minecraftSessionId")
+            profile_id = payload.get("profileId")
+            accepted = (
+                self._bridge.request_session_menu()
+                if not payload
+                else set(payload) in ({"minecraftSessionId"}, {"minecraftSessionId", "profileId"})
+                and isinstance(session_id, str)
+                and ids.is_ulid(session_id)
+                and (
+                    "profileId" not in payload
+                    or (isinstance(profile_id, str) and ids.is_ulid(profile_id))
+                )
+                and self._bridge.request_minecraft_menu(session_id, profile_id)
+            )
+            self._send(200 if accepted else 409, {"accepted": accepted})
+            return
+        if self.path == "/session/menu/focus":
+            status, focused = self._bridge.focus_minecraft_menu(payload)
+            self._send(status, focused)
+            return
+        if self.path == "/controllers":
+            board = self._bridge.controllers
+            status, result = (
+                board.assign(payload) if board else (503, {"available": False, "devices": []})
+            )
+            self._send(status, result)
+            return
+        if self.path == "/session/transmission":
+            status, result = self._bridge.open_session_transmission(payload)
+            self._send(status, result)
+            return
+        if self.path == "/central/open":
+            status, result = self._bridge.open_central(payload)
+            self._send(status, result)
+            return
+        if self.path == "/library/open":
+            status, result = self._bridge.open_library(payload)
+            self._send(status, result)
+            return
+        if self.path == "/library/refresh":
+            status, result = self._bridge.refresh_library(payload)
+            self._send(status, result)
+            return
+        if self.path == "/session/hd-pack":
+            status, result = self._bridge.session_hd_pack(payload)
+            self._send(status, result)
+            return
+        if self.path == "/session/checkpoint":
+            status, result = self._bridge.annotate_checkpoint(payload)
+            self._send(status, result)
             return
         if self.path == "/prepare":
             game_id = payload.get("gameId")
@@ -259,6 +386,7 @@ class _Handler(BaseHTTPRequestHandler):
             session_id = payload.get("sessionId")
             action_id = payload.get("actionId")
             slot = payload.get("slot")
+            checkpoint_id = payload.get("checkpointId")
             disc_id = payload.get("discId")
             confirmed = payload.get("confirmed", False)
             request_id = payload.get("requestId")
@@ -281,6 +409,11 @@ class _Handler(BaseHTTPRequestHandler):
             ):
                 self._send(400, {"error": "AURA-SAVE-STATE-REQUEST-002"})
                 return
+            if action_id == "resumeCheckpoint" and (
+                not isinstance(checkpoint_id, str) or len(checkpoint_id) != 64
+            ):
+                self._send(400, {"error": "AURA-CHECKPOINT-IDENTITY"})
+                return
             if disc_id is not None and (not isinstance(disc_id, str) or not 0 < len(disc_id) <= 64):
                 self._send(400, {"error": "AURA-DISC-REQUEST-003"})
                 return
@@ -290,6 +423,7 @@ class _Handler(BaseHTTPRequestHandler):
                 action_id,
                 request_id=request_id,
                 slot=slot,
+                checkpoint_id=checkpoint_id,
                 disc_id=disc_id,
                 confirmed=confirmed,
             )
@@ -298,6 +432,10 @@ class _Handler(BaseHTTPRequestHandler):
         game_id = str(payload.get("gameId", ""))
         focus_id = str(payload.get("focusId", ""))
         client_id = payload.get("clientRequestId")
+        checkpoint_id = payload.get("checkpointId")
+        if "checkpointId" in payload and not _valid_checkpoint_id(checkpoint_id):
+            self._send(400, {"error": "checkpoint inválido"})
+            return
         if "clientRequestId" in payload and not _valid_client_request_id(client_id):
             self._send(400, {"error": "LAUNCHER-CLIENT-REQUEST-INVALID-001"})
             return
@@ -306,7 +444,10 @@ class _Handler(BaseHTTPRequestHandler):
             return
         try:
             attempt = self._bridge.launch(
-                game_id, focus_id, client_request_id=cast(str | None, client_id)
+                game_id,
+                focus_id,
+                client_request_id=cast(str | None, client_id),
+                checkpoint_id=cast(str | None, checkpoint_id),
             )
         except LaunchBlocked as blocked:
             # Falha comprovadamente anterior ao spawn: o motivo já é escrito
@@ -374,13 +515,40 @@ class _Handler(BaseHTTPRequestHandler):
             if values
         }
 
+    def _platform_request(self, payload: dict[str, Any] | None = None) -> None:
+        service = self._bridge.roblox if self.path == "/roblox" else self._bridge.minecraft
+        if service is None:
+            self._send(404, {"error": "Plataforma indisponível neste Launcher."})
+            return
+        try:
+            if payload is not None:
+                result = service.request(payload)
+            elif isinstance(service, MinecraftJourney) and self.path == "/minecraft/local":
+                result = service.local_view()
+            elif isinstance(service, MinecraftJourney) and self.path.startswith(
+                "/minecraft/profile?"
+            ):
+                result = service.profile_view(
+                    self._query_param("componentId") or "", self._query_param("profileId") or ""
+                )
+            else:
+                result = service.view()
+        except SteamZeroError as exc:
+            self._send(400 if exc.code == "E-API-SCHEMA" else 409, {"error": str(exc)})
+            return
+        except OSError:
+            self._send(503, {"error": "Não foi possível acessar o perfil ou abrir o launcher."})
+            return
+        self._send(200, result)
+
     def _send(self, status: int, body: dict[str, Any]) -> None:
         payload = json.dumps(body, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
-        self.end_headers()
-        self.wfile.write(payload)
+        with suppress(BrokenPipeError, ConnectionResetError):
+            self.end_headers()
+            self.wfile.write(payload)
 
     def log_message(self, *_: Any) -> None:
         """Silencia o log HTTP: ele carregaria o token na linha de requisição."""
@@ -406,6 +574,29 @@ def _public_reason(reason: str) -> str:
     return reason.replace(home, "~")[:240]
 
 
+_STEP_ID = re.compile(r"[a-z]{1,24}")
+
+
+def _public_steps(value: object) -> list[dict[str, str]]:
+    """Preparation steps the product observed, bounded and without local paths."""
+    if not isinstance(value, list):
+        return []
+    steps: list[dict[str, str]] = []
+    for row in value[:16]:
+        if not isinstance(row, Mapping) or row.get("state") not in {"ok", "blocked"}:
+            continue
+        step_id = row.get("id")
+        if not isinstance(step_id, str) or not _STEP_ID.fullmatch(step_id):
+            continue
+        step = {"id": step_id, "state": str(row["state"])}
+        for key in ("label", "detail", "resolution"):
+            text = row.get(key)
+            if isinstance(text, str) and text:
+                step[key] = _public_reason(text)[:240]
+        steps.append(step)
+    return steps
+
+
 class LauncherBridge:
     """Serve o modelo resolvido e recebe o pedido de lançamento."""
 
@@ -416,6 +607,11 @@ class LauncherBridge:
         context_path: Path,
         on_launch: LaunchCallback,
         on_launch_bezel: LaunchBezelCallback | None = None,
+        on_launch_checkpoint: Callable[[str, str, str], LaunchAttempt | None] | None = None,
+        checkpoints: Callable[[str], Mapping[str, Any]] | None = None,
+        recover_checkpoint: Callable[[str, str, str], Mapping[str, Any]] | None = None,
+        restore_native_save: Callable[[str, str, str], Mapping[str, Any]] | None = None,
+        checkpoint_game_ids: Sequence[str] = (),
         titles: Mapping[str, str] | None = None,
         covers: Mapping[str, str] | None = None,
         title_variants: Mapping[str, Sequence[str]] | None = None,
@@ -434,7 +630,39 @@ class LauncherBridge:
         readiness: Callable[[str], Mapping[str, Any]] | None = None,
         prepare: Callable[[str], Mapping[str, Any]] | None = None,
         readiness_observer: Callable[[str], Mapping[str, Any]] | None = None,
+        controllers: ControllerBoard | None = None,
+        gamepad_navigator: Any | None = None,
+        group_play: Callable[[str], Mapping[str, Any]] | None = None,
+        group_active: Callable[[], bool] | None = None,
+        group_game_ids: Sequence[str] = (),
+        open_transmission: Callable[[], None] | None = None,
+        open_library: Callable[[], None] | None = None,
+        open_central: Callable[[], None] | None = None,
+        library_window_open: Callable[[], bool] | None = None,
+        refresh_library: Callable[[], None] | None = None,
+        hd_pack_profile: Callable[[str, str, MesenHdPack | None], Mapping[str, Any]] | None = None,
+        minecraft: MinecraftJourney | None = None,
+        roblox: RobloxFavorites | None = None,
     ) -> None:
+        self.controllers = controllers
+        self._gamepad_navigator = gamepad_navigator
+        self._group_play = group_play
+        self._group_active = group_active
+        self._group_game_ids = frozenset(group_game_ids)
+        self.minecraft = minecraft
+        self.roblox = roblox
+        self._open_transmission = open_transmission
+        self._open_library = open_library
+        self._open_central = open_central
+        self._library_window_open = library_window_open
+        self._refresh_library = refresh_library
+        self._hd_pack_profile = hd_pack_profile
+        self._session_menu_sequence = 0
+        self._minecraft_menu_sequence = 0
+        self._minecraft_menu_session: str | None = None
+        self._minecraft_menu_profile: str | None = None
+        self._menu_renderer: Popen[bytes] | None = None
+        self._save_journal = SaveJournal(paths.state_home() / "save-journal")
         self._readiness = readiness
         self._readiness_observer = (
             readiness_observer if readiness_observer is not None else readiness
@@ -465,6 +693,10 @@ class LauncherBridge:
         # HTTP reply must not consume the only proof of a terminal receipt.
         self._launch_request: _LaunchRequest | None = None
         self._session_lock = threading.RLock()
+        # Catalog fields are replaced together by a library reload. The model
+        # reads them under this short lock so a slow launch callback, which
+        # holds the session lock, never blocks the catalog.
+        self._catalog_lock = threading.Lock()
         self._journey_request_results: dict[str, tuple[str, dict[str, Any]]] = {}
         self._session_action_results: dict[str, tuple[str, dict[str, Any]]] = {}
         self._last_recovery: tuple[str, str, dict[str, Any]] | None = None
@@ -480,6 +712,13 @@ class LauncherBridge:
         self._context_path = Path(context_path)
         self._on_launch = on_launch
         self._on_launch_bezel = on_launch_bezel
+        self._on_launch_checkpoint = on_launch_checkpoint
+        self._checkpoints = checkpoints
+        self._recover_checkpoint = recover_checkpoint
+        self._restore_native_save = restore_native_save
+        self._backup_lock = threading.Lock()
+        self._backup_results: dict[str, tuple[tuple[str, str, str], int, dict[str, Any]]] = {}
+        self._checkpoint_game_ids = frozenset(checkpoint_game_ids)
         self._accessibility = dict(accessibility or {})
         self._return_context = dict(return_context or {}) or None
         self._recovery = recovery_context(self._return_context)
@@ -490,6 +729,11 @@ class LauncherBridge:
         self._focus = resolve_home_focus(self._sections)
 
     def model(self) -> dict[str, Any]:
+        journey = self.journey_current()
+        with self._catalog_lock:
+            return self._model_locked(journey)
+
+    def _model_locked(self, journey: dict[str, Any]) -> dict[str, Any]:
         return_focus, return_diagnostics = (
             restore_context(self._return_context, self._focus)
             if self._return_context is not None
@@ -497,6 +741,8 @@ class LauncherBridge:
         )
         return {
             "launchCorrelation": {"clientRequestId": True},
+            "minecraftAvailable": self.minecraft is not None,
+            "robloxFavoritesAvailable": self.roblox is not None,
             "titleMode": self._title_mode,
             "accessibility": {
                 "highContrast": bool(self._accessibility.get("highContrast", False)),
@@ -511,7 +757,7 @@ class LauncherBridge:
             "returnDiagnostics": [entry.to_dict() for entry in return_diagnostics],
             "launchRecovery": self._recovery,
             "catalogSummary": self._catalog_summary,
-            "journey": self.journey_current(),
+            "journey": journey,
             "sections": [
                 {
                     "id": section.id,
@@ -520,6 +766,10 @@ class LauncherBridge:
                         {
                             **self._metadata.get(item, {}),
                             "id": item,
+                            "checkpointBrowser": self._checkpoints is not None
+                            and item in self._checkpoint_game_ids,
+                            "groupPlay": self._group_play is not None
+                            and item in self._group_game_ids,
                             "title": self._display_title(item),
                             "titleVariants": list(self._variants_for(item)),
                             "coverUrl": self._covers.get(item)
@@ -550,6 +800,22 @@ class LauncherBridge:
             ),
         }
 
+    def journey_launch_stages(self) -> dict[str, Any]:
+        runtime = self._journey_runtime
+        if runtime is None:
+            return {}
+        declared = {
+            assignment["stageId"]
+            for assignment in runtime.document.data["sessionStages"]
+            if assignment.get("appearance", {}).get("mode")
+            in {"authored-scene", "imported-scene", "custom"}
+        }
+        return {
+            stage: runtime.stage_appearance(stage)
+            for stage in ("entryFade", "loading", "exitFade")
+            if stage in declared
+        }
+
     def journey_event(self, payload: Mapping[str, Any]) -> dict[str, Any]:
         """Run a typed event against the active navigator and session adapters."""
         required = {"requestId", "event", "menuId", "generation"}
@@ -564,6 +830,9 @@ class LauncherBridge:
             "value",
             "slot",
             "confirmed",
+            "saveBeforeExit",
+            "outcome",
+            "operationToken",
         }
         request_id = payload.get("requestId")
         if (
@@ -581,6 +850,16 @@ class LauncherBridge:
                 "recoveryAction": "review-request",
             }
         slot = payload.get("slot")
+        if "saveBeforeExit" in payload and (
+            payload.get("event") != "exit" or type(payload["saveBeforeExit"]) is not bool
+        ):
+            return {
+                "requestId": request_id,
+                "state": "rejected",
+                "diagnosticCode": "JOURNEY-EXIT-REQUEST-INVALID",
+                "diagnosticMessage": "A opção de salvar só é aceita ao encerrar a sessão.",
+                "recoveryAction": "review-request",
+            }
         if "slot" in payload and (
             isinstance(slot, bool) or not isinstance(slot, int) or not 0 <= slot <= 999
         ):
@@ -770,6 +1049,12 @@ class LauncherBridge:
                 reason = "O adapter desta sessão ainda não publica esta operação."
             capabilities[event] = {"available": available, "reason": reason}
         result["sessionCapabilities"] = capabilities
+        result["saveBeforeExitAvailable"] = (
+            state == "running"
+            and gallery.get("saveAvailable") is True
+            and type(gallery.get("nextSlot")) is int
+            and capabilities.get("exit", {}).get("available") is True
+        )
         if session:
             result["session"] = {
                 "gameId": str(session.get("gameId", "")),
@@ -874,6 +1159,8 @@ class LauncherBridge:
         adapter_action = (
             "pause"
             if action in {"pause", "resume"}
+            else "saveAndExit"
+            if action == "exit" and operation.get("saveBeforeExit") is True
             else {
                 "save": "saveState",
                 "load": "loadState",
@@ -950,7 +1237,7 @@ class LauncherBridge:
                 else str(dispatched.get("detail") or "Aguarde a confirmação da sessão."),
                 "recoveryAction": "refresh-session" if not confirmed else "",
             }
-        confirmed = (
+        matches_request = (
             dispatched.get("accepted") is True
             and dispatched.get("gameId") == game_id
             and dispatched.get("sessionId") == session_id
@@ -959,6 +1246,20 @@ class LauncherBridge:
             and (action not in {"save", "load"} or dispatched.get("slot") == slot)
             and dispatched.get("requestId") == request_id
         )
+        if matches_request and action == "load" and dispatched.get("confirmed") is not True:
+            return {
+                **result,
+                "state": "operation-pending",
+                "operationResult": {
+                    **dispatched,
+                    "confirmed": False,
+                    "expectedState": expected_result,
+                },
+                "diagnosticCode": "JOURNEY-SESSION-LOAD-PENDING",
+                "diagnosticMessage": dispatched["detail"],
+                "recoveryAction": "refresh-session",
+            }
+        confirmed = matches_request and dispatched.get("confirmed") is True
         return {
             **result,
             "state": "operation-confirmed" if confirmed else "operation-failed",
@@ -992,7 +1293,7 @@ class LauncherBridge:
             }
         model = self._session_overlay.read_model(game_id, visible=True)
         session = model.get("session", {})
-        gallery = model.get("saveStates", {})
+        gallery = self._save_journal.decorate(game_id, model.get("saveStates", {}))
         can_open = isinstance(gallery, Mapping) and any(
             gallery.get(field) is True for field in ("available", "saveAvailable", "loadAvailable")
         )
@@ -1000,6 +1301,10 @@ class LauncherBridge:
             **result,
             "state": "operation-confirmed" if can_open else "operation-unavailable",
             "saveStates": gallery,
+            "saveGameId": game_id,
+            "saveAppearance": self._journey_runtime.stage_appearance("saves")
+            if self._journey_runtime is not None
+            else {},
             "sessionId": session.get("sessionId"),
             "diagnosticCode": "" if can_open else "JOURNEY-SAVES-CAPABILITY-UNAVAILABLE",
             "diagnosticMessage": ""
@@ -1301,8 +1606,135 @@ class LauncherBridge:
         )
         return fallback, "aura-fallback", diagnostic
 
+    def checkpoints(self, game_id: str) -> Mapping[str, Any]:
+        if (
+            game_id not in self._game_ids
+            or game_id not in self._checkpoint_game_ids
+            or self._checkpoints is None
+        ):
+            raise KeyError("checkpoints indisponíveis para este jogo")
+        return self._checkpoints(game_id)
+
+    def recover_checkpoint(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        game, checkpoint, revision, request = (
+            payload.get(key) for key in ("gameId", "checkpointId", "backupRevision", "requestId")
+        )
+        if (
+            set(payload) != {"gameId", "checkpointId", "backupRevision", "requestId", "confirmed"}
+            or payload.get("confirmed") is not True
+            or not isinstance(game, str)
+            or game not in self._game_ids
+            or game not in self._checkpoint_game_ids
+            or not _valid_checkpoint_id(checkpoint)
+            or not _valid_checkpoint_id(revision)
+            or not _valid_client_request_id(request)
+            or self._recover_checkpoint is None
+        ):
+            return 400, {"error": "pedido de recuperação inválido"}
+        identity = (game, cast(str, checkpoint), cast(str, revision))
+        request_id = cast(str, request)
+        with self._backup_lock:
+            previous = self._backup_results.get(request_id)
+            if previous is not None:
+                return (
+                    (previous[1], previous[2])
+                    if previous[0] == identity
+                    else (409, {"error": "pedido alterado"})
+                )
+            try:
+                result = dict(self._recover_checkpoint(*identity))
+                status = 200
+            except (OSError, ValueError, RuntimeError, SteamZeroError):
+                status, result = 409, {"error": "Confira a galeria antes de repetir a recuperação."}
+            self._backup_results[request_id] = (identity, status, result)
+            if len(self._backup_results) > 128:
+                self._backup_results.pop(next(iter(self._backup_results)))
+            return status, result
+
+    def start_group(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Open a group game; more players join with Start on their controllers."""
+        game = payload.get("gameId")
+        if set(payload) != {"gameId"} or not isinstance(game, str):
+            return 400, {"error": "Pedido de jogo em grupo inválido."}
+        if (
+            self._group_play is None
+            or game not in self._game_ids
+            or game not in self._group_game_ids
+        ):
+            return 409, {"error": "Este jogo não pode ser jogado em grupo."}
+        with self._session_lock:
+            if self._pending_game is not None:
+                return 409, {"error": "Feche o jogo em andamento antes de jogar em grupo."}
+        try:
+            return 200, dict(self._group_play(game))
+        except SteamZeroError as exc:
+            return 409, {"error": _public_reason(exc.detail or exc.code)}
+        except (OSError, ValueError):
+            return 503, {"error": "O jogo em grupo não pôde ser aberto."}
+
+    def input_focus(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Heartbeat of the Launcher window; answers with the controller in use."""
+        if set(payload) != {"active"} or type(payload.get("active")) is not bool:
+            return 400, {"error": "pedido de foco inválido"}
+        navigator = self._gamepad_navigator
+        if navigator is None:
+            return 200, {"navigation": {"state": "unavailable", "reason": ""}, "controller": None}
+        with self._session_lock:
+            # A game owns the screen until its session is confirmed closed.
+            blocked = self._pending_game is not None or (
+                self._group_active is not None and self._group_active()
+            )
+        navigator.heartbeat(payload["active"], blocked=blocked)
+        status = dict(navigator.status())
+        board = self.controllers
+        controller = board.describe(status.pop("lastControllerId", None)) if board else None
+        status.pop("lastControllerName", None)
+        return 200, {"navigation": status, "controller": controller}
+
+    def restore_native_save(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Restore one native save backup once per request identity."""
+        game, key, backup, request = (
+            payload.get(name) for name in ("gameId", "saveKey", "backupId", "requestId")
+        )
+        if (
+            set(payload) != {"gameId", "saveKey", "backupId", "requestId", "confirmed"}
+            or payload.get("confirmed") is not True
+            or not isinstance(game, str)
+            or game not in self._game_ids
+            or game not in self._checkpoint_game_ids
+            or not _valid_checkpoint_id(key)
+            or not _valid_checkpoint_id(backup)
+            or not _valid_client_request_id(request)
+            or self._restore_native_save is None
+        ):
+            return 400, {"error": "pedido de restauração inválido"}
+        identity = (game, cast(str, key), cast(str, backup))
+        request_id = "native:" + cast(str, request)
+        with self._backup_lock:
+            previous = self._backup_results.get(request_id)
+            if previous is not None:
+                return (
+                    (previous[1], previous[2])
+                    if previous[0] == identity
+                    else (409, {"error": "pedido alterado"})
+                )
+            try:
+                result = dict(self._restore_native_save(*identity))
+                status = 200
+            except (OSError, ValueError, RuntimeError, SteamZeroError):
+                status, result = 409, {"error": "Confira os saves do jogo antes de repetir."}
+            self._backup_results[request_id] = (identity, status, result)
+            if len(self._backup_results) > 128:
+                self._backup_results.pop(next(iter(self._backup_results)))
+            return status, result
+
     def launch(
-        self, game_id: str, focus_id: str, *, client_request_id: str | None = None
+        self,
+        game_id: str,
+        focus_id: str,
+        *,
+        client_request_id: str | None = None,
+        checkpoint_id: str | None = None,
     ) -> LaunchAttempt | None:
         """Lança o jogo e devolve a tentativa com requestId correlacionado.
 
@@ -1312,17 +1744,27 @@ class LauncherBridge:
         # Connections are concurrent; validation, spawn and reservation form
         # one critical section so two clients cannot both launch the game.
         with self._session_lock:
+            if checkpoint_id is not None and (
+                not _valid_checkpoint_id(checkpoint_id)
+                or game_id not in self._checkpoint_game_ids
+                or self._on_launch_checkpoint is None
+            ):
+                raise ValueError("checkpoint indisponível ou inválido")
             if client_request_id is not None:
                 if not _valid_client_request_id(client_request_id):
                     raise ValueError("invalid client request identity")
                 previous = self._launch_request
                 if previous is not None and previous.client_id == client_request_id:
-                    if (previous.game_id, previous.focus_id) != (game_id, focus_id):
+                    if (previous.game_id, previous.focus_id, previous.checkpoint_id) != (
+                        game_id,
+                        focus_id,
+                        checkpoint_id,
+                    ):
                         raise ValueError("client request identity already used for another launch")
                     return previous.attempt
-            attempt = self._launch_locked(game_id, focus_id)
+            attempt = self._launch_locked(game_id, focus_id, checkpoint_id)
             self._launch_request = (
-                _LaunchRequest(client_request_id, game_id, focus_id, attempt)
+                _LaunchRequest(client_request_id, game_id, focus_id, checkpoint_id, attempt)
                 if client_request_id is not None
                 else None
             )
@@ -1404,6 +1846,8 @@ class LauncherBridge:
             and self._prepare is not None,
             "code": "" if playable else public_code,
             "reason": _public_reason(reason) if isinstance(reason, str) else "",
+            "steps": _public_steps(verdict.get("steps")),
+            "resolveInCentral": not playable and self._open_central is not None,
         }
 
     def prepare_game(self, game_id: str) -> dict[str, Any]:
@@ -1468,7 +1912,9 @@ class LauncherBridge:
             "Preparando o jogo (extraindo o arquivo). Tente Jogar de novo em instantes.",
         )
 
-    def _launch_locked(self, game_id: str, focus_id: str) -> LaunchAttempt | None:
+    def _launch_locked(
+        self, game_id: str, focus_id: str, checkpoint_id: str | None = None
+    ) -> LaunchAttempt | None:
         if self._pending_game is not None:
             self.session(self._pending_game)
             if self._pending_game is not None:
@@ -1530,11 +1976,14 @@ class LauncherBridge:
             self._recovery = None
         if self._session_observer is not None:
             self._previous_sessions[game_id] = previous_session_id
-        attempt = (
-            self._on_launch_bezel(game_id, focus_id, bezel_resource)
-            if self._on_launch_bezel is not None
-            else self._on_launch(game_id, focus_id)
-        )
+        if checkpoint_id is not None and self._on_launch_checkpoint is not None:
+            attempt = self._on_launch_checkpoint(game_id, focus_id, checkpoint_id)
+        else:
+            attempt = (
+                self._on_launch_bezel(game_id, focus_id, bezel_resource)
+                if self._on_launch_bezel is not None
+                else self._on_launch(game_id, focus_id)
+            )
         if attempt is not None:
             # Uma tentativa substitui a anterior do mesmo jogo; respostas da
             # antiga deixam de ser consultáveis pelo caminho da ponte.
@@ -1565,11 +2014,220 @@ class LauncherBridge:
             )
             if request is not None:
                 result = {**result, "clientRequestId": request.client_id}
+            if self._session_menu_sequence:
+                result = {**result, "sessionMenuRequest": self._session_menu_sequence}
             if include_overlay:
                 result["overlay"] = self._overlay_locked(
                     game_id, result, journey_stage=journey_stage
                 )
             return result
+
+    def request_session_menu(self) -> bool:
+        with self._session_lock:
+            if self._pending_game is not None:
+                session = self._session_locked(self._pending_game)
+                if session.get("state") in {"running", "suspended"}:
+                    self._session_menu_sequence += 1
+                    return True
+        return self.request_minecraft_menu()
+
+    def request_minecraft_menu(
+        self, expected_session_id: str | None = None, profile_id: str | None = None
+    ) -> bool:
+        session_id = self._observed_minecraft_session(profile_id)
+        if session_id is None or (
+            expected_session_id is not None and expected_session_id != session_id
+        ):
+            return False
+        with self._session_lock:
+            if self._minecraft_menu_session != session_id:
+                self._minecraft_menu_sequence = 0
+            self._minecraft_menu_sequence += 1
+            self._minecraft_menu_session = session_id
+            self._minecraft_menu_profile = profile_id
+        return True
+
+    def _observed_minecraft_session(self, profile_id: str | None = None) -> str | None:
+        if self.minecraft is None:
+            return None
+        try:
+            world = self.minecraft.local_view()
+        except (OSError, SteamZeroError):
+            return None
+        identifier = world.get("sessionId")
+        if profile_id is not None:
+            players = world.get("players")
+            if not isinstance(players, list) or not any(
+                isinstance(row, dict) and row.get("profileId") == profile_id for row in players
+            ):
+                return None
+        if (
+            world.get("state") == "running"
+            and isinstance(identifier, str)
+            and ids.is_ulid(identifier)
+        ):
+            return identifier
+        return None
+
+    def minecraft_menu(self) -> dict[str, Any]:
+        with self._session_lock:
+            return {
+                "sessionId": self._minecraft_menu_session,
+                "sequence": self._minecraft_menu_sequence,
+                **(
+                    {"profileId": self._minecraft_menu_profile}
+                    if self._minecraft_menu_profile
+                    else {}
+                ),
+            }
+
+    def set_menu_renderer(self, process: Popen[bytes] | None) -> None:
+        with self._session_lock:
+            self._menu_renderer = process
+
+    def focus_minecraft_menu(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, bool]]:
+        sequence, session_id = payload.get("sequence"), payload.get("sessionId")
+        if (
+            set(payload) != {"sessionId", "sequence"}
+            or type(sequence) is not int
+            or not isinstance(session_id, str)
+            or not ids.is_ulid(session_id)
+        ):
+            return 400, {"accepted": False}
+        if self._observed_minecraft_session() != session_id:
+            return 409, {"accepted": False}
+        with self._session_lock:
+            if (
+                self._minecraft_menu_session != session_id
+                or sequence != self._minecraft_menu_sequence
+            ):
+                return 409, {"accepted": False}
+            renderer = self._menu_renderer
+        return 200, {
+            "accepted": renderer is not None and KWinTiling(enabled=True).focus_launcher(renderer)
+        }
+
+    def replace_catalog(
+        self,
+        *,
+        sections: Sequence[HomeSection],
+        titles: Mapping[str, str],
+        covers: Mapping[str, str],
+        metadata: Mapping[str, Mapping[str, Any]],
+        records: Sequence[Mapping[str, Any]],
+        variants: Mapping[str, Sequence[str]],
+        summary: Mapping[str, Any],
+        checkpoint_game_ids: Sequence[str] | None = None,
+        group_game_ids: Sequence[str] | None = None,
+    ) -> None:
+        """Substitui o catálogo publicado depois de reler a biblioteca canônica."""
+        with self._session_lock, self._catalog_lock:
+            self._sections = tuple(sections)
+            self._game_ids = frozenset(game for section in sections for game in section.items)
+            if checkpoint_game_ids is not None:
+                self._checkpoint_game_ids = frozenset(checkpoint_game_ids)
+            if group_game_ids is not None:
+                self._group_game_ids = frozenset(group_game_ids)
+            self._titles = dict(titles)
+            self._covers = dict(covers)
+            self._metadata = {key: dict(value) for key, value in metadata.items()}
+            self._catalog_records = {str(record["id"]): dict(record) for record in records}
+            self._title_variants = {
+                key: normalize_title_variants(variants.get(key, ())) or build_title_variants(title)
+                for key, title in titles.items()
+            }
+            self._catalog_summary = dict(summary)
+            self._focus = resolve_home_focus(self._sections)
+
+    def refresh_library(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        if payload:
+            return 400, {"error": "Solicitação de biblioteca inválida."}
+        if self._refresh_library is None:
+            return 409, {"error": "A atualização da biblioteca está indisponível."}
+        try:
+            self._refresh_library()
+        except (OSError, ValueError):
+            return 503, {"error": "A biblioteca não pôde ser atualizada."}
+        return 200, {
+            "refreshed": True,
+            "windowOpen": self._library_window_open is not None and self._library_window_open(),
+        }
+
+    def open_central(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Open the Central on emulation, where launch requirements are solved."""
+        if payload:
+            return 400, {"error": "Solicitação inválida."}
+        if self._open_central is None:
+            return 409, {"error": "A Central está indisponível."}
+        try:
+            self._open_central()
+        except OSError:
+            return 503, {"error": "A Central não pôde ser aberta."}
+        return 200, {"opened": True}
+
+    def open_library(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        if payload:
+            return 400, {"error": "Solicitação de biblioteca inválida."}
+        if self._open_library is None:
+            return 409, {"error": "A Central da biblioteca está indisponível."}
+        try:
+            self._open_library()
+        except OSError:
+            return 503, {"error": "A Central da biblioteca não pôde ser aberta."}
+        return 200, {"settingsOpened": True}
+
+    def open_session_transmission(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        game_id = payload.get("gameId")
+        session_id = payload.get("sessionId")
+        if (
+            set(payload) != {"gameId", "sessionId"}
+            or not isinstance(game_id, str)
+            or not isinstance(session_id, str)
+            or not ids.is_ulid(session_id)
+        ):
+            return 400, {"error": "Identidade da sessão inválida."}
+        with self._session_lock:
+            session = self._session_locked(game_id)
+            if (
+                self._open_transmission is None
+                or session.get("sessionId") != session_id
+                or session.get("state") not in {"running", "suspended"}
+            ):
+                return 409, {"error": "Transmissão indisponível nesta sessão."}
+            try:
+                self._open_transmission()
+            except OSError:
+                return 503, {"error": "A Central de transmissão não pôde ser aberta."}
+        return 200, {"settingsOpened": True}
+
+    def session_hd_pack(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        game_id = payload.get("gameId")
+        session_id = payload.get("sessionId")
+        if (
+            set(payload).difference({"gameId", "sessionId", "mode"})
+            or not isinstance(game_id, str)
+            or not 1 <= len(game_id) <= 128
+            or not isinstance(session_id, str)
+            or not ids.is_ulid(session_id)
+        ):
+            return 400, {"error": "Identidade da sessão inválida."}
+        try:
+            mode = MesenHdPack(payload["mode"]) if "mode" in payload else None
+        except ValueError:
+            return 400, {"error": "Modo de HD Pack desconhecido."}
+        with self._session_lock:
+            session = self._session_locked(game_id)
+            if (
+                self._hd_pack_profile is None
+                or session.get("sessionId") != session_id
+                or session.get("state") not in {"running", "suspended"}
+                or session.get("hdPackNextLaunch") is not True
+            ):
+                return 409, {"error": "HD Pack indisponível nesta sessão."}
+            try:
+                return 200, dict(self._hd_pack_profile(game_id, session_id, mode))
+            except RuntimeError as exc:
+                return 409, {"error": str(exc)[:240]}
 
     def session_action(
         self,
@@ -1579,6 +2237,7 @@ class LauncherBridge:
         *,
         request_id: str | None = None,
         slot: int | None = None,
+        checkpoint_id: str | None = None,
         disc_id: str | None = None,
         confirmed: bool = False,
     ) -> dict[str, Any]:
@@ -1602,6 +2261,7 @@ class LauncherBridge:
                 "sessionId": session_id,
                 "actionId": action_id,
                 "slot": slot,
+                "checkpointId": checkpoint_id,
                 "discId": disc_id,
                 "confirmed": confirmed,
             }
@@ -1635,6 +2295,40 @@ class LauncherBridge:
                     "diagnostic": "AURA-OSD-ADAPTER-UNAVAILABLE-005",
                     "detail": "O adapter de sessão ainda não está conectado ao runtime.",
                 }
+            elif action_id == "saveAndExit":
+                if confirmed is not True:
+                    result = {
+                        "accepted": False,
+                        "gameId": game_id,
+                        "sessionId": session_id,
+                        "operation": "exit",
+                        "state": "unknown",
+                        "detail": "Salvar e sair exige confirmação explícita.",
+                    }
+                else:
+                    saved = self._checkpoint_action(
+                        self._session_overlay, game_id, session_id, "newCheckpoint", None, None
+                    )
+                    if saved.get("accepted") is not True or saved.get("confirmed") is not True:
+                        result = {
+                            **saved,
+                            "accepted": False,
+                            "detail": saved.get("detail")
+                            or "A gravação não foi confirmada. A sessão permanece aberta.",
+                        }
+                    else:
+                        result = self._session_overlay.dispatch(
+                            game_id, session_id, "exit", confirmed=True
+                        ).to_dict()
+                        result["recoverySlot"] = saved["slot"]
+                        if result.get("accepted") is not True:
+                            result["detail"] = f"Progresso salvo no slot {saved['slot']}. " + str(
+                                result.get("detail") or "O encerramento não foi confirmado."
+                            )
+            elif action_id in {"newCheckpoint", "resumeCheckpoint", "loadState"}:
+                result = self._checkpoint_action(
+                    self._session_overlay, game_id, session_id, action_id, slot, checkpoint_id
+                )
             else:
                 result = self._session_overlay.dispatch(
                     game_id,
@@ -1649,6 +2343,137 @@ class LauncherBridge:
             if len(self._session_action_results) > 128:
                 self._session_action_results.pop(next(iter(self._session_action_results)))
             return result
+
+    def _checkpoint_action(
+        self,
+        overlay: SessionOverlayAdapter,
+        game_id: str,
+        session_id: str,
+        action_id: str,
+        slot: int | None,
+        checkpoint_id: str | None,
+    ) -> dict[str, Any]:
+        model = overlay.read_model(game_id, visible=True)
+        session = model["session"]
+        gallery = model["saveStates"]
+        if action_id == "loadState" and not gallery.get("checkpoints"):
+            return overlay.dispatch(
+                game_id, session_id, "loadState", slot=slot, expected_gallery=gallery
+            ).to_dict()
+        next_slot = gallery.get("nextSlot")
+        refusal = {
+            "accepted": False,
+            "gameId": game_id,
+            "sessionId": session_id,
+            "state": session.get("state", "unknown"),
+            "operation": None,
+            "diagnostic": "AURA-CHECKPOINT-UNAVAILABLE",
+        }
+        if session.get("sessionId") != session_id:
+            return {**refusal, "detail": "A sessão mudou. Abra novamente os checkpoints."}
+        if session.get("state") != "running":
+            return {**refusal, "detail": "Retome a sessão para usar o canal de checkpoints."}
+        if type(next_slot) is not int:
+            return {**refusal, "detail": "Não há um slot livre para preservar um novo checkpoint."}
+
+        def selected_version(snapshot: Mapping[str, Any]) -> str | None:
+            if snapshot.get("loadAvailable") is not True or type(slot) is not int:
+                return None
+            versions = [
+                row["checkpointId"]
+                for row in self._save_journal.decorate(game_id, snapshot)["entries"]
+                if row["slot"] == slot and row["available"] is True
+            ]
+            if len(versions) != 1 or not isinstance(versions[0], str):
+                return None
+            return versions[0]
+
+        if action_id != "newCheckpoint":
+            version = selected_version(gallery)
+            if not version or (action_id == "resumeCheckpoint" and version != checkpoint_id):
+                return {**refusal, "detail": "Este checkpoint não está mais disponível."}
+        saved = overlay.dispatch(
+            game_id, session_id, "saveState", slot=next_slot, expected_gallery=gallery
+        ).to_dict()
+        if not saved.get("accepted") or action_id == "newCheckpoint":
+            return saved
+
+        # A save can take several command polls. Re-read both versions before loading.
+        refreshed = overlay.read_model(game_id, visible=True)
+        current = refreshed["session"]
+        states = refreshed["saveStates"]
+        if (
+            current.get("sessionId") != session_id
+            or current.get("state") != "running"
+            or saved.get("confirmed") is not True
+            or not any(row["slot"] == next_slot and row["available"] for row in states["entries"])
+        ):
+            return {
+                **refusal,
+                "state": current.get("state", "unknown"),
+                "detail": "Proteção não verificada. Confira os saves antes de retomar.",
+            }
+        if selected_version(states) != version:
+            return {
+                **refusal,
+                "recoverySlot": next_slot,
+                "detail": f"O checkpoint mudou. Proteção no slot {next_slot}. Reabra a galeria.",
+            }
+        restored = overlay.dispatch(
+            game_id, session_id, "loadState", slot=slot, expected_gallery=states
+        ).to_dict()
+        restored["recoverySlot"] = next_slot
+        if restored.get("accepted"):
+            restored["confirmed"] = False
+            restored["detail"] = (
+                f"Carregamento solicitado. Progresso anterior salvo no slot {next_slot}."
+            )
+        return restored
+
+    def annotate_checkpoint(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        game = payload.get("gameId")
+        session = payload.get("sessionId")
+        checkpoint = payload.get("checkpointId")
+        values = payload.get("changes")
+        if set(payload) != {"gameId", "sessionId", "checkpointId", "changes"} or not (
+            isinstance(game, str)
+            and game
+            and len(game) <= 128
+            and isinstance(session, str)
+            and session
+            and len(session) <= 128
+            and isinstance(checkpoint, str)
+            and len(checkpoint) == 64
+            and isinstance(values, Mapping)
+        ):
+            return 400, {"error": "Pedido de anotação inválido."}
+        with self._session_lock:
+            if self._session_overlay is None:
+                return 503, {"error": "Sessão indisponível."}
+            model = self._session_overlay.read_model(game, visible=True)
+            gallery = self._save_journal.decorate(game, model["saveStates"])
+            selected = next(
+                (
+                    row
+                    for row in gallery.get("entries", [])
+                    if row.get("checkpointId") == checkpoint
+                ),
+                None,
+            )
+            if model["session"].get("sessionId") != session or selected is None:
+                return 409, {"error": "O checkpoint mudou. Atualize a lista e tente novamente."}
+            try:
+                legacy = self._save_journal.legacy_identity(
+                    game, selected["slot"], selected["timestamp"]
+                )
+                self._save_journal.update(game, checkpoint, values, legacy_identity=legacy)
+            except (OSError, SteamZeroError):
+                return 503, {
+                    "error": "Não foi possível guardar a anotação. Atualize e tente novamente."
+                }
+            except ValueError as exc:
+                return 400, {"error": str(exc)}
+            return 200, self._save_journal.decorate(game, model["saveStates"])
 
     def _overlay_locked(
         self,
@@ -1695,6 +2520,17 @@ class LauncherBridge:
         else:
             model = self._session_overlay.read_model(game_id, visible=True)
             result = resolve_session_overlay(model).to_qml_object()
+            result["saveStates"] = self._save_journal.decorate(game_id, model["saveStates"])
+            result["sessionMenuCatalog"] = True
+            result["transmissionSettingsAvailable"] = (
+                self._open_transmission is not None
+                and session.get("state") in {"running", "suspended"}
+            )
+            result["hdPackNextLaunch"] = (
+                self._hd_pack_profile is not None
+                and session.get("hdPackNextLaunch") is True
+                and session.get("state") in {"running", "suspended"}
+            )
         if self._journey_runtime is not None:
             state = str(session.get("state", "unknown"))
             selected_stage = journey_stage or {
@@ -1885,7 +2721,7 @@ class LauncherBridge:
             server.server_close()
 
 
-def launch_launcher_ui(bridge: LauncherBridge) -> int:
+def launch_launcher_ui(bridge: LauncherBridge, *, desktop_return: str | None = None) -> int:
     """Abre a cena do Launcher e espera o processo terminar.
 
     Runtime Qt ausente é condição esperada num host sem sessão gráfica, e vira
@@ -1895,7 +2731,11 @@ def launch_launcher_ui(bridge: LauncherBridge) -> int:
     if executable is None:
         return 3
     resource = importlib.resources.files("steamzero.ui").joinpath("qml/launcher/LauncherMain.qml")
-    with bridge.serving() as base, importlib.resources.as_file(resource) as scene:
+    with (
+        bridge.serving() as base,
+        importlib.resources.as_file(resource) as scene,
+        publish_menu_endpoint(base, bridge.token),
+    ):
         argv: tuple[str, ...] = (
             executable,
             str(scene),
@@ -1908,6 +2748,8 @@ def launch_launcher_ui(bridge: LauncherBridge) -> int:
         report_url = _performance_report_url()
         if report_url:
             argv += ("--steamzero-perf-url", report_url)
+        if desktop_return is not None:
+            argv += ("--steamzero-desktop-return", desktop_return)
         environment = {
             **os.environ,
             "QT_QUICK_BACKEND": _resolve_qt_quick_backend(),
@@ -1918,7 +2760,11 @@ def launch_launcher_ui(bridge: LauncherBridge) -> int:
         # exceção ou sinal — o `qml6` acaba junto. Sobrevivendo, ele mantinha uma
         # janela com o título e a classe da sessão viva, já sem a ponte HTTP.
         with supervised_child(argv, env=environment) as process:
-            status = process.wait()
+            bridge.set_menu_renderer(process)
+            try:
+                status = process.wait()
+            finally:
+                bridge.set_menu_renderer(None)
     # Morte por sinal chega como código negativo, que não é código de saída
     # válido; a convenção de shell (128+sinal) preserva a causa.
     return 128 - status if status < 0 else int(status)

@@ -252,6 +252,22 @@ Item {
                 verify(events.indexOf(expected) >= 0, "ação ausente: " + expected)
         }
 
+        function test_stage_preview_is_opened_from_the_journey() {
+            const create = byName("journeyCreateComplete")
+            byName("journeyName").text = "Prévia de etapas pela UI"
+            click(create)
+            tryVerify(() => journey.session && journey.journeyDocument.name === "Prévia de etapas pela UI"
+                      && !journey.busy, 5000)
+            journey.selectedTab = "stages"
+            journey.selectedStageId = "bezel"
+            const preview = byName("journeyPreviewSessionStage")
+            verify(preview && preview.enabled)
+            preview.clicked()
+            const dialog = journey.stagePreviewControl
+            tryVerify(() => dialog.opened && journey.stagePreview?.bezelUrl.startsWith("data:image/png"))
+            dialog.close()
+        }
+
         function test_create_three_metadata_paths_shared_menu_history_and_roundtrip() {
             verify(harness.contracts.byId["journey.studio.create"] !== undefined)
             const expectedName = "Jornada UI contra bridge real"
@@ -412,7 +428,7 @@ Item {
             journey.exportConfirmDialogControl.accept()
             tryVerify(function() {
                 return !journey.busy && journey.exportPlan === null
-                    && journey.notice.indexOf("ZIP contém apenas experience.json") >= 0
+                    && journey.notice.indexOf("Conteúdo: Documento da Jornada") >= 0
             }, 5000, "a confirmação da exportação não concluiu o pacote")
 
             journey.selectedImportUrl = "file://" + harness.bridgeConfig.exportPath

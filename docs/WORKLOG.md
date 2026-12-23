@@ -16038,3 +16038,5125 @@ Estáticos e status verdes. Fonte + Qt offscreen; sem instalação, host ou hard
 Recibo: docs/09-operations/evidence/2026-11-05-retrofe-exit-locale/README.md.
 Próximo: CI do SHA publicado; saída ao trocar coleção/menu; merge do PR268 (fecha
 os alertas) exige autorização do proprietário.
+
+
+## 2026-11-05 — merge do PR268 e lote 2 de movimento RetroFE (Claude Code)
+
+Autorização expressa do proprietário nesta thread para o que dependia dele. PR268
+mergeado em c5819591 (merge commit, head f4617285 verde; push CI da main
+42040231859 verde). Lote 2 na continuidade: 92c79da5 (tetos de espera limitados em
+três testes sob carga), 8331fa87 (saída na troca de coleção sem segurar a
+navegação), a0d5f422 (onHighlightEnter; eventos partem do valor exibido). Integral
+7354/48, cobertura 85,8737%; estáticos e status verdes. Release: prepare exige o
+checkout no commit exato; fetch interno travava em prompt de credencial (passa
+com GIT_TERMINAL_PROMPT=0). Instalação usa pkexec (senha digitada pelo
+proprietário). Recibo: evidence/2026-11-05-retrofe-exit-locale/README.md.
+
+
+## 2026-11-05 — instalação de 2.0.0rc1-c58195919b07 (Claude Code)
+
+Com autorização do proprietário e senha polkit digitada por ele, a release do
+merge do PR268 foi instalada pelo release_host. A ferramenta ativou a release e
+falhou no daemon-reload de usuário porque herdou XDG_RUNTIME_DIR do env.sh;
+convergência concluída pelo `steamzero service refresh` oficial no runtime da
+sessão (ready, sourceDirty false, NeedDaemonReload=no). Doctor 9 pass/0 fail/3
+warn pré-existentes. Causa corrigida em 75ab8ac8 (guarda de runtime antes de
+qualquer passo de host). Rollback: 2.0.0rc1-59ecc2d8f0f6. Pendentes do operador:
+reboot, boot direto, PNG da release instalada e jornadas físicas.
+
+
+## 2026-11-06 — autoria visual de experiências e Jornadas no Studio (Claude Code)
+
+Base aff0f65c. Lote: autoria direta de cena (`scene_authoring.py`,
+`SceneStudioService`, `StudioSceneEditor.qml`, rotas `/studio/scene/*`) e
+autoria visual de Jornada (`experience-journey-v3` aditivo e migrado sob
+demanda; naturezas de instância, layout, `launchRequest`, `set-nature`,
+`set-layout`, `update-connection`, `delete-instance` com impacto e Desfazer;
+`JourneyExecutor.request_operation/resolve_operation` com recusa de pedido
+duplicado e de resposta atrasada; mapa `JourneyGraphMap.qml`). Critérios 1–5
+provados em modelo e Qt offscreen pela bridge real (mouse via qmltestrunner).
+Decisões e tabela de aceite: docs/01-product/STUDIO-AUTORIA-VISUAL.md.
+Pendentes: Launcher instalado encaminhar o resultado observado ao
+`resolve_operation`; render GPU das receitas; instalação/prova física bloqueadas
+pela orientação vigente de não iniciar autenticação (release ativa
+2.0.0rc1-c58195919b07, rollback 2.0.0rc1-59ecc2d8f0f6).
+
+Complemento 2026-11-06: resultado observado do lançamento roteado no Launcher
+(fonte) — `JourneyRuntime` registra pedido com token/prazo e o evento
+`operation-outcome`; `LauncherMain.qml` informa sucesso (emulador visível),
+falha e tempo esgotado. 522 testes Launcher/Jornada verdes. Prova instalada
+segue pendente da liberação de autenticação.
+
+## 2026-11-22 — continuidade antes da formatação
+
+Os seis objetos vazios do Git local foram recuperados pelo remoto. A branch
+`codex/product-recovery-2026-10-16` estava no mesmo SHA do PR #269, `b5e0909c`,
+com oito verificações de produto aprovadas. O plano do bootstrap e a CLI de
+fonte foram conferidos no Linux x86_64. A bateria isolada de bootstrap,
+exportação, Studio e Launcher passou com 47 testes, sem alteração do estado
+pessoal. O catálogo passou com o `AGENTS.md` versionado. O arquivo de trabalho
+continha apenas `@AGENTS.md` e foi preservado localmente.
+
+O guia de retomada aponta para a branch e distingue o código da prova instalada.
+O protótipo aprovado do Studio, suas artes de demonstração e as sete capturas
+foram reunidos na [evidência de design](09-operations/evidence/2026-11-06-studio-autoria-visual/README.md).
+As referências locais e a sintaxe do JavaScript foram conferidas. A release
+consultada era `2.0.0rc1-c58195919b07`. A cópia externa do snapshot privado
+continua sem comprovação. No novo host, seguir o guia e retomar a prova dos
+critérios 2–4 no Launcher instalado quando houver autorização.
+
+## 2026-11-27/28 — Studio: Cena completa e cena do Studio no Launcher
+
+Executor central único no host novo (`/home/deck/Projects/SteamZero`, branch
+`codex/product-recovery-2026-10-16`, PR #269). Ambiente gerenciado criado por
+`bootstrap-dev.sh --apply` sem pacotes de sistema, sob o Fôlego; cargas pesadas
+uma por vez, adiadas enquanto o host não tinha margem.
+
+| Item | Commits | Testes | Evidência |
+| --- | --- | --- | --- |
+| status-check do CI (evidência de design sem dono) | `94fc7c4a` | status-check; CI 46098540635 verde | — |
+| Lote 1 Cena: inspetor com unidades, tipografia, clipboard, atalhos, grade/encaixe/zoom, arquivos externos, rascunho pendente/recuperação, falha de escrita, guarda de fechamento, fallback por backend | `7c69e5d6`, `4c2e9c73`, `adf78a03`, `0e0b62a8` | 44 focados (E2E Qt pela ponte real, 1440×900 e 1024×740); CI 46104449188 Python 3.11/3.12/3.14 verdes, gate visual cancelado por push seguinte | STUDIO-AUTORIA-VISUAL.md |
+| Lote 2: `authored-scene` na Jornada v3, prévia e Launcher pela mesma revisão salva, perdas de cor/cover/ponto focal/tipografia fechadas no `SceneEsdeView` | `4b8b3760` (funcional e documental), `bccbaa3e` | 48 focados, 2 do Launcher pelo `main`, 120 regressões; integral local 7384/10/48 (10 falhas só do Qt 6.12 local, verdes no gate canônico); paridade 105/24453 (software) e 166/24453 (RHI) | evidence/2026-11-28-studio-scene-renderer-parity |
+
+Nenhuma instalação, release, rollback ou prova física. Cessão retrospectiva de
+`SceneEsdeView.qml` e `launcher/app.py` registrada no workstream. Próximo:
+receitas/efeitos e timeline no inspetor da Cena, wheel 22.5 pela Cena,
+recorte/máscara, breakpoints; prova instalada dos critérios 2–4 quando o
+proprietário liberar a autenticação.
+
+## 2026-11-28 — Studio: efeitos e timeline da Cena
+
+Assunção serial por Codex sobre `be9b34c2`, na branch de continuidade do
+PR #269. O lote ficou em fonte, com perfil isolado. Instalação, autenticação
+e prova de boot ficaram para o aceite físico final por direção do proprietário.
+
+| Item | Commit local | Prova |
+| --- | --- | --- |
+| Efeitos, timeline, migração v2 e asserção de foco no inspetor | `7c964531` | 68 focados, mais rodada Qt final e round-trip pela ponte real em 1024×740 |
+| Reprodução e inspeção dos quadros pelo renderer compartilhado | `12019ce6` | prévia em 125 ms, entrada de 0 a 100%, movimento reduzido e paridade em RHI OpenGL offscreen |
+
+Ruff, formatação, mypy, qmllint dos componentes novos, independência,
+fronteiras e catálogo aprovados. A integral local em Qt 6.12.0 registrou
+7.394 aprovados, 2 falhas visuais preexistentes e 48 skips em 44m41s, sem
+mudança no estado real. O comando externo terminou com código 143 após o
+resumo. As duas divergências de pixels são idênticas à integral anterior.
+Capturas, limites e retomada pelo ambiente Qt 6.11.2 estão no
+[recibo do Studio](09-operations/evidence/2026-11-28-studio-scene-renderer-parity/README.md#checkpoint-local-do-lote-3).
+Publicação condicionada ao gate visual canônico. Próximo lote da Cena:
+wheel de master único da seção 22.5 com contorno.
+
+## 2026-11-28 — Studio: retomada e camadas contextuais
+
+Assunção serial em `00b2b3a4`. Wheel `b70964d3`/`fc2de36c`, recorte e
+máscara `2ad9447f`/`bef4ac1c`, e variantes `8718a9c4`/`00b2b3a4` foram
+preservados. O CI da wheel, run 46157000524, terminou verde no SHA `fc2de36c`.
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Camada de texto com campos tipados e configuração de ação | `c1d313bf` | Inspector Qt, alternativa para dado ausente ou incompatível, reabertura real e revisão enviada pelo Launcher |
+| Acionamento pelo contrato da Jornada | `91d5e808` | Seleção corrente, Enter, bloqueio de reentrada e resposta recebida pelo fluxo de lançamento |
+
+Regressão ampla com 116 aprovados. O teste adicional encerrou o percurso pelo
+ponto de entrada real do Launcher isolado. Ruff, formatação, mypy,
+independência, fronteiras e catálogo aprovados. A integral em Qt 6.12.0
+registrou 7.406 aprovados, três falhas e 48 skips em 45m02s. O comando externo
+saiu 143 depois do resumo. Duas falhas eram as divergências visualmente
+idênticas dos diálogos ES-DE/RetroFE. A terceira foi eliminada no harness da
+Cena ao esperar o inspector e usar o seletor por teclado. Três repetições
+do par Studio/Launcher passaram depois desse ajuste. O estado do perfil
+permaneceu idêntico nas rodadas.
+
+Próximo lote em fonte: ampliar as fontes e ações componíveis e fechar o
+round-trip de pacote. Instalação e boot ficam no aceite físico final.
+
+## 2026-11-28 — Studio: fontes de camadas e portabilidade de projetos
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Metadados, mídia contextual e projeto transportável | `f0cc3259` | Tipos públicos, mídia de reserva, revisão salva e original verificado |
+| Jornada e Launcher, ZIP da Cena e cópia de tema nativo | `630cca96` | E2E Qt, ponte HTTP, importação em perfil vazio, reabertura, origem corrompida e substituição explícita |
+
+A regressão focada passou com 128 testes. A confirmação do ZIP e o catálogo
+importado passaram na rodada final pela ponte. Ruff, formatação, mypy,
+independência, fronteiras e catálogo passaram. O ambiente de teste foi isolado
+e o estado real conferiu antes e depois. A exportação de Jornada inclui a
+revisão salva dos projetos e cada master uma vez. Temas nativos e cenas
+RetroFE referenciados usam pacotes separados.
+
+A avaliação do Fôlego para a integral, com um job e pico estimado de 940 MiB,
+registrou falta de RAM e atividade de swap. Checkpoint local na branch de
+continuidade, com integral e envio ao PR #269 pendentes. A sessão não acionou
+instalação, release ou boot. Retomar a validação em fonte pelo comando
+`.venv/bin/python tools/run_tests_isolated.py tests -q` no launcher
+participante e continuar a portabilidade das dependências.
+
+## 2026-11-28 — Studio: dependências RetroFE e ES-DE no ZIP da Jornada
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Índice e transporte de dependências com recursos por SHA-256 | `ba424e14` | Dependência externa pela licença, recurso compartilhado no ZIP, reuso no destino, recusa por corrupção e conflito sem sobrescrita |
+| Revisão pela Central e prévia ES-DE usada pelo Studio e Launcher | `52257e1e` | Ponte em perfil isolado, includes aninhados, reabertura em perfil vazio e regressão Qt |
+
+A regressão focada passou com 161 testes. Ruff, formatação, mypy,
+independência, fronteiras e catálogo passaram. O Fôlego admitiu a integral
+com um job. O resultado foi 7.409 aprovados, 48 pulados e duas falhas em
+43m54s. As comparações compactas de ES-DE e RetroFE que já falhavam
+em Qt 6.12.0 voltaram a falhar, com 5.118 e 6.698 pixels divergentes nesta
+rodada. O E2E de autoria de Cena passou na integral. O runner conferiu
+o estado XDG real antes e depois.
+
+Os commits permanecem locais e o PR #269 segue no SHA `c78acaad`. A comparação
+no Qt canônico continua pendente. Instalação, boot e prova física ficam
+para o aceite final.
+
+## 2026-11-28 — Studio: camadas de áudio e vídeo da Cena
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Masters audiovisuais e controles persistidos | `07ae5bc5` | WAV PCM no ZIP, revisão salva no Launcher, valores inválidos recusados e master alterado sem URI de reprodução |
+| Prévia e reprodução pelo renderer comum | `9e62fec0` | Entrada com atraso, repetição, volume, vídeo contextual, fallback ao original, parada e reabertura pela interface Qt |
+
+Passaram 60 testes focados, incluindo a ponte HTTP, a abertura do ZIP em
+perfil vazio e a prova de vídeo e saída de áudio em ambiente isolado.
+A última repetição do E2E da Cena passou depois de adicionar o limite
+da espera de decodificação. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram.
+
+O Fôlego admitiu a integral com um job e orçamento de 970 MiB. A rodada
+avançou a 27%. Outra carga levou a RAM disponível para baixo da reserva
+de 4 GiB. Apenas a suíte foi pausada e depois encerrada para devolver
+memória. O runner conferiu o estado XDG real. As novas avaliações ainda
+recusaram a integral por RAM insuficiente. O checkpoint permanece local
+e o avanço em fonte fica disponível pelo atalho de desenvolvimento.
+Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Studio: início e parada da reprodução
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Evento, atraso e limite por camada | `193be765` | Valores fora do contrato recusados, revisão preservada e configurações reabertas a partir do ZIP |
+| Seleção confirmada no renderer comum | `bce3866b` | Simulação no Studio, parada do player, revisão salva no Launcher e destaque RetroFE apenas quando a seleção é confirmada |
+
+A rodada focada passou com 80 testes em fonte, incluindo Qt offscreen,
+ponte HTTP, regressões do renderer importado e prova de áudio isolada.
+Ruff, formatação, mypy, independência, fronteiras e catálogo aprovados.
+O Fôlego adiou a integral porque havia outra suíte ativa no host. O PR
+#269 segue com oito checks verdes em `c78acaad`. O lote fica disponível
+pelo atalho de desenvolvimento. Instalação e boot ficam para o aceite
+físico final.
+
+## 2026-11-28 — Studio: biblioteca de mídia por teclado
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Retorno ao original quando o vídeo contextual falha | `8132a745` | A prévia volta ao master e o E2E reprova se o Qt detectar outra reavaliação recursiva da vinculação |
+| Busca, origem, tipo e inserção pelo teclado | `2906767b` | Cena em 1024×740, filtro sem resultados, foco visível, setas, Enter, desfazer e regressão da wheel |
+
+A regressão em fonte passou com 65 testes. A rodada final da Cena, wheel e
+variantes passou com 6 testes. A captura da biblioteca foi conferida em
+`build/visual-evidence/studio-scene/studio-media-library.png`. Ruff, mypy,
+independência, fronteiras e catálogo passaram. A suíte integral permanece
+pendente enquanto o Fôlego mede outra suíte ativa. Instalação e boot ficam
+para o aceite físico final.
+
+## 2026-11-28 — Studio: recuperação do original da Cena
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Restaurar original ausente ou alterado | `883da0ad` | Identidade verificada, reabertura, exportação deduplicada e preservação de revisão, rascunho e vínculos, inclusive em falha de escrita ou troca concorrente |
+| Acionar recuperação pela interface e pela ponte | `a5492e70` | Qt offscreen em 1024×740, arquivo diferente recusado e duas camadas renderizadas de novo após a escolha da cópia exata |
+
+Passaram 86 testes focados no ambiente de desenvolvimento isolado.
+A seleção de arquivo da interface do sistema foi simulada no E2E. A
+ponte HTTP, a publicação do original e a decodificação das duas imagens
+foram exercitadas. A captura `studio-original-restored.png` ficou em
+`build/visual-evidence/studio-scene/`. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A última admissão da integral aguardava
+outra carga ativa no Fôlego. O PR #269 mantém os oito checks verdes no
+SHA remoto `c78acaad`. Instalação e boot ficam no aceite físico final.
+
+## 2026-11-28 — Studio: âncoras e espaçamento da composição
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Âncoras no inspetor e espaços uniformes entre camadas | `c0b02104` | Teclado e ponte Qt em 1024×740, variante explícita, desfazer em uma operação e recusa de seleção bloqueada ou sem espaço |
+| Renderer responsivo e timeline | `812995dc` | Posição ao vivo em 2:1, reprodução da timeline a partir da âncora e revisão salva partilhada com o Launcher e com o ZIP da Jornada |
+
+A suíte focada passou com 80 testes. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A captura Qt ficou em
+`build/visual-evidence/studio-scene/studio-anchored-composition.png`.
+A integral foi adiada pela carga concorrente detectada pelo Fôlego.
+Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Studio: grupos persistentes de camadas
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Agrupar, renomear, recolher e desagrupar sem alterar a ordem de desenho | `bd27dcf1` | Árvore e palco Qt em 1024×740 pela ponte real, reabertura e ZIP da Jornada |
+| Selecionar e arrastar os membros juntos | `bd27dcf1` | Prévia do arraste dos membros, variante 21:9 e desfazer/refazer em uma operação |
+
+Passaram 109 testes focados. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A captura Qt ficou em
+`build/visual-evidence/studio-scene/studio-layer-group.png`.
+A primeira consulta ao Fôlego liberou a margem, mas o launcher recusou
+a partida da integral na revalidação por paginação ativa. O perfil
+de desenvolvimento foi preservado. Instalação e boot ficam no aceite final.
+
+## 2026-11-28 — Studio: aninhamento e ordem na árvore de camadas
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Aninhar, mover para o nível acima e rejeitar ciclos | `7a1497c5` | Modelo, cópia, histórico, Qt pela ponte real, reabertura e ZIP da Jornada |
+| Reordenar por arraste ou comando e manter a ordem interna do bloco | `7a1497c5` | Posição acima e abaixo com a mesma revisão salva, arraste sobre grupo e acima de camada em janela de 1024×740 |
+
+Passaram 111 testes em fonte e a repetição final do E2E Qt. Ruff,
+formatação, mypy, independência, fronteiras e catálogo passaram. A captura
+ficou em `build/visual-evidence/studio-scene/studio-nested-layer-tree.png`.
+A integral ficou pendente porque o Fôlego mediu outra carga ativa.
+Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Studio: transformação de grupos aninhados
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Posicionar, redimensionar e girar o conjunto | `1f655981` | Alças e inspetor, escala proporcional e por eixo, encaixe pelo contorno, desfazer de uma vez, variantes manuais e recusa de camada bloqueada |
+| Renderizar a transformação na prévia e preservar o projeto no ZIP | `195bcb0a` | Qt em 1024×740 pela ponte real, giro de subgrupo em 21:9, comparação de limites com o renderer e reabertura da revisão salva |
+
+Passaram 115 testes focados. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A captura Qt ficou em
+`build/visual-evidence/studio-scene/studio-group-transform.png`. O
+Fôlego identificou outra sessão pesada em execução e adiou a integral.
+O PR #269 permanece no SHA `c78acaad` até o checkpoint de envio. Instalação
+e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Studio: alinhamento e espaçamento de grupos
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Alinhar e distribuir camadas, grupos e subgrupos | `10a198d5` | Um subgrupo girado e duas camadas com vãos iguais pelo contorno desenhado, seleção mista por mouse e teclado em Qt 1024×740, desfazer, reabertura e ZIP da Jornada |
+| Alinhar na proporção em edição | `10a198d5` | Clique em Alinhar após editar X em 16:10, sem reenvio do valor já salvo nem alteração da base 16:9 |
+
+Passaram 117 testes focados. Ruff, formatação, mypy, independência,
+fronteiras e catálogo passaram. A captura Qt ficou em
+`build/visual-evidence/studio-scene/studio-group-alignment.png`.
+A integral ficou pendente pela sessão concorrente detectada pelo Fôlego.
+O PR #269 segue no SHA `c78acaad`, com os oito checks verdes nesse SHA.
+Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Retomada da integral de composição
+
+O Fôlego admitiu um job na árvore `981cea4e`. No Qt local 6.12.0, o
+pytest registrou 7.427 aprovados, 48 pulados e 5 falhas em 45m05s.
+Os cenários de alinhamento em 16:10 e distribuição de subgrupo em 21:9
+passaram. O runner confirmou o estado XDG real e o launcher retornou 143
+depois do resumo e da inspeção de estado.
+
+| Resultado | Verificação |
+| --- | --- |
+| Comparações compactas de ES-DE e RetroFE | Repetiram 5.118 e 6.698 pixels divergentes. A imagem canônica Qt 6.11.2 está ausente no host |
+| Clique na tipografia após criar texto | `133a78e0` espera o layout e exige tanto o clique quanto o estilo persistido |
+| Matriz de capacidades | Regenerada com 171 ações publicadas e validada pelo teste do catálogo |
+| Alvo Restaurar perfil seguro na tela Steam | Na integral, 138×25 em 949×593 com texto 1,5×. A repetição isolada passou |
+
+Passaram os 9 testes da rodada após o ajuste, incluindo Cena, matriz e
+o caso da tela Steam. O E2E Qt da Cena também passou em duas repetições
+adicionais. O envio ao PR #269 continua pendente dos gates.
+
+## 2026-11-28 — Aeon Nox local e abertura de projetos no Studio
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Abrir outro projeto e recuperar o rascunho após a troca | `390a27bd` | Qt pela ponte real em 1024×740 e abertura do Aeon Nox no perfil de desenvolvimento |
+| Opacidade por camada | `390a27bd` | Mesmo valor no canvas e no renderer, preservado pela revisão compilada e pela reabertura |
+
+Passaram 95 testes focados, Ruff, formatação, mypy, independência,
+fronteiras, matriz de capacidades e catálogo. O Aeon Nox local do RetroFE
+ficou disponível em duas cenas editáveis com 100 camadas e 17 originais.
+O ZIP abriu em perfil vazio com todos os hashes conferidos. O renderer
+gerou capturas com mídia carregada em 16:9, 16:10 e 21:9. As seis variantes
+raiz foram importadas como referências locais. Os arquivos originais e
+os derivados do tema ficam no perfil de desenvolvimento e nas evidências
+privadas. Permanecem abertas as variantes por coleção, os estados de
+vídeo, as fontes externas, os eventos do layout e o carrossel contextual
+de capas. A nova integral ficou pendente por uma carga concorrente medida
+pelo Fôlego. Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Aeon Nox: carrossel de capas e vídeo da biblioteca
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Editar posições das capas e criar o quadro de vídeo | `5c638978` | Inspetor da Cena, persistência, cópia de camada e ZIP com vínculo contextual |
+| Navegar pelas capas da biblioteca e acompanhar a seleção com vídeo | `94043da7` | Qt pela ponte real, 144 testes focados, troca por clique e botões, reabertura e fallback |
+| Exibir vídeo na prévia e diagnosticar o modo software | `94043da7` | Preferência de backend testada na ponte. A prova offscreen com OpenGL confirmou pixels desenhados e dois clipes diferentes |
+
+O projeto Aeon Nox local conserva as duas cenas editáveis, com cinco slots
+de capa e o vídeo contextual em Jogos. O ZIP reabriu em perfil descartável
+com cinco capas e dois clipes da coleção local publicados no catálogo de prova.
+O terceiro jogo voltou à imagem de reserva. As capturas e o ZIP ficaram
+locais. O atalho de desenvolvimento passou a iniciar a Central em OpenGL.
+Ruff, formatação, mypy, independência, fronteiras, matriz de capacidades e
+catálogo passaram. O Fôlego adiou a integral por paginação ativa. O PR #269
+permanece em `c78acaad` até o checkpoint de envio. Instalação e boot ficam
+para o aceite físico final.
+
+## 2026-11-28 — Aeon Nox: coleção local pelo atalho de desenvolvimento
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Ler mídias locais e navegar por plataforma e página na Cena | `d19e4453` | Associação por plataforma e nome exato, recusa de referências externas, preservação do fallback e navegação Qt |
+| Ligar a fonte opcional à ponte real da Central | `c0d2ac56` | Atalho de desenvolvimento, projeto Aeon Nox salvo, cinco capas, pixels de vídeo, troca de jogo, paginação e mudança de NES para Super Nintendo |
+
+Os jogos usam os arquivos da coleção em modo somente leitura. As mídias
+e os dados da coleção ficam na origem e fora do ZIP. O atalho de
+desenvolvimento aponta para a raiz local e abre a prévia em OpenGL.
+O hash da revisão salva conferiu após a prova. Passaram 120 testes em fonte,
+mais três rechecagens, e os gates estáticos e de status. A suíte integral
+ficou pendente pela sessão concorrente apontada pelo Fôlego. O PR #269
+permanece em `c78acaad`. Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-28 — Aeon Nox: fontes externas e variantes de coleções de jogos
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Importar, aplicar e preservar fontes externas da Cena | `128182e0` | Inspetor Qt pela ponte real, família e peso no canvas, falta controlada com fallback e ZIP |
+| Associar cenas às listas RetroFE e renderizar os títulos em foco | `e66dec59` | Atalho de desenvolvimento em Qt offscreen, Contra em 16:9 e Fatal Fury em 16:10, troca de jogo por seta e clique |
+
+O Aeon Nox local conserva as cenas base e ganhou nove cenas de coleções
+de jogos com geometria em 16:9, 16:10 e 21:9. Os cinco originais Red Hat
+Display e Roboto foram preservados e deduplicados. O ZIP privado reabriu
+em perfil vazio com 11 cenas e 24 entradas. As camadas do índice estão
+editáveis com o estado inicial oculto. Seus eventos e os menus de
+categorias e plataformas ainda aguardam autoria. Os arquivos originais
+do RetroFE permaneceram na origem.
+Passaram 124 testes em fonte, os gates estáticos e o catálogo. A integral
+foi adiada por paginação ativa medida pelo Fôlego. O PR #269 permanece em
+`c78acaad` até o checkpoint de envio. Instalação e boot ficam para o
+aceite físico final.
+
+## 2026-11-28 — Aeon Nox: menus de categorias e plataformas e índice
+
+| Item | Commit | Prova em fonte |
+| --- | --- | --- |
+| Autoria dos menus e das camadas do índice | `ac492392` | Menus ordenados pela coleção, referência tipada, prévia de opções e ZIP reaberto em perfil vazio |
+| Abrir submenu ou plataforma, voltar ao foco e saltar por letra | `109b4baf` | Atalho real e Qt offscreen. Main → Coleções → Explorar plataformas → Marcas → Nintendo → Jogos NES. Entrada no índice, salto entre páginas, Esc e retorno |
+
+O ZIP privado conserva 71 cenas em quatro projetos, incluindo as 59
+variantes de categorias e o menu principal. As opções de configuração
+RetroFE têm rótulos na prévia. WiiWare ficou sem destino porque não há
+registro dessa plataforma no catálogo local. Passaram 139 testes focados
+em fonte, os gates estáticos e o catálogo. A integral fica pendente de
+admissão pelo Fôlego. O PR #269 permanece em `c78acaad` até o checkpoint
+de envio. Instalação e boot ficam para o aceite físico final.
+
+## 2026-11-29 — Menus e índice do Aeon Nox no Launcher
+
+| Item | Prova em fonte |
+| --- | --- |
+| Rota por linha da Jornada salva | Testes do runtime e de Qt cobrem projeção em ordem, clique, Enter, rejeição de conexão incompatível e retorno ao item de origem |
+| Categorias, plataformas e índice do Aeon Nox | Atalho do Launcher, ponte real e Qt 6.12 offscreen em 1024×576. Main → Coleções → Explorar plataformas → Marcas → Nintendo → NES. PgUp e PgDn atravessam a posição 64. Esc fecha a letra e depois volta ao item de origem |
+| Catálogo e pacote local | 1.588 registros no catálogo de desenvolvimento. O NES apresenta 130 jogos e a composição renderiza capas e quadro de vídeo. O ZIP privado reabre em perfil vazio com 71 cenas, 136 menus e 476 conexões |
+
+A rodada focada ampliada teve 146 aprovações e uma falha de clique no
+inspetor de recorte. A repetição isolada passou nesse teste e nos cinco
+testes da Jornada do Launcher. A biblioteca do atalho é somente leitura e o
+acervo permanece fora do ZIP. WiiWare segue sem destino publicado. A suíte
+integral e o checkpoint de envio ao PR #269 seguem pendentes. Instalação
+e boot ficam para o aceite final.
+
+A inspeção da captura revelou contraste insuficiente nos controles de
+navegação do Launcher. A posição dos controles também cobria o contador
+do tema. A primeira execução integral foi interrompida para corrigir a UI.
+Após a correção, os cinco testes da Jornada do Launcher passaram novamente,
+incluindo a troca entre cena e lista sem perder a seleção.
+
+A nova integral, iniciada pelo launcher participante com um job, foi
+interrompida a 19% por RAM disponível abaixo da reserva e paginação ativa.
+O resultado parcial foi de 1.415 aprovações, 46 testes pulados e uma falha
+visual conhecida no importador ES-DE compacto. A comparação repetiu os
+mesmos 5.118 pixels divergentes do Qt local. O estado XDG passou na
+verificação antes e depois. O lote permanece local e o PR segue aguardando
+os gates de fechamento.
+
+## 2026-11-29 — Referências visuais dos diálogos ES-DE e RetroFE
+
+O Qt 6.12.0 do host reproduziu as diferenças conhecidas de 5.118 pixels
+no ES-DE e 6.698 no RetroFE. Rodei os mesmos testes em um namespace de
+montagem local com Qt 6.11.2, FreeType 2.14.3 e HarfBuzz 14.4.0 extraídos
+de pacotes assinados. O SHA-256 de `qml` coincidiu com o lock do CI.
+O Fontconfig 2:2.18.3-2 do host também coincide com o lock.
+
+A diferença restante fica exclusivamente no rótulo do botão de ZIP
+(`Importar pacote` → `Importar tema ZIP`, de `630cca96`). Renderizar
+temporariamente o texto anterior dentro do namespace fez os dois
+testes passarem com as referências antigas. As cinco referências do
+ES-DE e quatro do RetroFE agora registram o rótulo atual. Gestos,
+geometria e comparação exata continuam cobertos pelo mesmo teste.
+
+No Qt 6.11.2, passaram 35 testes focados dos diálogos e da Jornada do
+Launcher, com verificação de estado XDG antes e depois. Gates estáticos
+e status também passaram. O código do Launcher foi preservado em
+`7d54415a` e as nove referências de captura em `e3ffbf41`, como
+checkpoints locais. A admissão da integral recusou a carga por
+paginação ativa e RAM insuficiente após o pico estimado. O PR #269
+segue em `c78acaad` até a execução integral e o checkpoint de envio.
+
+## 2026-11-29 — Gate integral do Studio e do Launcher
+
+A árvore `a153c8d5` passou na integral com Qt 6.11.2 e 85,98% de
+cobertura de ramos. Foram 7.445 testes aprovados, 48 pulados e 24 avisos
+em 48min44s, com um job sob o Fôlego. Ruff, formatação, mypy, fronteiras,
+independência, lock de componentes, matriz de capacidades e status
+também passaram.
+
+O executável QML coincidiu com o SHA-256 do lock visual do CI. A execução
+em namespace manteve o UID do usuário, montou temporários privados em
+disco e usou os módulos multimídia da mesma versão. Os vinte testes do
+daemon passaram após corrigir o dono visível do temporário. O estado
+XDG foi preservado na integral. O checkpoint de envio reutiliza o PR
+#269. Instalação e boot ficam para o aceite final.
+
+## 2026-12-01 — Inspetor compacto e provisão sem cópia Flatpak
+
+No PR #269, sete jobs passaram e o gate visual falhou no primeiro clique
+de alinhamento de texto do Studio. A correção calcula a rolagem pelo
+viewport real e dá aos botões de tipografia largura limitada e altura
+mínima. A prova espera pelo ponto clicável, envia o clique real e
+confere o sinal e o estilo persistido. Passaram 18 testes no Qt 6.11.2
+incluindo o E2E do Studio e o estado dos cards de emulação.
+
+O executor oficial verifica todos os escopos Flatpak antes de criar um
+deployment no perfil do usuário. Recusa um segundo deployment do
+mesmo ID e recusa a instalação quando o inventário falha. Os testes
+com executor simulado também verificam a primeira instalação e o
+escopo das mutações. Passaram 146 testes focados da Central, Flatpak e
+lifecycle. Foi usado inventário somente leitura no host. Nenhum
+emulador foi executado, instalado ou removido. Instalação do SteamZero
+e boot ficam para o aceite final.
+
+Checkpoints locais: `95b04d6e` (inspetor) e `e76a52fd` (Flatpak).
+Ruff, formatação, mypy, fronteiras, independência, lock de componentes,
+matriz e status passaram. A integral deste lote aguarda margem.
+A admissão detectou carga Python concorrente, paginação e RAM abaixo
+da reserva após o pico. O checkpoint do PR continua em `c588cc2b`.
+
+## 2026-12-01 — Biblioteca categorizada e escolha ao soltar mídia
+
+| Entrega | Commit | Prova em fonte |
+| --- | --- | --- |
+| Categorias de assets, camada fixa e vínculos por jogo, plataforma e horário | `c36651e9` | 82 testes focados no Qt 6.11.2, incluindo arraste real no palco, escolha antes de inserir, imagem alternativa carregada e retorno ao original |
+| Persistência e catálogo | `c36651e9` | Reabertura do documento, mestres deduplicados, papéis de flyer, spin e cartucho, e rejeição de imagem alternativa ausente |
+
+Ruff, formatação, tipos, fronteiras, independência, lock de componentes,
+matriz de capacidades e catálogo passaram. Estado XDG preservado na
+prova de fonte. A integral não foi admitida por outra carga ativa no
+host. Checkpoint no PR #269 permanece pendente. Instalação e boot ficam
+para o aceite final.
+
+## 2026-12-01 — Painel de controles do Launcher e composição no Studio
+
+| Entrega | Commit | Prova em fonte |
+| --- | --- | --- |
+| Inventário, ícones do catálogo local, ordem P1–P8 e vínculos da Cena | `c62fe6d5` | Identidades distintas, retorno após reconexão, recorte do ícone, gravação persistente e reimportação de aparência do Bezel |
+| Ponte do Launcher, painel da sessão e reserva RetroArch | `75304208` | Qt 6.11.2 abriu o painel por F2 e pela sessão, selecionou P2 por clique e emitiu a mudança. A ponte autenticada gravou a ordem e o teste do adaptador preservou a configuração de terceiro. |
+
+Passaram 121 testes focados no Qt 6.11.2, 66 na rechecagem de entrada
+e RetroArch e 56 na rechecagem do Launcher. A sonda em leitura inventariou um controle Steam Deck e
+resolveu seu ícone do catálogo local. Ruff, formatação, mypy, fronteiras,
+independência, matriz e lock de componentes passaram. A consulta de
+admissão da integral apontou RAM abaixo da reserva após o pico,
+paginação ativa e espera de CPU. PR #269 aguarda o gate integral.
+Porta efetiva durante o jogo e composição sobre o emulador ainda são
+pendências. Nenhum emulador foi aberto, instalado ou removido.
+Instalação e boot do SteamZero ficam para o aceite final.
+
+## 2026-12-01 — Transformação direta e eventos criativos da Cena
+
+| Entrega | Commit | Prova em fonte |
+| --- | --- | --- |
+| Alça de rotação, espelhos e timeline ampliada | `f8460849` | Rotação por gesto, espelhos no inspetor, quadros de desfoque de 0 a 2 segundos, repetição, prévia e nova sessão após salvar |
+| Execução e ações visuais no Launcher | `9bd9b661` | Revisão salva chega pela Jornada, o clique no logo aciona o comando e o próximo menu aceita teclado durante a saída anterior |
+
+Passaram cinco testes do Studio no Qt 6.11.2 em software, 69 no lote
+focado com regressões de Launcher e OpenGL offscreen, e cinco na
+rechecagem da Jornada. O quadro de 1.000 ms deixou o azul passar pela
+borda vermelha do logo no RHI. Aos 2.000 ms o pixel voltou ao vermelho.
+O renderer de software manteve a imagem e reportou o efeito parcial.
+
+Gates estáticos e estado XDG preservados. A integral e o envio ao PR #269
+aguardam margem de RAM e fim da paginação ativa. Instalação, boot e
+prova física seguem no aceite final.
+
+## 2026-12-01 — Jornada de saves e visão autorada
+
+| Entrega | Commit | Prova em fonte |
+| --- | --- | --- |
+| Fontes, ações e prévia de saves no Studio | `bde6c63e` | Nota do checkpoint e troca para a visão padrão pelo Qt. Exportação e reimportação preservam a etapa Saves. |
+| Galeria padrão e proteção antes de carregar | `568cf382` | Ponte autenticada guarda favoritos e notas por versão, recusa checkpoint obsoleto e só despacha o load após novo save observado. Repetir o pedido não cria outra gravação. |
+
+Passaram 127 testes focados no Qt 6.11.2 e 89 verificações na rechecagem
+do adaptador, Launcher e galeria após ajuste de estabilização. Ruff,
+formatação, mypy, fronteiras, independência, lock, matriz e status passaram.
+Estado XDG preservado. Nenhum emulador foi instalado ou aberto. A
+retomada em jogo real, a instalação e o boot ficam para o aceite final.
+A integral e o envio ao PR #269 aguardam folga de RAM e fim da paginação.
+
+## 2026-12-01 — Hierarquia, transições e bezel autorado
+
+| Entrega | Commit | Prova em fonte |
+| --- | --- | --- |
+| Barra de carregamento e composição para bezel | `f1370daf` | Clique para inserir a barra no Studio, amostragem de progresso e exportação da configuração da etapa. |
+| Conexões livres, fontes, transições e sessão | `d8aea658` | Entrada autorada, gênero principal e secundário, exclusão do próprio jogo, favoritos atualizados, volta pelo contexto, barra encerrada por estado observado e PNG com centro transparente no preparador RetroArch. |
+
+Passaram 126 testes focados no Qt 6.11.2 e 68 na rechecagem das rotas,
+Launcher, do recurso de bezel e do ZIP. Gates estáticos e status passaram.
+O estado XDG ficou preservado. Nenhum emulador foi instalado ou aberto.
+A suíte integral e o envio ao PR #269 aguardam o fim da paginação ativa.
+A prova física da moldura, a instalação e o boot ficam no aceite final.
+
+## 2026-12-01 — Abertura da Jornada e sessão de jogo real em fonte
+
+| Entrega | Checkpoint | Prova |
+| --- | --- | --- |
+| Jornada padrão, botão Launcher e retorno à Central | Árvore local | 218 testes focados com Qt 6.11.2. Execução Qt offscreen abriu a Jornada autorada, voltou à Central e abriu a mesma Jornada pela ação publicada. |
+| Sessão com ROM Atari 2600 e RetroArch existente | Árvore local | Capturas Qt de plataforma, jogo, fade, sessão e retorno. Stella gravou e recarregou um estado real. A preferência P1/P2 mudou com a sessão em execução. Houve confirmação canônica de encerramento e o processo de teste saiu. |
+
+Ruff, formatação, mypy, independência, fronteiras e catálogo verdes.
+A sessão reservou um perfil de teste para os saves. O RetroArch atualizou
+seu histórico e as opções do núcleo durante a execução. O atalho de
+desenvolvimento foi atualizado. Instalação, boot, vídeo físico e entrada
+física ficam para o aceite final. A integral e o PR #269 seguem pendentes
+pelo limite de temporários do Fôlego e por outra sessão em execução.
+
+## 2026-12-01 — Entrada no Studio e catálogo do Launcher de desenvolvimento
+
+Temas abre no Studio visual em Cenas e projetos. Jornadas fica ao lado,
+e Editar aparência mantém o editor do pacote e a proteção do rascunho.
+O Launcher identifica índice ausente e orienta a varredura na Central.
+
+A varredura canônica no perfil de desenvolvimento concluiu e o Launcher
+em fonte exibiu 1.051 jogos em 32 plataformas técnicas. A Central e o
+Launcher foram verificados em Qt offscreen. Passaram 81 testes focados
+no Qt 6.11.2, incluindo os importadores RetroFE e ES-DE, com estado XDG
+preservado na rechecagem isolada. Gates estáticos e catálogo passaram.
+A integral e o PR #269 aguardam a carga concorrente no Fôlego. Instalação
+e boot ficam no aceite final.
+
+## 2026-12-02 — Detecção de emuladores existentes
+
+A Central recebeu uma origem de implantação separada do estado legado de
+instalação. O Launcher reutiliza o Flatpak observado no escopo do usuário
+ou do sistema e o AppImage conhecido do DuckStation. Planos e aplicações
+recusam operações gerenciadas sobre origens externas. A configuração e a
+projeção automáticas ficam fora dos runtimes externos.
+
+O snapshot real da Central publicou 11 emuladores reaproveitáveis e três
+portáteis detectados sem rota de integração. Nos testes de regressão, a
+observação local antes do plano substituiu a premissa de zero chamadas à
+porta Flatpak. Após atualizar as asserções de leitura, oito rechecagens
+passaram, incluindo mudança da origem entre plano e apply, seleção de
+escopo, argv e preservação do Eden. Nenhum emulador foi aberto ou instalado.
+A integral continua pendente por carga concorrente no Fôlego. Instalação e
+boot permanecem no aceite final.
+
+## 2026-12-02 — Menu durante o jogo autorável
+
+A Jornada salva o layout, a ordem das ações e a opção de usar botões
+desenhados na Cena. O Launcher verifica as capacidades da sessão antes de
+executar esses botões. Em Qt 6.11.2 offscreen passaram a navegação por tecla,
+o filtro de indisponibilidade, a ordem e o despacho de botões autorados.
+
+Em fonte, o RetroArch Flatpak já presente executou uma ROM de Atari 2600.
+A ponte aceitou duas solicitações do atalho durante a mesma sessão
+`running` e observou a saída seguida do retorno à lista Jogos. A
+gravação já tem comando e diretório por sessão, mas o teste headless não
+produziu arquivo. O compartilhamento encaminha à superfície de
+Transmissão para consentimento e seleção de destino. A janela em primeiro
+plano, o botão físico e a captura real ficam para validação no compositor.
+
+A rechecagem do inventário passou com listas Flatpak separadas por escopo
+e reaproveitadas dentro da mesma leitura. O teste de afinidade de thread
+do snapshot da Central excedeu o seu limite de 5 s durante a validação do
+payload pelo schema com carga concorrente. Suíte integral, commit funcional
+e PR #269 seguem para o checkpoint com margem de host. Instalação de
+emuladores, release e boot continuam reservados ao aceite final.
+
+## 2026-12-02 — Jornada Aeon Nox com cinco runtimes reais em fonte
+
+No perfil descartável, a Jornada salva abriu cinco jogos locais em
+Atari 2600, NES, SNES, GBA e Sega Genesis, usando RetroArch e núcleos já
+presentes. O canal confirmou pausa e retomada. Cada plataforma deixou
+arquivo de save e log explícito de leitura do estado. A saída voltou à
+lista de origem. O Steam Deck apareceu como jogador 1 antes, durante e
+depois. Em Sega Genesis, o primeiro título não respondeu ao save e a
+rechecagem em outro título concluiu. A gravação do GBA gerou um MKV com
+vídeo H.264 verificado. O modo headless não mede cadência em tela.
+
+O atalho dedicado do tema usa catálogo de prévia e desabilita o
+lançamento. O ensaio real reutilizou as revisões salvas da Jornada pelo
+Launcher de fonte em perfil privado. A Jornada atual herda as etapas da
+sessão da AURA. O PNG da moldura tem pixels semiopacos dentro do viewport
+projetado a partir das proporções publicadas pelos cinco núcleos. A prova
+do compositor ficou bloqueada por outra reserva ativa do Fôlego, então
+foco físico, gameplay em janela, fluidez e captura da moldura permanecem
+em aberto. A primeira rodada regravou três arquivos de opções de núcleo
+do Flatpak. A rechecagem bloqueou esse diretório no sandbox e direcionou
+as gravações de configuração para o perfil privado.
+
+## 2026-12-02 — Captura do menu de opções e retorno ao jogo
+
+O componente do Launcher foi renderizado a 1280×800 com os estados
+publicados de uma sessão real de GBA em execução e pausada. A versão
+padrão prioriza pausa, saves e controles, sem repetir a ação de retomada,
+e mantém o contorno dos cartões dentro da área rolável. Os comandos
+configurados no Studio continuam a controlar a seleção autorada.
+
+Voltar ao jogo só fecha o menu de uma sessão pausada depois da confirmação
+de retomada. A cena do menu continua visível em pausa enquanto não houver
+uma aparência específica para a etapa. Ajustes no canal RetroArch mantêm
+o cursor de gravação separado do slot solicitado no carregamento e
+esperam resposta do emulador entre mudanças repetidas de slot.
+
+O lote focado no Qt 6.11.2 passou com 64 testes. As capturas em fonte
+usam dados observados do emulador, sem prova de sobreposição ou foco no
+compositor. Instalação e boot permanecem no horizonte de aceite final.
+
+No GBA, o slot 8 foi gravado na rodada com sincronização. Na rechecagem,
+as gravações solicitadas nos slots 7 e 8 retornaram recusa do adapter.
+Pausa, retomada, capturas e saída continuaram verificadas. A estabilidade
+dos saves numerados permanece aberta.
+
+## 2026-12-02 — Autoria das etapas da experiência do Launcher
+
+O painel de Etapas reúne a entrada, os fades, o carregamento, as opções,
+a pausa, os saves e o bezel. A prévia usa a cena salva, oferece áudio
+opcional e simula estados conhecidos de uma barra de carregamento. O
+seletor do bezel compara a moldura validada com enquadramentos de
+exemplo. A cena vinculada abre diretamente no canvas com os cuidados de
+rascunho já usados pelo editor.
+
+O Launcher preserva a composição entre menu e pausa, permite as trilhas
+autoradas no menu e na galeria, e mantém o fade de saída pelo tempo
+de apresentação após o encerramento. A bridge isolada validou o vínculo
+da cena de carregamento, a herança na pausa e o PNG de bezel. A execução
+gráfica real, o áudio no Deck e o alinhamento do bezel em gameplay
+seguem para aceite em hardware. Instalação e boot continuam para o final.
+
+Os sete testes da bridge da Jornada passaram em Qt 6.11.2. O ensaio
+ampliado de autoria ultrapassou o limite de 120 segundos do runner.
+O E2E do inspetor passou a aguardar a renderização do layout antes dos
+cliques, preservando as asserções de foco, efeitos e timeline. A suíte
+integral segue pendente. O Fôlego mediu carga concorrente e RAM
+insuficiente para seu pico estimado.
+
+## 2026-12-02 — Experiências por plataforma em fonte
+
+O Atari 2600 passa a persistir o sinal e o padrão de vídeo, além do tipo
+de controle emulado por porta, por cartucho. A prova em perfil privado
+usou o RetroArch Flatpak 1.22.2 e os núcleos instalados. Em Stella,
+composto/NTSC apresentou 60 Hz e composto/PAL, 50 Hz. A volta à
+configuração do emulador apresentou 60 Hz. Os IDs de joystick, paddles e
+teclado numérico vieram da publicação do core. A sonda Libretro observou
+a consulta de mouse e analógico do modo Paddles. O input físico ainda
+exige prova no Deck.
+
+No NES/Famicom, o Mesen usou 60,10 Hz com composto, 50,01 Hz com PAL e
+60,10 Hz na configuração herdada, com o mesmo cartucho 7z. O preflight
+dos discos FDS requer a BIOS do diretório de sistema existente do
+RetroArch e recusa a ausência ou um arquivo inválido. Cartuchos NES
+continuam lançáveis. Testes de fonte cobriram persistência, guardas,
+limpeza da configuração e o painel Qt da Central. A suíte integral
+aguarda margem de host. Nenhum emulador, release ou boot foi instalado.
+
+No SNES, o detalhe de um cartucho reconhece recursos MSU-1 ao lado do
+arquivo, mantém o áudio no lugar e informa faixas detectadas ou inválidas.
+No Snes9x Libretro existente, um cartucho sintético original produziu
+silêncio sem o pacote e atingiu pico PCM de 9000 com a faixa de prova.
+A prova identifica a amostra no núcleo. Aceite de áudio em hardware e
+compatibilidade de patches do acervo continuam abertos.
+
+## 2026-12-03 — Sensor solar do Game Boy Advance
+
+O Game Boy Advance ganhou uma preferência por cartucho para a luz
+inicial do sensor emulado pelo mGBA. Os testes verificaram persistência,
+valores de 0 a 10, retorno à herança e isolamento do Game Boy Color.
+O Flatpak já presente abriu um cartucho local usando o arquivo de
+opções da sessão e repetiu o lançamento com as opções herdadas do
+perfil privado. A resposta de um cartucho equipado com sensor ainda
+precisa de uma prova própria. As tentativas de reproduzir a falha de
+save numerado neste executor headless viram respostas instáveis ou
+ausentes na porta UDP. A correção desse problema permanece aberta.
+
+No Mega Drive e Genesis, o Genesis Plus GX já presente reconheceu os
+tipos selecionados e consultou entradas adicionais do controle de
+seis botões e do Team Player após a alteração por porta. O runner
+isolado confirmou persistência e argumentos para as duas portas, com
+o Sega CD separado. A prova física do jogo e dos jogadores segue
+para o aceite final.
+
+No PlayStation, a prontidão passou a conferir CUE e M3U antes de iniciar,
+inclusive quando uma trilha é removida depois da varredura. A validação
+em fonte confirmou a lista existente sem alterar o acervo. Os testes
+isolados cobriram trilha ausente, CUE dentro de M3U e referência externa
+à biblioteca. O reconhecimento de BIOS do DuckStation e a troca de disco
+em sessão continuam na fila.
+
+No Master System, o Genesis Plus GX existente passou a receber a escolha
+por porta de controle de dois botões, Light Phaser, paddle ou Sports Pad.
+A sonda do núcleo confirmou consultas de ponteiro e analógico para o
+Light Phaser e o paddle. A calibração e a resposta ao controle físico
+permanecem abertas. A sequência em fonte segue pelo Game Gear.
+
+## 2026-12-03 — Revisão em fonte dos perfis por cartucho
+
+Na Central de desenvolvimento, Detalhes do jogo mantém a opção salva,
+desativa o botão quando não há alteração e troca as escolhas junto com
+o cartucho. Passaram 16 verificações focadas no Qt 6.11.2, incluindo
+Atari 2600, Game Boy, Game Boy Color e MSU-1. A captura do Game Boy usa
+dados de teste e a tela real em fonte. O ensaio geral da tela terminou
+por limite de tempo. Os gates integrais e o envio ao PR continuam
+pendentes. A consulta ao Fôlego indicou espera de CPU.
+
+## 2026-12-03 — Fechamento da revisão em fonte de Emulação
+
+O ensaio completo de Emulação passou no Qt 6.11.2 com o backend padrão
+offscreen, em 29,20 s de pytest. O harness conserva os 25 cenários e
+libera cada tela antes da próxima. A rolagem agendada usa o método
+da própria página, evitando o erro de foco quando ela é destruída.
+O runner isolado passou 42 testes selecionados. Ruff, formatação,
+mypy, independência, fronteiras e status também passaram.
+
+O RetroArch Flatpak existente executou um cartucho de Game Boy Color
+com o modelo Color e depois com as opções herdadas em perfil privado.
+O mGBA relatou 160×144 em ambos os lançamentos. Apenas a seleção
+explícita produziu o arquivo temporário de opções. O resultado cobre
+o núcleo e a configuração da sessão em fonte.
+
+A carga de CPU impediu o início da suíte integral no Fôlego. O
+checkpoint de commits e push segue pendente no PR #269. A branch
+remota foi conferida em c588cc2be5730d6497725893ae5baabffc9169f5.
+Instalação, publicação, boot e validação física ficaram para o aceite.
+
+## 2026-12-03 — NES/Famicom com HD Pack no lançamento
+
+Nos detalhes do cartucho descompactado, a Central oferece herança,
+Original e HD Pack. O seletor usa a pasta de sistema do RetroArch e
+confere o hires.txt e as imagens locais. A escolha fica vinculada ao
+cartucho e a configuração vale somente para a sessão. Se o pacote for
+removido, a mensagem do lançamento indica como voltar ao Original.
+Pacotes com patch de ROM ou áudio continuam fora deste perfil.
+
+O RetroArch Flatpak 1.22.2 existente produziu duas capturas em perfil
+privado com cartucho e arte sintéticos. O quadro original ficou em
+256×240. O melhorado ficou em 512×480 e exibiu a cor do pacote. A sonda
+direta do Mesen produziu original → HD → original no mesmo processo.
+O RetroArch deste host não oferece SET_CORE_OPTION. A troca pelo menu
+de pausa, a continuidade coordenada pelo Launcher e o menu no Studio
+continuam em aberto.
+
+Passaram quatro testes focados, o ensaio QML de Emulação no Qt 6.11.2,
+Ruff, formatação, mypy, independência, fronteiras e status. Os dois
+subprocessos do ensaio QML mantêm o limite individual de 30 s. O Fôlego
+recusou a suíte integral por pressão de CPU e paginação durante a
+medição. O checkpoint de commit/push do PR #269 permanece pendente.
+Emuladores, release e boot não foram instalados nem alterados.
+
+## 2026-12-03 — HD Pack para cartuchos compactados do NES/Famicom
+
+O seletor de lançamento agora verifica ZIP e 7z nativos com um único
+cartucho. O pacote continua no diretório de sistema e usa o nome do
+arquivo externo, inclusive quando a ROM dentro do arquivo tem outro
+nome. A listagem técnica do 7z passou a interpretar os campos reais
+e a recusar membros vinculados ou criptografados. A inspeção não
+publica uma cópia da ROM na biblioteca.
+
+O controller em fonte lançou o ZIP e o 7z sintéticos no RetroArch
+Flatpak com o Mesen existente. Ambos produziram PNGs de 512×480
+com a cor declarada pelo HD Pack. O primeiro executor de prova do
+7z expirou depois que a captura foi gravada. A repetição com 30
+quadros terminou normalmente. Passaram 26 testes focados, Ruff,
+formatação, mypy, independência e fronteiras.
+
+Na prova isolada de pausa, o RetroArch abriu uma porta própria.
+GET_STATUS não respondeu a tempo nas duas configurações headless.
+Esta build também não tem SET_CORE_OPTION. A comparação em sessão
+e o menu configurável pelo Studio continuam pendentes. A pressão de
+CPU impediu o início da suíte integral e o checkpoint do PR #269.
+Nenhum emulador foi instalado e nenhuma configuração de boot mudou.
+
+## 2026-12-03 — Preferência de HD Pack no menu de pausa
+
+O Launcher abre o seletor de HD Pack para a sessão Mesen que publica
+essa capacidade. O Studio pode posicionar a ação na cena de menu ou
+ordená-la pela Jornada. O seletor usa a paleta do tema, consulta a
+preferência do cartucho e informa que a escolha vale no próximo
+lançamento. A prévia usa dados de exemplo e fica no próprio Studio.
+
+No teste em fonte, o RetroArch Flatpak existente abriu o cartucho
+sintético em perfil privado. A pausa suspendeu o grupo do jogo. A
+ponte autenticada e o socket da sessão salvaram a escolha e leram de
+volta o novo valor com o processo ainda suspenso. Retomar manteve o
+mesmo PID e o encerramento foi observado pelo ciclo canônico.
+
+Passaram 88 testes da regressão de sessão, Launcher e Jornada, além
+dos três focados de HD Pack e dos dois ensaios visuais no Qt 6.11.2.
+Ruff, mypy, independência, fronteiras e status passaram. A captura
+de 1024×740 usa dados de exemplo. O transporte de troca ao vivo e a
+comparação efetiva dos quadros seguem abertos. A pressão de CPU
+impediu a suíte integral e o checkpoint do PR #269. O trabalho não
+instalou emuladores, release ou boot.
+
+## 2026-12-07 — Preparação automática de toque no Minecraft Java
+
+O Launcher prepara os JARs de toque ausentes no Java 26.2 e 26.3
+com Fabric Loader 0.19.5 ou posterior. O download é retomável e o
+cache verifica tamanho e SHA-512 antes de expor cada JAR somente
+para leitura. O fluxo do mundo compartilhado baixa fora do dono
+da partida e verifica o cache dentro dele. O modo Automático
+recua para teclado e mouse se a preparação de toque falhar.
+
+Passaram 29 testes focados de Minecraft, 9 de favoritos do Roblox,
+Ruff, mypy, independência e fronteiras. A sonda no Deck verificou os
+cinco JARs reais do Modrinth e a montagem de um arquivo descartável
+no Flatpak do RetroArch existente. O catálogo registrou o lote.
+O status global ainda aponta evidências obsoletas de outras frentes.
+Faltam a partida real com toque no Prism, a alternância durante o
+jogo e a prova de abertura direta pelo Sober. O lote ficou local.
+
+## 2026-12-07 — Preparação automática de gamepad no Minecraft Java
+
+O Launcher prepara Controlify e YACL quando Gamepad ou Automático
+seleciona um controle no Java 26.2 ou 26.3 com Fabric Loader 0.19.5
+ou posterior. A preparação usa o mesmo cache de toque e reaproveita
+o Fabric API. O dono da partida só verifica os JARs locais.
+
+Passaram 30 testes focados, Ruff, mypy, independência e fronteiras.
+Quatro JARs reais de Controlify e YACL passaram na verificação de
+tamanho, SHA-512 e dependências. Os dois JARs do Controlify
+incluem SDL para Linux x86‑64 e aarch64. Faltam a leitura pelo jogo
+e a prova física com participantes simultâneos. O lote ficou local.
+
+## 2026-12-07 — Instância inicial para o primeiro perfil Java
+
+Novos perfis Java recebem Minecraft 26.3 e Fabric Loader 0.19.5
+antes de o Launcher abrir o Prism para o login do provedor.
+A publicação é atômica e perfis existentes preservam suas instâncias.
+
+Passaram 42 testes focados, Ruff, mypy, independência e fronteiras.
+O teste HTTP lança a instância inicial com a identidade de fixture
+e grava o destino recente na conta selecionada. Um erro de escrita
+simulado deixa o seletor sem perfil parcial e permite repetir o pedido.
+Os metadados foram conferidos no catálogo do Prism. A sessão real
+com conta e Minecraft no Deck e no desktop ainda precisa de prova.
+
+## 2026-12-07 — Atalho para a edição Bedrock baixada
+
+O Launcher oferece Jogar Bedrock quando o índice de versões do
+cliente e sua biblioteca de jogo existem dentro do perfil escolhido.
+O comando documentado no código do provedor usa o perfil ativo
+daquele sandbox. Abrir perfil segue disponível para login e download.
+
+Passaram 43 testes focados, Ruff, mypy, independência e fronteiras.
+HTTP e Qt verificaram o atalho, a recusa entre perfis e a opção
+de abrir a interface do provedor. O teste usou arquivos descartáveis
+e captura de argv. Faltam validar a abertura real e a retomada de
+um mundo Bedrock. O status global mantém 45 evidências obsoletas
+de outras frentes. O lote ficou local.
+
+## 2026-12-07 — Retomada do mundo compartilhado Java
+
+O Launcher encontra o save compartilhado mais recente compatível
+com as instâncias do perfil selecionado. Retomar mundo compartilhado
+revalida a versão e o arquivo de save antes da abertura do servidor.
+
+Passaram 44 testes focados, Ruff, mypy, independência e fronteiras.
+O servidor descartável salvou e retomou o mesmo arquivo em outra
+sessão. Os testes cobrem recusa de outro perfil, versão alterada,
+link simbólico e o botão no Qt offscreen. A prova com Minecraft real
+segue pendente. O status global mantém 45 evidências obsoletas de
+outras frentes. O lote ficou local.
+
+## 2026-12-07 — Ponte de toque dentro do cliente Java
+
+A ponte Fabric usa um diretório privado por cliente, valida a
+identidade e a validade do pedido e encaminha a mudança para a fila
+do Minecraft. O SHA-512 e os descritores refletidos foram conferidos
+no JAR oficial TouchController 0.3.1-alpha17.
+
+Ruff e a interface de linha de comando do empacotador passaram.
+O teste JVM foi escrito e está pendente. O Deck não tem JDK e
+o Fôlego recusou a preparação temporária por retenção. O Launcher
+ainda não abre esse canal. O próximo passo é compilar, executar o
+teste e integrar a opção ao menu por jogador.
+
+## 2026-12-07 — Canal de toque ligado ao menu da partida
+
+Quando o companion está empacotado, cada cliente recebe um canal
+descartável no próprio perfil. O menu oferece Toque após a
+confirmação inicial do cliente e só muda o modo exibido após a
+resposta ao pedido. Recusa ou expiração preserva o modo e o PID.
+
+Passaram 51 testes focados, Ruff, mypy, independência e fronteiras.
+As fixtures cobrem perfil errado, link simbólico, prazo, combinação
+de mods e seleção Qt. O JAR real ainda precisa ser compilado e
+incluído no pacote. O status global mantém 45 evidências obsoletas
+de outras frentes. O lote ficou local.
+
+## 2026-12-07 — Compilação e prova JVM da ponte de toque
+
+Temurin 17 e ECJ 3.44.0 rodaram no Deck em área privada sob
+reserva Fôlego. Duas compilações e execuções do smoke produziram
+o mesmo JAR de 6471 bytes. Hatchling inclui o recurso, que o
+Launcher só monta após conferir tamanho e SHA-256.
+
+A sonda Python e Java do JAR real confirmou ativação e desativação
+em dois canais independentes. Passaram 52 testes focados, Ruff,
+mypy, independência e fronteiras. A sonda usou um cliente de teste.
+A prova dentro de Minecraft com TouchController real continua
+pendente. O lote ficou local.
+
+## 2026-12-07 — Confirmação de entrada no mundo compartilhado Java
+
+O Launcher distingue o cliente em abertura do jogador que o
+servidor confirmou. A composição e o avatar in-game acompanham
+os conectados. Uma tentativa sem confirmação libera o lugar
+depois de três minutos e deixa os demais processos em execução.
+
+Passaram 52 testes focados, Ruff, mypy, independência e fronteiras.
+A sonda em loopback verificou quatro conexões, perda e retomada do
+socket no mesmo PID e a expiração de um convidado mantendo o
+anfitrião. O Qt confirmou as mensagens de entrada e de Guide.
+A prova com clientes Minecraft no Deck e no desktop segue aberta.
+O lote ficou local.
+
+## 2026-12-07 — Reaproveitamento de recursos Java entre perfis
+
+O Launcher prepara os objetos verificados de Minecraft Java 26.2
+e 26.3 antes do lançamento direto e da entrada no mundo local.
+Em sistemas de arquivos compatíveis, o reflink reaproveita blocos
+e mantém gravações privadas. O Prism continua buscando o que falta.
+
+Passaram 90 testes focados, três casos no recorte final de assets,
+Ruff, mypy, independência e fronteiras. Uma sonda no Btrfs do Deck
+confirmou blocos compartilhados para um recurso oficial 26.3 e
+preservação do SHA-1 da origem depois de escrever no segundo perfil.
+O status global segue com 45 evidências obsoletas de outras frentes.
+Ainda falta a validação com Prism e Minecraft real. O lote ficou local.
+
+## 2026-12-07 — Reserva de teclado e mouse na tela dividida
+
+A partida Java reserva o modo Teclado e mouse para um perfil por
+vez. O Launcher omite a opção para quem já está na partida e orienta
+a escolha de gamepad ou toque antes de entrar. A validação no dono
+da partida também cobre pedidos concorrentes por fora da interface.
+
+Passaram 21 testes focados de sessão e Jornada. A fixture verifica
+que o conflito não abre um cliente e que a saída libera o modo.
+A reserva controla o modo no Launcher. O isolamento físico de
+teclado e toque por painel permanece pendente. O lote ficou local.
+
+## 2026-12-07 — Gamepads com janela em segundo plano
+
+O código do Controlify 3.5.3 confirmou que a entrada fora de foco
+vem desativada. A fonte da ponte 1.1.0 aplica a opção dentro do
+cliente. O Launcher só sinaliza a opção para um relay reservado
+e um JAR cujo manifesto declara suporte.
+
+Passaram 31 testes focados, Ruff, mypy, independência e fronteiras.
+O Fôlego adiou a compilação por outra suíte em execução. O JAR
+1.0.0 segue no pacote. Compilar a revisão, atualizar o hash e
+provar dois gamepads no Minecraft real permanecem pendentes.
+
+## 2026-12-07 — Seleção automática de gamepad na partida Java
+
+Automático sem preferência passa pelos controles elegíveis e
+escolhe o primeiro que estiver livre. A preferência de dispositivo
+salva segue vinculada ao mesmo controle.
+
+Passaram 25 testes focados, Ruff e mypy. A fixture exercitou a
+reserva real de outro perfil e a escolha do segundo controle.
+Fôlego confirmou a outra suíte ainda ativa e a compilação da
+revisão 1.1.0 da ponte segue pendente. O lote ficou local.
+
+## 2026-12-07 — Perfil recente no seletor Minecraft
+
+O Launcher lembra a edição e o último perfil que abriu, incluindo
+o anfitrião de um mundo compartilhado. Ao abrir o menu durante o jogo,
+a seleção segue o participante que o acionou.
+
+Passaram 21 testes focados e quatro cenários Qt após a atualização
+das fixtures. Os fixtures cobrem outra instância da ponte, preferência
+com permissões inválidas e prioridade do participante. O Fôlego
+manteve a compilação do JAR de gamepad suspensa por outra suíte.
+O lote ficou local.
+
+## 2026-12-07 — Despacho de favoritos para o Sober Flatpak
+
+O Launcher consulta o Flatpak de usuário e de sistema e encaminha
+a URI canônica de uma experiência ao Sober instalado. O caminho
+funciona independentemente do abridor web e da associação global.
+Links de compartilhamento continuam pela página oficial.
+
+Passaram 10 testes focados. O Deck não tem Sober em nenhum dos
+dois escopos. A entrada real permanece pendente. A compilação de
+Minecraft segue adiada pelo Fôlego devido à suíte concorrente.
+O lote ficou local.
+
+## 2026-12-07 — Retorno à partida Java em andamento
+
+O seletor oferece Voltar à partida em andamento ao participante
+que já tem um cliente aberto. O pedido identifica a partida e o
+perfil. Uma recusa preserva o seletor e explica a ação no desktop.
+
+Passaram 23 testes focados, Ruff e mypy. A fixture confirma foco no
+mesmo PID, recusa de perfil ausente e resposta do Qt. A compilação
+do companion permanece adiada pelo Fôlego, que verificou a suíte
+concorrente e margem insuficiente. O lote ficou local.
+
+## 2026-12-07 — Etapas e tempos de entrada no Minecraft Java
+
+O Launcher distingue preparação do servidor, do Java e do mundo.
+A sessão registra o tempo até o servidor pronto, até a primeira
+entrada confirmada e até a entrada de cada cliente.
+
+Passaram 23 testes focados, além do cenário Qt com as três etapas.
+A fixture confirmou que reconectar não altera o tempo da primeira
+entrada. As medições físicas de fluidez e consumo seguem abertas.
+A compilação da ponte ainda aguarda margem e fim da suíte concorrente.
+
+## 2026-12-07 — Recuperação de perfil durante uma partida Java
+
+O menu de participantes oferece Conferir conta no Prism para o
+perfil sem login detectado ou cuja entrada falhou. Abrir o perfil
+afetado mantém o menu, o mundo e a preferência de início.
+
+Passaram 21 testes focados. HTTP confirma o sandbox selecionado,
+a sessão conserva o registro da falha ao admitir outro convidado
+e o Qt confirma o fluxo sem encerrar o anfitrião. A prova com login
+real continua pendente. Fôlego ainda adia a compilação da ponte.
+
+## 2026-12-07 — Estado inicial na reconexão do gamepad
+
+O relay lê botões e eixos após tomar o dispositivo. Gestos que
+já estavam ativos precisam voltar ao repouso antes de gerar ação.
+Guide e navegação do menu seguem a mesma regra.
+
+Passaram 15 testes focados, Ruff, mypy, independência e fronteiras.
+A leitura inicial foi exercitada com fixture libevdev. Falta repetir
+com controles físicos e jogo real. O Fôlego adiou a outra compilação
+por margem insuficiente e suíte concorrente. O lote ficou local.
+
+## 2026-12-07 — Favoritos e retomada de servidor Bedrock
+
+Os perfis Bedrock guardam servidores favoritos e o último endereço
+pedido. O Launcher encaminha minecraft://connect ao cliente do
+sandbox selecionado e oferece Retomar servidor Bedrock.
+
+Passaram 32 testes focados, Ruff, mypy, independência e fronteiras.
+HTTP confirma separação dos perfis e restrição a endereços válidos.
+Qt confirma a ação de retomada. A entrada real ainda precisa de prova.
+A compilação do companion Java continuou adiada pelo Fôlego.
+
+## 2026-12-07 — Retomada de mundo local Bedrock
+
+O Launcher mostra o último mundo salvo no sandbox Bedrock selecionado.
+Encaminha o URI load documentado e revalida o ID antes de pedir a abertura.
+Os testes cobrem data do save, isolamento, link simbólico e ID codificado.
+
+Passaram 32 testes focados, Ruff, mypy, independência e fronteiras.
+O catálogo registrou 45 erros em outras frentes e nenhum em Minecraft ou
+Roblox. O resultado ficou local, com o carregamento real pelo jogo pendente.
+O Fôlego manteve a compilação da ponte Java em espera por margem e concorrência.
+
+## 2026-12-07 — Versão e diretório ativos no Bedrock
+
+A jornada consulta o perfil ativo do provedor antes de oferecer Jogar.
+Quando o perfil fixa código ou diretório, uma versão diferente instalada
+deixa de habilitar o atalho. A retomada usa o diretório de dados
+personalizado quando ele está dentro do sandbox da conta.
+
+Passaram 32 testes focados, Ruff, mypy, independência e fronteiras.
+O catálogo registrou 45 erros em outras frentes e nenhum em Minecraft
+ou Roblox. O resultado ficou local. O Fôlego manteve a compilação
+da ponte Java em espera, e os JARs existentes são todos da versão 1.0.0.
+
+## 2026-12-07 — Favoritos de mundos Bedrock
+
+O Launcher lista os mundos locais do perfil e fixa favoritos no topo.
+Cada favorito é salvo por ID, e um save apagado fica removível pela UI.
+A retomada continua apontando para o save mais recente do perfil.
+
+Passaram 32 testes focados, Ruff, mypy, independência e fronteiras.
+O catálogo registrou 45 erros de outras frentes e nenhum nestes itens.
+O índice oficial retornou o servidor Bedrock Linux 1.26.66.1. A consulta
+ao ZIP oficial falhou antes de obter tamanho ou conteúdo. O Fôlego
+manteve a compilação Java em espera pela concorrência e margem de RAM.
+
+## 2026-12-07 — Preparação do servidor dedicado Bedrock
+
+O preparador usa o ZIP Linux 1.26.66.1 do índice oficial, com SHA-256
+registrado no metadado do Endstone. Após aceite explícito, retoma o arquivo
+dentro do limite automático ou recebe um ZIP existente. A extração usa
+área privada, limites de conteúdo e publicação atômica. O cache só
+representa arquivos preparados. Ainda falta ligar o supervisor de partida
+e provar a inicialização com o pacote oficial e clientes em jogo.
+
+Passaram 51 testes focados, Ruff, mypy, independência e fronteiras.
+A CLI confirmou a recusa sem aceite. Os ZIPs de teste são sintéticos.
+O catálogo registrou 45 erros de outras frentes e nenhum destes itens.
+O Fôlego manteve a compilação Java aguardando margem de RAM.
+
+## 2026-12-07 — Prova isolada do servidor Bedrock
+
+O preparador aceita --probe para iniciar e encerrar o servidor em
+Bubblewrap, com pacote somente leitura, rede separada e mundo descartável.
+A prova mede a prontidão e exige que o comando stop encerre normalmente.
+
+Passaram 54 testes focados, Ruff, mypy, independência e fronteiras.
+Bubblewrap rodou neste host com um executável de teste. Foram conferidos
+o isolamento de rede, a política do mundo, o cache íntegro e a limpeza.
+O catálogo registrou 45 erros em outras frentes e nenhum em Minecraft ou
+Roblox. Seguem pendentes o executável oficial e a integração à partida.
+A compilação Java segue em espera por carga concorrente e margem de RAM.
+
+## 2026-12-07 — Verificação da porta local Bedrock
+
+A opção --probe --local-network encaminha UDP pelo Pasta no endereço
+127.0.0.1 e confirma o ping RakNet além da prontidão do processo. O pacote
+continua somente leitura e o mundo da prova é descartável.
+
+Foram 55 testes focados, com Bubblewrap e Pasta reais e um servidor de
+teste. Pasta 2026_10_02.cba3570 veio de pacote Arch com assinatura conferida,
+SHA-256 66cb32c7bceeb4f24fa46444ef61f61183ffef9d08a27b0ade572bb645b7dc31.
+Foi extraído somente no staging de desenvolvimento do projeto. Ruff,
+mypy, independência e fronteiras passaram. O catálogo tem 45 erros
+de outras frentes. O servidor oficial, autenticação e tela dividida
+seguem pendentes. O Fôlego manteve a compilação Java em espera.
+
+## 2026-12-07 — Mundo Bedrock persistente por perfil
+
+O backend serve um mundo privado por perfil, com trava exclusiva de
+gravação e lista Xbox permitida. O servidor recarrega essa lista sem
+reiniciar. O encerramento envia stop e a retomada usa o save do perfil.
+
+Passaram 56 testes focados, Ruff, mypy, independência e fronteiras.
+Pasta e Bubblewrap rodaram no host com servidor sintético. A prova
+confirmou recarga 1 → 2 → 3 → 4 → 1, PID preservado, trava do save e
+nova partida retomando o estado. O catálogo tem 45 erros de outras
+frentes. Ainda falta a interface de seleção, a execução do servidor
+oficial e a prova de jogadores reais. A compilação Java segue adiada.
+
+## 2026-12-07 — Jornada compartilhada Bedrock no Launcher
+
+A sessão Bedrock usa o supervisor do Launcher, com gamertag público por
+perfil. A lista Xbox acompanha as entradas e saídas. Somente um evento
+de spawn registrado no servidor torna um cliente elegível à composição.
+As janelas Bedrock usam seu identificador SDL no KWin.
+
+Passaram 32 testes focados de Minecraft e 11 de Roblox e sobreposição.
+Ruff, mypy, independência e fronteiras passaram. O catálogo tem 45 erros
+em outras frentes. Os clientes Minecraft foram simulados. Permanecem a
+prova no servidor oficial com contas reais e a preparação gerenciada
+do Pasta onde ele não está disponível. O Fôlego manteve a compilação
+Java em espera pela carga concorrente.
+
+## 2026-12-07 — Preparação automática da rede Bedrock
+
+A sessão usa Pasta existente quando compatível. Quando falta, prepara
+em cache privado o membro do pacote Arch x86-64 2026_10_02.cba3570-1.
+O processo retoma o download, verifica os dois hashes fixados,
+confere as opções no executável e publica o arquivo atomicamente.
+
+Passaram 49 testes focados, Ruff, mypy, independência e fronteiras.
+A prova com bytes reais carregou o binário do cache privado fora do PATH
+e confirmou UDP local. O caminho frio de download e extração usou fixture
+neste lote. Todos os arquivos de prova ficaram em staging ou dados de
+teste. O catálogo tem 45 erros de outras frentes. O Fôlego ainda recusou
+a compilação Java por carga concorrente e margem de memória.
+
+## 2026-12-07 — Identidade Xbox detectada no Bedrock
+
+O launcher lê gamertag e XUID apenas do options.txt do perfil ativo.
+Um XUID encontrado restringe a lista de acesso e a confirmação de spawn.
+A interface recebe só o nome e oferece preenchimento manual quando
+falta metadado ou há falha ao entrar.
+
+Passaram 34 testes focados, Ruff, mypy, independência e fronteiras.
+As fixtures confirmam o fluxo sem digitação, a leitura confinada,
+o XUID divergente rejeitado e o nome reportado pelo servidor exibido.
+Falta validar os arquivos gerados pelo cliente licenciado. O Sober
+continua ausente neste host e o Fôlego manteve a compilação Java em espera.
+
+## 2026-12-07 — NetherNet e compatibilidade da partida Bedrock
+
+A sessão acompanha o transporte do servidor atual. Pasta publica
+sinalização HTTP e oito portas UDP somente no loopback. O launcher
+verifica o protocolo 2225 na versão ativa do cliente e no endpoint
+do servidor. A identidade e a porta de sinalização ficam no mundo
+do perfil e são reaproveitadas na retomada quando disponíveis.
+
+Passaram 34 testes de Minecraft e 23 focados de rede e servidor.
+Pasta e Bubblewrap reais encaminharam HTTP e oito portas UDP para
+um servidor de teste, que manteve os dados e a identidade. Ruff,
+mypy, independência e fronteiras passaram. O catálogo tem 45 erros
+de outras frentes. A partida com o executável oficial e clientes
+licenciados ainda precisa de prova. A compilação Java segue adiada.
+
+## 2026-12-07 — Controles Bedrock durante a partida
+
+O cliente Android recebe o filtro nativo dos modos explícitos em jogo
+individual. No mundo compartilhado, o modo pode alternar entre toque
+detectado no Wayland, teclado e gamepad reservado. O supervisor ajusta
+o relay do próprio perfil e pede foco para a janela de toque ou teclado.
+A dica do SDL permite eventos do controle reservado em segundo plano.
+
+Passaram 37 testes focados, Ruff, mypy, independência e fronteiras.
+Clientes simulados mantiveram o PID durante a troca e recusaram uma
+segunda reserva de teclado. Falta verificar os dispositivos físicos e
+a resposta do jogo licenciado. O catálogo tem 45 erros de outras frentes.
+O Fôlego manteve a compilação Java em espera.
+
+## 2026-12-07 — Reaproveitamento de arquivos Bedrock
+
+Ao jogar Bedrock, a jornada compara em segundo plano objetos já
+instalados em perfis com o mesmo código e versão. O filesystem
+compartilha somente blocos idênticos. O progresso da comparação fica
+no cache privado e preserva gravações independentes por perfil.
+
+Passaram 37 testes de Minecraft, Ruff, mypy, independência e fronteiras.
+Em Btrfs real, o teste compartilhou 64 KiB entre dois inodes e alterou
+apenas a cópia escolhida. Ausências, divergências e symlinks não são
+propagados. A prova usa dados de teste. O catálogo mantém 45 erros de
+outras frentes. O Fôlego manteve a compilação Java em espera.
+
+## 2026-12-07 — Preparação do cliente pelo Launcher e ponte Java 1.1.0
+
+O Launcher solicita ao serviço de componentes a instalação do cliente
+Flatpak ausente quando o usuário adiciona ou abre um perfil. O diálogo
+acompanha o progresso e abre o provedor após verificar a instalação.
+Central Desktop e Launcher usam a mesma reserva de worker.
+
+Passaram 33 testes focados de jornada, jobs e Qt offscreen e 129
+testes de ciclo de componentes e pacote do companion. Passaram Ruff,
+mypy, independência, fronteiras e a revisão do diff. Duas compilações
+com reserva do Fôlego geraram a ponte Java 1.1.0 com os mesmos 7188
+bytes. O smoke JVM e a sonda do JAR com dois canais passaram.
+
+A verificação separada de Roblox passou em 10 testes HTTP e Qt. O
+Sober não consta nas instalações Flatpak de usuário ou de sistema.
+A abertura de uma experiência real permanece pendente.
+
+Catálogo regenerado com os dois itens deste lote atualizados.
+O status geral mantém 44 erros de outras frentes. Mudanças de fonte e
+evidência permanecem no checkout em 0e914255 com alterações paralelas.
+Sem instalação, autenticação, artefato de release ou validação física.
+
+## 2026-12-07 — Estabilidade dos painéis Minecraft durante reconexão
+
+O supervisor preserva a posição de um cliente já confirmado enquanto
+reconecta. O KWin aguarda uma janela inequívoca em cada painel e retira
+decoração e tela cheia antes de solicitar a geometria. A detecção aceita
+uma sessão KDE X11 explícita e evita tratar um DISPLAY Xwayland sozinho
+como compositor compatível.
+
+Passaram 29 testes focados de Minecraft. Ruff, mypy, independência e
+fronteiras passaram. A sonda com KWin Wayland 6.8.2 em sessão virtual
+isolada confirmou 1 → 2 → 3 → 4 → 1 com janelas GTK sem decoração e
+geometria de saída de 800 × 600. Uma variante com decoração GTK deixou
+uma faixa de 36 px. O kwin_x11 do host tem erro de símbolo de biblioteca
+mesmo em --help. Sem lançamento do jogo, instalação, release, uso da
+sessão gráfica pessoal ou prova física de controle. O Sober continua
+ausente no Flatpak de usuário e de sistema.
+
+## 2026-12-07 — Progresso de preparação da JVM do Minecraft
+
+O Launcher mostra o percentual de download de Java e diferencia a
+verificação após receber o arquivo. O observador publica o offset
+retomado. Se o servidor responder com o arquivo integral, o progresso
+volta a zero. Cancelar antes da transferência preserva o arquivo parcial.
+
+Passaram 45 testes focados, mais 18 testes de rede após a guarda final.
+Ruff, mypy, independência, fronteiras e revisão de diff passaram. O
+item Minecraft passou na conferência de digest. O catálogo mantém 44
+problemas em outros itens.
+
+O descritor oficial de Minecraft 26.3 confirmou Java 25 e 62.294.556
+bytes para o servidor. O arquivo Adoptium respondeu HTTP 206 e devolveu
+a faixa de 64 a 127 do pacote de 61.751.939 bytes. O limite de retenção
+do Fôlego impediu a transferência completa, inclusive por raiz privada
+do projeto. A prova não iniciou o servidor. O host ainda não tem aceite
+registrado para o mundo compartilhado. Fonte e evidência seguem no
+checkout, sem instalação, release ou commit neste lote.
+
+## 2026-12-07 — Emblema opcional no painel Minecraft Bedrock
+
+O Launcher oferece um emblema local por perfil Bedrock. A preferência
+fica ligada à conta Xbox observada no sandbox e vem desligada. O
+supervisor só envia o emblema do cliente confirmado na partida. O
+Launcher e a apresentação tipada do Studio recebem a mesma imagem,
+sem XUID no payload público. O emblema é gerado no SteamZero.
+
+Passaram 29 testes focados. A prova cobre ativação e troca de conta,
+recusa antes de XUID observado, entrada aguardando confirmação,
+separação dos PIDs no compositor e controle no Qt offscreen. Passaram
+Ruff, mypy, independência, fronteiras e revisão de diff. O catálogo
+mantém 44 pendências de outros itens. A sobreposição Bedrock continua
+sem prova em partida licenciada e a foto oficial depende de uma fonte
+autorizada do provedor. O Sober continua ausente. Fonte no checkout
+sem instalação, release ou commit neste lote.
+
+## 2026-12-08 — Diagnóstico do compositor e memória da sessão Minecraft
+
+O diagnóstico distingue Gamescope de KWin Wayland e X11. No modo de
+jogo, o Launcher informa a indisponibilidade da divisão antes de
+adicionar um segundo jogador. A sessão só chama KWin ou mostra o
+emblema quando o backend correspondente pertence ao ambiente atual.
+
+O read model publica RSS do servidor e por perfil e mantém os tempos
+de preparação e entrada. O supervisor mede cada árvore observada em
+segundo plano, na mudança do grupo e a cada quatro segundos. As somas
+de RSS podem contar páginas compartilhadas mais de uma vez.
+
+Passaram 31 testes focados e uma repetição do contrato HTTP. A fixture
+de servidor e quatro clientes mediu /proc real em processos de teste.
+Ruff, mypy, independência, fronteiras e revisão do diff passaram. O
+catálogo mantém 44 pendências de outros itens. O Gamescope e o Sober
+estão ausentes neste host. As provas de composição no modo de jogo,
+contas reais, FPS e entrada direta no Roblox seguem pendentes. Fonte
+somente no checkout, sem commit, instalação ou release neste lote.
+
+## 2026-12-08 — Formatos públicos e fallback de favoritos Roblox
+
+O Launcher normaliza a página da experiência, games/start com placeId
+e a URI pública roblox://placeId para o mesmo favorito. Preserva o
+compartilhamento ExperienceDetails como página oficial e descarta o
+timestamp. Parâmetros de destino privado são recusados.
+
+Se o sistema recusar a criação do processo do Sober, o Launcher tenta
+a página pública e informa o fallback. Passaram 18 testes focados de
+favoritos e QML, Ruff, mypy, independência, fronteiras e revisão do diff.
+O catálogo mantém 44 pendências de outros itens. A página oficial de
+Adopt Me! foi confirmada pelo Roblox. Sober segue ausente no Flatpak
+de usuário e de sistema, sem validação de entrada no jogo. Fonte no
+checkout, sem instalação, release ou commit neste lote.
+
+## 2026-12-08 — Preparação do Minecraft independente do Launcher
+
+O processo auxiliar do Minecraft supervisiona a preparação de Java
+e Bedrock pelo serviço canônico de componentes. Uma janela reaberta
+reencontra o job ativo e oferece Retomar preparação. A abertura do
+provedor fica no Launcher e aguarda a verificação do cliente.
+
+Passaram 33 testes focados, Ruff, mypy, independência, fronteiras e
+revisão do diff. O teste fecha a primeira ponte HTTP e reabre o
+Launcher durante a preparação. Usou processo auxiliar e banco reais
+com o executor Flatpak substituído. O catálogo mantém 44 pendências
+de outros itens. Faltam download integral do cliente e login em host.
+Fonte e evidência no checkout, sem commit, release ou instalação neste
+lote.
+
+## 2026-12-08 — Reconexão e identidade de gamepad no Minecraft
+
+Ao abrir um dispositivo, o relay verifica novamente a seleção pelo
+sysfs e compara o inode do descritor com o nó evdev. Se o nó mudar ou
+sumir durante a abertura, a sessão recusa a tentativa antes de expor
+o caminho físico anterior.
+
+Passaram 41 testes focados, Ruff, mypy, independência, fronteiras e
+revisão de diff. A prova no Deck usou dois gamepads uinput descartáveis
+e leitores evdev com captura exclusiva. A desconexão soltou o botão
+ativo e a reconexão retomou o mesmo gamepad virtual. Os eventos novos
+ficaram restritos ao leitor de cada perfil. O catálogo mantém 44
+pendências de outros itens. Controle físico dentro de Minecraft
+licenciado ainda requer validação. Sem instalação, release ou commit.
+
+## 2026-12-08 — Cópia de mundo Java para partida compartilhada
+
+O Launcher oferece copiar um mundo fechado do perfil para o servidor
+compartilhado. Instância, versão e origem identificam a cópia. O save
+original permanece no Prism. A cópia é publicada de forma atômica e
+continua disponível na retomada após excluir a origem.
+
+Passaram 28 testes focados, cinco no grupo final de cópia e supervisor
+e a repetição Qt offscreen. Ruff, mypy, independência, fronteiras e
+revisão do diff passaram. A prova inclui trava do original mantida por
+outro processo, cancelamento, link irregular, segundo cliente e
+retomada com progresso independente em um servidor simulado. O
+catálogo mantém 44 pendências de outros itens. Terreno, inventário e
+datapacks no servidor licenciado ainda precisam ser validados. Sem
+commit, instalação ou release neste lote.
+
+## 2026-12-08 — Cópia de mundo Bedrock para partida compartilhada
+
+O Launcher seleciona um save Android do sandbox e abre uma cópia
+separada no servidor compartilhado. O importador reusa a publicação
+atômica do Java, preserva o original e verifica o manifesto LevelDB.
+Retomar mundo compartilhado encontra também as cópias do Bedrock.
+
+Passaram 32 testes focados, Ruff, mypy, independência, fronteiras e
+revisão do diff. Bubblewrap e Pasta reais com um servidor de teste
+confirmaram a cópia, a atualização de participantes e a retomada após
+remover o original descartável. A prova preservou o mundo padrão do
+perfil. O catálogo mantém 44 pendências de outros itens. Servidor
+oficial, terreno, inventário e addons ainda precisam de validação com
+conta Xbox. Sem commit, instalação ou release neste lote.
+
+## 2026-12-08 — Dados do anfitrião na cópia de mundos Java
+
+Ao importar para uma instância Java 1.x, a cópia usa o UUID da conta
+para preparar o registro dedicado a partir do estado local legado
+quando ainda não existe registro ou backup. A cópia preserva o
+DataVersion. Dados modernos em players/data permanecem no seu formato.
+
+Passaram 31 testes focados e a rodada final de 6 casos da migração.
+Ruff, mypy, independência, fronteiras e revisão do diff passaram. As
+fixtures comprovam inventário preservado, UUID incompatível recusado,
+backup existente preservado e original intacto. O catálogo mantém
+44 pendências de outros itens. O Prism não consta nos escopos Flatpak
+do host. A confirmação do inventário e login no servidor oficial
+continua pendente. Sem commit, instalação ou release.
+
+## 2026-12-08 — Preferências de controle Minecraft na Central Desktop
+
+A Central abre as preferências por perfil e grava no mesmo armazenamento
+privado consumido pelo Launcher. O seletor preserva um gamepad desconectado,
+oferece toque, teclado e mouse e detecção automática, e permite ajustar um
+perfil existente mesmo com o Flatpak indisponível. O nome Bedrock publicado
+vem da mesma leitura usada no Launcher, sem publicar o XUID.
+
+Passaram 75 testes de jornada, dashboard e Qt e 146 de lifecycle, jobs e
+contratos da Central. Ruff, mypy, independência, fronteiras e revisão do diff
+passaram. O catálogo registra a evidência e conserva as 44 pendências
+anteriores de outros itens. Prova física com clientes licenciados, medição
+por painel e entrada direta via Roblox continuam pendentes. Sem commit,
+instalação ou release neste lote.
+
+## 2026-12-08 — Preparação de contas Minecraft iniciada pela Central
+
+Adicionar conta ou abrir um perfil na Central prepara o cliente compatível
+quando necessário. A mesma tarefa pode ser retomada na Central ou no
+Launcher. A Central mostra progresso e abre o provedor após a verificação.
+Um gamepad desconectado segue salvo para jogar e o provedor abre com
+teclado e mouse.
+
+Passaram 75 testes focados de jornada, dashboard e Qt e a rodada de
+167 testes de jornada HTTP, jobs, ciclo de componentes e bridge. A
+fixture fechou a Central durante a verificação de um Flatpak simulado,
+manteve o mesmo processo auxiliar e retomou pelo Launcher. Ruff, mypy,
+independência, fronteiras e revisão do diff passaram. O catálogo conserva
+44 pendências de outros itens. A instalação e a recuperação com Flatpaks
+oficiais, as partidas licenciadas em hardware e a entrada direta no
+Roblox seguem pendentes. Sem commit, instalação ou release neste lote.
+
+## 2026-12-08 — Janelas visíveis na tela dividida Minecraft
+
+A organização e o foco dos painéis no KDE passaram a usar a mesma
+verificação de visibilidade do indicador de avatar. Uma janela da
+mesma instância em outra área de trabalho ou atividade já não impede
+a divisão. Quando um dos painéis está em outra área ou duas janelas
+visíveis pertencem ao mesmo perfil, o encaixe aguarda identificação.
+
+Passaram 8 testes focados de layout e interface, independência e
+fronteiras. A sonda isolada para composição aninhada foi preparada,
+mas o Fôlego recusou o início porque atingiu o limite de execuções
+retidas. Gamescope não está instalado neste host. A prova vigente
+deste lote é de fixture Qt. O catálogo conserva as 44 pendências
+anteriores de outros itens. Sem commit, instalação ou release.
+
+## 2026-12-08 — Fluidez por painel em Minecraft Java
+
+O Launcher mostra FPS e p95 a partir dos intervalos de preparação do
+HUD para cada cliente Java 26.2 ou 26.3 com Fabric compatível. A ponte
+1.2.0 usa um arquivo privado por perfil, e o supervisor descarta valores
+inválidos ou antigos. O jogo pode abrir se a instrumentação estiver
+indisponível. A medição corresponde à cadência do cliente.
+
+Passaram 46 testes focados de jornada, supervisor, controles e Qt.
+A ponte foi gerada duas vezes com bytes idênticos e validada em JVM
+com 123 intervalos sintéticos publicados em arquivo 0600. Ruff, mypy,
+independência e fronteiras passaram. O catálogo conserva as 44 pendências
+anteriores de outros itens. Faltam a medição em clientes licenciados,
+a comparação com quadros apresentados no Deck e desktop e a instrumentação
+do Bedrock. Sem commit, instalação ou release neste lote.
+
+## 2026-12-08 — Telemetria por painel em Minecraft Bedrock com Mesa
+
+Partidas locais Bedrock passaram a encaminhar os intervalos de quadro
+do Mesa ao mesmo modelo que o Java usa para FPS e p95. Cada perfil
+usa um arquivo temporário privado, com leitura incremental e descarte
+do histórico quando o arquivo atinge seu limite. Um HUD Mesa já
+configurado pelo usuário segue com suas próprias opções.
+
+Passaram 31 testes focados, Ruff, mypy, independência e fronteiras.
+Uma sonda com dois clientes OpenGL ES sintéticos usou RadeonSI no Deck,
+com 59 amostras em cada perfil e p95 de 36,51 e 52,59 ms. A sonda
+exercitou o coletor em superfícies GBM com HUD oculto. O teste licenciado
+com o Flatpak Bedrock, a comparação com quadros apresentados e a prova
+do Game Mode continuam pendentes. O catálogo mantém 44 pendências
+de outros itens. Sem commit, instalação ou release neste lote.
+
+## 2026-12-08 — Reconexão de um jogador no mundo compartilhado
+
+Enquanto o servidor reconhece a queda de um jogador, o Launcher oferece
+reconectar aquele cliente no mesmo mundo. Cada pedido identifica partida,
+perfil e ocorrência da queda, e uma segunda solicitação após a troca
+não reinicia o cliente. A ordem dos participantes é preservada quando
+a substituição termina. O fechamento do canal Mesa invalida a referência
+ao descritor antigo antes que ele possa ser reutilizado.
+
+Passaram 29 testes de supervisor, jornada, amostragem e Qt, com mais dois
+casos HTTP revalidados na rodada final. As simulações Java e Bedrock
+mantiveram os outros clientes em sessão. Uma falha de relançamento
+simulada removeu apenas o participante afetado. Ruff, mypy, independência
+e fronteiras passaram. O catálogo mantém 44 pendências anteriores. A
+prova com clientes licenciados continua pendente. Sem commit, instalação
+ou release neste lote.
+
+## 2026-12-08 — Retomada de transferências dos clientes Minecraft
+
+Os jobs Flatpak Java e Bedrock repetem transferências interrompidas
+até duas vezes, com espera cancelável, prazo único e nova conferência
+da implantação entre tentativas. Central e Launcher mostram as fases
+de espera e retomada. Uma atualização que falha antes de mudar o
+commit conserva a versão anterior sem tentar baixá-la de novo. Quando
+há alteração, o rollback consegue concluir mesmo após o cancelamento.
+
+Passaram 76 testes de lifecycle, runtime e jobs e 2 testes Qt. A sonda
+com Flatpak e libostree reais recebeu seis respostas parciais no
+repositório HTTP local, retomou a aquisição e confirmou o commit do
+app sintético em sua instalação privada. O app não aparece na
+instalação pessoal. Ruff, mypy, independência e fronteiras passaram.
+O catálogo mantém 44 pendências anteriores de outros itens. Os
+clientes licenciados continuam pendentes. Sem commit ou release.
+
+## 2026-12-08 — Retomada da consulta ao commit pinado
+
+A confirmação da fonte já acontecia no worker. Agora a consulta
+remote-info usa a retomada do próprio job e publica o estado de
+verificação na Central e no Launcher. O worker tenta confirmar o
+mesmo commit. Quando o repositório permanece indisponível, a
+jornada informa a falha e deixa o provedor fechado.
+
+Passaram 79 testes focados e 2 testes Qt. O Flatpak real recebeu
+duas respostas HTTP 503 na consulta e confirmou o commit após
+retomar, sem implantar o app. Em outra instalação descartável,
+a atualização removeu o objeto do commit antigo do cache. A
+reversão offline retornou sucesso sem mudar o deployment. Com a
+rede de volta, o mesmo commit antigo foi restaurado e verificado.
+Ruff, mypy, independência e fronteiras passaram. O catálogo
+mantém 44 pendências anteriores. Sem commit ou release.
+
+## 2026-12-08 — Rollback offline da atualização Flatpak Minecraft
+
+Antes de uma atualização gerenciada de Java ou Bedrock, o executor
+exporta o commit instalado para uma cópia temporária associada à
+operação. Se a verificação da candidata falha, pode restaurar o
+bundle offline e só registra a conclusão após conferir origem e
+commit. A cópia local usa os executáveis Flatpak e OSTree e é
+removida quando a operação termina.
+
+Em uma instalação descartável com repositório assinado, o Flatpak
+descartou o commit anterior do cache após atualizar. A sonda desligou
+o servidor HTTP durante o smoke, forçou falha e o executor restaurou
+o commit anterior exato, com a mesma origem e GPG ativo. Passaram
+80 testes focados e 4 testes Qt. Ruff, mypy, independência e
+fronteiras passaram. O catálogo mantém 44 pendências anteriores.
+Sem commit ou release. Falta a prova com cliente Minecraft real.
+
+## 2026-12-08 — Composição isolada do Minecraft no Game Mode
+
+O supervisor tenta abrir um KWin aninhado quando o Gamescope anuncia e
+expõe o próprio socket Wayland. O compositor e os scripts usam D-Bus
+privado. O supervisor encaminha as janelas dos clientes para as saídas
+Wayland e XWayland do KWin aninhado e encaminha o avatar opcional para o
+mesmo compositor. Falha de preparação libera os processos próprios e
+deixa a abertura usar as janelas da sessão de jogo. A perda da composição
+ativa encerra a partida pelo fluxo normal de salvamento.
+
+Passaram 34 testes de layout, supervisor e jornada. Após a adequação à
+porta de escrita, passaram 25 testes de layout e favoritos Roblox. A
+sonda leve confirmou um D-Bus real separado e a publicação do ambiente
+XWayland com valores de teste. Ruff, mypy, independência e fronteiras
+passaram. O catálogo manteve as mesmas 44 pendências. O Fôlego recusou a
+sonda com dois compositores pelo limite de execuções retidas e o host
+está sem Gamescope. A geometria, a alternância de foco, a entrada e os
+avatares em Game Mode ainda exigem validação real. O Sober segue ausente
+e a entrada direta em favoritos Roblox continua pendente. Sem commit,
+instalação ou release.
+
+## 2026-12-08 — Estado de quatro jogadores pelo socket Minecraft
+
+O limite de resposta do socket do supervisor foi ajustado para 8 KiB.
+A contagem inclui UTF-8 e a quebra de linha. Respostas que ultrapassam
+o orçamento recebem erro estruturado e a conexão seguinte é atendida
+normalmente. O limite de requisição e o limite padrão de outros
+consumidores do canal foram preservados.
+
+A integração abriu o supervisor em subprocesso, consultou pelo socket
+AF_UNIX real e pelo Launcher HTTP, conferiu quatro jogadores com
+reconexão, controles, RSS e tempos de quadro e confirmou que as contas
+privadas não saem pelo HTTP. Uma resposta que excede o limite em bytes
+com caracteres multibyte foi recusada e a próxima consulta funcionou
+no mesmo processo. Passaram 63 testes focados, Ruff, mypy, independência
+e fronteiras. O catálogo mantém as mesmas 44 pendências. O supervisor
+que atravessa Desktop e Game Mode ainda herda o ambiente do primeiro
+lançamento. Não houve instalação, commit ou release.
+
+## 2026-12-08 — Sessão gráfica por partida Minecraft
+
+A abertura envia ao supervisor, pelo socket privado, apenas as variáveis
+gráficas permitidas. A partida fixa esse ambiente para seus clientes,
+layout, avatar e decisões de controle Wayland. Quando a origem não
+fornece D-Bus, layout e avatar do Desktop ficam indisponíveis em vez de
+usar o barramento que o supervisor herdou de outra sessão.
+
+Em uma prova com o Launcher HTTP e supervisor em subprocesso, a
+primeira partida ficou vinculada ao Desktop. Uma nova solicitação
+durante a partida ativa foi recusada. Depois de encerrar, o mesmo
+supervisor abriu a segunda partida com o ambiente Game Mode e um
+processo descartável verificou os valores recebidos. O HTTP rejeitou
+um campo privado e o supervisor recusou variáveis fora da lista. Os
+testes cobrem abertura em X11 e Wayland simulados e seleção de toque
+quando o ambiente do supervisor difere da sessão da partida.
+
+Passaram 83 testes focados, Ruff, mypy, independência e fronteiras.
+O catálogo manteve as 44 pendências anteriores. Ainda falta a troca
+real no Steam Deck, com Gamescope e clientes licenciados. Sober também
+segue ausente neste host. Sem commit, instalação ou release.
+
+## 2026-12-08 — Retomada após falha da composição Minecraft
+
+Na queda do compositor em partida ativa, o supervisor publica a etapa
+de gravação e pede a parada normal do servidor. A opção Retomar sem tela
+dividida aparece para o anfitrião após verificar encerramento com sucesso
+e presença do save. A ação usa o perfil e o mundo da partida interrompida
+e recusa outro identificador de sessão. A reserva de controles continua
+valendo. A opção abre uma nova partida com a composição desligada.
+
+As fixtures Java e Bedrock exercitaram a perda da composição com
+servidores descartáveis. Na Java, a gravação bloqueada reteve a opção,
+o retorno zero publicou a recuperação da cópia exata mesmo após remover
+o original e um encerramento com código 7 recusou a recuperação. Os
+testes HTTP e Qt validaram a ação. Passaram 59 testes focados e a
+repetição final dos três testes do supervisor, além de Ruff, mypy,
+independência e fronteiras. O catálogo manteve 44 pendências anteriores.
+Faltam a falha e a retomada em Game Mode com clientes licenciados.
+Sem commit, instalação ou release.
+
+## 2026-12-08 — Saída XWayland da composição no Game Mode
+
+Quando o Wayland exposto estiver disponível, o Minecraft tenta primeiro
+essa saída. Se não estiver exposto ou a primeira tentativa falhar, o KWin
+privado pode usar a saída XWayland designada pelo Gamescope. A seleção
+confere os sockets da sessão e ignora o DISPLAY herdado do Desktop.
+Cada tentativa tem seu próprio D-Bus. Os clientes e avatares continuam
+usando as interfaces do compositor privado. O Launcher indica a
+preparação da janela separadamente da prontidão do servidor.
+
+Passaram 57 testes focados e a repetição do teste Qt com a nova
+mensagem, além de Ruff, mypy, independência e fronteiras. Os testes
+de fallback usam sockets Unix reais de fixture e processos KWin
+simulados. Gamescope, Xvfb e Xephyr estão ausentes neste host, então
+a apresentação e a entrada pelo XWayland do Gamescope seguem sem
+prova física. O catálogo manteve as mesmas 44 pendências. Sem
+commit, instalação ou release.
+
+## 2026-12-08 — Foco do perfil com teclado na tela dividida
+
+A reconciliação do KWin devolve o foco à janela inequívoca do perfil
+com a reserva de teclado e mouse quando o foco cai em outra janela
+Minecraft da partida em modo gamepad. Isso vale durante a abertura
+de um cliente convidado antes de incluí-lo no layout. Aplicativos
+externos, login, menu capturado e painéis em modo toque ficam fora da
+correção. A seleção do modo teclado em uma partida dividida também
+pede foco para a janela do perfil quando o menu não está ativo.
+
+Passaram 68 testes focados, incluindo o supervisor, o pedido ao KWin
+e a política de foco no Qt. Ruff, mypy, independência e fronteiras
+passaram. O catálogo manteve as mesmas 44 pendências anteriores. A
+correção periódica de foco ainda precisa de validação com os eventos
+físicos no Deck e no desktop. Sem commit, instalação ou release.
+
+## 2026-12-08 — Filtro físico por instância no Minecraft Java
+
+A ponte 1.3.0 bloqueia teclado, texto e eventos de mouse na entrada do
+cliente Java em modo Gamepad explícito. A troca ao vivo usa o canal
+privado do perfil, com reconhecimento distinto do toque. Ao alternar,
+a ponte limpa teclas, botões e movimento acumulados. O caminho de
+gamepad sintético passa diretamente pelos handlers do jogo e não cruza
+esse filtro de eventos físicos.
+
+Conferidos os descritores diretamente nos JARs oficiais 26.2 e 26.3,
+verificados pelos SHA-1 do manifesto Mojang. No 26.2, a rota GLFW
+também atende BlazeSDL pela inspeção dos callbacks do pacote fixado.
+No 26.3, o ponto de entrada é o despachante SDL. As sondas descartáveis
+com Fabric Loader 0.19.5 e Mixin 0.8.7 carregaram a ponte nas duas
+variantes, bloquearam os callbacks físicos, mantiveram as chamadas
+sintéticas e reconheceram o desbloqueio durante a execução. O teste de
+compilação reproduziu o JAR byte por byte. As sondas ficam no diretório
+privado de desenvolvimento .steamzero-dev/minecraft-input-contract.
+
+Passaram 78 testes focados e 2 testes Qt, Ruff, mypy, independência e
+fronteiras. O catálogo manteve as mesmas 44 pendências. Ainda falta
+provar os clientes licenciados com Controlify, TouchController e
+dispositivos reais. A edição Android continua com o backend nativo e
+a prova de isolamento físico pendente. Sem commit, instalação ou
+release.
+
+## 2026-12-08 — Modos nativos do Bedrock em partida compartilhada
+
+O Bedrock usa o filtro nativo do cliente para os modos explícitos de
+toque, teclado e mouse e gamepad. A escolha Automático restaura a
+seleção nativa por evento. Como o provedor lê o filtro ao abrir a
+janela, trocar o modo reconecta apenas o perfil selecionado. O
+supervisor conserva a sessão do servidor, a posição do painel e a
+identidade do gamepad. Se a nova tentativa falha antes de confirmar a
+entrada, há uma tentativa de retomar o modo anterior.
+
+Passaram 68 testes focados, incluindo o cliente descartável que falha
+antes de reconectar, os argumentos Flatpak e o feedback Qt. A fixture
+de quatro jogadores confirmou o mesmo servidor, os três outros
+processos e a mesma ordem do grupo durante a troca e a recuperação.
+Ruff, mypy, independência e fronteiras passaram. O catálogo manteve
+as 44 pendências anteriores. Ainda falta medir a reconexão e validar
+teclado, gamepad e toque com o cliente Bedrock licenciado no Deck.
+Sem commit, instalação ou release.
+
+## 2026-12-08 — Retentativa de manifesto e retomada real do Java 25
+
+A descoberta do servidor Java repete leituras transitórias do índice e
+do descritor Mojang. O cliente HTTP detecta corpo truncado pelo
+Content-Length e abre outra requisição para leituras completas.
+Depois de ceder um stream ao consumidor, o gerenciador de contexto
+preserva a falha em vez de tentar reapresentar a conexão. O preparo
+continua conferindo o hash do descritor e o hash do JAR.
+
+No Deck, duas operações limitadas com o preparador real e a CDN
+Adoptium persistiram 1 MiB e retomaram do offset 1048576 até 2 MiB
+antes de novo cancelamento. Nenhuma executou a JVM ou escreveu o
+marcador ativo. O parcial ficou no sandbox de desenvolvimento da
+sonda Java 25. O manifesto Mojang confirmou 26.3, Java 25, servidor de
+62294556 bytes e SHA-1 33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c.
+
+Passaram 92 testes focados, incluindo HTTP loopback real e verificação
+de cache do servidor, Ruff, mypy, independência e fronteiras. O
+catálogo manteve 44 pendências anteriores. O Fôlego confirmou 256 de
+256 execuções retidas. Falta concluir transferência, extração e
+ativação do Java 25. Sem commit, instalação ou release.
+
+### 2026-12-08 — Recuperação de conta em partida Minecraft
+
+O Launcher encaminha a recuperação Java e Bedrock ao sandbox do
+perfil escolhido na partida observada. O menu consulta o perfil
+novamente enquanto estiver aberto e preserva a seleção preferida.
+O seletor reconhece o registro Prism sem o campo de renovação e
+mantém o nome do jogador visível. A reconexão e a troca do modo
+nativo Bedrock revalidam a identidade antes de encerrar o cliente.
+
+Passaram 46 testes isolados da jornada, do supervisor e dos favoritos
+Roblox, seis casos Qt offscreen do menu e dois casos Qt do Launcher.
+Passaram Ruff, mypy, independência, fronteiras e revisão de whitespace.
+O catálogo mantém as mesmas 44 pendências anteriores. O item
+SZ-MINECRAFT-PLATFORM segue parcial. A prova com contas licenciadas,
+clientes reais e Gamescope continua pendente. Alterações locais sem
+commit, alteração de release ou instalação.
+
+### 2026-12-08 — Retomada do preparo do cliente Minecraft
+
+Reabrir o menu no mesmo Launcher recupera automaticamente a edição,
+o perfil e a tarefa de componentes pendente. A consulta continua
+depois de uma falha temporária da ponte ou do supervisor. Se o cliente
+já tiver sido preparado e o provedor falhar na abertura, a próxima
+tentativa do mesmo pedido reutiliza o sandbox criado. A Central pode
+ser fechada durante o preparo e o Launcher se anexa ao mesmo trabalho
+ao pedir a abertura do perfil selecionado.
+
+Passaram 45 testes focados da ponte, do Launcher Qt offscreen e de
+Roblox, além de Ruff, mypy, independência e fronteiras. O catálogo
+mantém as mesmas 44 pendências anteriores. O Fôlego manteve 256 de 256
+execuções na revisão de retenção. Validação licenciada no Deck e no
+desktop segue pendente. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Preparação Minecraft persistente entre Launchers
+
+O Launcher registra atomicamente o pedido pendente com a tarefa e o
+perfil em estado privado. Outra instância recupera o mesmo pedido após
+a saída da primeira. O perfil novo recebe um identificador reservado
+antes da criação do sandbox. Se o Launcher for interrompido durante a
+abertura do provedor, o menu aguarda a ação Abrir conta e mantém o mesmo
+sandbox. O trabalho de instalação continua sob o executor de componentes.
+
+Passaram 45 testes focados e a repetição de três casos de retomada.
+Ruff, mypy, independência e fronteiras passaram. O catálogo manteve as
+mesmas 44 pendências e o Fôlego manteve 256 de 256 execuções na revisão
+de retenção. Sem commit ou instalação. A validação real no Steam Deck
+e no desktop segue pendente.
+
+### 2026-12-08 — Recuperação da abertura de favoritos Roblox
+
+O Launcher observa a saída inicial do cliente por até 500 ms e
+encaminha à página pública quando o cliente rejeita a abertura ou
+fica indisponível após o favorito ser listado. Depois que o cliente
+recebe o link, o Launcher mantém a ação Abrir página e descreve a
+operação como tentativa de abertura.
+
+Passaram 20 testes focados, incluindo processo descartável real e
+Qt offscreen, além de Ruff, mypy, independência e fronteiras. O
+catálogo manteve as mesmas 44 pendências. Sober segue ausente nos
+escopos usuário e sistema, e a entrada direta real continua pendente.
+Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Reconexão de gamepads sem Guide no Minecraft
+
+Controles sem Guide passam pelo mesmo relay. O supervisor valida a
+identidade e o conjunto de teclas e eixos ao reutilizar o clone, e
+o menu indica conexão sem atribuir o atalho a um botão ausente.
+
+Passaram 49 testes focados e seis casos Qt offscreen, além de Ruff,
+mypy, independência e fronteiras. No Steam Deck, com dois gamepads
+uinput descartáveis e dois leitores evdev exclusivos, o controle
+sem Guide soltou o botão ao desconectar, retomou o mesmo clone e
+continuou isolado do outro leitor. A sonda terminou sem dispositivos
+de teste em sysfs e sem jogos em execução. O catálogo manteve as
+mesmas 44 pendências. Alterações locais, sem commit ou instalação.
+
+### 2026-12-08 — Gamepads Minecraft expostos apenas por evdev
+
+O seletor Minecraft detecta controles classificados pelo udev mesmo
+sem um nó joydev. O identificador de perfil é igual com ou sem joydev.
+A seleção continua excluindo interfaces mistas de teclado, mouse e
+toque e valida o nó antes de preparar o sandbox.
+
+Passaram 53 testes focados, Ruff, mypy, independência e fronteiras.
+No Deck, a sonda limitou a detecção aos nós evdev reais de dois
+controles sintéticos. O controle sem Guide retornou de event18 para
+event22, preservou o clone e permaneceu isolado do outro leitor.
+Nenhum dispositivo da sonda ficou em sysfs. O catálogo manteve as
+mesmas 44 pendências. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Controle ativo na reconexão ao mundo compartilhado
+
+A reconexão solicitada preserva o modo ativo, a reserva de gamepad e
+a ordem dos painéis enquanto o cliente volta ao mundo. No Java, toque
+e filtro de teclado já entram configurados no processo novo. Se o
+modo Gamepad explícito estiver sem o controle, o supervisor orienta
+reconectá-lo antes de encerrar o cliente atual.
+
+Passaram 31 testes focados, com repetição dirigida dos casos de
+reconexão Java e Bedrock e do canal de entrada Java. Ruff, mypy,
+independência e fronteiras passaram. O catálogo manteve as mesmas
+44 pendências. Alterações locais sem commit ou instalação. A
+reconexão com clientes licenciados ainda requer prova física.
+
+### 2026-12-08 — Diagnóstico de desempenho na partida Minecraft
+
+Ver desempenho mostra o tempo até o mundo ficar pronto, a primeira
+entrada e a memória residente do servidor. Cada jogador mostra seu
+tempo de entrada e sua memória. O painel em reconexão suspende FPS
+e p95. O leitor Mesa mantém a janela mais recente de até oito segundos
+quando a coleta chega atrasada.
+
+Passaram 36 testes focados e seis casos do menu em Qt offscreen.
+Ruff, mypy, independência e fronteiras passaram. No Deck, a sonda
+GBM de 64 × 64 em RadeonSI confirmou a janela recente de 52 intervalos
+para a sequência mais longa. A sonda mediu os produtores sintéticos
+sem compositor. O catálogo manteve as mesmas 44 pendências. Alterações
+locais sem commit ou instalação. Faltam medições em partidas licenciadas.
+
+### 2026-12-08 — Diagnóstico Minecraft na Central Desktop
+
+A seção de componentes da Central ganhou o diagnóstico da partida.
+A consulta autenticada usa o supervisor existente e mostra tempos
+do mundo e de entrada, memória residente e cadência por jogador.
+A janela atualiza enquanto está aberta e permite repetir a consulta
+se a conexão com a Central cair. A leitura não abre sandboxes nem
+solicita avatares.
+
+Passaram 96 testes de dashboard, contrato, jornada e Qt, mais um caso
+da superfície principal e 100 regressões do ciclo de componentes.
+Ruff, mypy, independência e fronteiras passaram. O catálogo manteve
+as mesmas 44 pendências. Alterações locais sem commit ou instalação.
+Medições com clientes licenciados ainda precisam de prova física.
+
+### 2026-12-08 — Reúso do cliente Java entre perfis Minecraft
+
+SteamZero pode preparar o JAR vanilla 26.2 ou 26.3 da Jornada com uma
+cópia por reflink do cache privado de outro perfil. Tamanho e SHA-1
+são verificados antes de publicar no caminho esperado pelo Prism.
+Os inodes são distintos e o cache existente do perfil é preservado.
+Bedrock continua deduplicando os próximos blocos de um arquivo quando
+um trecho não corresponde.
+
+Passaram 57 testes focados, Ruff, mypy, independência e fronteiras.
+O Btrfs do Deck mostrou extents compartilhados nos dois JARs oficiais
+e isolamento após escrita no destinatário. A fixture Bedrock manteve
+o primeiro MiB diferente e compartilhou o segundo. O catálogo manteve
+as mesmas 44 pendências. Alterações locais, sem commit ou instalação.
+
+### 2026-12-08 — Downloads reais de Java 25 e servidor 26.3 completos
+
+O Temurin 25 retomou dos 2097152 bytes e chegou a 61751939 bytes com
+o SHA-256 esperado. Uma inspeção em fluxo confirmou caminhos internos,
+326 entradas e o binário bin/java no pacote. O Fôlego aprovou capacidade
+para a sonda e recusou iniciar por 256 temporários retidos. O arquivo
+completo permanece em cache privado, sem extração ou ativação no Deck.
+
+O preparador Mojang cancelou aos 2097152 bytes, retomou e publicou o
+JAR 26.3 após verificar 62294556 bytes e SHA-1. Outra chamada reutilizou
+o cache com as funções de rede proibidas. Nenhum servidor foi executado.
+Passaram 28 testes focados, incluindo cancelamento da extração de uma
+fixture e nova tentativa offline. Ruff, independência e fronteiras
+passaram. O catálogo manteve 44 pendências. Alterações locais sem commit
+ou instalação.
+
+### 2026-12-08 — ZIP oficial para a partida Bedrock
+
+O Launcher oferece o link oficial e recebe um ZIP local para abrir
+um mundo Bedrock. O supervisor valida o arquivo com o hash fixado
+depois do aceite e informa o progresso no caminho de download.
+Um arquivo ausente recebe mensagem específica. O link publicado
+pela Mojang apontou para a versão esperada, mas o pedido direto ao
+ZIP terminou sem conteúdo neste host.
+
+Passaram 39 testes focados. Dois casos de rede pularam no lote
+inicial e passaram na repetição de cinco casos com Bubblewrap e
+o Pasta privado verificado. Ruff, mypy, independência e fronteiras
+passaram. O catálogo manteve as mesmas 44 pendências. Alterações
+locais sem commit ou instalação. A prova com o ZIP oficial e
+clientes licenciados permanece pendente.
+
+### 2026-12-08 — Retorno a um jogador no mundo Minecraft
+
+O anfitrião conectado pode voltar a um jogador pelo menu. O supervisor
+encerra apenas convidados, preservando o processo do anfitrião e o
+mundo. Se um convidado não encerrar, o grupo mantém esse jogador e
+pode repetir o pedido. A lista de acesso Bedrock é reconciliada pelo
+supervisor, inclusive após falha transitória de escrita.
+
+Passaram 34 testes focados Java, Bedrock e Qt, sete casos do menu e
+dois casos dirigidos repetidos dos supervisores. Ruff, mypy,
+independência e fronteiras passaram. O catálogo manteve as mesmas
+44 pendências. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Instância compatível no multiplayer Java
+
+O menu seleciona automaticamente a única instância do perfil cuja versão
+corresponde ao mundo aberto. Quando há várias, o jogador pode escolher
+entre elas e a atualização do estado da partida mantém essa escolha.
+Quando falta a versão exigida, o botão de entrada fica desabilitado e
+o menu exibe a versão necessária.
+
+Passaram 31 testes focados da Jornada e das cenas Qt, além de seis casos
+do menu em Qt offscreen. Ruff, mypy, independência e fronteiras passaram.
+O catálogo manteve as mesmas 44 pendências. Alterações locais sem commit
+ou instalação.
+
+### 2026-12-08 — Conta Xbox no menu da partida Bedrock
+
+O convidado com Bedrock instalado pode abrir a autenticação Xbox a partir
+do menu da partida quando o perfil ainda não tem gamertag. O menu verifica
+o perfil e habilita a entrada assim que a conta estiver disponível.
+A navegação por gamepad alcança as ações de conta e reconexão.
+
+Passaram 31 testes focados da Jornada e das cenas Qt, além de sete casos
+do menu em Qt offscreen. Independência e fronteiras passaram. O catálogo
+manteve as mesmas 44 pendências. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Seleção da instalação Sober para favoritos Roblox
+
+O comando de abertura usa a arquitetura, a branch e o escopo descobertos
+pelo Flatpak. A entrega do link continua registrada como pedido de abertura.
+O Flatpak local reconheceu o comando e confirmou a ausência do Sober.
+
+Passaram 20 testes focados, Ruff, mypy, independência e fronteiras.
+O catálogo manteve as mesmas 44 pendências. Alterações locais sem commit
+ou instalação. A entrada na experiência com o cliente real segue pendente.
+
+### 2026-12-08 — Nova tentativa de carregar contas no Launcher Minecraft
+
+Uma falha temporária na lista ou no perfil pode ser repetida pelo menu
+com gamepad. O Launcher mantém o mundo aberto e descarta os dados do
+perfil anterior enquanto confirma a lista de contas novamente.
+
+Passaram 31 testes focados da Jornada e das cenas Qt, além de oito casos
+do menu em Qt offscreen. Independência e fronteiras passaram. O catálogo
+manteve as mesmas 44 pendências. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Conta lembrada em partidas compartilhadas
+
+A preferência de conta é persistida ao iniciar ou recuperar uma partida
+compartilhada depois que o resultado confirma o anfitrião e a edição.
+A lógica abrange o supervisor embutido e o processo separado. A entrada
+de outro jogador mantém a preferência do anfitrião.
+
+Passaram 31 testes focados da Jornada e das cenas Qt, Ruff, mypy,
+independência e fronteiras. O catálogo manteve as mesmas 44 pendências.
+Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Retomada de save Bedrock indisponível
+
+O supervisor confirma que o save selecionado ainda existe antes de
+iniciar a partida. A preparação Bedrock repete a validação sob o lock
+do mundo antes de preparar o pacote. Se faltar a cópia de um mundo
+importado, o save padrão é preservado.
+
+Passaram 39 testes focados com Bubblewrap e Pasta verificado, além de
+Ruff, mypy, independência e fronteiras. O catálogo manteve as mesmas
+44 pendências. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Atualização da retomada após erro no Launcher
+
+O Launcher consulta o perfil novamente quando a retomada devolve conflito
+ou a preparação da partida falha. Se o save deixou de existir, a opção
+some e o motivo permanece visível. Qualquer outra abertura exige um novo
+pedido do jogador.
+
+Passaram 31 testes focados da Jornada e das cenas Qt. Independência e
+fronteiras passaram. O catálogo manteve as mesmas 44 pendências.
+Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Recuperação de falhas na entrada de convidados
+
+Um cliente que encerra antes de entrar no mundo é identificado no perfil
+correspondente, inclusive com saída de código zero. Se o servidor Bedrock
+recusar a lista de acesso provisória, o supervisor reaplica a lista dos
+jogadores atuais e repete a atualização se necessário.
+
+Passaram 34 testes focados do supervisor e da Jornada. Ruff, mypy,
+independência e fronteiras passaram. O catálogo manteve as mesmas
+44 pendências. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Disponibilidade de vagas na partida Minecraft
+
+O menu sinaliza quando a partida está cheia ou ainda está voltando a um
+jogador. Quando uma vaga fica disponível, o Launcher habilita a entrada
+na partida existente mediante confirmação.
+
+Passaram 31 testes focados da Jornada e das cenas Qt, além de nove casos
+do menu em Qt offscreen. Independência e fronteiras passaram. O catálogo
+manteve as mesmas 44 pendências. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Isolamento quando o gamepad virtual falha
+
+Em partida local, Automático passa para teclado e mouse se o gamepad
+virtual estiver indisponível. A escolha explícita Gamepad retorna um
+erro e mantém o dispositivo físico fora do cliente. A reserva é liberada.
+
+Passaram 51 testes focados de entradas, retransmissão e Jornada, além
+de Ruff, mypy, independência e fronteiras. O catálogo manteve as mesmas
+44 pendências. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Desativação de avatar na cena da Jornada Minecraft
+
+Assim que a preferência é gravada, o Launcher remove o avatar daquele
+perfil do menu e do estado exibido pelas cenas do Studio. Uma falha na
+consulta seguinte não mantém a imagem do perfil em tela. O convidado
+com avatar habilitado continua visível.
+
+Passaram 31 testes focados da Jornada e das cenas Qt, além de nove casos
+do menu em Qt offscreen. Independência e fronteiras passaram. O catálogo
+manteve as mesmas 44 pendências. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Nova abertura da conta após preparar Minecraft
+
+Quando a preparação do cliente termina e o provedor falha ao abrir a
+conta, o Launcher preserva o trabalho e o perfil preparado. O jogador
+vê a causa e pode tentar abrir a mesma conta. A consulta de progresso
+não dispara outra abertura.
+
+Passaram 31 testes focados da Jornada e das cenas Qt, Ruff, mypy,
+independência e fronteiras. O catálogo manteve as mesmas 44 pendências.
+Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Abertura da mesma conta em duas janelas
+
+Uma segunda janela pode acompanhar um pedido já em andamento. Quando
+o provedor aceita o pedido, o Launcher guarda a confirmação privada
+por edição. Consultar ou repetir o mesmo pedido não relança o cliente.
+
+Passaram 31 testes focados da Jornada e das cenas Qt, Ruff, mypy,
+independência e fronteiras. O catálogo manteve as mesmas 44 pendências.
+Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Progresso do servidor Java no Launcher
+
+O Launcher publica a porcentagem de transferência do JAR oficial.
+A busca de metadados fica fora do contador e a transição para o
+runtime Java limpa o progresso anterior.
+
+Passaram sete testes focados do supervisor, pacote Java e cenas Qt.
+Ruff, mypy, independência e fronteiras passaram. O catálogo manteve
+as mesmas 44 pendências. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Preparação offline de um ZIP Bedrock completo
+
+A preparação valida o hash do ZIP completo em staging e pode extrair
+sem consultar o servidor de downloads. Um download parcial segue
+com Range. O passe inclui o aceite da licença e as validações do pacote.
+
+Passaram 34 testes focados do pacote e da Jornada, Ruff, mypy,
+independência e fronteiras. O catálogo manteve as mesmas 44 pendências.
+A sonda real do Java 25 recebeu capacidade de 512 MiB de RAM e de disco,
+mas o launcher participante do Fôlego recusou por temporários retidos.
+O arquivo completo foi preservado. Alterações locais sem commit ou
+instalação.
+
+### 2026-12-08 — Recuperação do ZIP Bedrock corrompido em staging
+
+Se o ZIP de download automático estiver completo e corrompido, o
+preparador baixa uma cópia nova antes de extrair. Se um prefixo retomado
+causar divergência de SHA-256, tenta uma transferência completa na
+mesma operação.
+
+Passaram 36 testes focados do pacote Bedrock e da Jornada, além de
+Ruff, mypy, independência e fronteiras. O catálogo manteve as mesmas
+44 pendências. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Recuperação de downloads Java corrompidos
+
+O servidor Java e o runtime Temurin repetem a transferência quando
+encontram um arquivo prévio que falha no hash. Uma atualização do
+Temurin que continua inválida mantém a versão funcional anterior.
+
+Passaram 18 testes focados dos preparadores e do supervisor, com
+repetição dos seis casos de runtime Java após acrescentar o cenário
+de nova cópia inválida. Ruff, mypy, independência e fronteiras passaram.
+O catálogo manteve as mesmas 44 pendências. Alterações locais sem
+commit ou instalação.
+
+### 2026-12-08 — Retorno ao painel que usa teclado no Minecraft
+
+Ao sair do menu de tela dividida, o supervisor prioriza o jogador
+conectado com teclado e mouse reservados, inclusive se o gamepad que
+abriu o menu desconectar. Em Java, Automático com gamepad virtual
+bloqueia a entrada de desktop no próprio cliente.
+
+Passaram 34 testes focados do supervisor e da Jornada, Ruff, mypy,
+independência e fronteiras. O catálogo manteve as mesmas 44 pendências.
+Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Foco exclusivo por painel na tela dividida Minecraft
+
+O adaptador passa as árvores de processos separadas por jogador.
+O script só devolve foco a uma janela que corresponda a um único
+painel. Com dois candidatos do mesmo jogador, pode usar outro
+painel identificado e preserva o foco se todos forem ambíguos.
+
+Passaram 18 testes focados do supervisor, KWin e Qt, além de Ruff,
+mypy, independência e fronteiras. O catálogo manteve as mesmas
+44 pendências. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Medição de quadros após reconectar no Minecraft
+
+Ao confirmar a entrada de um cliente, o supervisor descarta a amostra
+Java já publicada e as linhas Mesa anteriores. Uma linha incompleta
+atravessando a reconexão também é descartada.
+
+Passaram 43 testes focados. A repetição dirigida após ajustar a remoção
+pela porta de arquivos passou em dez casos. Ruff, mypy, independência
+e fronteiras passaram. O catálogo manteve as mesmas 44 pendências.
+Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Links de campanha nos favoritos do Roblox
+
+O Launcher grava links públicos /join e ExperienceAffiliate na
+coleção canônica. Abrir página preserva o destino de campanha.
+A consulta a um link público confirmou o redirecionamento para
+um código de campanha sem placeId.
+
+Passaram 25 testes focados de favoritos e Qt, Ruff, mypy,
+independência e fronteiras. O catálogo manteve as mesmas
+44 pendências. Alterações locais sem commit ou instalação.
+A confirmação no cliente Sober segue pendente.
+
+### 2026-12-08 — Arquivo de contas exclusivo por perfil Java
+
+Um arquivo de contas Prism compartilhado por hardlink entre perfis
+faz o Launcher recusar a abertura. Uma credencial de renovação vazia
+ou malformada deixa o perfil correspondente aguardando novo login.
+
+Passaram 54 testes focados de runtime e Jornada, além de Ruff, mypy,
+independência e fronteiras. O catálogo manteve as mesmas 44 pendências.
+Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Arquivos exclusivos na importação de mundos Minecraft
+
+A Jornada Bedrock ignora a identidade de um arquivo de opções compartilhado
+por hardlink. A importação Java e Bedrock recusa arquivos com vínculos
+adicionais, antes de publicar uma cópia, e preserva os saves de origem.
+
+Passaram 39 testes focados de cópia, dados de jogadores Java e Jornada.
+Ruff, mypy, independência e fronteiras passaram. O catálogo manteve as
+mesmas 44 pendências. Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Diretório ativo do perfil Bedrock
+
+O Launcher valida a pasta personalizada antes de abrir o jogo ou iniciar
+a partida compartilhada. Pastas externas e atalhos simbólicos recebem
+orientação para correção. A configuração do provedor pode ser aberta
+para restaurar um caminho privado.
+
+Passaram 54 testes focados de runtime e Jornada, Ruff, mypy,
+independência e fronteiras. O catálogo manteve as mesmas 44 pendências.
+Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Cópia sob escrita de mundos compartilhados
+
+A cópia de mundos usa clonagem copy-on-write quando disponível e
+mantém a cópia em blocos nos casos incompatíveis. As verificações
+de arquivo de origem, cancelamento e publicação permanecem ativas.
+
+No Btrfs do Deck, saves sintéticos Java e Bedrock de 32 KiB mostraram
+extents compartilhados no filefrag e inodes distintos. A gravação na
+cópia preservou os bytes do original. Passaram 16 testes focados, Ruff,
+mypy, independência e fronteiras. O catálogo manteve 44 pendências.
+Alterações locais sem commit ou instalação.
+
+### 2026-12-08 — Inventário legado ao importar em Java 26.3
+
+A importação consulta o formato do save de origem. A rota do Java 26.3
+entrega o UUID do anfitrião e a cópia recupera apenas o registro legado
+correspondente. Se o save já usa o formato moderno, o importador
+preserva esse registro, inclusive com metadados legados residuais.
+
+Passaram 17 testes focados de inventário, cópia e supervisor. Ruff,
+mypy, independência e fronteiras passaram. O catálogo manteve
+44 pendências. Alterações locais sem commit ou instalação.
+A conversão e a retomada no Minecraft oficial seguem pendentes.
+
+### 2026-12-08 — Conta Java duplicada na mesma partida
+
+O supervisor Java compara o UUID além do nome. Um segundo perfil com
+a conta do anfitrião é recusado mesmo com outro nome e mesmo durante
+uma saída temporária. A partida continua com os demais jogadores e o
+anfitrião pode voltar com o próprio perfil.
+
+Passaram 34 testes focados do supervisor e da Jornada, Ruff, mypy,
+independência e fronteiras. O catálogo manteve as mesmas 44 pendências.
+Alterações locais sem commit ou instalação.
+
+## 2026-12-08 — Identidade da partida nas ações do Launcher Minecraft
+
+A Jornada exige o identificador da partida nas ações que modificam ou consultam
+uma partida existente. Criar uma partida continua gerando o identificador no
+supervisor. Pedidos sem identificação ou com formato inválido são rejeitados na
+ponte HTTP. O supervisor rejeita a identidade de uma partida anterior.
+
+A ponte HTTP e o supervisor Java passaram pela sequência 1 → 2 → 3 → 4 → 1
+com clientes simulados e preservaram a sessão e o anfitrião. A fixture também
+verifica que pedidos antigos de entrar, sair e encerrar deixam a partida atual
+intacta. A prova com clientes licenciados e composição física continua pendente.
+
+Passaram 35 testes focados, Ruff, mypy, independência e fronteiras. O catálogo
+manteve as mesmas 44 pendências. Alterações locais sem commit ou instalação.
+
+## 2026-12-08 — Recuperação do menu de jogadores após troca de partida
+
+O Launcher consulta o mundo imediatamente quando uma ação vinculada à partida
+recebe um conflito. Se a partida mudou, fecha o menu antigo, atualiza o estado
+compartilhado e evita devolver o foco às janelas anteriores. Consultas da mesma
+interação são serializadas. Uma resposta atrasada não substitui o estado depois
+de uma ação ou da reabertura do menu.
+
+Passaram 10 cenários do menu no Qt 6.12 offscreen e os dois harnesses do Launcher
+Minecraft e de tela dividida. O catálogo manteve as mesmas 44 pendências. As
+mudanças seguem locais, sem commit ou instalação. A prova com os clientes
+licenciados e o compositor físico continua pendente.
+
+## 2026-12-08 — Limpeza recuperável após ativação do Java gerenciado
+
+A preparação local devolve o Java publicado e verificado se a remoção do
+arquivo baixado falhar. A próxima chamada reutiliza a mesma JVM e repete
+somente a remoção do pacote. O teste injeta uma falha de remoção e mantém a
+rede bloqueada desde o pacote em staging até a segunda chamada.
+
+Passaram 12 testes focados da JVM e do supervisor local, Ruff, mypy,
+independência e fronteiras. O catálogo permanece com as 44 pendências
+anteriores. A sonda real no Deck recebeu capacidade para 512 MiB de RAM e
+512 MiB de disco, mas o Fôlego recusou iniciar por temporários retidos. O
+arquivo Temurin foi preservado sem extrair. Sem commit ou instalação.
+
+## 2026-12-08 — Confirmação observada de abertura direta no Roblox
+
+O Launcher mantém Tentar no cliente após enviar o link e permite registrar se
+a experiência correta abriu sem passar pelo seletor. O indicador Abre direto
+aparece somente após a confirmação. O estado local vincula o resultado ao
+favorito e ao commit do Sober Flatpak. Uma resposta negativa, recusa do cliente
+ou remoção do favorito descarta a confirmação. A página continua disponível.
+
+Passaram 25 testes de integração e um harness Qt offscreen, além de Ruff,
+mypy, independência e fronteiras. O catálogo manteve as 44 pendências
+anteriores. Sober ausente nos escopos de usuário e sistema no Deck. Prova de
+entrada na experiência real pendente. Alterações locais sem commit ou instalação.
+
+## 2026-12-08 — Retomada do último mundo Bedrock no perfil
+
+Um pedido aceito de abertura de mundo Bedrock fica registrado no perfil.
+O Launcher considera essa abertura e o horário dos saves para montar o botão
+Retomar. Um save posterior pode assumir a prioridade. Quando o destino
+fica indisponível entre a consulta e o clique, o Launcher atualiza o perfil,
+exibe a causa e aguarda uma escolha para abrir um mundo diferente.
+
+Passaram 30 testes de integração e o harness do Launcher Minecraft em Qt
+offscreen, além de Ruff, mypy, independência e fronteiras. O catálogo manteve
+as 44 pendências anteriores. Alterações locais sem commit ou instalação.
+A prova de retomada no cliente Bedrock licenciado ainda está pendente.
+
+## 2026-12-08 — Atualização da lista de acesso após saída individual no Bedrock
+
+Se a lista de acesso falhar depois que um convidado sai, o supervisor mantém
+os demais no mundo e apresenta a atualização como pendente. O servidor repete
+no próprio loop a atualização das contas ainda conectadas. A mesma tentativa
+é usada após desfazer admissões, reconexões ou trocas de controle que falharam.
+
+O cenário de teste preservou a mesma partida e os processos dos três jogadores
+restantes, confirmou a lista com os três XUIDs, acrescentou novamente o quarto
+convidado e voltou ao modo solo. Passaram 35 testes focados, Ruff, mypy,
+independência e fronteiras. O catálogo manteve as 44 pendências anteriores.
+Clientes simulados e alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Retomada do perfil quando a tarefa de instalação desaparece
+
+O Launcher preserva o pedido de abertura do perfil quando a tarefa de
+instalação falha ou perde seu registro, se o serviço de componentes ainda
+confirma que o Flatpak está disponível. Uma tarefa ativa continua em espera.
+Um cancelamento encerra o pedido sem abrir a conta. A retomada usa o mesmo
+identificador e preserva a abertura única mesmo em outra janela do Launcher.
+
+Passaram 34 testes de integração da Jornada Java e Bedrock com clientes
+simulados, Ruff, mypy, independência e fronteiras. O catálogo manteve as
+44 pendências anteriores. Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Cancelamento da sonda Java e verificação do cache no Deck
+
+A sonda Java de sistema, Prism e runtime próprio acompanha o cancelamento do
+mundo. Um cancelamento termina o subprocesso supervisionado durante a sonda e
+impede novas sondas ou o início do download. Passaram 13 testes focados, Ruff,
+mypy, independência e fronteiras. O catálogo manteve as mesmas 44 pendências.
+
+No Deck, confirmei offline o SHA-256 do Temurin 25.0.5.1 em staging e o hash do
+JAR Mojang 26.3 em cache. O Fôlego recusou a primeira execução por paginação
+ativa. Na reavaliação, aprovou a capacidade e recusou registrar o diretório
+privado do projeto porque o registro de raízes de temporários exige revisão.
+Os arquivos foram preservados. A JVM real não foi ativada. Sem commit ou
+instalação.
+
+## 2026-12-08 — Controles após falha do gamepad virtual Minecraft
+
+O relay evita anunciar o nó virtual após falha de escrita ao iniciar e limpa
+seu estado quando é encerrado. A reconexão normal conserva o nó virtual e a
+reserva do jogador. Se o relay parar no Java, o menu pode oferecer teclado e
+mouse quando o canal daquele painel estiver pronto. O Bedrock só oferece a
+troca para Gamepad quando o relay está disponível.
+
+Passaram 30 testes de entradas e do supervisor, Ruff, mypy, independência e
+fronteiras. O catálogo manteve as 44 pendências anteriores. No Deck, a
+sonda de leitura detectou um gamepad, teclado, ponteiro e toque em Wayland,
+sem capturar eventos. Faltam testes de jogo e reconexão física com os clientes
+licenciados. Mudanças locais, sem commit ou instalação.
+
+## 2026-12-08 — Menu Minecraft após desconectar o controle ativo
+
+Na próxima consulta de comandos, a navegação do menu de participantes passa
+para um gamepad disponível se o que abriu o menu desconectar. O mundo, os
+clientes e o prazo de captura são preservados. A mudança descarta comandos
+antigos e não altera a associação dos controles durante o jogo. Sem um
+controle disponível, o menu aguarda até um retornar.
+
+Passaram 18 testes focados e 10 cenários Qt offscreen, Ruff, mypy,
+independência e fronteiras. O catálogo manteve as 44 pendências anteriores.
+A desconexão foi simulada. A prova em hardware com clientes licenciados fica
+pendente. Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Retomada do perfil na Central Desktop e no Launcher
+
+A Central Desktop e o Launcher observam o mesmo pedido salvo de preparação.
+O teste atravessa a Central fechada, o Launcher reaberto e uma nova Central,
+com o mesmo perfil e o mesmo job. Após uma falha simulada do provedor, a
+Central mostra a causa e oferece Tentar abrir novamente. A nova tentativa
+mantém a guarda de sessão e confirma uma única abertura.
+
+Passaram 85 testes da Jornada e da Central, 20 de contratos e rotas, 122 do
+lifecycle e três harnesses Qt offscreen. Ruff, mypy, independência e
+fronteiras passaram. O catálogo manteve as 44 pendências anteriores após
+a atualização da evidência do Main.qml compartilhado. A instalação e o
+provedor são simulados. Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Tempo de reconexão por jogador Minecraft
+
+O supervisor mantém a duração da primeira entrada por perfil quando o cliente
+precisa reiniciar para reconectar ou trocar os controles Bedrock. Mede a
+reconexão entre os eventos de saída e volta observados no log do servidor e
+mostra a duração no diagnóstico da Central Desktop e do Launcher após a volta.
+Uma troca de controle por si só preserva a medida anterior.
+
+Passaram 91 testes focados e dois harnesses Qt offscreen, além de Ruff, mypy,
+independência e fronteiras. O catálogo manteve as 44 pendências anteriores.
+A evidência usa clientes simulados. A medição com clientes licenciados no
+hardware permanece pendente. Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Reaproveitamento do pacote Bedrock após importação por ZIP
+
+Um ZIP oficial local verificado substitui um download interrompido sem usar a
+rede e o arquivo original fica intacto. A publicação do pacote permite seguir
+mesmo se a limpeza temporária falhar. O próximo uso do cache tenta a limpeza.
+O Launcher mantém o ZIP selecionado após falha e limpa a seleção quando a
+partida que usou o arquivo começa, para que a próxima partida use o cache.
+
+Passaram 45 testes focados, o harness Qt do Launcher, Ruff, mypy, independência
+e fronteiras. Dois testes de rede Bedrock foram pulados com Pasta fora do PATH.
+O catálogo manteve as 44 pendências anteriores. Testes com ZIP e clientes de
+fixture. Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Preparo frio do Pasta no Deck e limite do ZIP Bedrock
+
+O preparador real baixou os 303.591 bytes do pacote fixado de Pasta, verificou
+o pacote e o binário e preparou o executável de 367.072 bytes em cache isolado.
+Uma execução fria levou 5,55 s. A segunda usou o cache com download bloqueado.
+Passaram 16 testes focados, incluindo HTTP e oito portas UDP com Pasta e
+Bubblewrap reais e servidor sintético. A prova não alterou o PATH do host.
+
+A consulta de faixa oficial do Bedrock 1.26.66.1 recebeu HTTP 206 e tamanho de
+98.095.547 bytes. O teste confirma que o limite de 70.000.000 exige o ZIP local
+sem transferir o arquivo completo e preserva um parcial anterior. O servidor
+e os clientes licenciados não foram executados. Ruff, independência e
+fronteiras passaram. O catálogo manteve 44 pendências. Sem commit ou instalação.
+
+## 2026-12-08 — Foco de teclado quando o painel com gamepad é ambíguo
+
+O script KWin mantém os processos agrupados por jogador ao devolver o foco
+para o painel do teclado. Uma janela duplicada do gamepad, grupos de processos
+sobrepostos ou um destino também identificado como gamepad preservam o foco
+atual. Uma janela inequívoca ainda permite reconciliar o foco de teclado antes
+de o convidado terminar de entrar no mundo.
+
+Passaram 18 testes focados e dois harnesses Qt offscreen, Ruff, mypy,
+independência e fronteiras. O catálogo manteve as 44 pendências anteriores.
+Compositor e clientes simulados. Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Retomada do compartilhamento de arquivos Bedrock
+
+Uma falha na comparação de um trecho mantém os intervalos concluídos e
+permite tratar os demais arquivos no orçamento da varredura. A próxima
+passagem retoma o trecho pendente se as identidades dos arquivos coincidirem.
+
+Passaram 62 testes focados, Ruff, mypy, independência e fronteiras. No Btrfs
+real do Deck, dois arquivos sintéticos de inodes distintos compartilharam os
+dois blocos de 4096 bytes após uma falha injetada. Uma escrita no destino não
+alterou o original. O catálogo manteve as 44 pendências anteriores. Alterações
+locais, sem commit ou instalação.
+
+## 2026-12-08 — Fila de reaproveitamento de arquivos dos perfis Bedrock
+
+As chamadas de reutilização ficam pendentes por perfil enquanto outro perfil
+está sendo processado. A fila mantém até quatro pedidos pendentes e atualiza
+pedidos repetidos para o mesmo perfil. Uma falha no primeiro perfil deixa a
+fila seguir. O jogo pode abrir enquanto o worker reaproveita recursos.
+
+Passaram 63 testes focados, Ruff, mypy, independência e fronteiras. A prova no
+Btrfs real do Deck usou quatro instalações sintéticas, verificou oito arquivos
+compartilhados pelo kernel e confirmou que uma escrita ficou no perfil de
+destino. O catálogo manteve as 44 pendências. Sem commit ou instalação.
+
+## 2026-12-08 — Reaproveitamento do cache Java após falha de um perfil
+
+A preparação segue com os outros recursos do mesmo perfil quando um arquivo
+falha. Um erro EXDEV pelo doador estar em outro volume avança ao próximo perfil
+para o JAR e os recursos. Arquivos existentes continuam preservados e os
+novos só são publicados após verificar o hash.
+
+Passaram 64 testes focados, Ruff, mypy, independência e fronteiras. No Deck,
+com arquivos sintéticos, tmpfs para Btrfs apresentou EXDEV e o doador Btrfs
+permitiu a clonagem privada. Uma escrita no receptor preservou as origens.
+O catálogo manteve as 44 pendências. Sem commit ou instalação.
+
+## 2026-12-08 — Recuperação de colisão de portas na abertura Bedrock
+
+O mundo compartilhado tenta uma segunda vez com novas portas quando o Pasta
+informa que uma porta de loopback TCP ou UDP foi ocupada durante a abertura.
+A porta lembrada só é publicada após a confirmação do protocolo e da identidade
+do servidor. Depois de entregar a sessão, a recuperação não reinicia a partida.
+
+Passaram 22 testes focados, Ruff, mypy, independência e fronteiras. No Deck,
+Pasta e Bubblewrap reais reproduziram as duas colisões e recuperaram a abertura
+de um servidor sintético. O catálogo manteve as 44 pendências anteriores.
+Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Tentativa de abertura de links compartilhados no Roblox
+
+Favoritos públicos ExperienceDetails já salvos podem enviar ao Sober a URI
+que o Roblox publica no redirecionamento. A rota web permanece disponível.
+O Launcher exige confirmação da experiência correta antes de exibir Abre direto.
+
+Duas respostas públicas HTTP 302 confirmaram a URI gerada. Passaram 26 testes
+de integração, um harness Qt offscreen, Ruff, mypy, independência e fronteiras.
+Sober ausente nos escopos de usuário e sistema. O catálogo manteve as 44
+pendências anteriores. Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Recuperação do JAR do servidor Java após erro de leitura
+
+O preparador retoma a partir do staging quando um erro de leitura impede a
+verificação do JAR em cache. Se a rede estiver indisponível e não houver uma
+cópia completa, preserva o arquivo anterior. Publica o substituto depois de
+verificar seu tamanho e hash.
+
+Passaram 14 testes focados com pacotes de teste, Ruff, mypy, independência e
+fronteiras. O catálogo manteve as 44 pendências anteriores. O Fôlego detectou
+uma compilação Cargo ativa e adiou a extração do Temurin real. Alterações
+locais, sem commit ou instalação.
+
+## 2026-12-08 — Partida preservada após falha na saída de um convidado
+
+O supervisor registra falhas de E/S na liberação de recursos do cliente
+sem encerrar o mundo dos demais jogadores. O teste injetou falhas quando
+um convidado encerrou antes de entrar e quando outro atingiu o tempo limite.
+O mesmo processo do anfitrião continuou jogando e a partida chegou a quatro
+clientes simulados antes de voltar a um.
+
+Passaram 40 testes focados, Ruff, mypy, independência e fronteiras. As 44
+pendências do catálogo foram preservadas. A compilação Cargo continuou ativa
+no Fôlego e a extração do Temurin foi adiada. Alterações locais, sem commit
+ou instalação.
+
+## 2026-12-08 — Retomada do perfil quando a conta expira após a seleção
+
+O Launcher atualiza o perfil após uma recusa ao tentar jogar, retomar ou entrar
+em um mundo compartilhado. No teste Qt com credencial Java simulada que
+expirou após a seleção, voltou a oferecer Entrar no Prism. Um convidado abriu
+a recuperação apenas do próprio perfil e entrou na mesma sessão do anfitrião
+após o login simulado.
+
+Passaram 34 testes de integração, dois harnesses Qt offscreen, independência e
+fronteiras. O catálogo manteve as 44 pendências anteriores. A capacidade de
+RAM e disco foi aprovada após a saída da carga concorrente. O Fôlego recusou
+o início da extração do Temurin pelo limite de execuções temporárias retidas.
+Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Retomada após consulta Flatpak indisponível
+
+A Central Desktop e o Launcher mantêm o mesmo pedido quando a instalação
+ainda não pode ser confirmada. Se o cliente já chegou a tentar abrir uma
+conta, a retomada conserva o perfil reservado e a etapa de abertura. Um
+cancelamento da instalação continua encerrando o pedido.
+
+Passaram 59 testes da Jornada e runtime, dois harnesses Qt offscreen, Ruff,
+mypy, independência e fronteiras. A instalação e o provedor foram simulados.
+Os Flatpaks de Prism e Bedrock seguem ausentes no Deck. O catálogo manteve
+as 44 pendências anteriores. Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Reutilização de Flatpak de sistema para perfis Minecraft
+
+Java e Bedrock reutilizam o Flatpak de sistema para perfis isolados mesmo
+quando existe um launcher nativo. O Flatpak de usuário tem prioridade. Se a
+consulta do sistema falhar e houver um launcher nativo, a abertura nativa
+continua disponível.
+
+O Flathub confirmou os commits exatos para x86_64/stable. O Deck já tem o
+runtime KDE 6.10 no escopo de usuário. A consulta leu somente metadados.
+Passaram 62 testes focados com deployments simulados, Ruff, mypy, independência
+e fronteiras. O catálogo manteve as 44 pendências anteriores. Alterações
+locais, sem commit ou instalação.
+
+## 2026-12-08 — Preparação de perfis quando só há launcher nativo
+
+A Jornada oferece o Flatpak de usuário para perfis separados quando a consulta
+confirma que só há launcher nativo. O plano usa a instalação existente do
+serviço de componentes. Uma versão Flatpak detectada depois do início do
+plano não é atualizada por esse pedido.
+
+Passaram 155 testes focados, Ruff, mypy, independência e fronteiras. Java e
+Bedrock retomaram a resolução remota em ambiente simulado com um launcher
+nativo presente. O catálogo manteve as 44 pendências anteriores. Alterações
+locais, sem commit ou instalação.
+
+## 2026-12-08 — Gamepad virtual começa sem comandos mantidos
+
+A clonagem inicial neutraliza os eixos e preserva a calibração. O relay
+restaura os valores que estava lendo do controle de origem e aguarda um
+novo gesto se um analógico ou gatilho já estava acionado.
+
+Passaram 30 testes focados, Ruff, mypy, independência e fronteiras. No Deck,
+a libevdev real confirmou os valores entregues à clonagem com dispositivo em
+memória. A criação pelo kernel e os eventos do jogo foram simulados. O catálogo
+manteve as 44 pendências anteriores. Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Histórico Bedrock preservado quando o cliente recusa abrir
+
+A abertura de perfil Minecraft observa a saída imediata do processo. Quando
+a abertura Bedrock é recusada, o histórico continua apontando para o mundo
+anterior. Quando o pedido já foi enviado e a gravação do histórico falha,
+o Launcher informa a falha sem pedir automaticamente outra abertura.
+
+Passaram 155 testes focados, um harness Qt offscreen, Ruff, mypy, independência
+e fronteiras. A recusa inicial usou um subprocesso real com cliente de teste.
+O catálogo manteve as 44 pendências anteriores. Alterações locais, sem commit
+ou instalação.
+
+## 2026-12-08 — Emblema Bedrock aceito pelo painel de jogo
+
+O perfil Bedrock gera o PNG de 8 × 8 exigido pela sobreposição. A Jornada
+só publica o emblema para o jogador conectado que autorizou a exibição.
+
+Passaram 78 testes focados, um harness Qt offscreen, Ruff, mypy, independência
+e fronteiras. O método de renderização carregou e redimensionou o PNG com o
+GdkPixbuf real do Deck até a etapa anterior à abertura da janela. A captura
+em partida real e a imagem oficial da conta seguem pendentes. O catálogo
+manteve as 44 pendências anteriores. Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — A conta original conserva o papel de anfitrião
+
+O supervisor compara a conta na reentrada pelo perfil anfitrião, mesmo
+quando esse cliente já saiu. A recuperação após perda da composição volta
+a verificar o perfil antes de abrir o mundo salvo.
+
+Passaram 40 testes focados do supervisor e da Jornada, Ruff, mypy,
+independência e fronteiras. O teste com clientes simulados verificou a
+recusa de outro XUID, a reentrada da conta original e a continuidade do
+processo do servidor e do convidado. O catálogo manteve as 44 pendências
+anteriores. Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Confirmação da lista de acesso antes de abrir o convidado
+
+O servidor Bedrock precisa confirmar a recarga antes que o supervisor abra
+um convidado. Se o console demorar, a próxima operação aguarda a confirmação
+da recarga anterior. A mensagem esperada consta do catálogo público do
+Bedrock publicado pela Mojang.
+
+Passaram 14 testes focados da sonda e do supervisor com Pasta e Bubblewrap
+reais e servidor sintético. Passou também a reexecução da sonda com 8 testes.
+Ruff, mypy, independência e fronteiras passaram. O catálogo manteve as 44
+pendências anteriores. Alterações locais, sem commit ou instalação.
+
+## 2026-12-08 — Lista de acesso dinâmica no servidor Java compartilhado
+
+O servidor Java começa com a conta do anfitrião na lista de acesso. A Jornada
+usa o UUID fornecido pelo Prism e aguarda a confirmação da recarga antes
+de abrir um convidado. O supervisor atualiza a lista ao remover jogadores.
+Java e Bedrock usam o mesmo acompanhamento de comandos de recarga.
+
+Passaram 48 testes focados, Ruff, mypy, independência e fronteiras. O servidor
+Java simulado recusou um cliente local antes da autorização e passou pela
+sequência de um a quatro jogadores e de volta a um. O JAR Java 26.3 em cache
+confirmou os padrões de console. A execução do servidor oficial segue
+pendente. O catálogo manteve as 44 pendências anteriores. Alterações locais,
+sem commit ou instalação.
+
+## 2026-12-08 — Falha de gravação ao encerrar uma partida Java
+
+O supervisor considera a parada concluída quando envia o comando e o servidor
+termina com código zero. Se o servidor sair com erro ou o comando falhar,
+a Jornada informa que a gravação ficou sem confirmação. Um erro anterior na
+preparação ou na partida conserva o próprio diagnóstico.
+
+Passaram 40 testes focados do supervisor e da Jornada, Ruff, mypy, independência
+e fronteiras. O teste da parada manual simulou uma falha de gravação, encontrou
+o último save intacto e verificou o estado de falha. O catálogo manteve as
+44 pendências anteriores. O Fôlego adiou a ativação do Java 25 por atividade de
+paginação nas verificações. O Sober seguia ausente no Flatpak do Deck. Trabalho
+em fonte, sem commit, release ou instalação.
+
+## 2026-12-08 — Preparação da prova offline Java 25 no Deck
+
+O launcher do Fôlego atingiu o limite de temporários na raiz compartilhada.
+Uma raiz de QA em disco foi preparada para a sonda que usa o resolvedor de JVM
+da Jornada e o JAR Mojang 26.3 já em cache. O Fôlego continuou reservando o
+host para outra execução, cujo processo permaneceu ativo nas rechecagens.
+A sonda aguarda a liberação. Os Flatpaks Prism Launcher, cliente Bedrock e
+Sober estavam ausentes nos escopos usuário e sistema.
+
+Catálogo regenerado e comparado com a execução anterior, com as mesmas 44
+pendências. Diff verificado. Nenhum código funcional, commit, release ou
+instalação nesta sessão.
+
+## 2026-12-08 — Detecção de controles Minecraft no Deck
+
+A sondagem da Jornada leu sysfs e udev no Deck Wayland e encontrou o gamepad
+integrado, teclado, ponteiro e tela de toque. A preparação em modo Automático
+escolheu o gamepad integrado nas duas edições. Gamepad explícito, teclado e
+mouse e toque corresponderam às escolhas solicitadas. A sonda informou os
+mods esperados para Java e não abriu os dispositivos ou um cliente de jogo.
+Reconexão, alternância e isolamento efetivo em partida seguem por provar.
+
+O Fôlego manteve a reserva de outra execução em andamento. JVM 25 e jogo
+não foram executados. Catálogo com as mesmas 44 pendências, diff verificado.
+Nenhuma alteração funcional, commit, release ou instalação neste lote.
+
+## 2026-12-08 — Reúso offline da JVM gerenciada no Deck
+
+O resolvedor da Jornada reutilizou o Temurin 17.0.21.1 de um cache privado,
+preservou o marcador, rejeitou essa JVM para a versão principal 25 e chamou
+java -version com opções Java injetadas removidas. A prova bloqueou rede e
+usou somente o runtime já preparado.
+
+A execução concorrente terminou. O Fôlego recusou uma nova raiz de QA pelo
+limite de registros. A raiz padrão tem 256 de 256 execuções e as demais
+raízes registradas pertencem a outros fluxos. O Temurin 25 segue em staging.
+Catálogo com as mesmas 44 pendências e diff verificado. Nenhuma alteração
+funcional, commit, release ou instalação neste lote.
+
+## 2026-12-08 — Critérios de aceite por destino Minecraft
+
+Registrados os critérios para abrir, jogar e retomar um mundo gerenciado, uma
+cópia de mundo privado, um servidor externo por endereço e um Realm. Os
+cenários preservam as regras de convite e vagas do provedor e definem as
+medições e recuperações a observar no Deck e no desktop.
+
+Passaram 60 testes de integração das Jornadas Minecraft e Roblox com dados
+controlados. Referências locais e diff verificados. O catálogo manteve as
+44 pendências anteriores. A raiz padrão de temporários do Fôlego continuou
+com 256 de 256 execuções. Nenhuma instalação, release ou prova com jogo real.
+
+## 2026-12-08 — Escrita independente por perfil Minecraft
+
+A trava de preferências e destinos passou do diretório comum para o diretório
+do perfil. O teste reproduziu a recusa de uma alteração de controles em um
+segundo perfil enquanto o primeiro mantinha a trava. Com a correção, o segundo
+perfil salva normalmente e uma escrita concorrente no primeiro continua recusada.
+
+Passaram 85 testes da Jornada e da Central Desktop, Ruff, mypy, independência
+e fronteiras. O catálogo manteve as 44 pendências anteriores. O Fôlego ainda
+registrava 256 de 256 execuções na raiz padrão. Os clientes Flatpak Minecraft
+e Sober continuavam ausentes. Alteração local, sem commit, release ou instalação.
+
+## 2026-12-08 — Conta do convidado na reentrada
+
+A partida local conserva a identidade confirmada de cada convidado. Depois
+de sair ou perder a conexão, o mesmo perfil precisa voltar com a conta
+confirmada. A regra vale para Java e Bedrock e mantém os demais processos
+na partida.
+
+Passaram 40 testes focados do supervisor e da Jornada, Ruff, mypy,
+independência e fronteiras. A regressão Bedrock falhou na versão anterior.
+As fixtures de Java e Bedrock recusaram uma identidade diferente e aceitaram
+a conta original. O catálogo manteve as 44 pendências anteriores. A raiz
+padrão do Fôlego continuava no limite, e os clientes Flatpak Minecraft e
+Sober estavam ausentes. Alteração local, sem commit, release ou instalação.
+
+## 2026-12-08 — Retomar abertura do primeiro perfil com cliente instalado
+
+A criação de perfil com cliente instalado agora reserva o sandbox antes de
+abri-lo. Se a abertura falhar, o pedido segue disponível para nova tentativa,
+inclusive após reiniciar o Launcher. A confirmação abre o mesmo sandbox.
+
+Passaram 35 testes da Jornada, Ruff, mypy, independência e fronteiras. A
+regressão reproduziu a falha anterior com o cliente simulado e confirmou um
+único perfil após a nova tentativa. O catálogo manteve as 44 pendências
+anteriores. A raiz padrão do Fôlego seguia no limite e os clientes Flatpak
+Minecraft e Sober estavam ausentes. Alteração local, sem commit, release ou instalação.
+
+## 2026-12-08 — Abrir perfil durante indisponibilidade da preparação
+
+Quando a consulta ao serviço de preparação expira, a Jornada pode abrir o
+perfil se o lifecycle confirmar o cliente instalado. A indisponibilidade
+continua visível se o estado local estiver incerto. Pedidos de instalação já
+associados a uma preparação continuam pelo fluxo de recuperação existente.
+
+Passaram 36 testes da Jornada, Ruff, mypy, independência e fronteiras. A
+regressão reproduziu o timeout e conferiu o sandbox do perfil, além de
+recusar a abertura quando a instalação ficou desconhecida. As 44 pendências
+do catálogo permaneceram. Fôlego no limite e clientes Flatpak Minecraft e
+Sober ausentes. Mudança local, sem commit, release ou instalação.
+
+## 2026-12-08 — Reserva de gamepad na abertura automática
+
+O modo Automático agora segue com teclado e mouse quando outro jogador
+reserva o gamepad entre a seleção inicial e a abertura do cliente. A reserva
+do outro perfil permanece intacta e o encaminhamento de teclado e mouse
+continua sujeito à disponibilidade na partida. No modo Gamepad explícito,
+uma disputa continua retornando o erro para o controle escolhido.
+
+Passaram 66 testes de entrada, relay, supervisor e Jornada, Ruff, mypy,
+independência e fronteiras. No Deck, a sondagem em modo somente leitura
+encontrou um nó evdev para o controle integrado. As 44 pendências anteriores
+do catálogo permaneceram. Fôlego no limite, clientes Flatpak Minecraft e
+Sober ausentes. Mudança local, sem commit, release ou instalação.
+
+## 2026-12-08 — Recuperação de conta com partida ativa
+
+A recuperação de conta consulta a partida local mesmo quando chamada fora
+do menu da partida. Um perfil que ainda está em jogo, ou cujo mundo está
+iniciando como anfitrião, não abre um segundo cliente por esse caminho.
+Um convidado ausente pode recuperar a conta no próprio sandbox.
+
+Passaram 87 testes da Jornada e da Central Desktop, Ruff, mypy, independência
+e fronteiras. Antes da correção, a regressão reproduziu a abertura indevida em
+Java e Bedrock. As 44 pendências de catálogo permaneceram. A raiz padrão do
+Fôlego seguia no limite e os Flatpaks de Minecraft e Sober estavam ausentes.
+Mudança local, sem commit, release ou instalação.
+
+## 2026-12-08 — Reúso offline de ZIP Bedrock acima do limite de download
+
+Um ZIP completo já preparado no cache pode ser verificado e extraído
+offline mesmo que ultrapasse o limite das transferências pela rede. A
+preparação mantém a verificação de SHA-256 e os limites de extração. O
+download novo continua sujeito a 70.000.000 bytes.
+
+Passaram 54 testes do pacote, sonda e Jornada, Ruff, mypy, independência e
+fronteiras. O teste com ZIP acima do limite local da fixture reproduziu a
+consulta indevida antes da correção. O catálogo manteve as 44 pendências.
+O ZIP oficial não estava disponível na área de prova, o Java 25 seguia
+em staging e os clientes Flatpak Minecraft e Sober estavam ausentes.
+Mudança local, sem commit, release ou instalação.
+
+## 2026-12-08 — Atalhos do perfil ativo no Launcher
+
+O Launcher desabilita abrir perfil e os atalhos de jogo, mundo e servidor
+quando o perfil está em partida local ou quando ele é o anfitrião do mundo
+que ainda está iniciando. Voltar à partida e editar favoritos continuam
+disponíveis quando aplicáveis.
+
+Passaram cinco verificações Qt offscreen, independência, fronteiras e
+revisão de diff. A regressão reproduziu o atalho habilitado durante a
+preparação. Os cenários cobriram Java e Bedrock ativos e incluíram a
+retomada da janela. O catálogo manteve 44 pendências anteriores. Fôlego
+no limite, clientes Flatpak Minecraft e Sober ausentes. Mudança local,
+sem commit, release ou instalação.
+
+## 2026-12-08 — Remoção de avatar nas cenas do Studio
+
+Ao desativar o avatar, a confirmação atualiza também a cena autorada que usa
+os dados de jogadores. A cena retira a imagem daquele perfil imediatamente
+e descarta uma resposta anterior ainda pendente, preservando o outro avatar.
+
+Passaram 28 verificações do menu de sessão, Launcher autorado e Studio,
+além de independência, fronteiras e revisão de diff. O teste Qt offscreen
+reproduziu a divergência de snapshots e simula uma atualização indisponível.
+O catálogo manteve 44 pendências. Fôlego no limite e clientes Flatpak
+Minecraft e Sober ausentes. Mudança local, sem commit, release ou instalação.
+
+Também passaram 27 verificações dos favoritos Roblox e da cena offscreen
+após a mudança no Launcher compartilhado. A evidência foi registrada nos
+dois itens do catálogo.
+
+## 2026-12-08 — Verificação do save Bedrock antes da retomada
+
+A listagem e a retomada explícita de mundos compartilhados Bedrock conferem
+o manifesto indicado pelo CURRENT do LevelDB, além de verificar level.dat.
+Quando a cópia fica incompleta, ela deixa de aparecer como retomável e o
+pedido não prepara nem inicia um servidor.
+
+Passaram 55 testes de supervisor, sonda, cópia de mundos e Jornada, além de
+Ruff, mypy, independência e fronteiras. A regressão reproduziu a aceitação
+indevida de level.dat sem banco. A sonda usou Pasta e Bubblewrap reais com
+servidor simulado. O catálogo manteve as 44 pendências anteriores. Fôlego no
+limite, clientes Flatpak Minecraft e Sober ausentes. Mudança local, sem
+commit, release ou instalação.
+
+## 2026-12-08 — Preservar mundo Bedrock incompleto na abertura comum
+
+A abertura comum verifica se o destino contém dados que falharam na validação
+do save antes de preparar o servidor. Isso protege o mundo padrão e as cópias
+importadas. Destinos novos continuam disponíveis.
+
+Passaram 55 testes de supervisor, sonda, cópia de mundos e Jornada, Ruff,
+mypy, independência e fronteiras. A sonda usou Pasta e Bubblewrap reais e
+servidor simulado. Os arquivos level.dat de ambos os mundos foram preservados.
+O catálogo manteve as 44 pendências anteriores. Fôlego no limite, clientes
+Flatpak Minecraft e Sober ausentes. Mudança local, sem commit, release ou
+instalação.
+
+## 2026-12-08 — Preservar mundo Java sem metadados
+
+A abertura de mundos compartilhados Java preserva dados existentes quando
+level.dat e level.dat_old estão ausentes. A retomada aceita os metadados
+alternativos para que o servidor possa tentar o fluxo de recuperação. A
+verificação de diretório incompleto é usada também pelo supervisor Bedrock.
+
+Passaram 57 testes de supervisor, sonda, cópia de mundos e Jornada, Ruff,
+mypy, independência e fronteiras. A preparação do servidor Java foi simulada.
+O catálogo manteve as 44 pendências anteriores. Fôlego no limite, clientes
+Flatpak Minecraft e Sober ausentes. Alteração local, sem commit, release
+ou instalação.
+
+## 2026-12-08 — Confirmação de abertura direta do Roblox no Launcher
+
+A resposta de abertura usa a confirmação vinculada à versão do Sober
+detectada para aquele favorito. O Launcher atualiza Abre direto ao receber
+a resposta e retira a indicação quando uma confirmação anterior é recusada.
+A abertura de página permanece disponível.
+
+Passaram 27 testes de favoritos e Qt offscreen, Ruff, mypy, independência
+e fronteiras. Os testes reproduziram a indicação anterior após mudança de
+cliente e a recusa de confirmação atrasada. O catálogo manteve 44 pendências.
+Sober e clientes Minecraft seguiam ausentes. Mudança local, sem commit,
+release ou instalação.
+
+## 2026-12-08 — Orientação para preparar o Bedrock com ZIP local
+
+Quando o limite de transferência exige um arquivo local, o supervisor
+sinaliza a situação e o Launcher destaca Selecionar ZIP oficial. O uso do
+ZIP selecionado mostra a etapa de verificação. O caminho automático
+continua disponível quando a transferência cabe no limite.
+
+Passaram 55 testes do supervisor, pacote e Jornada e a verificação Qt do
+Launcher, além de Ruff, mypy, independência e fronteiras. O catálogo manteve
+as 44 pendências existentes. A prova com o ZIP real continua pendente, e a
+raiz de temporários do Fôlego continua no limite. Mudança local, sem commit,
+release ou instalação.
+
+## 2026-12-08 — Pré-requisitos Flatpak reais no Deck
+
+O Flathub informou 42,2 MB para o Prism e 140,0 MB para o cliente Android.
+Os commits publicados correspondem aos manifestos SteamZero e ambos usam
+KDE Platform 6.10, disponível no Flatpak de usuário. O Sober tem 15,1 MB,
+mas depende do GNOME Platform 51, ausente e estimado em 435,0 MB.
+
+O lifecycle gerou planos de instalação Java e Bedrock em estado temporário.
+A instalação do Prism na loja Flatpak de usuário aguarda autorização.
+A raiz padrão do Fôlego segue ocupada com 256 execuções retidas. O catálogo
+manteve as 44 pendências anteriores e o diff passou. Nenhum cliente foi
+instalado e nenhum login foi iniciado.
+
+## 2026-12-08 — Sonda isolada do runtime Flatpak para a prova do Prism
+
+O KDE Platform 6.10 já instalado executou uma sonda com flatpak run
+--sandbox no Deck. O arquivo temporário criado no host e os sockets
+D-Bus do host estavam indisponíveis dentro da sonda. O código upstream
+do Prism processa --help antes de iniciar as preferências.
+
+A instalação do Prism no Flatpak de usuário permanece pendente de
+autorização. Nenhum jogo ou login foi iniciado. O catálogo manteve as
+44 pendências anteriores e o diff passou.
+
+## 2026-12-08 — Reabrir o Launcher durante falha do serviço de preparação
+
+Com uma preparação de cliente registrada, o Launcher que reabre enquanto
+o serviço está temporariamente indisponível recebe a mesma preparação
+no estado de espera. O pedido existente permanece registrado e a Jornada
+não inicia outra transferência nem abre um perfil durante a espera.
+
+Passaram 87 testes da Jornada e da Central Desktop, Ruff, mypy, independência
+e fronteiras. A regressão falhou antes da correção em seis cenários Java e
+Bedrock e passou após a mudança. O catálogo manteve as 44 pendências
+anteriores. A autorização para instalar o Prism continua pendente. Não
+houve instalação, login ou release.
+
+## 2026-12-08 — Retomar preparação de Minecraft após queda da ponte na Central
+
+Quando a consulta falha por transporte ou por indisponibilidade temporária
+da ponte, a Central Desktop mantém o identificador da tarefa, mostra o
+estado de reconexão e continua consultando. Um conflito terminal encerra
+o acompanhamento. Nenhuma instalação é reiniciada pela interface.
+
+Passaram cinco cenários Qt offscreen da Central e do Launcher, 90 testes
+do ciclo de componentes e da apresentação de jobs, independência e
+fronteiras. O catálogo manteve as 44 pendências anteriores. As mudanças
+foram verificadas em fonte, sem release ou instalação no Deck.
+
+## 2026-12-08 — Prova HTTP da reconexão durante o preparo de Minecraft
+
+A Central Desktop em Qt offscreen retomou a preparação registrada pela
+rota publicada no bootstrap. O servidor de teste respondeu com HTTP
+503 em JSON e em texto. Nos dois casos a Central indicou reconexão,
+voltou a exibir o progresso e concluiu após confirmação. Cada cenário
+registrou exatamente três pedidos com o mesmo identificador.
+
+Passaram cinco verificações Qt focadas, incluindo o cartão de erro
+transacional, além de Ruff e diff-check. O catálogo manteve as mesmas
+44 pendências. A prova usou uma ponte descartável e não abriu clientes.
+
+## 2026-12-08 — Retomar a confirmação de abertura de favorito do Roblox
+
+O Launcher reaberto recupera a tentativa mais recente enquanto a ponte
+estiver ativa e o deployment coincidir. A pergunta identifica o favorito.
+A confirmação continua dependendo da observação de entrada na
+experiência. Abrir uma página e confirmar ou negar uma tentativa
+encerram a pergunta pendente.
+
+Passaram 27 verificações do backend e Qt offscreen, Ruff, mypy,
+independência e fronteiras. As mesmas 44 pendências do catálogo
+permanecem. O Flatpak do Sober continua ausente no Deck, tanto no
+usuário quanto no sistema. Nenhum cliente foi instalado ou autenticado.
+
+## 2026-12-08 — Preservar o modo Automático ao reconectar um perfil Java
+
+O modo Automático continua selecionado quando o Java começa com teclado
+ou toque. Ao reconectar o perfil, o supervisor consulta os dispositivos
+novamente e pode recuperar o gamepad escolhido. A rota de teclado ainda
+reserva somente um painel em tela dividida, e os painéis de toque ficam
+fora da reconciliação de foco dos gamepads.
+
+Passaram 48 testes da Jornada e entrada, nove testes do supervisor e a
+reexecução focada da regressão com gamepad lembrado. Ruff, mypy,
+independência e fronteiras passaram. O catálogo manteve as 44 pendências.
+A prova usa clientes de teste. Nenhum cliente foi instalado no host.
+
+## 2026-12-08 — Reservar o próximo gamepad livre na entrada automática
+
+Se o primeiro gamepad for ocupado depois da detecção ou se o relay não
+criar seu nó virtual, uma entrada em Automático sem preferência tenta
+os demais dispositivos detectados. Cada instância recebe apenas o nó
+virtual que conseguiu reservar. A escolha específica do perfil é
+preservada.
+
+Passaram 48 testes da Jornada e da entrada, com nova passagem de 12
+testes da entrada após estender a simulação de falha do relay. Ruff,
+mypy, independência e fronteiras passaram. O catálogo manteve as
+44 pendências anteriores. Não houve instalação ou teste com jogo real.
+
+## 2026-12-08 — Continuar no mesmo perfil após configurar o provedor
+
+O seletor fica aberto após encaminhar um perfil Java que pede login ou
+um perfil Bedrock cujo jogo ainda precisa ser instalado. A consulta de
+perfil libera as ações quando o provedor atualiza os arquivos locais.
+Se a lista falhar após a abertura do cliente, o retry conserva a conta
+recém-aberta, mesmo se a lista anterior mostrava outra edição.
+
+Passaram quatro cenários Qt offscreen, com regressões para o retorno
+do Prism, o download do Bedrock e a falha na consulta da lista. O
+catálogo manteve as 44 pendências anteriores. Os provedores foram
+simulados, sem instalação nem login no host.
+
+## 2026-12-08 — Recuperar o perfil da abertura confirmada
+
+A Central e o Launcher conseguem recuperar o perfil exato de uma
+abertura já confirmada mesmo quando quem consulta é uma ponte nova.
+O identificador vem do registro existente. O resumo é lido do perfil
+atual, sem repetir a abertura ou guardar dados do provedor no registro.
+
+Passaram 87 testes da Jornada e da Central Desktop, incluindo
+transferência da confirmação pela ponte HTTP. Seis cenários Java e
+Bedrock passaram novamente com a extensão para perfil atualizado ou
+removido. Ruff, mypy, fronteiras e independência passaram. O catálogo
+manteve as mesmas 44 pendências. Nenhum cliente foi instalado no host.
+
+## 2026-12-08 — Recompor a tela dividida na mudança de jogadores
+
+O supervisor solicita a geometria assim que observa a mudança de
+clientes, inclusive na volta para um jogador, mesmo dentro do
+intervalo normal de consulta. Depois de uma mudança, a primeira
+conferência pode ocorrer mais cedo para respeitar a aplicação
+assíncrona de geometria no KWin. Uma lista estável preserva o intervalo
+normal e o recuo de erro.
+
+Passaram 21 testes do compositor e supervisor, uma verificação Qt de
+geometria, Ruff, mypy, fronteiras e independência. A sequência
+1 → 2 → 3 → 4 → 1 foi verificada em fixture de Wayland e X11. O
+catálogo manteve as 44 pendências anteriores. Não houve teste físico.
+
+## 2026-12-08 — Conferir o deployment após testar a abertura do cliente
+
+O executor Flatpak confere novamente ref, origem e commit após o teste
+de abertura. Uma substituição ou remoção concorrente termina o plano
+em conflito e preserva o estado observado. A Jornada não abre a conta
+automaticamente a partir do pedido que terminou nesse conflito.
+
+Passaram 162 testes do Flatpak, do ciclo de componentes e da Jornada,
+mais a reexecução de seis cenários Java e Bedrock com a mensagem de
+conflito. Ruff, mypy, independência e fronteiras passaram. O catálogo
+manteve as mesmas 44 pendências. Os deployments de teste foram simulados.
+
+## 2026-12-08 — Validar a ajuda do launcher Qt Bedrock
+
+Os metadados do commit fixado do Flathub apontam para
+mcpelauncher-ui-qt. O código exato do submódulo empacotado confirma
+que --help publica a descrição do launcher antes de abrir a tela de
+conta. O manifesto SteamZero passa a exigir essa descrição e mantém
+o commit fixado. A ajuda do utilitário de erros é recusada.
+
+Passaram 95 testes do registro, executor Flatpak e Jornada. O
+component-lock confere após a regeneração e o inventário do teste
+inclui os componentes Java e Bedrock. Ruff, independência e
+fronteiras passaram. O catálogo manteve as mesmas 44 pendências.
+A consulta do pacote foi somente leitura. A prova de execução usou
+saída simulada, sem transferir ou executar o cliente real.
+
+## 2026-12-08 — Provar os diretórios privados no runtime Flatpak do Deck
+
+Quatro sondas breves usaram o launcher por perfil e o runtime KDE
+Platform 6.10 já instalado. Em dois perfis Java e dois Bedrock, HOME
+e os diretórios XDG de dados e configuração ficaram sob o próprio
+perfil e aceitaram gravação. Cada execução leu seu arquivo sentinela
+e não conseguiu ler o do outro perfil da mesma edição. O executável
+do provedor foi substituído pelo shell do runtime na sonda.
+
+O Fôlego aprovou a consulta de capacidade para 512 MiB de RAM e de
+disco, mas a tentativa de ativar a JVM 25 foi recusada por paginação
+no início. A raiz privada ainda exige registro, com 16 raízes
+cadastradas. O ambiente preservou os downloads. O catálogo manteve
+44 pendências e o diff passou. Não houve instalação de clientes.
+
+## 2026-12-08 — Distinguir múltiplas contas de sessão expirada no Prism
+
+A Central Desktop e o Launcher mostram quando o Prism de um perfil
+contém mais de uma conta. A abertura do provedor continua disponível.
+O Launcher libera jogo quando o perfil volta a conter uma só conta.
+O SteamZero não escolhe nem remove contas do provedor.
+
+O código do Prism 12.0.0 empacotado no Flatpak pinado confirma que
+a identificação entre processos inclui o diretório informado por
+--dir. Passaram 69 testes do runtime e da Jornada mais três cenários
+Qt offscreen. Os fixtures de instalação e retomada foram atualizados
+para os contratos correntes. Ruff, mypy, independência e fronteiras
+passaram. O catálogo manteve 44 pendências. O Prism não foi instalado.
+
+## 2026-12-08 — Encaminhar o URI Bedrock na abertura a frio
+
+O Qt do Bedrock fixado inicialmente tenta enviar o URI via IPC. Sem
+instância aberta, passa o URI como caminho a importar. O cliente
+descarta esse caminho. O socket padrão do perfil também ultrapassa
+o limite AF_UNIX observado no Deck, com 159 bytes.
+
+O atalho de mundo ou servidor agora usa um adaptador privado que
+faz a sonda inicial seguir para o fluxo oficial de abertura e
+troca apenas o destino importável pelo argumento --uri. O perfil,
+as verificações do provedor e os demais argumentos são preservados.
+Passaram 71 testes e a sonda no KDE Platform 6.10 real. O jogo e a
+autenticação continuam sem prova. Ruff, mypy, independência,
+fronteiras e diff passaram. O catálogo manteve 44 pendências.
+
+## 2026-12-08 — Ler seleção e destino Bedrock gravados pelo Qt
+
+O Qt 6 gerou uma configuração de perfil com acentos, aspas, vírgula
+e escape Unicode na seção. A versão anterior reconhecia a versão do
+perfil padrão e descartava o diretório do perfil selecionado. A
+Jornada agora interpreta esses campos do QSettings e recusa nomes de
+seção com a mesma identidade.
+
+Passaram 71 testes, mais a reexecução focada de ambiguidade. O caso
+HTTP confirmou apenas o save do perfil selecionado e conservou a
+guarda para diretórios externos. Ruff, mypy, independência, fronteiras
+e diff passaram. O catálogo manteve as mesmas 44 pendências. A escrita
+Qt usou arquivos descartáveis e não executou o cliente Bedrock.
+
+## 2026-12-08 — Verificar a abertura de página dos favoritos Roblox
+
+O Launcher observa o retorno inicial do abridor de página tanto
+na ação direta quanto na alternativa quando o Sober recusa o link.
+Quando o abridor termina com erro, a interface recebe uma falha
+em vez do aviso de envio. Os metadados do Flathub confirmaram o
+comando padrão sober documentado pelo fornecedor.
+
+Passaram 28 verificações de backend e Qt. Processos descartáveis
+reproduziram aceitação e rejeição. Ruff, mypy, independência,
+fronteiras e diff passaram. O catálogo manteve as mesmas 44
+pendências. O Sober ainda não está instalado no Deck.
+
+## 2026-12-08 — Fazer o Bedrock respeitar o modo escolhido no SteamZero
+
+O provedor combina o ambiente com as opções avançadas antes de
+abrir o cliente. O adaptador privado aplica depois o modo SteamZero
+e mantém gamepad em segundo plano quando há dispositivo reservado.
+Isso vale também no botão Jogar Bedrock sem atalho. A configuração
+do provedor é preservada em disco.
+
+Passaram 87 testes de runtime, controles e Jornada, mais cinco
+reexecuções focadas. Ruff, mypy, independência, fronteiras e diff
+passaram. O catálogo manteve 44 pendências. Os quatro modos foram
+verificados com executáveis descartáveis, sem executar o jogo.
+
+## 2026-12-08 — Preparar o cliente anfitrião Java no supervisor
+
+O Launcher recebe o estado inicial da partida compartilhada enquanto
+o supervisor reaproveita os arquivos do cliente e prepara mods de
+controle. O menu mostra essa etapa. Cancelar nessa fase impede o
+arranque do servidor e permite tentar de novo. O convidado ainda
+prepara arquivos e mods antes de encaminhar seu pedido de entrada.
+
+Passaram 48 verificações do supervisor, Jornada e Qt offscreen, além
+de Ruff, mypy, independência, fronteiras e git diff --check. O catálogo
+manteve as mesmas 44 pendências. A seleção de pacote do Hatchling
+incluiu o JAR da ponte presente no checkout e a verificação de hash
+passou. O JAR consta como arquivo ainda fora do índice Git. Nenhuma
+wheel foi gerada, instalada ou usada para executar o Minecraft.
+
+## 2026-12-08 — Preparar convidados Java em segundo plano
+
+O supervisor confirma o pedido de entrada e prepara os arquivos e
+mods fora do lock da partida. Há uma preparação por vez. O Launcher
+mostra o andamento, oferece cancelamento e permite nova tentativa
+assim que o preparo anterior termina. A entrada só adiciona o
+convidado à lista do servidor depois de validar a conta e o estado da
+partida. A falha é atribuída ao perfil do convidado.
+
+Passaram 48 testes do supervisor, Jornada e Qt offscreen e dois do
+menu de sessão. A ponte HTTP confirmou falha de rede, cancelamento,
+nova tentativa e sequência 1 → 2 → 3 → 4 → 1 com clientes simulados.
+Ruff, mypy, independência, fronteiras e diff passaram. O catálogo
+manteve as mesmas 44 pendências. Nenhum cliente licenciado foi
+executado neste lote.
+
+## 2026-12-08 — Recuperar a tentativa de abertura do Roblox
+
+Uma nova ponte do Launcher recupera a tentativa pendente pelo
+estado privado. O registro vence em 30 minutos e está ligado ao
+favorito, ao identificador da tentativa e ao deployment do Sober.
+A confirmação segue a observação do jogador. Passaram 28 testes
+de integração e Qt offscreen, além de Ruff, mypy, independência,
+fronteiras e diff. O status-check manteve as 44 pendências anteriores.
+A prova com o Sober real segue aberta.
+
+No Deck, o Fôlego aprovou a estimativa de 512 MiB de RAM e disco
+e depois recusou a execução por limite de temporários retidos.
+Os hashes do arquivo Temurin 25 e do JAR Mojang 26.3 conferiram.
+A sonda offline não chegou à etapa de extração nem executou o Java.
+
+## 2026-12-08 — Recuperar uma conta desconectada em partida compartilhada
+
+Com outro jogador ainda conectado, a Jornada pode encerrar só o
+cliente desconectado e abrir o provedor no sandbox daquela conta.
+O supervisor valida a identidade da conexão antes de liberar o
+cliente e conserva o modo de controle para a volta. Uma escolha nova
+de controles no perfil prevalece. Pedidos antigos e perfis ainda
+conectados são recusados.
+
+Passaram 48 testes do supervisor, Jornada e Qt offscreen. A ponte
+HTTP verificou o sandbox escolhido, a preservação dos demais
+clientes, a rejeição de repetição e a volta com o modo Toque. Ruff,
+mypy, independência, fronteiras e diff passaram. O catálogo manteve
+as 44 pendências anteriores. A prova usa clientes simulados.
+
+## 2026-12-08 — Preservar o mundo durante a recuperação do último jogador
+
+A recuperação pode liberar a janela desconectada mesmo quando só há
+um cliente. O supervisor mantém o mesmo mundo aberto por até três
+minutos, e o Launcher mostra o prazo. Uma saída inesperada do último
+cliente que já estava em jogo também abre esse prazo. A conexão
+confirmada libera a reserva. O prazo vencido grava e encerra o mundo.
+
+Passaram 47 verificações no lote do supervisor, Jornada e Qt. A cena
+principal e o menu de sessão passaram na reexecução com o read model
+completo. O servidor descartável comprovou a volta à mesma sessão e
+porta, o encerramento automático após o prazo e a gravação esperada.
+Ruff, mypy, independência, fronteiras e diff passaram. O catálogo
+manteve as 44 pendências anteriores. A prova com login real continua
+pendente.
+
+## 2026-12-08 — Destacar o destino recente do perfil Bedrock
+
+O Launcher agrupa os atalhos de retomada do mundo e do servidor
+e destaca o destino mais recente do perfil. O horário do último
+pedido enviado ao servidor é gravado depois que o cliente aceita
+a abertura. Um save posterior pode atualizar o destaque. A recusa
+imediata preserva o histórico anterior. Perfis antigos mantêm
+os dois atalhos.
+
+Passaram 79 testes de runtime, Jornada e Qt, mais três reexecuções
+focadas das cenas do Launcher. Ruff, mypy, independência, fronteiras
+e diff passaram. O catálogo manteve as 44 pendências anteriores.
+O cliente Bedrock foi simulado.
+
+## 2026-12-08 — Repetir a instalação Minecraft após falha de rede
+
+O Flatpak preserva o código de transporte depois de confirmar a
+reversão. O Launcher e a Central retomam o mesmo pedido de perfil
+com uma única tarefa de substituição. A tarefa é identificada se
+a ponte perder a resposta. Falha ainda em reversão permanece
+em acompanhamento. A retomada conclui uma reversão interrompida
+e preserva o journal ilegível para diagnóstico.
+
+Passaram 306 testes do runtime, Jornada, jobs, lifecycle, executor,
+serviço e Doctor. Outras 105 verificações focadas incluíram cenas Qt.
+Ruff, mypy, independência, fronteiras e diff passaram. O catálogo
+manteve as 44 pendências anteriores. O Flatpak da preparação foi
+simulado e a validação na release física continua pendente.
+
+## 2026-12-08 — Selecionar automaticamente no modo Gamepad
+
+A Central e o Launcher permitem salvar o modo Gamepad com a opção
+Detectar automaticamente. A preparação escolhe um controle livre,
+e o supervisor testa outro candidato se a primeira reserva mudar
+antes de abrir o cliente. O modo exige gamepad disponível.
+A preferência por um dispositivo específico conserva sua identidade.
+
+Passaram 111 testes e 17 reexecuções focadas nas superfícies e na
+persistência por perfil. Ruff, mypy, independência, fronteiras e diff
+passaram. O catálogo manteve as 44 pendências anteriores. A leitura
+no Deck encontrou um gamepad e preparou argumentos para os nós
+selecionados nas duas edições. A atribuição simultânea foi testada
+com dispositivos simulados. A prova física em jogo segue pendente.
+
+## 2026-12-08 — Vincular a cena de Minecraft à posição do participante
+
+O supervisor publica a posição de painel para quem já entrou no
+mundo. A Jornada autorada usa essa posição. Pedidos de entrada
+continuam no menu de participantes enquanto o servidor confirma
+a conexão. Na reconexão, o nome mantém sua posição e o avatar
+reaparece após confirmar o retorno quando houver opt-in.
+
+Passaram 100 testes do supervisor, Jornada, Studio, Roblox e Qt,
+além de Ruff, mypy, independência, fronteiras e diff. O catálogo
+manteve as 44 pendências anteriores. As cenas em Qt observaram
+a transição de estados com clientes simulados. A prova física
+de posicionamento permanece pendente.
+
+## 2026-12-08 — Registrar picos de memória por painel de Minecraft
+
+A Central e o Launcher mostram a posição do painel, a memória
+residente atual e o pico amostrado do servidor e de cada cliente.
+A Central identifica o compositor. O pico persiste quando uma
+amostra cai ou fica indisponível e quando a reconexão substitui
+o processo do cliente. O diagnóstico da Central continua sem
+abrir o sandbox.
+
+Passaram 106 testes do supervisor, Jornada, Central e Qt, além de
+Ruff, mypy, independência, fronteiras e diff. O status-check manteve
+as 44 pendências anteriores. A prova usa amostras e clientes de
+teste. A medição com clientes licenciados permanece pendente.
+
+## 2026-12-08 — Ajustar o número de jogadores durante a partida Minecraft
+
+O anfitrião pode reduzir de quatro para três ou dois participantes pelo
+menu, inclusive por comandos de gamepad. O supervisor conserva o mundo,
+o anfitrião e os primeiros convidados, fecha os clientes excedentes e
+atualiza a lista de acesso. Novas entradas aguardam o fim do ajuste.
+Voltar a um jogador continua disponível.
+
+Passaram 48 testes do supervisor e da ponte, duas suítes Qt offscreen,
+Ruff, mypy, independência, fronteiras e diff. O catálogo manteve as
+44 pendências anteriores. A prova física com clientes licenciados
+segue pendente. As mudanças permanecem na árvore de trabalho local.
+
+## 2026-12-08 — Retomar o download de controles do Minecraft Java
+
+Na preparação do anfitrião ou de um convidado, o Launcher mostra
+o progresso do pacote de controle. Uma interrupção de rede que
+permite nova tentativa mantém a mesma preparação e reaproveita
+o trecho já baixado. O convidado pode cancelar e o mundo continua
+ativo para os perfis conectados.
+
+Passaram 58 testes focados em Python e Qt offscreen, além de
+Ruff, mypy, independência, fronteiras e diff. No Deck, uma sonda
+simulou interrupção com 64 KiB reais do Fabric API, recebeu HTTP 206
+do Modrinth e verificou os 1.875.408 bytes pelo SHA-512. O catálogo
+manteve as 44 pendências anteriores. A prova em partida licenciada
+segue pendente. As mudanças estão na árvore de trabalho local.
+
+## 2026-12-08 — Vincular a abertura Roblox à versão ativa do Sober
+
+O favorito abre pelo commit detectado do Flatpak. Uma instância
+do Sober de outro commit impede vincular a observação de entrada
+direta à versão instalada. A checagem ocorre também após o pedido
+de abertura para detectar uma mudança durante o encaminhamento.
+Abrir página permanece disponível.
+
+Passaram 28 verificações de favoritos e Qt offscreen, além de
+Ruff, mypy, independência, fronteiras e diff. O catálogo manteve
+as 44 pendências anteriores. O Flatpak local aceita a consulta
+de processos com commit completo, mas Sober continua ausente.
+A sonda inerte de execução excedeu o tempo de espera. A prova
+em jogo segue pendente e as alterações estão na árvore de trabalho.
+
+## 2026-12-08 — Isolar a espera do Flatpak na prova de sessão do Deck
+
+A listagem Flatpak e o portal de documentos responderam. A sonda
+inerte do runtime KDE 6.10 ficou antes do identificador de instância,
+e o supervisor do teste encerrou apenas seu próprio processo. A
+consulta SystemState do gerenciador de usuário excedeu o prazo, e
+os processos systemd estavam em espera ininterruptível. A causa
+interna da espera permanece indeterminada.
+
+Passaram 23 verificações focadas de smoke, rollback e saída inicial
+do cliente com fixtures. O status-check manteve as 44 pendências
+anteriores. O roteiro agora indica o limite observado e a nova
+sonda em uma sessão responsiva antes da prova com provedores reais.
+
+## 2026-12-08 — Recuperar o controle Minecraft após perda de eventos
+
+Ao receber SYN_DROPPED, o relay solta botões e neutraliza os eixos
+do gamepad virtual daquele painel. O libevdev termina a sincronização
+e o relay espera um novo gesto de qualquer comando mantido. Eventos
+de recuperação ficam fora do jogo, de Guide e da navegação do menu.
+
+Os dois cenários de regressão falharam antes da correção e passaram
+depois. Passaram 32 verificações focadas, Ruff, mypy, independência,
+fronteiras e diff. O catálogo manteve 44 pendências anteriores. O Deck
+ainda não respondeu à consulta do gerenciador de usuário. A prova com
+clientes licenciados e gamepads físicos permanece pendente.
+
+## 2026-12-08 — Selecionar gamepad conectado após entrar no Bedrock
+
+Um perfil que iniciou Bedrock por toque ou teclado pode escolher
+Gamepad quando aparece um controle livre. Uma preferência explícita
+aguarda aquele dispositivo. A troca reaproveita o mesmo mundo e
+reconecta o cliente do perfil. A bancada retirou o controle após a
+checagem para confirmar o retorno ao modo anterior e a manutenção do
+cliente de outro jogador.
+
+Passaram 30 verificações distintas de entrada, Bedrock, ponte e Qt,
+além de Ruff, mypy, independência, fronteiras e diff. O status-check
+manteve as 44 pendências anteriores. A prova com cliente licenciado
+e gamepad físico permanece pendente. As alterações estão na árvore
+de trabalho local.
+
+## 2026-12-08 — Prévia dos quatro avatares do Minecraft no Theme Studio
+
+O inspetor pode exibir ou ocultar o avatar de exemplo do jogador
+vinculado à camada. O palco do editor e a prévia audiovisual recebem
+os mesmos dados fictícios. A simulação permanece na sessão do
+editor e a cena conserva seus vínculos ao salvar.
+
+A sonda compilou os quatro pares de nome e avatar e a ação tipada
+de participantes. Ruff, mypy, análise sintática QML e diff passaram.
+O status-check manteve as 44 pendências anteriores. O cenário Qt
+para exibir, ocultar e reabrir o avatar do quarto jogador foi
+ampliado e segue pendente pela reserva de memória do Deck.
+
+## 2026-12-08 — Priorizar a conta Xbox observada no perfil Bedrock
+
+O gamertag manual passa a servir de alternativa enquanto o cliente
+não publica a identidade Xbox. Depois que o provedor fornece a conta,
+o seletor mostra o nome detectado. O teste de uma sessão ativa
+verificou que outra conta com o mesmo nome não retoma o cliente e
+que o emblema da conta anterior deixa de aparecer.
+
+Passaram quatro testes da ponte de Bedrock, avatar e recuperação,
+além de Ruff, mypy, fronteiras, independência e análise sintática
+QML. O status-check manteve as 44 pendências anteriores. A prova
+visual Qt e a autenticação no cliente real seguem pendentes.
+
+## 2026-12-08 — Revalidar a conta antes de abrir um destino Minecraft
+
+A Jornada registra a identidade detectada antes de preparar um
+destino Java ou Bedrock. O serviço revalida essa identidade e a
+seleção do Prism após montar os argumentos, antes de iniciar o
+processo. Se a conta mudou, o Launcher atualiza o perfil e pede
+nova seleção. O histórico não avança nesse caso.
+
+Passaram nove testes focados de perfil e Jornada, além de Ruff,
+mypy, independência, fronteiras, sintaxe QML 6 e diff. O catálogo
+manteve as 44 pendências anteriores. A prova com os provedores
+reais permanece pendente e as mudanças estão na árvore local.
+
+## 2026-12-08 — Preparar gamepad durante uma partida Java
+
+Em instâncias compatíveis com Controlify, o menu passa a oferecer
+um gamepad livre conectado depois de iniciar a partida. A preparação
+ocorre em segundo plano. A troca reconecta apenas aquele cliente ao
+mundo gerenciado e conserva a posição do painel. Falha de rede,
+retirada do gamepad ou saída do jogador interrompe o pedido.
+
+Passaram oito verificações da Jornada e do supervisor, além de
+Ruff, mypy, fronteiras, independência, análise sintática QML 6 e diff.
+O status-check manteve as 44 pendências anteriores. O teste visual
+Qt foi ampliado e ficou pendente pela reserva de memória do Deck.
+A validação com clientes licenciados segue pendente.
+
+## 2026-12-08 — Posicionar emblemas Minecraft em escala fracionária
+
+O script de KWin converte a origem e o tamanho da saída para a
+geometria lógica inteira anunciada ao GTK. A posição permanece
+dentro da janela mesmo em tela com origem negativa. A bancada
+reproduziu coordenadas fracionárias rejeitadas pelo renderizador
+e conferiu os dois emblemas na saída simulada após a conversão.
+
+O cenário JavaScript completo passou com Qt.rect simulado em V8.
+A sonda Python retirou apenas o emblema ocultado, e dois testes
+focados do overlay passaram. O catálogo manteve as 44 pendências
+anteriores. A validação visual no compositor físico segue
+pendente. As alterações permanecem na árvore de trabalho local.
+
+## 2026-12-08 — Reaproveitar o pacote completo do Java gerenciado
+
+A instalação verifica o pacote completo em cache e reserva espaço
+adicional apenas para extrair. O marcador da versão ativa só muda
+depois de verificar a JVM e checar cancelamento. A bancada cancelou
+após publicar os arquivos, confirmou o Java anterior executável e
+retomou pelo novo diretório verificado.
+
+Passaram dez testes do Java gerenciado e do JAR do servidor, além
+de Ruff, mypy, independência, fronteiras e diff. O status-check
+manteve 44 pendências anteriores. O pacote Temurin 25 permanece em
+staging no Deck. A prova com o runtime real depende de capacidade
+do host e do fluxo participante do Fôlego. As mudanças permanecem
+na árvore local.
+
+## 2026-12-08 — Reusar o ZIP Bedrock após falha posterior à verificação
+
+A Jornada publica a conclusão do preparo do ZIP antes de abrir a
+rede local. Quando a sessão correspondente confirma a verificação,
+o Launcher libera a seleção para que a nova tentativa possa usar
+o cache. Uma falha de checksum mantém o ZIP selecionado. O arquivo
+original permanece disponível em ambos os casos.
+
+Passaram 15 testes de preparação Bedrock, cache e Jornada. A sonda
+V8 conferiu a guarda de sessão do Launcher, e Ruff, mypy, sintaxe
+Qt 6, independência, fronteiras e diff passaram. O status-check
+manteve 44 pendências anteriores. A execução Qt e a prova com o
+ZIP oficial e o cliente licenciado seguem pendentes.
+
+## 2026-12-08 — Lembrar o perfil por edição no Launcher
+
+Java e Bedrock guardam cada qual o último perfil aberto. A primeira
+gravação preserva a preferência anterior e o Launcher restaura a
+seleção ao alternar de edição. Perfis removidos são ignorados. O
+seletor de participantes continua priorizando quem abriu seu menu.
+
+Passaram três testes focados da Jornada. Uma sonda V8 exercitou a
+troca de edição, a atualização após abertura, a recusa de abertura
+e a seleção do participante. Ruff, mypy, sintaxe Qt 6, independência,
+fronteiras e diff passaram. O status-check manteve as 44 pendências
+preexistentes. A execução Qt e o teste com contas reais seguem
+pendentes. O Deck estava abaixo da reserva de memória do Fôlego.
+
+## 2026-12-08 — Retomar a instalação Minecraft após queda do executor
+
+O recovery preserva a causa da interrupção nas instalações Flatpak
+de Java e Bedrock. O Launcher usa o pedido persistido para tentar
+novamente uma vez após a reconciliação do componente. Cancelamentos
+registrados continuam terminais e uma segunda interrupção recebe
+uma ação de nova tentativa.
+
+A regressão foi reproduzida antes da correção. Passaram 11 testes
+focados de Jornada e recovery, 38 testes de jobs e componentes,
+Ruff, mypy, independência, fronteiras e diff. O status-check manteve
+44 pendências anteriores. As provas usaram estado descartável e
+instalação simulada. O Deck tinha 1,69 GiB disponíveis, e o systemd
+de usuário não respondeu. A instalação e a retomada reais seguem
+pendentes na release instalada.
+
+## 2026-12-08 — Vincular a confirmação Roblox à instância do cliente
+
+O Launcher associa a tentativa às instâncias compatíveis que já
+estavam abertas e ao processo que ele iniciou. Quando o Flatpak já
+publicou o identificador desse processo, a confirmação usa o ID da
+instância. Um cliente fechado ou substituído durante a tentativa
+impede gravar uma confirmação positiva. Abrir página continua
+disponível.
+
+Passaram 27 testes dos favoritos, seis cenários Qt filtrados por
+Minecraft e Roblox e o teste Qt do menu Minecraft em partida. O
+gerenciador de usuário respondeu, e a sonda com KDE Platform 6.10
+confirmou o ID da instância e o PID do processo iniciado. O Sober
+segue ausente e a entrada na experiência continua pendente. Ruff,
+mypy, independência, fronteiras e diff passaram. O status-check
+manteve 44 pendências anteriores.
+
+## 2026-12-08 — Executar a prova Qt de autoria do Minecraft no Studio
+
+No Deck, o cenário Qt offscreen do Theme Studio passou usando a
+ponte HTTP real e um estado XDG isolado. O teste confirmou a posição
+do avatar configurado para o quarto painel, sua visibilidade somente
+após opt-in na prévia e a ação tipada do seletor de participantes
+depois de salvar e reabrir o projeto. O opt-in da prévia permaneceu
+fora do documento. Os perfis da prévia foram simulados.
+
+O Fôlego aprovou a capacidade para a ativação offline do Temurin 25
+e recusou a execução pelo limite de temporários retidos. O pacote
+continua em staging. O status-check preservou as 44 pendências
+anteriores e o diff passou. A release instalada não foi alterada.
+
+## 2026-12-08 — Preservar a entrada por toque no Bedrock compartilhado
+
+Um jogador em modo Toque passa a tentar outro gamepad livre para
+reserva em espera quando o primeiro foi ocupado após a preparação.
+Com todos os gamepads ocupados, o jogador entra por toque no Wayland
+e as reservas dos outros painéis são preservadas.
+
+A regressão reproduziu a recusa anterior. Passaram 30 testes
+focados de entrada, relay e Jornada e três do supervisor. Ruff,
+mypy, independência, fronteiras e diff passaram. O status-check
+manteve 44 pendências anteriores. A prova com o cliente Bedrock
+licenciado e controles físicos segue pendente.
+
+## 2026-12-08 — Permitir teclado e mouse com gamepad salvo ocupado
+
+Na tela dividida de Java e Bedrock, um perfil em Teclado e mouse
+entra se o gamepad em espera estiver ocupado antes da preparação ou
+for reservado antes da abertura. O cliente usa apenas a entrada
+permitida para o modo escolhido. Quando o gamepad salvo for liberado,
+ele volta a ficar disponível para uma troca de modo.
+
+As quatro combinações reproduziram o bloqueio anterior e passaram
+após a correção. Passaram 34 testes de entrada e relay, Ruff, mypy,
+independência, fronteiras e diff. O status-check manteve as 44
+pendências anteriores. A validação com contas e controles reais na
+release instalada segue pendente.
+
+## 2026-12-08 — Manter o mundo fechado durante uma cópia concorrente
+
+Na importação de mundos Java e Bedrock, a trava que impede o cliente
+de reabrir o original agora pertence ao descritor da cópia em
+andamento. Uma segunda importação recusada deixa a primeira
+protegida. O núcleo também respeita a trava flock, e o alvo só é
+publicado depois de copiar e validar o mundo.
+
+A regressão foi reproduzida nas duas edições com um subprocesso
+que tentou obter a trava usada pelo cliente. Passaram 16 testes
+focados de cópia, inventário e retomada, além de Ruff, mypy,
+independência, fronteiras e diff. O status-check manteve 44
+pendências anteriores. Foram usados mundos de teste no Deck.
+
+## 2026-12-08 — Reaproveitar assets Bedrock de vários perfis
+
+O reaproveitamento consulta outras instalações da mesma versão se
+o primeiro perfil não tiver todos os arquivos. O trabalho de fundo
+conserva um único orçamento de comparação para a abertura. O
+progresso por par de perfis permite retomar os intervalos que
+faltaram.
+
+Passaram dez testes focados. Uma sonda Btrfs no Deck compartilhou
+8.192 bytes de cada uma de duas origens e confirmou que escrever
+no destino preservava o perfil de origem. Os arquivos da sonda
+eram sintéticos. Ruff, mypy, independência, fronteiras e diff
+passaram. O status-check manteve as 44 pendências anteriores.
+
+## 2026-12-08 — Evitar relançamento de convidados durante a redução de painéis
+
+Depois que o anfitrião solicita a redução da tela dividida, o
+supervisor evita reconectar ou trocar o modo de controle dos
+convidados em saída. Uma preparação de controle que termina nesse
+intervalo não relança o cliente. Um convidado que fecha seu painel
+é removido sem recuperação automática. O seletor da partida aguarda
+o ajuste antes de aceitar nova troca.
+
+A regressão reproduziu o relançamento anterior. Passaram seis
+testes focados do supervisor, incluindo quatro perfis Bedrock
+simulados, e a prova Qt do menu da partida. Também passaram Ruff,
+mypy, independência, fronteiras e diff. O status-check manteve as
+44 pendências anteriores. A validação licenciada permanece aberta.
+
+## 2026-12-08 — Destacar o mundo Bedrock após observar a gravação
+
+O Launcher mantém o destino anterior quando o cliente recebe um
+pedido de retomada sem ainda gravar o mundo. Um level.dat mais
+recente no sandbox do perfil atualiza o destaque. O ID solicitado
+também permite procurar a gravação quando ela está fora da lista
+limitada de mundos.
+
+A regressão reproduziu a troca prematura. Passaram três testes
+de integração da Jornada e a prova Qt do Launcher, com clientes
+simulados. Ruff, mypy, independência, fronteiras, sintaxe Qt e
+diff passaram. O status-check manteve 44 pendências anteriores.
+O teste com o Bedrock licenciado segue pendente.
+
+## 2026-12-08 — Atualizar a retomada do mundo Java após a gravação
+
+O Launcher conserva o destino anterior quando encaminha ao Prism
+um mundo local ainda sem nova gravação. Uma atualização de level.dat
+no sandbox selecionado torna o mundo visível para retomada. Os
+destinos salvos antes desta mudança continuam legíveis.
+
+Três testes de integração e a prova Qt do Launcher passaram.
+A regressão confirmou a gravação posterior e o histórico separado
+em dois perfis. Ruff, mypy, independência, fronteiras e diff
+passaram. O status-check manteve as 44 pendências anteriores.
+A validação com o cliente licenciado permanece pendente.
+
+## 2026-12-08 — Retomar o mundo escolhido dentro de uma instância Java
+
+Ao abrir ou retomar uma instância Java, o Launcher registra o
+momento da abertura. Uma gravação posterior de level.dat nessa
+mesma instância e no mesmo perfil oferece o mundo para retomada.
+Gravações de outras instâncias e perfis ficam fora dessa seleção.
+O formato anterior de pedidos de mundo continua legível.
+
+A regressão mostrou que antes a retomada permanecia na instância.
+Passaram três testes de integração e a prova Qt do Launcher, com
+clientes simulados. Ruff, mypy, independência, fronteiras e diff
+passaram. O status-check manteve 44 pendências anteriores. A
+validação com Prism e conta licenciada segue pendente.
+
+## 2026-12-08 — Preservar a instalação Flatpak ativa durante recovery
+
+A preparação Java ou Bedrock mantém o plano pendente enquanto o
+executor detém a reserva do Flatpak. Uma chamada de recuperação
+concorrente não marca falha, não conclui reparos ativos e não encerra
+a autorização antes de o executor escrever a operação. Uma falha
+real de verificação continua acionando a restauração anterior.
+
+A regressão reproduziu a falha de concorrência nas duas edições.
+Passaram 182 testes de Minecraft, Flatpak, lifecycle e jobs, além
+de Ruff, mypy, independência, fronteiras e diff. O status-check
+manteve 44 pendências anteriores. A instalação foi simulada.
+
+## 2026-12-08 — Impedir que gamepads com identidade duplicada sejam associados juntos
+
+O lançamento direto Java e Bedrock exige um único nó evdev para o
+gamepad escolhido e só inclui um nó joydev ligado a esse mesmo
+dispositivo. Se dois controles declaram a mesma identidade, o modo
+Gamepad pede outro controle e o modo Automático preserva teclado
+e mouse. A reconexão usa o mesmo identificador de hardware após
+alterar a porta na fixture.
+
+Passaram 41 testes de entrada, relay e controles. A inspeção
+somente leitura do Deck confirmou um gamepad com os dois nós
+vinculados. Ruff, mypy, independência, fronteiras e diff passaram.
+O status-check manteve 44 pendências anteriores. A reprodução
+com dois controles físicos segue pendente.
+
+## 2026-12-08 — Atualizar o foco durante a entrada e a troca de controle
+
+O supervisor atualiza o pedido de foco ao KDE na primeira passagem
+após a mudança de teclado ou gamepads, mesmo com a mesma lista de
+jogadores. Pedidos iguais continuam respeitando o intervalo.
+
+Passaram 35 testes focados. A regressão reproduziu a atribuição
+antiga e o cenário Qt confirmou que os dois painéis em jogo mantêm
+o layout até a janela do terceiro jogador aparecer. Ruff, mypy,
+independência, fronteiras e diff passaram. O status-check conservou
+as 44 pendências preexistentes. A prova usou clientes simulados.
+
+## 2026-12-08 — Preservar o foco durante a reconexão de um perfil
+
+O supervisor mantém a geometria da tela dividida enquanto o cliente
+substituto espera a confirmação de entrada. Nesse intervalo, o KWin
+continua podendo devolver o foco do painel com gamepad ao painel
+com teclado e mouse. A confirmação pelo servidor libera a composição
+com o cliente novo.
+
+Passaram 36 testes focados. A regressão verificou os dois pedidos
+ao compositor com clientes simulados. Ruff, mypy, independência,
+fronteiras e diff passaram.
+O status-check conservou as 44 pendências preexistentes.
+
+## 2026-12-08 — Manter o perfil selecionado e o toque durante a retomada
+
+O Launcher conserva a seleção de conta feita em cada edição enquanto
+a Jornada está aberta, inclusive após consultar a lista novamente.
+Ao reabrir a Jornada, o Launcher sugere o perfil usado no último jogo.
+
+No Java, a reconexão por toque pode reservar o gamepad já escolhido
+pelo perfil e suspender seus eventos de jogo. Se outro painel detiver
+a reserva, o toque continua com a ponte ativa e sem um gamepad associado.
+
+Passaram 69 testes focados de entrada, Jornada e Qt offscreen. Ruff,
+mypy, independência, fronteiras e diff passaram. O status-check conservou
+as 44 pendências preexistentes. Os clientes e provedores foram simulados.
+
+## 2026-12-08 — Retomar a abertura da conta após queda do serviço de instalação
+
+Depois de confirmar a instalação, o pedido salvo indica que o perfil
+já chegou à abertura do provedor. Se o serviço de jobs ficar indisponível,
+o Launcher oferece a nova tentativa da mesma abertura. A tentativa
+consulta a disponibilidade atual do Flatpak e reutiliza o perfil.
+
+Passaram 88 testes focados de runtime, Jornada e Qt offscreen. A
+regressão foi reproduzida com serviços simulados nas duas edições.
+Ruff, mypy, independência, fronteiras e diff passaram. O status-check
+conservou as 44 pendências preexistentes.
+
+## 2026-12-08 — Redescobrir a instalação ativa após reiniciar o supervisor
+
+O supervisor consulta o serviço de componentes para reencontrar
+instalações Java e Bedrock em andamento. O Launcher adota o pedido
+existente e aguarda a conclusão mesmo quando o Flatpak já aparece
+instalado antes do fim da verificação.
+
+Passaram 57 testes de Jornada e tarefas de componentes. A regressão
+usou o banco de tarefas real em diretório isolado, com executor
+simulado. Ruff, mypy, independência, fronteiras e diff passaram.
+O status-check conservou as 44 pendências preexistentes.
+
+## 2026-12-08 — Preservar o estado da verificação com o supervisor fora do ar
+
+A Central Desktop e o Launcher consultam a tarefa persistida quando
+o supervisor está indisponível. Em Java e Bedrock, uma instalação
+pendente impede a abertura do cliente e o início de um mundo local,
+mesmo se o Flatpak já aparece instalado. A observação não inicia um
+executor. O Launcher reaproveita o identificador ao retomar a tarefa.
+
+Passaram 108 testes de Jornada, Central e tarefas de componentes.
+A regressão usou banco SQLite isolado e Flatpak simulado. Ruff, mypy,
+independência, fronteiras e diff passaram. O status-check conservou
+as 44 pendências preexistentes.
+
+## 2026-12-08 — Atualizar os favoritos quando o Sober fica indisponível
+
+Quando a tentativa no cliente Roblox recorre à página pública, a
+mesma resposta atualiza a disponibilidade dos favoritos. Se o Sober
+sumir com o painel aberto, o Launcher recolhe as ações do cliente.
+Se o Sober permanecer instalado após uma recusa, a tentativa continua
+disponível.
+
+Passaram 28 testes de favoritos e Qt offscreen. A consulta Flatpak
+confirmou que o Sober está ausente no Deck. Ruff, mypy, independência,
+fronteiras e diff passaram. O status-check conservou as 44 pendências
+preexistentes.
+
+## 2026-12-08 — Restaurar a ordem dos painéis após recuperar contas
+
+Quando um jogador recupera a conta e volta ao mundo, o supervisor
+restaura a posição relativa do seu painel na partida. A confirmação
+de conexão do servidor determina quando o painel volta a aparecer.
+
+Passaram os 20 testes do supervisor mais a reexecução da regressão
+para Java e Bedrock. Com quatro perfis simulados, dois convidados
+voltaram em ordem inversa e os demais conservaram seus processos.
+Ruff, mypy, independência, fronteiras e diff passaram. O status-check
+conservou as 44 pendências preexistentes.
+
+## 2026-12-08 — Reutilizar o Java gerenciado antes de consultar o Prism
+
+O servidor mantém a preferência por um Java de sistema compatível.
+Se precisar de outro runtime, verifica o Java gerenciado já ativo
+antes das sondas no sandbox do Prism.
+
+Passaram 30 testes de runtime e supervisor. Na regressão, a retomada
+offline da JVM de fixture conservou o marcador e dispensou consulta
+ao Prism. Ruff, mypy, independência, fronteiras e diff passaram.
+O status-check conservou as 44 pendências preexistentes.
+
+No Deck, o Fôlego admitiu a capacidade solicitada, mas recusou a
+execução pelo limite de temporários retidos. O pacote real permaneceu
+em staging.
+
+## 2026-12-08 — Informar a verificação de um pacote Java retomado
+
+Quando o pacote do Java está inteiro em staging, a Jornada informa
+que está verificando o runtime antes da extração offline. Se o checksum
+não conferir, o contador volta ao início e a transferência seguinte
+só é publicada após validação. O servidor reaproveita o mesmo estágio
+de preparação e o Launcher usa suas mensagens existentes.
+
+Passaram 35 testes de runtime, supervisor e Qt offscreen. A regressão
+usou um pacote de teste. Ruff, mypy, independência, fronteiras e diff
+passaram. O status-check conservou as 44 pendências preexistentes.
+
+## 2026-12-08 — Isolar falhas de avatar do mundo compartilhado
+
+Se a leitura de um avatar falha, o supervisor omite a imagem do painel
+afetado e consulta o perfil na próxima observação. Os outros painéis
+continuam ativos. Uma falha ao fechar o renderizador é registrada e
+o supervisor prossegue com a liberação dos clientes.
+
+Passaram 78 testes de Jornada, supervisor e composição. As duas
+regressões foram reexecutadas para confirmar a recuperação do avatar
+e a liberação do cliente após erro de encerramento. Clientes e
+compositor simulados. Ruff, mypy, independência, fronteiras e diff
+passaram. O status-check conservou as 44 pendências preexistentes.
+
+## 2026-12-08 — Descartar intervalos de quadro parciais no Bedrock
+
+O coletor Mesa descarta o sufixo de uma linha antiga ao retomar a
+leitura depois de expiração ou truncamento do registro. O p95 e o
+FPS por jogador usam as linhas completas seguintes.
+
+Passaram 59 testes focados de amostragem, entrada, Jornada e Qt
+offscreen. A regressão usou registros de teste. Ruff, mypy,
+independência, fronteiras e diff passaram. O status-check conservou
+as 44 pendências preexistentes.
+
+## 2026-12-08 — Transferir o menu quando o cliente que o abriu encerra
+
+O menu de participantes só aceita comandos de um cliente cujo
+processo continua ativo. Se o cliente que abriu o menu encerrar,
+a navegação passa a outro controle disponível. A captura e o prazo
+do menu permanecem válidos e os comandos pendentes do cliente
+encerrado são descartados.
+
+Passaram 37 testes de supervisor e relay. A regressão simulou o
+encerramento do cliente entre duas observações da partida.
+Ruff, mypy, independência, fronteiras e diff passaram. O status-check
+conservou as 44 pendências preexistentes.
+
+## 2026-12-08 — Preservar a origem da cópia ao trocar o ZIP Bedrock
+
+Após falhar na preparação do servidor Bedrock, a Jornada preserva o
+perfil e o mundo de origem selecionados. Na nova tentativa, envia a
+mesma origem com o ZIP substituto. Se o mundo sumir da lista, a Jornada
+pede uma nova escolha antes de abrir outra partida compartilhada.
+
+Passaram 49 testes de Jornada e Qt offscreen, com ponte e cliente
+simulados. Independência, fronteiras e diff passaram. O status-check
+conservou as 44 pendências preexistentes.
+
+## 2026-12-08 — Calcular o espaço necessário para retomar pacotes
+
+O preparador do servidor Bedrock e o runtime gerenciado do Java
+calculam o espaço da transferência descontando o trecho já baixado.
+A reserva continua incluindo a extração. O conteúdo completo passa
+pela verificação de hash antes de ser publicado.
+
+Passaram 43 testes de runtime e supervisor. As regressões reproduziram
+o limite de espaço com arquivos de teste, sem encher o disco. Ruff,
+mypy, independência, fronteiras e diff passaram. O status-check
+conservou as 44 pendências preexistentes.
+
+## 2026-12-08 — Verificar os arquivos compartilhados do servidor Bedrock
+
+Cada nova extração registra a árvore de arquivos junto ao digest do
+executável. O reuso verifica os metadados dos arquivos. Um pacote
+removido, alterado ou substituído por link invalida o cache e dispara
+a recuperação a partir de um ZIP verificado. Recibos antigos
+continuam usando a verificação anterior do binário.
+
+Passaram 81 testes de runtime, supervisor e Jornada. As regressões
+usaram ZIPs de teste e um cache descartável. Ruff, mypy, independência,
+fronteiras e diff passaram. O status-check conservou as 44 pendências
+preexistentes.
+
+## 2026-12-08 — Reutilizar o ZIP local no reparo do servidor Bedrock
+
+Se o cache precisar de reparo, o SteamZero reutiliza o último ZIP
+escolhido para aquela versão e verifica novamente seu SHA-256. O
+caminho fica em estado privado fora da árvore do servidor. Se o ZIP
+sumir, esvaziar ou mudar, a preparação volta ao fluxo de obtenção.
+O arquivo selecionado permanece intacto.
+
+Passaram 84 testes de runtime, supervisor e Jornada, com pacotes de
+teste. Ruff, mypy, independência, fronteiras e diff passaram. O
+status-check conservou as 44 pendências preexistentes. A consulta ao
+Deck não encontrou o ZIP oficial nos locais verificados.
+
+## 2026-12-08 — Restringir o cancelamento à tentativa de entrada selecionada
+
+Cancelar entrada e remover um participante são ações distintas no
+Launcher. O cancelamento inclui a identidade da preparação, além do
+perfil e da partida. Um pedido atrasado recebe conflito, preservando
+a nova tentativa ou o cliente que já entrou. A ação de remover um
+participante continua disponível.
+
+Passaram 49 testes de Jornada e Qt offscreen. A regressão percorreu
+queda de rede, cancelamento correto e tentativa atrasada antes e
+depois da entrada, com clientes simulados. Ruff, mypy, independência,
+fronteiras e diff passaram. O status-check conservou as 44 pendências
+preexistentes.
+
+## 2026-12-08 — Revalidar a conta antes de abrir o cliente compartilhado
+
+O supervisor Java e Bedrock confere novamente a conta e a versão
+do perfil depois de preparar o comando e antes de iniciar o
+processo. Quando o perfil muda nesse intervalo, libera os recursos
+preparados e restaura a lista de acesso. A partida continua aberta.
+
+Passaram 69 testes de supervisor e Jornada. A regressão simulou a
+troca de conta durante o preparo, com clientes simulados. Ruff,
+mypy, independência, fronteiras e diff passaram. O status-check
+conservou as 44 pendências preexistentes.
+
+## 2026-12-08 — Verificar a troca de sessão gráfica no Java e no Bedrock
+
+A prova de integração passou pela ponte HTTP e pelo socket Unix do
+supervisor. Com clientes simulados, iniciar outra partida em Game
+Mode aplicou a sessão gráfica indicada pelo novo Launcher. O Bedrock
+conservou o perfil selecionado e recebeu o caminho do ZIP escolhido.
+
+Passaram 45 testes da Jornada. Ruff e diff passaram. O status-check
+conservou as 44 pendências preexistentes. A consulta do Deck encontrou
+o gerenciador de usuário responsivo em estado degradado, os clientes
+ausentes e o Fôlego com 256 temporários desconhecidos para revisão.
+
+## 2026-12-08 — Retomar o último mundo Bedrock com gravação confirmada
+
+A Jornada usa o último encerramento confirmado para ordenar os mundos
+compartilhados Bedrock. Um mundo com gravação confirmada pode voltar ao
+topo mesmo com o level.dat intacto. Mundos sem registro continuam usando
+a data do arquivo. O supervisor rejeita a saída com código de erro,
+inclusive quando o processo já terminou antes da verificação final.
+
+Passaram 39 testes de servidor, cópia e supervisor. Os quatro casos
+pulados no ambiente padrão foram reexecutados com o Pasta de
+desenvolvimento e Bubblewrap. A bateria de 10 testes do servidor passou,
+incluindo retomada da cópia sem o original e quatro participantes
+simulados. Ruff, mypy, independência, fronteiras e diff passaram.
+O status-check conservou as 44 pendências preexistentes.
+
+## 2026-12-08 — Ordenar as cópias Java pela gravação confirmada
+
+Java e Bedrock usam o mesmo registro privado para ordenar os mundos
+compartilhados. Uma cópia Java retomada sem o mundo original volta
+ao topo mesmo se a data de level.dat não mudar. Uma falha posterior
+não altera a confirmação anterior. A retomada ainda exige um save
+estruturalmente válido.
+
+Passaram 88 testes de supervisor, imagens de mundo e Jornada, com
+Pasta e Bubblewrap disponíveis e servidores de teste. Ruff, mypy,
+independência, fronteiras e diff passaram. O status-check conservou
+as 44 pendências preexistentes.
+
+## 2026-12-08 — Favorito Java removido durante a seleção
+
+Quando o mundo desaparece antes de salvar o favorito, a Jornada recarrega o perfil Java selecionado, mostra a causa e mantém o destino de retomada exibido pelo serviço. A ponte HTTP confirmou que é possível remover um favorito indisponível sem apagar o histórico daquele perfil e que o serviço rejeita uma nova tentativa para o mundo removido.
+
+A regressão QML falhou antes da correção. Depois, os três testes de Jornada, Launcher e tela dividida passaram com clientes simulados e QML offscreen. Ruff e `git diff --check` passaram. O catálogo foi regenerado. `make status-check` ainda aponta os mesmos 44 itens do baseline. Nenhuma instalação ou login foi iniciado.
+
+## 2026-12-08 — Confirmar novamente o arranque do Flatpak no Deck
+
+A sonda inerte do KDE 6.10 publicou o identificador de instância, executou o comando sem rede e saiu com código zero. Flatpak 1.18.4 também fez a sonda em um aplicativo já instalado pelo deployment ativo, em 0,30 s, e com commit explícito, em 0,27 s. O gerenciador de sessão respondeu em estado degradado. O portal de documentos, o barramento e o auxiliar Flatpak estavam ativos. O timeout anterior não se repetiu nas sondas atuais.
+
+Prism, Bedrock Launcher e Sober continuam ausentes. O Fôlego ainda reporta 256 de 256 temporários com revisão pendente, sem execução retida reconhecida. A ativação do Java 25 e a prova dos clientes aguardam essas dependências. Foram atualizados o roteiro de aceite e os itens Minecraft e Roblox. O catálogo mantém 44 pendências anteriores, sem novas divergências. `git diff --check` passou. Nenhum cliente foi instalado ou autenticado.
+
+## 2026-12-08 — Ignorar a consulta antiga durante a recuperação de login
+
+A consulta de recuperação pertence à leitura atual da Jornada. Recarregar o perfil permite consultar novamente mesmo se a resposta anterior estiver atrasada. O retorno antigo não libera a consulta nova nem altera a conta exibida. A confirmação atual restaura a opção de retomar o mundo do mesmo perfil.
+
+A regressão QML mostrou primeiro que a consulta nova não saía enquanto o retorno antigo estava pendente. Depois da correção, passaram três verificações focadas de Jornada e Launcher com Qt offscreen, além de nove verificações de conta, retomada e reconexão com fixtures. O catálogo manteve as 44 pendências anteriores. `git diff --check` passou. A prova de recuperação em cliente licenciado segue pendente.
+
+## 2026-12-08 — Repetir o pedido do Guide após falha na consulta da partida
+
+O Launcher mantém o acionamento do Guide pendente se a consulta à partida falhar temporariamente. Com a ponte de volta, abre o menu para o perfil indicado na partida correspondente. Pedidos que apontam para outra partida são descartados com base na consulta confirmada.
+
+A regressão reproduziu o descarte prematuro do pedido. Com a correção, passaram seis verificações focadas do Launcher, Minecraft, Roblox e menu de sessão em Qt offscreen, incluindo a recuperação após o HTTP 503 e a guarda de partida antiga. Foi conciliada a sondagem do Flatpak já concluída no workstream. `git diff --check` passou. O catálogo apontou as mesmas 44 pendências. Segue pendente reproduzir a abertura pelo Guide no cliente licenciado.
+
+## 2026-12-08 — Retomar a preparação do sandbox da primeira conta
+
+A Jornada grava a reserva do perfil e marca a abertura como iniciada antes de criar o sandbox. Se a preparação falhar ao escrever o perfil, o pedido fica recuperável. Outra instância da Jornada lê o mesmo pedido e, após a nova tentativa explícita, usa o mesmo identificador, cria um único perfil e inicia o cliente que já estava disponível.
+
+A regressão reproduziu primeiro o erro de escrita sem resposta recuperável. Depois da correção, passaram 11 testes de instalação e abertura com clientes de fixture, além de Ruff, mypy, independência, fronteiras e revisão de diff. O catálogo manteve as mesmas 44 pendências. A prova de instalação e primeiro login com cliente licenciado segue pendente.
+
+## 2026-12-12 — Ativar e reutilizar o Java 25 no Steam Deck
+
+O Fôlego voltou a admitir a carga em disco e reservou 512 MiB de RAM e 512 MiB de espaço sob a sessão participante. Antes da sonda a temperatura era 53 °C, com trip passivo de 100 °C, mais de 5,8 GiB de memória disponível e 289 GiB livres no destino. O cache isolado já tinha o arquivo oficial de 61.751.939 bytes e o JAR Mojang 26.3 de 62.294.556 bytes. A Jornada conferiu o JAR offline, publicou o Temurin 25.0.5.1 em 4,65 s e devolveu a mesma JVM em 0,05 s na segunda chamada, sem acessar a rede pela preparação nem alterar o marcador ativo. O executável retornou sua versão real com código zero.
+
+A verificação usou a raiz privada de QA. O servidor não foi iniciado e o Deck continua sem Prism Launcher, Bedrock Launcher e Sober. O próximo aceite envolve o servidor 26.3, o cliente de teste e o primeiro login oficial. O roteiro, o item e o workstream refletem a sonda concluída. O catálogo ainda lista as mesmas 44 pendências. `git diff --check` passou.
+
+## 2026-12-12 — Executar o ponto de entrada oficial do Minecraft Java 26.3
+
+Foi executado o JAR oficial em cache com o Temurin 25.0.5.1 e o argumento `--help`. A reserva participante do Fôlego foi de 768 MiB de RAM e 512 MiB de disco. O Bubblewrap montou a JVM e o JAR somente leitura, isolou rede e processos e limitou a saída à raiz privada de QA. O JAR extraiu a versão e 39 bibliotecas, chamou `net.minecraft.server.Main`, exibiu as opções e saiu com código zero. Os metadados internos confirmaram 26.3 e Java 25. Houve um aviso de resolução do hostname sem rede. A sonda não criou `eula.txt`, `server.properties` ou mundo. A prova do servidor com aceite e jogadores continua pendente.
+
+O roteiro e o catálogo foram atualizados. O catálogo manteve as mesmas 44 pendências anteriores. `git diff --check` passou.
+
+## 2026-12-12 — Instalar e verificar o Prism pelo serviço de componentes
+
+O Deck executou Flatpak 1.18.4 em raiz privada de QA. A transação de consulta do libflatpak mostrou apenas o ref Prism com 42.150.782 bytes previstos. Sob reserva participante de 768 MiB de RAM e 512 MiB de disco, o serviço de componentes aplicou o commit 52f498f5687bd7389e6b935baf58c919f4f7bb7b3255910d1ee2125c5fbacc92, passou pelo smoke offscreen com `--help`, retornou sucesso e reconheceu a segunda aplicação como noop. O lote levou 6,71 s. O KDE 6.10 veio da instalação pessoal montada somente para leitura, e a listagem final naquela instalação continuou sem os três clientes. Nenhum perfil, jogo ou login foi aberto.
+
+A primeira execução do wrapper isolado parou antes do planejamento por falta de acesso a `/dev/null`. A correção do dispositivo ficou restrita ao wrapper privado. A reserva recusou uma tentativa durante paginação e a execução só ocorreu após nova admissão. O pacote Bedrock fixado permanece disponível com 140,0 MB. O runtime ausente do Sober tem 435,0 MB previstos. Nenhum dos dois foi baixado. O catálogo manteve as 44 pendências anteriores e `git diff --check` passou.
+
+## 2026-12-12 — Verificar dois perfis Java no Prism real
+
+O lifecycle preparou dois perfis com a instalação privada do Prism no Steam Deck. Os dois executaram a ajuda real do cliente em 1,51 s no conjunto de sondas. A leitura confirmou `HOME` distintos, acesso ao arquivo do próprio perfil, ausência de acesso ao arquivo vizinho, gravações separadas e `/app` somente leitura. O SHA-256 do binário `prismrun` foi idêntico nos dois. Nenhum dos perfis gravou conta.
+
+Uma segunda sonda manteve os dois sandboxes abertos simultaneamente. Uma terceira solicitação para abrir o primeiro perfil foi recusada com `E-TX-LOCKED`. Ambos os processos terminaram normalmente e o primeiro perfil voltou a estar disponível. As sondas foram sem rede, com reserva participante de 512 MiB de RAM e 192 MiB de disco. O perfil pessoal e a instalação habitual continuaram fora da prova. O catálogo manteve 44 pendências e o diff passou. A prova com login e mundo compartilhado segue pendente.
+
+## 2026-12-12 — Recuperar a transferência real do Prism no Deck
+
+O serviço de componentes iniciou um job real sobre um Flatpak privado limpo. Um proxy de teste preso ao loopback encaminhou HTTPS para o Flathub e cortou a primeira transferência do Prism após encaminhar 2.038.676 bytes. O Flatpak retornou erro de rede [7]. O mesmo job passou por espera de rede, nova tentativa, confirmação do deployment, verificação e smoke. O processo executou a instalação duas vezes e persistiu um único job bem-sucedido. O túnel encaminhou 43.412.697 bytes nas duas tentativas e nas consultas. O Fôlego reservou 768 MiB de RAM e 512 MiB de disco.
+
+A interrupção foi induzida fora do serviço e atingiu somente o tráfego da sonda. A prova confirma a recuperação do job após falha de rede. O reinício do executor durante o download com retorno pelo Launcher e o primeiro login permanecem abertos. Nada foi instalado no Flatpak pessoal. O catálogo manteve as mesmas 44 pendências e `git diff --check` passou.
+
+## 2026-12-12 — Retomar o mesmo pedido depois de encerrar o executor do Prism
+
+No Deck, uma ponte HTTP do Launcher solicitou a abertura de um perfil Java em um Flatpak privado vazio. Um proxy em loopback pausou a transferência real do Prism após cerca de 2 MB. O teste encerrou apenas o supervisor próprio e seu Flatpak identificado. A nova ponte HTTP leu o mesmo pedido e o mesmo perfil, iniciou um novo supervisor e chegou ao estágio de abertura após instalação, deploy, verificação e smoke. O fluxo foi interrompido antes de abrir o provedor de login.
+
+A asserção final da sonda esperava um único job e falhou após a instalação. A consulta direta ao SQLite de QA confirmou o contrato real e corrigiu essa expectativa. O job original ficou cancelado por `E-SESSION-INTERRUPTED`, a tentativa vinculada por `retryOfJobId` chegou a `succeeded` e `verified`, e o pedido do Launcher conservou o identificador original. A consulta Flatpak confirmou o commit fixado. Havia um único perfil e nenhum arquivo de conta. A verificação terminou sem repetir o download. O catálogo manteve 44 pendências anteriores e `git diff --check` passou. A prova de abertura do provedor e login continua pendente.
+
+## 2026-12-12 — Restaurar offline um deployment real do Prism
+
+O teste clonou o Flatpak privado de QA e copiou com SQLite backup o registro do componente gerenciado. A primeira tentativa, apenas com os arquivos do Flatpak, foi recusada pela guarda de instalação externa. Com os registros legítimos do mesmo QA, o serviço criou um bundle temporário de 33.034.760 bytes para o commit 52f498f5687bd7389e6b935baf58c919f4f7bb7b3255910d1ee2125c5fbacc92 e aplicou o commit oficial alternativo cccaf1e00e0e4826d615a206f71099fb8da104f5754247ccc69e094d92a37cf6. A troca de commit e a rejeição deliberada do smoke usaram um manifesto somente da sonda.
+
+Após a rejeição controlada, Bubblewrap isolou a rede. O bundle foi reinstalado por Flatpak com `--no-pull`, saída zero e sem update de fallback. O serviço registrou `rolled-back` e removeu o bundle. A ajuda real executou novamente no commit restaurado e o arquivo de teste do perfil conservou conteúdo e data. Fôlego reservou 768 MiB de RAM e 768 MiB de disco, após terminar a carga concorrente. O ciclo completo levou 61,94 s. A instalação habitual do Deck ficou fora da prova. O catálogo manteve as 44 pendências anteriores e o diff passou.
+
+## 2026-12-12 — Abrir dois perfis no Prism gráfico real
+
+A Jornada do SteamZero abriu dois perfis Java novos no Prism Launcher Flatpak 12.0.0, commit 52f498f5687bd7389e6b935baf58c919f4f7bb7b3255910d1ee2125c5fbacc92. O Steam Deck usou KWin virtual 6.8.2, XWayland e barramento privado, com rede isolada. A configuração inicial apareceu em 0,97 s no primeiro perfil e 0,88 s no segundo. Duas janelas e seus processos ficaram ativos ao mesmo tempo e a Jornada lembrou o segundo perfil. O provedor exibiu inglês após falhar a consulta de traduções sem rede. Nenhum login foi iniciado e não houve arquivo de contas.
+
+A primeira captura X11 retornou uma imagem preta. A captura XComposite confirmou a janela pintada nos dois perfis. Os PNGs foram idênticos. A captura abaixo representa os dois assistentes e não contém dados pessoais. O Fôlego reservou 1.280 MiB de memória e 256 MiB em disco. A prova diz respeito ao assistente do Prism em QA. O jogo, a autenticação e a composição dos painéis reais seguem pendentes. O catálogo manteve as mesmas 44 pendências e `git diff --check` passou.
+
+![Configuração inicial do Prism em perfil isolado](09-operations/evidence/2026-12-12-minecraft-prism-qa/01-prism-configuracao-inicial.png)
+
+## 2026-12-12 — Preparar a aparência inicial do Prism em cada perfil novo
+
+Os perfis Java novos publicam `prismlauncher.cfg` junto da instância Minecraft Java 26.3. O arquivo configura o tema do sistema e os ícones incluídos. A recuperação de um ID existente usa o arquivo que já pertence ao perfil. O Prism 12.0.0 usa a validade desses valores para decidir se abre a página de aparência. Idioma e login continuam no provedor. [Código do assistente do Prism](https://github.com/PrismLauncher/PrismLauncher/blob/12.0.0/launcher/Application.cpp#L1142-L1218)
+
+A regressão reproduziu a ausência da configuração e verificou a criação atômica em falhas de escrita. Passaram 30 testes focados, Ruff, mypy, independência, fronteiras e diff. Em QA, dois arranques reais do Prism preservaram os valores configurados. A sonda sem rede exibiu a tela de idioma, mas o clique de QA via XWayland não avançou a interface. A repetição por teclado aguarda o Fôlego, que detectou uma suíte concorrente e paginação. A oferta de login e a confirmação visual da instância ainda não foram observadas nesta sonda. Nenhuma autenticação foi iniciada. O catálogo manteve as mesmas 44 pendências.
+
+## 2026-12-12 — Confirmar a oferta de conta e a instância inicial no Prism
+
+Em um perfil novo de QA, a sonda preencheu apenas o idioma de teste depois que o SteamZero criou o perfil. Em KWin 6.8.2 e XWayland descartáveis, o Prism Launcher Flatpak 12.0.0 abriu a oferta oficial de adicionar conta Microsoft, sem página de aparência ou Java. A sonda fechou o assistente pelo gerenciador de janelas e a janela principal exibiu a instância Minecraft Java. O pacote da instância indicava Minecraft 26.3 e o perfil continuou no estado `sign-in`. A rede estava isolada e nenhuma autenticação ou partida foi iniciada.
+
+O Fôlego admitiu 1.280 MiB de RAM e 256 MiB de disco depois do encerramento da suíte concorrente. As duas capturas foram inspecionadas e não contêm contas nem dados pessoais. O catálogo manteve as 44 pendências anteriores e `git diff --check` passou.
+
+![Oferta oficial de conta Microsoft](09-operations/evidence/2026-12-12-minecraft-prism-qa/02-prism-oferta-conta.png)
+
+![Instância Minecraft Java na janela principal](09-operations/evidence/2026-12-12-minecraft-prism-qa/03-prism-instancia-inicial.png)
+
+## 2026-12-12 — Distinguir acesso ao Minecraft Java de uma sessão expirada
+
+O formato v3 do Prism 12.0.0 registra se a conta pode jogar separadamente da propriedade permanente. A Jornada sinaliza a falta explícita de acesso quando a conta ainda tem credencial de renovação. Sessão expirada continua a pedir login e acesso por assinatura continua elegível. O Launcher e a Central oferecem abrir o mesmo perfil para conferir o acesso. A ponte HTTP recusou a entrada apenas do convidado afetado e preservou o anfitrião. [Formato de contas do Prism](https://github.com/PrismLauncher/PrismLauncher/blob/12.0.0/launcher/minecraft/auth/AccountData.cpp#L234-L261)
+
+A regressão falhou antes da correção. Passaram 12 verificações focadas de runtime, Jornada e Qt offscreen, além de Ruff, mypy, independência, fronteiras e revisão do diff. O catálogo manteve as 44 pendências anteriores. Os estados de conta foram simulados. A prova com contas e assinaturas reais continua pendente.
+
+## 2026-12-12 — Expor a JVM ativa aos perfis Prism do Minecraft
+
+- A Jornada oferece a JVM ativa ao mecanismo de descoberta do Prism. A montagem concede leitura somente à árvore publicada. O staging fica fora do sandbox e a versão ativa continua disponível durante uma atualização. O Bedrock conserva seu próprio fluxo.
+- O runner isolado aprovou 100 testes focados. Ruff, formatação, mypy nos dois módulos, independência e fronteiras passaram. O status global repetiu os 44 diagnósticos já registrados, sem novo apontamento.
+- No Deck, duas execuções com o Prism Flatpak 12.0.0 de QA, sem rede, leram o mesmo Temurin 25.0.5.1. O hash coincidiu com o arquivo do cache, a montagem era somente leitura e o testemunho vizinho permaneceu invisível. Um contador temporário da JVM registrou contenção. As duas JVMs saíram com código zero.
+- A seleção efetiva pelo modo automático do Prism e o isolamento do contador temporário precisam de prova adicional. A sonda não abriu sessão autenticada nem iniciou Minecraft.
+- O operador autorizou os downloads de QA na rede Wi-Fi indicada na conversa. A resposta HTTP 206 de 1 byte confirmou o tamanho do ZIP oficial Bedrock 1.26.66.1 (98.095.547 bytes). A primeira transferência integral recebeu reset HTTP/2 com zero bytes. A aquisição foi preparada com o cliente HTTP retomável do SteamZero, verificação da rede ativa e SHA-256 fixado. A nova tentativa aguarda a janela do Fôlego. Não houve aceite da licença do servidor.
+- A tentativa com o cliente HTTP do SteamZero terminou. O ZIP oficial foi preservado na raiz privada de QA após conferir 98.095.547 bytes e SHA-256 e87bcd95bec5cc34b065ca956825c6abb7a0c356ae79408302845069cecaa6bf. O ZIP está disponível para seleção no Launcher depois do consentimento do operador.
+- O serviço instalou o cliente Bedrock em Flatpak privado no Deck. A primeira sonda, sem display, falhou na inicialização do GTK. O executor removeu o deployment novo e confirmou a reversão. O job ainda tentou o journal genérico e reportou falha de rollback. Esse diagnóstico foi registrado para a frente de operações de componente.
+- Na sessão KWin virtual com XWayland, o mesmo serviço implantou e verificou o commit fixado do Bedrock. O segundo pedido foi no-op. Os dois pedidos levaram 9,91 s. A prova executou só a ajuda do cliente, sem abrir conta ou iniciar jogo.
+
+## 2026-12-12 — Preparar cliente e runtime Sober no Deck
+
+- Na rede autorizada, o Flatpak privado de QA instalou Sober, GNOME Platform 51 e suas extensões. O commit do app é 1a6c532f7b03b14e15e97fae97d728fd4fc6f2e307860c671f6390d724696b52. A sonda sem rede encontrou o executável no sandbox. A instalação habitual ficou fora da operação.
+- O adaptador de favoritos detectou esse Flatpak e gerou o comando com commit fixado e a URI da experiência pública de teste. A sonda substituiu a criação do processo e verificou que a interface ainda não oferece a indicação Abre direto. A entrada real no jogo continua pendente.
+
+## 2026-12-12 — Abrir dois perfis Bedrock reais pela Jornada
+
+- Deck com Flatpak de QA e KWin virtual em XWayland, sem rede. A Jornada abriu duas janelas iniciais do Bedrock Launcher 1.8.5 build 119 em 2,95 s e 1,27 s, confirmou coexistência e lembrou o segundo perfil. A captura está em [evidências](09-operations/evidence/2026-12-12-minecraft-bedrock-qa/01-bedrock-configuracao-inicial.png).
+- A prova terminou antes do fluxo Google Play. A validação do mundo compartilhado usa o ZIP oficial verificado após o consentimento à licença e a disponibilidade das contas de teste.
+
+## 2026-12-12 — Identificar a instância real do Sober ao abrir um favorito
+
+- Na rede autorizada e no Deck com KWin virtual/XWayland, a ação de favorito por placeId abriu Sober s0129-22294 até a tela inicial de termos. A tentativa sem rede havia parado na obtenção do manifesto remoto. A [captura](09-operations/evidence/2026-12-12-roblox-sober-qa/01-sober-boas-vindas.png) não contém dados de conta. Nenhum termo foi aceito e o teste não entrou em Roblox.
+- O Flatpak 1.18.4 mostrou só 12 caracteres do commit em ps mesmo com :full. O adaptador passou a conferir o commit completo no arquivo info documentado da mesma instância quando o valor na listagem é abreviado. Prefixos comuns, arquivo ausente e ID divergente não validam a associação.
+- A repetição com o processo real reconheceu a instância em 3,43 s e recuperou a tentativa pendente em uma nova instanciação do adaptador. Abre direto permaneceu desativado. As duas sondas de código e a repetição de QA não instalaram uma release do SteamZero.
+- Passaram 28 testes de favoritos e um harness Qt offscreen, Ruff, formatação, mypy, independência e fronteiras. O status-check manteve os mesmos 44 apontamentos anteriores. A divergência do job de reversão Bedrock segue registrada no item Minecraft para integração com a frente que reserva component_jobs.py.
+
+## 2026-12-12 — Preferir Java gerenciado no Prism de perfis novos
+
+- O perfil novo grava `PinnedJavaPaths` para Java 17, 21 e 25 na criação atômica. A preferência antecipa a consulta do Prism para um pacote gerenciado. O código de montagem continua expondo somente o runtime ativo com recibo válido. Uma configuração presente de perfil anterior continua no domínio do provedor.
+- O Qt 6 leu o valor com os três caminhos, inclusive com caracteres especiais no caminho-base. No Deck e sem rede, dois sandboxes Prism Flatpak 12.0.0 usaram o caminho fixado para executar o `JavaCheck.jar` do aplicativo. A árvore ativa estava em leitura e a JVM 21 ausente não estava acessível. A verificação retornou amd64, Eclipse Adoptium 25.0.5.1, em 0,49 s. O verificador isolado desativou os contadores Java, sem mudar as opções do jogo.
+- Passaram 100 testes focados, Ruff, formatação, mypy, independência e fronteiras. O status global mantém os mesmos 44 apontamentos. A escolha durante uma partida licenciada e o tratamento pós-atualização dos pins já gravados continuam pendentes.
+
+## 2026-12-12 — Direcionar os temporários comuns aos perfis Minecraft
+
+- Os argumentos Flatpak do Prism e do Bedrock direcionam TMPDIR ao `/var/tmp` montado do cache de cada perfil. O Java segue o mesmo padrão para java.io.tmpdir e conserva uma opção existente fornecida ao provedor.
+- Passaram oito testes focados, Ruff, formatação e mypy. A validação de status registrou os mesmos 44 apontamentos anteriores.
+- A documentação do Flatpak 1.18.4 e do HotSpot 25 explica por que o aviso de hsperfdata pode continuar: o primeiro compartilha /tmp por aplicativo e o segundo usa esse caminho diretamente para seus contadores. A sonda com testemunhas por perfil foi preparada e aguarda a janela do Fôlego, ocupado por outra tarefa do host. Nenhum dado de perfil pessoal foi usado.
+
+## 2026-12-12 — Separar a área de runtime do Flatpak por execução Minecraft
+
+- O comando de perfil do Prism e do Bedrock abre a própria namespace Bubblewrap e monta tmpfs somente na pasta por aplicativo que o Flatpak 1.18.4 usa para compartilhar /tmp e o XDG_RUNTIME_DIR interno. A camada não altera as permissões do Flatpak, os sockets da sessão ou os registros numerados de instância. Um caminho por aplicativo que seja symlink é recusado.
+- Dez testes focados passaram, junto com Ruff, formatação, mypy e verificação de diff. O status-check preservou os 44 apontamentos anteriores. Nenhuma candidata de release foi montada.
+- A comparação A/B com o Flatpak real está preparada na raiz privada de QA. O Fôlego permaneceu reservado por um build de outro projeto. A validação de arquivos testemunha, mídia e sessões simultâneas no host permanece pendente.
+
+## 2026-12-12 — Compartilhar o Bubblewrap do gamepad com a montagem temporária Minecraft
+
+- A montagem privada do runtime do Flatpak entra no mesmo comando Bubblewrap que expõe os nós do gamepad. As reservas de dispositivo e perfil são mantidas fora dessa camada. Uma abertura sem gamepad continua com sua única camada de montagem.
+- A criação da pasta de runtime usa core.fs e conserva o modo seguro de uma pasta existente do Flatpak. Passaram 39 testes focados, Ruff, formatação, mypy, independência e fronteiras. O status-check manteve os mesmos 44 apontamentos.
+- O Fôlego continuava reservado pelo build de outro projeto, acompanhado pelo PID registrado na sessão. A sonda A/B com Flatpak real segue pendente. Nenhuma release ou configuração pessoal foi alterada.
+
+## 2026-12-12 — Preservar painel e controle após falha na reconexão
+
+- O supervisor conservava a posição e a escolha de controle quando a reconexão falhava antes de iniciar o processo. Agora também conserva esses dados quando o cliente relançado fecha com código zero ou vence o prazo antes de entrar no mundo. Se a restauração de uma troca de controle falhar, a recuperação usa a escolha anterior à troca.
+- Seis testes focados passaram. A fixture reproduziu as duas perdas da reserva antes da correção e depois confirmou a reentrada do convidado, com o processo do anfitrião preservado. Ruff, formatação, mypy, independência e fronteiras passaram. O status-check preservou os 44 apontamentos anteriores.
+- A sonda física do isolamento continua aguardando a janela do Fôlego. Na última consulta, havia build ativo com cargo/rustc e paginação. Não houve execução de jogo, login ou alteração no host.
+
+## 2026-12-12 — Cancelar a preparação do gamepad na partida Java
+
+- O menu de participantes mostra o progresso de preparação e permite cancelar o pedido pelo teclado ou pelo gamepad. A Jornada encaminha a identidade específica da preparação ao supervisor e mantém o controle e o processo atuais. Um pedido antigo é recusado e a conclusão de uma tarefa já cancelada é descartada.
+- A projeção pública preserva os campos de progresso e a mensagem de falha do controle. Passaram sete testes focados do supervisor e a suíte Qt offscreen do menu. Ruff, formatação, mypy, independência e fronteiras passaram. O status-check manteve os mesmos 44 apontamentos.
+- A prova com dois Flatpaks permanece pendente. O Fôlego ainda observava o build concorrente cargo/rustc na última consulta. Nenhuma sessão licenciada foi iniciada.
+
+## 2026-12-12 — Reconhecer o rollback confirmado pelo Flatpak
+
+- A instalação privada Bedrock sem display registrou a restauração no journal Flatpak. A execução do job tentou repetir a reversão pelo journal de transações de arquivos e registrou `rollback-failed`. O gerenciador agora conclui como `rolled-back` quando o executor já confirmou a reversão, mantendo o identificador da operação e o código do erro original.
+- A regressão reproduziu a classificação incorreta na execução e na retomada de dois estados. Passaram 28 testes do gerenciador, dois do executor Flatpak simulado e 32 de jobs de componentes, apresentação e Doctor. Ruff, formatação, mypy focado, independência, fronteiras e `git diff --check` passaram. O status-check manteve os 44 apontamentos de base.
+- A repetição da falha no Flatpak real e a sonda de isolamento por execução seguem pendentes. O Deck estava na rede autorizada `home` e o Fôlego ainda registrava o build concorrente. Não houve download, login ou instalação de release neste lote.
+
+## 2026-12-12 — Provar nova tentativa de atualização Minecraft após reversão
+
+- A prova pelo serviço de componentes usa os manifestos do Java e do Bedrock e um Flatpak simulado. A falha de abertura após a atualização preserva o commit anterior. O job pode ser repetido e aponta para o journal que confirma a reversão. A nova tentativa cria outro job e ativa o commit esperado após a verificação.
+- Passaram 73 testes focados, Ruff, formatação e `git diff --check`. A validação do catálogo manteve os 44 apontamentos de base. A sonda real continuou aguardando a carga concorrente observada pelo Fôlego.
+
+## 2026-12-12 — Atualizar o nome do perfil Bedrock no Launcher
+
+- A lista de perfis já mostrava o nome Bedrock. O detalhe agora apresenta o mesmo nome observado, inclusive após a troca de conta. O seletor mantém o perfil escolhido e usa o rótulo numerado quando o detalhe atualizado não informa um nome.
+- A regressão HTTP reproduziu a divergência antes da correção. Passaram três testes focados de Jornada e Qt offscreen, Ruff, formatação, mypy focado, independência e fronteiras. O status-check manteve os 44 apontamentos anteriores.
+- O build concorrente terminou. Três novas checagens de capacidade ainda adiaram a sonda simultânea devido à paginação ativa. Nenhum cliente foi iniciado nessa etapa.
+
+## 2026-12-12 — Confirmar isolamento no Flatpak real e abertura das janelas
+
+- O Fôlego liberou a execução em lotes privados e sem rede. As sondas A/B com dois Prism 12.0.0 e dois Minecraft Linux Launcher 1.8.5 usaram Flatpak 1.18.4. O ensaio sem a montagem observou visibilidade mútua em `/tmp` e no runtime. A montagem aplicada pela Jornada separou os testemunhos nos dois sentidos, conservou `/var/tmp` privado e foi compatível com Temurin 25 no Prism.
+- Com KWin virtual e XWayland, a Jornada abriu dois Prism em 3,37 s e 0,86 s, e dois Bedrock em 1,82 s e 1,20 s, em sessões separadas por edição. As janelas coexistiram e o segundo perfil ficou lembrado em cada ensaio. As capturas mostram a tela inicial de uma janela de cada edição. Nenhum login, jogo ou download foi iniciado, e nenhuma release foi instalada.
+- As evidências e as próximas ações foram registradas no catálogo. O status-check manteve os 44 apontamentos de base e o diff-check passou. Restam os fluxos com contas licenciadas e as provas de rollback real, rede, áudio, portais e partida durante a validação física.
+
+## 2026-12-12 — Reverter e repetir a instalação do Bedrock real
+
+- Em Flatpak privado no Deck, a primeira instalação falhou no teste de abertura do GTK sem display, em 12,01 s. O cliente continuou ausente e o mesmo identificador apontou para a reversão confirmada tanto no journal quanto no job.
+- Em KWin virtual e XWayland, o serviço repetiu a mesma solicitação em um novo job vinculado ao original. Confirmou o commit fixado do Bedrock 1.8.5 e concluiu em 10,90 s. O pedido seguinte retornou `noop`. As transferências ocorreram enquanto a rede Wi-Fi `home` estava ativa. Nenhum login ou release do sistema foi iniciado.
+- A prova real cobriu a reversão de uma instalação nova. A restauração de um commit anterior após atualização com falha permanece coberta pelo Flatpak simulado e requer prova própria no Flatpak real. O status-check manteve os 44 apontamentos de base e o diff-check passou.
+- A prova seguinte partiu do Bedrock 1.8.4 em Flatpak privado. Sua primeira observação expirou durante a proteção de reversão e o filho temporário da sonda foi encerrado. O serviço reconciliou o job interrompido e confirmou a versão anterior intacta. A nova tentativa levou 265,63 s e restaurou exatamente o commit 1.8.4 após a falha real do 1.8.5 sem tela. A maior parte do tempo foi usada na criação da cópia local. O status-check manteve os 44 apontamentos anteriores. A restauração sem rede e a latência dessa etapa continuam abertas.
+
+## 2026-12-12 — Restaurar o Bedrock da cópia local sem rede
+
+- No Deck, com Flatpak 1.18.4 privado, a atualização de Bedrock 1.8.4 para 1.8.5 falhou no GTK ao abrir sem tela. Só então a sonda isolou da rede todos os comandos Flatpak de reversão. A instalação com `--bundle --no-pull` retornou código zero e o fallback ao remoto não foi acionado.
+- O Flatpak voltou ao commit exato da versão 1.8.4 e o job e o journal registraram `rolled-back`. O ciclo levou 279,72 s, dominado pela geração da cópia local. A rede do Deck permaneceu disponível e nenhum login foi iniciado. O status-check manteve os 44 apontamentos anteriores e o diff-check passou.
+
+## 2026-12-12 — Medir cópia OSTree para a reversão do Bedrock
+
+- No Deck, em Flatpak privado 1.18.4, uma cópia OSTree do Bedrock 1.8.4 mais a verificação do repositório levou 2,24 s. A partir da referência reimportada com verificação GPG, o Flatpak reativou o commit exato sem rede em 0,76 s, após a remoção natural do commit anterior do cache pela atualização. Sem deployment ativo, a cópia levou 2,08 s e a instalação local 1,71 s, com o arquivo testemunha de dados preservado.
+- A reimportação apenas por SHA não bastou para a seleção da versão no Flatpak. A importação por referência completa atualizou a referência em cache. Ao remover a assinatura da cópia privada, a importação foi recusada e manteve a versão ativa e a referência; recolocá-la permitiu concluir.
+- A sonda de CLI não foi incorporada ao executável. A integração tem de reconciliar interrupções e mudanças externas entre importação e ativação e continuar lendo as cópias Flatpak existentes. O status-check manteve os 44 apontamentos anteriores e o diff-check passou.
+
+## 2026-12-12 — Integrar reversão OSTree aos clientes Minecraft
+
+- O executor Flatpak agora preserva a versão anterior dos clientes Minecraft do Flathub em uma cópia OSTree quando reconhece o repo de usuário. Confere a assinatura, valida a cópia e reimporta a referência com GPG. A ativação usa apenas o cache local e confirma o commit. O recovery repete a importação se for interrompido, e as cópias .flatpak anteriores continuam legíveis.
+- Passaram 116 testes focados do runtime Minecraft, Flatpak e JobManager, Ruff, formatação, mypy do executor, independência, fronteiras e diff-check. O status-check manteve os 44 apontamentos anteriores.
+- No Deck, Bedrock 1.8.4 para 1.8.5 com falha de abertura e reversão sem rede levou 7,47 s. Em outra execução, a sonda encerrou seu executor após a importação assinada; um novo serviço reativou a versão anterior sem rede em 1,00 s, registrou rolled-back no journal e não encontrou pendência em uma segunda recuperação. A instalação foi privada, sem login ou release. A prova equivalente em Prism real permanece pendente.
+
+## 2026-12-12 — Verificar reversão OSTree no Prism real
+
+- No Deck, uma instalação privada do Prism começou no commit Flathub cccaf1e00e0e4826d615a206f71099fb8da104f5754247ccc69e094d92a37cf6. A atualização ao pin do Prism 12.0.0 chegou ao teste de abertura. Uma plataforma Qt indisponível na sonda provocou a falha, e o serviço reimportou a cópia assinada e restaurou o commit anterior sem rede. Job e journal registraram rolled-back. O ciclo levou 4,80 s.
+- Na primeira tentativa, a sonda exigia um texto que o Qt não emitiu. A nova execução recuperou a operação e restaurou o commit anterior em 1,78 s sem rede antes de repetir a prova com a asserção corrigida.
+- A matriz de rollback simulado passou para ambas as edições. Foram 120 testes focados, Ruff e formatação. O status-check manteve os 44 apontamentos de base, e o diff-check passou. Login, conta licenciada e sessão de jogo não foram iniciados.
+- A retentativa vinculada ao job revertido instalou o pin do Prism 12.0.0 e passou na verificação em 4,69 s, deixando a instalação descartável pronta para próximas sondas.
+
+## 2026-12-12 — Iniciar Gamescope real em ambiente privado no Deck
+
+- Foram baixados e verificados os pacotes Gamescope 3.17.0, seatd e xcb-util-errors do repositório Manjaro enquanto o Wi-Fi home estava ativo. Foram extraídos em raiz privada, sem instalação de pacotes no host. Gamescope iniciou com backend headless, selecionou RADV VANGOGH e publicou seus sockets Wayland/XWayland.
+- O caminho de produção encontrou o socket Wayland exposto, mas o KWin aninhado não chegou a pronto. A reprodução de controle com KWin como pai confirmou D-Bus privado e processo filho ativos, com DISPLAY e XAUTHORITY vazios no relatório do filho. A próxima sonda prepara o diretório X11 apenas em seu /tmp isolado e exige um marcador explícito do cliente. A paginação e a margem de RAM impediram a repetição.
+- Nenhum painel ou jogo foi validado nesta etapa. O status-check manteve os 44 apontamentos anteriores e o diff-check passou.
+
+## 2026-12-12 — Rejeitar display herdado na composição Gamescope
+
+- A regressão mostrou que um KWin filho que devolvia o DISPLAY XWayland do Gamescope passava pelo teste de prontidão quando o barramento respondia. O supervisor agora exige um display distinto do compositor de origem e do XWayland designado. Uma resposta vazia ou herdada fecha os filhos de teste e não publica um display de jogo.
+- Passaram 14 testes de composição, 19 no lote focado, Ruff, formatação, mypy focado, independência, fronteiras e diff-check. A validação do catálogo manteve os 44 apontamentos de base.
+- A sonda com o diretório X11 preparado no /tmp privado não foi iniciada. O Fôlego confirmou outra compilação ativa no Deck. A geometria real dos painéis segue sem prova.
+
+## 2026-12-12 — Aguardar o D-Bus do KWin aninhado
+
+- A regressão mostrou que o relatório válido do display pode chegar antes da primeira resposta do endpoint de scripts. O supervisor agora espera o endpoint no mesmo prazo do display e não encerra o filho ao primeiro erro transitório. Um endpoint que nunca abre continua encerrando a tentativa.
+- Passaram 20 testes focados, Ruff, formatação, mypy focado, independência, fronteiras e diff-check. O status-check preservou os 44 apontamentos de base. A sonda física foi adaptada à nova prontidão, mas aguardou a compilação concorrente confirmada pelo Fôlego.
+
+## 2026-12-12 — Confirmar a geometria dos painéis e o fallback do Gamescope
+
+- Com um diretório X11 preparado apenas no /tmp privado, a sonda de KWin 6.8.2 aninhado anunciou o XWayland corretamente. Em 800 × 600, clientes sintéticos passaram por 1 → 2 → 3 → 4 → 1, retornando a 800 × 600 em tela cheia. O KWin pai observou apenas uma superfície.
+- A mesma sequência passou no Deck com Gamescope 3.17.0 headless usando o XWayland designado. Ao oferecer Wayland e XWayland, o SteamZero encerrou a tentativa Wayland que não ficou pronta e completou a sequência pelo fallback. Nenhuma conta, partida ou instalação de release foi iniciada.
+- A Central Desktop passou a mostrar a falha de organização da janela durante a partida e o resultado da gravação após a perda do compositor. A regressão Qt offscreen reproduziu a omissão antes da correção. Passaram 18 testes focados, independência, fronteiras e diff-check. A prova licenciada de entrada física, avatar, áudio e fluidez por painel segue pendente.
+
+## 2026-12-12 — Compor clientes X11 e Wayland no mesmo KWin
+
+- O Gamescope 3.17.0 headless abriu o KWin filho pelo fallback XWayland no Deck. Dois clientes GTK sintéticos usaram X11 e dois usaram Wayland, confirmados pelos PIDs no registro X11. A sequência 1 → 2 → 3 → 4 → 3 → 2 → 1 verificou coordenadas em 800 × 600 e retorno do mesmo anfitrião à tela cheia.
+- O Spectacle capturou o compositor privado com os quatro painéis antes das reduções. O PNG foi inspecionado e anexado à prova. Nenhum jogo, login ou release do sistema foi iniciado. O status-check manteve os 44 apontamentos anteriores e o diff-check passou.
+
+## 2026-12-12 — Provar avatares opcionais e redimensionamento no Deck
+
+- A sobreposição de produção foi executada com Gamescope 3.17.0 headless, fallback XWayland e KWin 6.8.2 aninhado. Imagens de teste apareceram apenas nos painéis 1 e 3. A revogação retirou o emblema do painel 1. Ao descer de quatro para três painéis, o emblema restante acompanhou a janela do painel 3. Desativar todos encerrou o renderer.
+- Três capturas PNG do compositor privado e amostras de pixels comprovam escolha, revogação e reposicionamento. Não houve jogo, autenticação, uso de dados de contas ou alteração do host. O status-check manteve os 44 apontamentos anteriores e o diff-check passou.
+
+## 2026-12-12 — Verificar foco e reserva do controle integrado
+
+- No Gamescope privado pelo fallback XWayland, o KWin devolveu ao painel X11 reservado o foco que havia ido parar em um painel de gamepad sintético. Uma janela externa reteve o foco e os emblemas sumiram. O compositor pediu permissão para a tecla XTest, que ficou sem autorização. A sonda de entrega de comandos não foi promovida a prova física.
+- No Deck, a descoberta detectou controle integrado, teclado, ponteiro e toque. A preparação automática selecionou o Steam Deck para Bedrock e o namespace expôs um único nó de eventos autorizado. A reserva privada recusou um segundo uso e voltou a abrir após a liberação. Nenhum evento físico foi lido. A nova sonda de compositor sem XTest aguardou a capacidade do Fôlego.
+
+## 2026-12-12 — Provar rede local para quatro sandboxes Minecraft
+
+- No Deck, duas instâncias Flatpak Prism 12.0.0 e duas Bedrock 1.8.5 iniciadas pelo comando de perfil alcançaram o mesmo servidor HTTP em 127.0.0.1. Os quatro desafios retornaram HTTP 200 e cada processo só enxergou seus próprios arquivos testemunha. A interface loopback foi configurada em namespace privado e as capacidades foram descartadas antes de iniciar os clientes. Nenhuma rota externa, conta ou sessão de jogo foi usada.
+- A primeira sonda de áudio subiu uma instância PipeWire-Pulse privada e confirmou o servidor pelo cliente local. A consulta sob o sandbox Flatpak excedeu o prazo. A sonda com diagnóstico detalhado ficou aguardando o Fôlego, sem nova confirmação de áudio. O status-check manteve os 44 apontamentos anteriores e o diff-check passou.
+
+## 2026-12-12 — Provar quatro fluxos de áudio dos perfis Flatpak
+
+- A sonda confirmou o socket PulseAudio em Java e Bedrock. A consulta ficava no estado de configuração do cliente quando o PipeWire-Pulse privado rodava sem política de sessão. Com WirePlumber no perfil policy e D-Bus privado, os quatro clientes avançaram para READY e receberam as informações do servidor.
+- Uma segunda prova abriu quatro fluxos em paralelo nos mesmos sandboxes, todos direcionados à saída virtual privada. Os clientes enviaram silêncio, fecharam os fluxos e deixaram a saída sem clientes conectados. A sonda confirmou a ausência de dispositivos ALSA. Nenhum áudio físico foi reproduzido, e nenhum login ou jogo foi iniciado.
+- O status-check manteve os 44 apontamentos anteriores e o diff-check passou. A reprodução de áudio dos jogos na sessão física continua pendente.
+
+## 2026-12-12 — Provar OpenURI em quatro sandboxes Minecraft
+
+- No Deck, Flatpak 1.18.4, dois perfis Prism 12.0.0 e dois Bedrock 1.8.5 fizeram pedidos simultâneos com o comando de perfil de produção. O portal privado xdg-desktop-portal 1.22.1 com backend GTK 1.15.3 retornou sucesso. O aplicativo de teste registrou os quatro links distintos de loopback sem acessar rede externa.
+- A primeira sonda leu o recibo antes da entrega assíncrona. A segunda limpou os recibos de teste, aguardou a entrega com prazo e validou cada URI. Nenhum login, navegador pessoal ou partida foi iniciado. O status-check manteve os 44 apontamentos anteriores e o diff-check passou.
+
+## 2026-12-12 — Preservar deployment Flatpak modificado durante falha de abertura
+
+- Os dois casos de regressão reproduziram a remoção de um deployment externo durante a primeira instalação e a recuperação pendente durante uma atualização. O executor agora revalida o commit ativo mesmo quando o teste de abertura falha. Detectada a troca externa, aborta o plano e encerra a operação sem mutar o deployment observado.
+- Passaram 91 testes da suíte de integração do lifecycle, Ruff, formatação, independência e fronteiras. O catálogo mantém os 44 apontamentos preexistentes. Nenhuma release ou alteração na instalação pessoal.
+- O Bedrock 1.8.5 em Flatpak privado reproduziu a falha real do GTK sem display. A tentativa externa de ativar 1.8.4 não mudou o commit porque a cópia local ainda apontava a referência remota à versão 1.8.5. A próxima sonda usa a referência completa e aguardou o Fôlego devido à paginação ativa. A confirmação com o deployment externo real segue pendente.
+- Na nova execução admitida, o Flatpak externo ativou a 1.8.4 assinada após a falha do GTK. O executor retornou E-TX-STALE-PLAN, manteve a 1.8.4 e o arquivo de teste e confirmou o plano abortado sem recuperação pendente. A prova usou Flatpak 1.18.4 privado e rede isolada. A mudança externa durante atualização ainda precisa da prova com Flatpak real.
+
+## 2026-12-12 — Confirmar proteção durante atualização Bedrock concorrente
+
+- Na rede home, o Flatpak baixou a 1.8.8 pelo caminho de atualização sem ativação e o OSTree conferiu a assinatura do Flathub. O pull direto tinha retornado HTTP 403. A prova em seguida isolou a rede e usou os três commits oficiais em uma instalação de QA com Flatpak 1.18.4.
+- O SteamZero tentou atualizar 1.8.4 para 1.8.5. O GTK falhou sem display e um processo Flatpak externo ativou 1.8.8 antes de o teste de abertura retornar. O serviço respondeu E-TX-STALE-PLAN, abortou o plano e preservou 1.8.8 e o arquivo de teste do perfil. A recuperação não encontrou operações pendentes. Nenhuma release do SteamZero ou sessão pessoal foi modificada.
+- O status-check manteve os 44 apontamentos preexistentes e o diff-check passou.
+
+## 2026-12-12 — Atualizar Bedrock com o perfil anterior aberto
+
+- No Deck, com Flatpak 1.18.4 sem rede e KWin virtual, a Jornada abriu o primeiro perfil do Bedrock 1.8.4. A atualização gerenciada para 1.8.5 verificou a nova versão preservando o PID, a janela e o commit do sandbox em execução. O segundo perfil abriu na 1.8.5, e após fechar o primeiro ele também reabriu na 1.8.5. A Jornada lembrou esse perfil e conservou os dois arquivos de teste.
+- A primeira sonda não tinha o registro de gestão do componente. A segunda usou o resumo truncado do commit exibido por flatpak ps. A prova completa importou somente a linha do componente de QA e conferiu o SHA completo no registro de execução de cada instância. As duas capturas evidenciam as versões abertas em paralelo. Nenhuma partida, conta ou instalação da sessão pessoal foi iniciada.
+- O status-check manteve os 44 apontamentos preexistentes e o diff-check passou.
+
+## 2026-12-12 — Aguardar atualização Minecraft mantendo o perfil selecionado
+
+- A Jornada agora acompanha a atualização gerenciada em curso quando outro perfil é selecionado, sem criar uma segunda instalação. Após reversão ou cancelamento da atualização, abre a versão disponível quando confirmada. Se o deployment mudar externamente, mantém a exigência de uma nova tentativa.
+- Oito casos reproduziram o problema em Java e Bedrock. A suíte de integração da Jornada passou com 54 testes, além de Ruff, formatação, independência e fronteiras. O status-check manteve os 44 apontamentos preexistentes.
+- No Deck, uma atualização real 1.8.4 → 1.8.5 ocorreu em Flatpak privado e KWin virtual. A Jornada guardou o segundo perfil pela mesma tarefa entre consultas a um serviço em processo separado. Quando a verificação terminou, abriu apenas uma instância 1.8.5 e preservou a janela inicial na 1.8.4. A prova cobriu a rota da Jornada e as janelas dos clientes até sua configuração inicial, sem login ou partida.
+
+## 2026-12-12 — Selecionar a rota Gamescope pela disponibilidade de subsuperfícies
+
+- O registro Wayland do Gamescope 3.17.0 com --expose-wayland confirmou xdg_wm_base sem wl_subcompositor. O KWin 6.8.2 exige a interface ao aninhar pelo Wayland. Quando ambas as rotas são elegíveis, uma consulta opcional com wayland-info permite priorizar o XWayland designado. Uma sonda inconclusiva preserva a ordem anterior.
+- No Deck, a prova com Gamescope headless abriu um KWin filho na primeira tentativa pelo XWayland, com dois clientes X11 e dois Wayland. A janela do anfitrião voltou a 800 × 600 depois do ciclo 1 → 2 → 3 → 4 → 3 → 2 → 1. A captura registra os quatro painéis sintéticos. Sem sessão de jogo, conta ou instalação do sistema.
+- Passaram 19 testes de composição, dois testes focados da Jornada, Ruff, formatação, independência e fronteiras. O status-check manteve os 44 apontamentos preexistentes e o diff-check passou.
+
+## 2026-12-12 — Sondar janelas de sandboxes reais no Gamescope
+
+- A Jornada abriu o assistente inicial do Prism 12.0.0 a 1280 × 800 no Deck, em Gamescope headless e KWin filho pelo XWayland. A sonda atribuiu a janela à árvore do perfil Flatpak e confirmou que a regra de janelas de jogo excluiu o assistente. A primeira amostra da árvore registrou 93 MiB de RSS e 6.618 MiB disponíveis no host.
+- O processo Bedrock iniciou, mas o filtro de título não confirmou sua janela. A próxima sonda identifica as janelas pela árvore do sandbox e inclui janelas representativas para a composição. O Fôlego adiou a execução por paginação ativa. Nenhuma prova de quatro sandboxes, login ou partida foi concluída neste lote.
+- O status-check manteve os 44 apontamentos preexistentes e o diff-check passou.
+
+## 2026-12-12 — Conferir atribuição de quatro painéis aos processos Flatpak
+
+- No Deck, Gamescope 3.17.0 headless e KWin 6.8.2 pelo XWayland, a Jornada abriu dois assistentes Prism 12.0.0 e dois Bedrock 1.8.5 em quatro perfis reais, sem rede. A identificação por processos resolveu a diferença de título do Bedrock e confirmou que os assistentes ficaram fora da composição de jogo.
+- Cada sandbox abriu em seguida uma janela representativa de teste. A rotina de produção compôs quatro áreas de 640 × 400 em 1280 × 800. A redução devolveu a tela cheia ao primeiro processo. As quatro árvores dos assistentes somaram 614 MiB de RSS em uma amostra, com 6.152 MiB disponíveis no Deck. Duas capturas foram inspecionadas e anexadas. Nenhuma conta ou partida foi usada.
+- O status-check manteve os 44 apontamentos preexistentes e o diff-check passou.
+
+## 2026-12-12 — Liberar convidados quando outro cliente demora a encerrar
+
+- Dois testes de regressão reproduziram o bloqueio no Java e no Bedrock. O supervisor tentava sempre o primeiro cliente vencido quando ele permanecia vivo após a solicitação de saída. Agora, trata os prazos pela ordem de vencimento e adia a nova tentativa daquele processo, liberando os recursos dos outros convidados nos ciclos seguintes.
+- A regressão comprova que a saída do segundo convidado conserva sua posição para a recuperação e preserva o processo e a sessão do anfitrião. Passaram 31 testes do supervisor local no Deck, Ruff, formatação, independência e fronteiras. A sonda usou processos e logs de teste, sem partida licenciada ou instalação.
+- O status-check manteve os 44 apontamentos preexistentes e o diff-check passou.
+
+## 2026-12-12 — Confirmar a instalação escolhida antes de entrar no Bedrock local
+
+- Reproduzida a troca de código de instalação com o mesmo nome de versão. O supervisor agora confere o código, o diretório e a versão da instalação selecionada na Jornada, além da pasta de dados e da identidade Xbox. Um pedido que ficou obsoleto não abre o cliente.
+- A Jornada informa primeiro se falta preparar o jogo pelo Google Play ou se a versão é incompatível com o servidor. A configuração da conta Xbox vem depois dessas duas verificações. As regressões cobrem a troca de pasta com a mesma conta e a precedência do diagnóstico de versões.
+- Passaram 54 testes da Jornada, 22 testes de cache e runtime Bedrock, Ruff, formatação, independência e fronteiras. O status-check manteve os 44 apontamentos preexistentes e o diff-check passou. Nenhuma partida licenciada ou instalação foi iniciada.
+
+## 2026-12-12 — Revalidar o favorito Roblox após atualizar Sober
+
+- No Deck, o Flatpak privado ativou dois commits do Sober com assinatura do Flathub. A versão anterior abriu a tela de termos via favorito. Depois de atualizar com o processo antigo ainda aberto, o adaptador invalidou a tentativa anterior e enviou o novo pedido ao commit atualizado, sem oferecer confirmação de entrada.
+- Após encerrar apenas a instância de QA antiga, o novo commit abriu a tela de termos e registrou outra tentativa. Uma nova instância do adaptador a recuperou. O indicador Abre direto permaneceu desativado. As capturas foram inspecionadas. Nenhum aceite, login ou acesso à experiência foi iniciado.
+- O status-check manteve os 44 apontamentos preexistentes e o diff-check passou.
+
+## 2026-12-12 — Aceitar favoritos de URLs localizadas da Roblox
+
+- Antes da correção, URLs de jogo com prefixo de idioma eram recusadas. As novas regressões mostram que links localizados salvam o mesmo ID, endereço público e URI de cliente que a forma padrão, com a mesma rejeição de parâmetros de servidor privado. Passaram 31 testes de favoritos, Ruff, formatação, independência e fronteiras.
+- No Deck, Abrir página chamou o xdg-open e o navegador com perfil de QA chegou a Adopt Me! pelo ID 920587237. O navegador recebeu o endereço ExperienceDetails e a Roblox pediu login. No Sober privado, esse mesmo formato abriu a tela de termos e registrou tentativa sem confirmar entrada. Nenhum login, aceite ou jogo foi iniciado.
+- O status-check manteve os 44 apontamentos preexistentes e o diff-check passou.
+
+## 2026-12-12 — Mostrar prontidão do Bedrock na Central e no Launcher
+
+- A Jornada publica o requisito pendente para cada perfil Bedrock. A Central mostra a ação correspondente no seletor. O Launcher orienta a abertura do perfil e conserva a seleção enquanto a versão, pasta válida ou identificação Xbox ainda impedirem o mundo compartilhado. O atalho de jogo individual continua disponível com o jogo instalado.
+- Passaram 54 testes de integração no Deck, duas cenas Qt offscreen, Ruff, formatação, independência e fronteiras. As cenas confirmam a orientação na Central e a espera no Launcher em três estados de recuperação. O status-check manteve os 44 apontamentos preexistentes. Nenhuma release ou partida licenciada foi usada.
+
+## 2026-12-12 — Preservar o toque no controle automático sob disputa
+
+- O modo Automático retém a alternativa por toque quando os gamepads são reservados entre a escolha e a abertura em Wayland sem teclado ou ponteiro. Na partida compartilhada, o supervisor escolhe toque compatível quando o candidato automático usaria um teclado que pertence a outro jogador. A preferência salva continua Automático e a reserva do anfitrião é mantida.
+- A rodada de 113 verificações teve 112 aprovações e falhou em um fixture que não informava teclado nem ponteiro. Após completar esse fixture de acordo com o contrato de descoberta, os nove casos focados passaram, incluindo a regressão anterior. Passaram Ruff, formatação, independência e fronteiras.
+- Os testes simularam a reserva dos dispositivos e a abertura nos clientes. O controle físico em partida licenciada continua pendente. O status-check manteve os 44 apontamentos preexistentes e o diff-check passou.
+
+## 2026-12-12 — Conferir o emblema com origem fracionária
+
+- Passou o contrato QML offscreen para a posição do emblema do processo correto após reordenar dois painéis e redimensionar um deles, com origem fracionária negativa.
+- No KWin virtual no Deck, a saída esquerda ficou em 125% e a direita em 100%. O renderizador desenhou um emblema sobre janelas de teste sobrepostas. A sonda ainda precisa separar as janelas e repetir o redimensionamento e a oclusão controlada. O Fôlego adiou as novas execuções por atividade de paginação.
+- O catálogo manteve os 44 apontamentos preexistentes e o diff-check passou. Nenhuma release foi instalada.
+
+## 2026-12-12 — Isolar falha de decodificação do avatar por painel
+
+- A regressão reproduziu uma imagem inválida interrompendo o desenho em vez de afetar só o painel de origem. A correção remove o emblema inválido, mantém o emblema vizinho e restaura a imagem do painel quando chega um avatar válido. Três testes focados passaram, assim como Ruff, independência e fronteiras.
+- O log da sessão KWin mostrou que o script de teste falhou em `Qt.rect` e deixou as janelas sobrepostas. A sonda passou a usar os campos de geometria aceitos pelo KWin. A suíte de outro projeto e a paginação impediram a repetição inteira neste lote.
+- O status-check manteve os 44 apontamentos preexistentes. O diff-check passou. Nenhuma release foi instalada.
+
+## 2026-12-12 — Validar o emblema em saída virtual a 125%
+
+- Sonda no Deck com KWin 6.8.2 e duas saídas virtuais, 125% à esquerda e 100% à direita. Com dois clientes Wayland de teste separados, o segundo emblema acompanhou o redimensionamento de (679, 98) para (719, 308) na captura composta, enquanto o primeiro permaneceu em (98, 98). O segundo sumiu sob a janela externa e voltou à mesma posição ao liberar a área. Desativar o primeiro preservou o segundo.
+- Cinco capturas foram conferidas por cor e posição. O status-check manteve os 44 apontamentos preexistentes e o diff-check passou. O teste usou o checkout em sessão privada. A prova em monitores físicos e em jogo licenciado continua pendente.
+
+## 2026-12-12 — Reutilizar o pacote Bedrock após falha na rede local
+
+- A seleção repetida de um ZIP válido antes exigia espaço para extrair tudo de novo. Agora o SHA-256 do arquivo é verificado e a árvore existente é reutilizada quando o recibo completo confere. O ZIP divergente continua recusado. Selecionar um ZIP com recibo antigo recria a árvore e publica o recibo completo.
+- O teste do supervisor extraiu um ZIP de fixture, injetou falha de rede e comprovou que a nova tentativa chegou à mesma etapa sem reabrir a seleção do ZIP, baixar ou extrair. Passaram 31 casos focados e, após a asserção adicional sobre o recibo antigo, os 18 casos do runtime. Ruff, independência e fronteiras passaram.
+- O status-check manteve os 44 apontamentos preexistentes. O diff-check passou. A prova com o pacote oficial e o host continua pendente de sessão autorizada.
+
+## 2026-12-12 — Exibir os documentos oficiais antes do primeiro mundo compartilhado
+
+- O Launcher passou a oferecer botões separados para a licença do Minecraft e a declaração de privacidade da Microsoft. A confirmação começa desmarcada e a abertura do primeiro mundo compartilhado depende da escolha explícita do usuário. O recibo existente continua reconhecido.
+- Dois testes passaram. A cena Qt offscreen verificou os controles e o pedido explícito no Java e no Bedrock. A ponte local confirmou os endereços oficiais e o estado inicial sem aceite. Passaram Ruff, independência, fronteiras e diff-check. O status-check manteve os 44 apontamentos preexistentes. Nenhum aceite real foi registrado.
+
+## 2026-12-12 — Preservar a retomada após falha na importação Bedrock
+
+- Uma falha de rede na primeira abertura fazia a cópia recém-importada substituir o mundo anterior no atalho de retomada. O Bedrock agora guarda a cópia para nova tentativa e só atualiza o histórico após um encerramento confirmado. A cópia e o original seguem independentes.
+- Passaram 19 testes no runner isolado com o Pasta privado verificado. A regressão reproduziu a falha entre a cópia e a abertura do servidor, retomou a mesma cópia após alterar o original e atualizou o histórico depois do encerramento confirmado. Ruff, independência, fronteiras e diff-check passaram. O status-check manteve os 44 apontamentos preexistentes. A validação com partida licenciada continua aberta.
+
+## 2026-12-12 — Preservar a retomada após falha na importação Java
+
+- O Java passou a registrar a primeira tentativa separadamente de um encerramento confirmado. Uma falha na preparação do servidor deixa a cópia disponível para nova tentativa explícita e preserva o último mundo salvo no atalho. A Jornada valida o save do perfil e a versão da instância mesmo quando a tentativa ainda está pendente. A leitura de saves antigos sem recibo foi preservada.
+- Passaram quatro testes focados da importação e da ponte. A prova do ciclo compartilhado Java com processos de teste passou no Deck sob Fôlego em 29,94 s, incluindo a retomada de uma cópia após a retirada do original. Ruff, independência, fronteiras e diff-check passaram. O status-check manteve os 44 apontamentos preexistentes. O ciclo com clientes licenciados continua pendente.
+
+## 2026-12-12 — Tornar cópias compartilhadas acessíveis pelo seletor
+
+- O seletor do Launcher lista a cópia Java ou Bedrock do próprio perfil mesmo quando o original já foi removido. Havendo original e cópia com o mesmo identificador, retomar a cópia é a única opção. A ação transmite a retomada explícita, e a cópia Java segue vinculada à instância e à versão.
+- Três testes focados passaram no runner isolado, incluindo a cena Qt das duas edições, separação por perfil e rejeição de cópia Bedrock incompleta. Ruff, independência, fronteiras e diff-check passaram. O status-check manteve os 44 apontamentos preexistentes. A prova com clientes licenciados continua pendente.
+
+## 2026-12-12 — Aguardar o centro do direcional após reconectar
+
+- O relay antes encaminhava um comando ao menu se o direcional reconectado passasse diretamente para o sentido oposto sem voltar ao centro. A navegação agora respeita a mesma espera de neutralização do eixo. Os dois sentidos falharam antes da correção e passaram depois.
+- Passaram 42 testes focados de relay e entrada, Ruff, independência e fronteiras. O status-check manteve os 44 apontamentos preexistentes e o diff-check passou. A reconexão com gamepads físicos em partida licenciada continua pendente.
+
+## 2026-12-12 — Navegar na Jornada Minecraft com setas e confirmação
+
+- No seletor, as setas percorrem os controles, a confirmação abre listas de edição ou perfil e aciona os botões. A tela desloca o conteúdo para tornar visível o controle focado. O QtTest entregou as teclas pela janela, abriu o segundo perfil, reabriu o diálogo com o perfil lembrado e solicitou o mundo compartilhado.
+- No teste do menu Bedrock, o fixture antes esperava o fim da recuperação só com o download do jogo. O teste agora confirma que é possível jogar individualmente nesse estado e que a recuperação para o mundo compartilhado espera a identificação Xbox simulada. Três cenas Qt passaram após a correção do fixture.
+- Ruff, independência, fronteiras e diff-check passaram. O status-check manteve os 44 apontamentos preexistentes. A prova física do mapeamento de gamepad e o jogo licenciado continuam pendentes.
+
+## 2026-12-12 — Vincular a confirmação de Roblox à sessão observável
+
+- O Launcher mantém a tentativa pendente e espera que o Flatpak mostre a instância correspondente. Com a instância ativa, o usuário pode confirmar manualmente se entrou na experiência. A opção volta a ficar indisponível quando a instância sai. Abrir página permanece disponível.
+- Passaram 32 testes da ponte e do diálogo, incluindo reabertura com tentativa pendente, atualização por consulta e sessão trocada. No Deck, em KWin virtual com rede bloqueada, a instância real apareceu cerca de quatro segundos depois e a opção deixou de estar disponível após encerrá-la. O Sober exibiu janela de erro offline. O atalho permaneceu sem confirmação de entrada.
+- Ruff, independência, fronteiras e diff-check passaram. O status-check manteve os 44 apontamentos preexistentes. A entrada licenciada na experiência continua pendente.
+
+## 2026-12-12 — Recuperar o pedido quando a primeira resposta da instalação se perde
+
+- O Launcher passa a gravar o perfil e a intenção antes de pedir a instalação ao proprietário da sessão. Reabrir a Jornada permite associar a tarefa já ativa à mesma solicitação ou continuar diretamente para o perfil se o cliente já tiver sido instalado.
+- Passaram 17 testes focados da Jornada. A regressão cobre Java e Bedrock com a resposta inicial perdida durante a instalação e com a instalação já concluída antes da nova consulta. Foi observada uma instalação e uma abertura por cenário. Ruff, independência, fronteiras e diff-check passaram. O status-check manteve os 44 apontamentos preexistentes.
+- O Fôlego adiou a execução do módulo inteiro por atividade de paginação. A regressão usou o serviço de teste. A prova com queda de rede durante instalação oficial continua pendente.
+
+## 2026-12-12 — Provar no Deck a recuperação da instalação Bedrock
+
+- O Bedrock Launcher 1.8.5 foi instalado do pacote assinado em cache, em Flatpak privado e KWin virtual com a rede isolada. O serviço criou a tarefa e a sonda descartou a primeira resposta local. A Jornada reaberta recuperou o perfil, acompanhou a única instalação e abriu a janela inicial uma vez. Uma consulta repetida não abriu outro cliente. O arquivo de teste do perfil permaneceu intacto.
+- A captura foi conferida e vinculada ao catálogo. O status-check manteve os 44 apontamentos preexistentes e o diff-check passou. O Fôlego adiou novamente a suíte inteira da Jornada por concorrência na admissão e paginação. Uma interrupção durante a transferência oficial e o teste com conta licenciada continuam pendentes.
+
+## 2026-12-12 — Interromper uma transferência real do Bedrock e recuperar a tarefa
+
+- No Deck, o Flatpak privado recebeu 32.768 bytes de um objeto do commit Flathub assinado, por um repositório HTTP restrito a loopback. A sonda cortou a conexão e respondeu HTTP 503 até a Jornada entrar em espera por rede. Outra instância da Jornada recuperou o mesmo perfil e pedido.
+- Restaurado o repositório, o Flatpak realizou a segunda tentativa na mesma tarefa, verificou o commit e abriu a janela inicial do perfil uma vez. A captura foi conferida e o arquivo de teste do perfil permaneceu intacto. A prova não mediu continuidade byte a byte nem usou a CDN ou uma conta licenciada.
+- O status-check manteve os 44 apontamentos preexistentes. O diff-check passou. O Fôlego adiou a suíte completa da Jornada por paginação.
+
+## 2026-12-12 — Provar a recuperação da transferência do Prism Launcher
+
+- No Deck, o Flatpak privado recebeu parte de um objeto do Prism 12.0.0 antes de a sonda cortar a conexão. A Jornada esperou pela rede e recuperou o mesmo pedido e perfil. A segunda tentativa verificou o commit assinado, preservou o arquivo de teste e abriu uma vez o assistente inicial do Prism.
+- O servidor local registrou 10 objetos completos antes da segunda tentativa e 239 depois. Nenhum objeto completo anterior foi concluído de novo. O objeto interrompido foi solicitado sem Range, desde o início. A prova usou loopback e não iniciou autenticação.
+- A suíte inteira da Jornada passou, com 59 testes sob Fôlego. O status-check manteve os 44 apontamentos preexistentes e o diff-check passou. Queda na CDN e partida licenciada continuam pendentes.
+
+## 2026-12-12 — Repetir a recuperação do Prism na CDN do Flathub
+
+- No Deck, uma instalação privada transferiu o Prism Launcher 12.0.0 pela CDN HTTPS do Flathub. A conexão do teste foi cortada durante a coleta de objetos, sem alterar a rede do host. O Flatpak relatou a falha e a Jornada marcou espera por rede.
+- Ao liberar a conexão, o mesmo pedido e perfil foram recuperados. A segunda chamada do Flatpak na mesma tarefa verificou o commit assinado e abriu uma vez o assistente inicial do Prism. O arquivo de teste permaneceu intacto. A conta e a partida não foram abertas.
+- A captura foi conferida. O status-check manteve os 44 apontamentos preexistentes e o diff-check passou. O teste equivalente na CDN para o Bedrock continua pendente.
+
+## 2026-12-12 — Repetir a recuperação do Bedrock na CDN do Flathub
+
+- No Deck, uma instalação privada partiu de um cache assinado com dois objetos faltantes e buscou esses objetos na CDN real. A ponte HTTPS interrompeu apenas a conexão de teste. A Jornada entrou em espera por rede e recuperou o mesmo pedido e perfil após a reabertura.
+- A segunda tentativa da mesma tarefa completou os dois objetos, verificou o commit do Bedrock Launcher 1.8.5 e abriu a janela inicial uma vez. O arquivo de teste foi preservado. A prova usou cache parcial e transferência de objetos sem deltas estáticos. Nenhuma conta ou partida foi aberta.
+- A captura foi conferida. O status-check manteve os 44 apontamentos preexistentes e o diff-check passou.
+
+## 2026-12-12 — Ajustar o número de jogadores durante a partida
+
+- O anfitrião pode escolher de um a quatro jogadores no menu Participantes. Ao aumentar, o menu orienta a seleção e a entrada de cada perfil. Ao reduzir, mostra quem sai e usa o serviço da partida em andamento.
+- A sequência 1 → 2 → 3 → 4 → 1 passou em Qt offscreen com a mesma sessão simulada. A suíte do menu encerrou com 20 aprovações incluindo inicialização e encerramento. O runner isolado aprovou oito verificações focadas do Launcher. Independência, fronteiras e diff-check passaram. O status-check manteve 44 apontamentos preexistentes.
+- O lote permaneceu na árvore local de continuidade. Nenhum download, instalação, autenticação ou alteração do host foi necessário. A sequência com contas licenciadas e controles físicos continua pendente.
+
+## 2026-12-12 — Recuperar a entrada de um convidado ao reabrir Participantes
+
+- O menu guarda a meta de jogadores vinculada à partida em andamento e a descarta quando alcançada, cancelada ou substituída por outra sessão. Uma falha de entrada identifica o perfil afetado e oferece a seleção direta pelo teclado, mouse ou navegação de gamepad.
+- O teste Qt offscreen cobre falha após fechar o menu, reabertura, seleção do perfil e nova entrada na mesma partida. O runner isolado aprovou oito verificações do Launcher e dois cenários do supervisor local. A fixture Java conferiu o mesmo PID do anfitrião após o encerramento e o timeout de convidados. Independência, fronteiras e diff-check passaram. O status-check manteve os 44 apontamentos preexistentes.
+- Alteração local de fonte. Nenhuma instalação, download ou autenticação. Falta repetir a sequência com clientes licenciados e controles físicos.
+
+## 2026-12-12 — Manter quem já está na partida quando outro jogador prepara a entrada
+
+- O seletor do anfitrião aceita manter o número atual enquanto houver uma entrada pendente e informa que essa preparação será cancelada. A tela mostra o cancelamento em curso e preserva os painéis ativos.
+- O teste Qt offscreen cobre dois jogadores ativos e a desistência da entrada do terceiro. O teste da Jornada confirmou que o pedido passa pelo bridge e cancela a preparação no supervisor, mantendo o mesmo cliente anfitrião. Quatro verificações focadas passaram. Ruff, independência, fronteiras e diff-check passaram. O status-check manteve 44 apontamentos preexistentes.
+- Alteração local de fonte. Nenhuma instalação, download ou autenticação. Falta repetir o cancelamento com clientes licenciados e controles físicos.
+
+## 2026-12-12 — Vincular a autorização do avatar à conta exibida
+
+- Um clique para ativar o avatar agora carrega a revisão opaca da conta exibida pelo Launcher. O serviço recusa uma observação desatualizada e o menu atualiza o perfil sem aplicar a preferência à conta nova. A revogação continua disponível pelo perfil.
+- Cinco verificações focadas passaram, incluindo a troca de conta em Java e Bedrock pelo bridge. A suíte Qt da sessão foi executada de novo com a regressão do menu após mudança da conta. Ruff, independência, fronteiras e diff-check passaram. O status-check manteve os 44 apontamentos preexistentes.
+- Alteração local de fonte. Nenhuma instalação, download ou autenticação. O emblema Bedrock continua local. Falta provar a troca com contas licenciadas e a sobreposição no painel físico.
+
+## 2026-12-12 — Recuperar falha temporária na reconexão do gamepad
+
+- O relay mantém o controle virtual do jogador enquanto a reabertura ou captura do controle físico retorna EIO. A próxima tentativa verifica de novo a identidade selecionada e as capacidades do dispositivo. Falha na escrita do controle virtual encerra o relay.
+- A regressão simulou ausência, erro de abertura, controle incompatível, captura temporariamente indisponível e reconexão ao mesmo dispositivo virtual. Passaram 50 testes de relay, seleção de dispositivos e painel de controles. Ruff, independência, fronteiras e diff-check passaram. O status-check manteve os 44 apontamentos preexistentes.
+- Alteração local de fonte. Nenhuma instalação, download ou autenticação. A reconexão simultânea com dois controles físicos continua pendente no Minecraft licenciado.
+
+## 2026-12-14 — Revalidação da continuidade e prova do autor visual
+
+A árvore local foi preservada. HEAD `0e914255885774035f26b969d9d3f47f44f786c5` está 17 commits à frente de `origin/codex/product-recovery-2026-10-16` em `c588cc2be5730d6497725893ae5baabffc9169f5`, sem commits remotos ausentes. O trabalho não commitado continua em 152 arquivos rastreados e 130 arquivos novos. O catálogo tem 122 itens: 36 completos no próprio escopo, 72 parciais e 14 planejados. A verificação de hardware cobre 18 itens e a operação `ready` cobre 13. Há 64 manifestos de plataforma e 38 manifestos de adaptador.
+
+O gate visual do CI `46309784322`, no SHA remoto, falhou em `StudioSceneAuthoring` com 14 testes. A primeira falha é o clique que não alcança o alinhamento de texto no inspetor compacto. Os demais acompanham o estado compartilhado da sessão QML. A correção local `95b04d6e` já torna esses controles alcançáveis e ainda não está no remoto. A árvore também guarda, sem commit, a autoria do avatar e do seletor de Minecraft e a espera de layout antes do clique.
+
+Passaram 58 testes de `test_scene_studio.py` e `test_scene_authoring.py`, inclusive a compilação do avatar sem mestre, e 14 testes novos de experiências de plataforma em `test_emulation_controller.py`. Ruff e formatação passaram nos três arquivos da autoria de cena. O state home pessoal não mudou. A repetição do gate visual QML foi recusada pelo Fôlego porque o SMSForge mantinha uma carga Java/Emulicious. Nenhuma instalação, autenticação, push ou commit foi feito.
+
+## 2026-12-14 — Matriz de capacidades e transporte das opções de HD Pack
+
+A revalidação confirmou o HEAD `0e914255885774035f26b969d9d3f47f44f786c5`, 17 commits à frente de `c588cc2be5730d6497725893ae5baabffc9169f5` e nenhum commit remoto ausente. A árvore segue com 152 arquivos rastreados alterados e 130 arquivos novos. O catálogo tem 122 itens: 36 completos, 72 parciais e 14 planejados. A verificação de hardware cobre 18 itens e a operação `ready` cobre 13. Há 64 plataformas, 38 adaptadores, 24 plataformas com bloqueio, 41 núcleos libretro exigidos e 17 com instalador. O catálogo editorial tem 198 propostas. Quarenta e cinco `scopeDigest` estão obsoletos entre 94 itens com verificação `unit`, `dev`, `vm` ou `hw`. Eles não foram regravados: a evidência desses escopos não foi reexecutada.
+
+A matriz em trabalho declarava 175 ações de UI. O gerador oficial publica 179, incluindo `launcher.open`, seis ações de perfil Minecraft e `journey.studio.stage-preview` em relação às 171 do HEAD. `tools/capability_matrix.py --write` alinhou o documento. O teste do gerador passou.
+
+O perfil do HD Pack do Mesen agora transporta as linhas `mesen_hdpacks` de Original e HD Pack. A comparação declara `liveReload` falso e `frames` indisponível: o jogo em execução não é recarregado. `GAP-NES-HD-PACK-LIVE` continua aberto. A Central e o menu de pausa mostram essa explicação quando o perfil a traz.
+
+Sob o Fôlego, 11 testes passaram em 1,98 s: `tests/unit/test_nes_famicom.py`, `tests/unit/test_capability_matrix.py` e `test_nes_hd_pack_is_scoped_to_the_cartridge_and_rechecked_at_launch`. O state home pessoal permaneceu em 1 arquivo, 2 diretórios e 0 bytes. Ruff passou nos arquivos Python desse lote. Os harnesses `check_emulation.qml` e `check_launcher_session_osd.qml` não rodaram: o Fôlego recusou o pico de 1200 MiB por paginação. Não houve commit, push, instalação nem autenticação. `docs/ACTIVE-WORK.md` ainda não foi regenerado.
+
+## 2026-12-14 — Composição dos quadros observados de HD Pack
+
+A retomada confirmou HEAD `0e914255`, 17 commits à frente de `c588cc2b`, 152 arquivos rastreados alterados e 131 arquivos novos com `git status -uall`. O gate visual `46309784322` continua falho no SHA remoto: 14 testes de `StudioSceneAuthoring`, a partir do clique que não alcança o alinhamento no inspetor. A correção `95b04d6e` está só na linha local.
+
+O perfil de HD Pack passa a publicar o par Original e HD Pack quando os dois registros têm `source=observed-launch`, dimensões, SHA-256 distintos e URI aceita por `public_media_uri`. Sem esse par, `frames` permanece `unavailable`. `liveReload` continua falso. A função não abre o arquivo. Pausa, Central e a prévia do Studio desenham os dois painéis e, sem captura, dizem "Sem captura observada". `GAP-NES-HD-PACK-LIVE` segue aberto: o RetroArch deste host ainda não fornece a captura comprovada.
+
+Cinco testes de `tests/unit/test_nes_famicom.py` passaram em 0,34 s. O state home isolado ficou igual antes e depois: 48 arquivos, 25 diretórios, 11324973 bytes. Ruff e formatação passaram nos dois arquivos Python. Os harnesses QML não rodaram: o Fôlego manteve `wait` por uma sessão `sdcc` do SMSForge. Não houve commit, push, instalação nem autenticação. O digest do item não foi regravado.
+
+## 2026-12-14 — Painéis de HD Pack, gate da Cena e disco FDS em ZIP
+
+O gate `tests/integration/test_studio_scene_authoring_e2e.py` passou sob o Fôlego: 5 testes em 46,12 s. O inspetor compacto não espera um frame novo de um Flickable já parado. O log não trouxe TypeError de `SceneEsdeView.qml`. O state home pessoal ficou em 1 arquivo, 2 diretórios e 0 bytes.
+
+A Central e o menu de pausa passam a aceitar a lista de quadros como sequência do Qt. `Array.isArray` rejeitava o valor publicado pelo Python e os painéis ficavam vazios. Os harnesses `check_emulation.qml` e `check_launcher_session_osd.qml` passaram em 4,73 s: sem captura, os dois painéis avisam e não abrem imagem; com o par, cada modo mostra a própria URI e as dimensões. O state home não mudou. `GAP-NES-HD-PACK-LIVE` continua aberto.
+
+Um ZIP nativo com um único `.fds` não vazio exige a mesma BIOS do disco solto. A identificação lê os membros e não extrai o arquivo. Cartucho, arquivo misto e `.fds` vazio não entram nesse gate. Três testes de `test_emulation_controller.py` passaram em 1,53 s, com o mesmo state home. `GAP-FAMICOM-DISK-ARCHIVE-IDENTITY` sai do item. Troca de lado e disco real continuam pendentes. O digest dos itens não foi regravado. Não houve commit, push, instalação nem autenticação.
+
+## 2026-12-14 — 4-Way Play do Mega Drive nas duas portas
+
+O Genesis Plus GX trata o 4-Way Play como um adaptador: o dispositivo de 3 botões é 1025 e o de 6 botões é 1281, e a seleção reescreve as duas portas e os quatro jogadores. A fonte publica as duas escolhas, repete o mesmo ID em `--device=1` e `--device=2` e recusa um pad ou o outro adaptador na porta restante. A preferência da outra porta pode continuar em herança. O Team Player segue independente por porta.
+
+Três testes de `test_emulation_controller.py` passaram em 1,60 s, cobrindo o caso novo e as duas portas Sega já existentes. O state home pessoal ficou em 1 arquivo, 2 diretórios e 0 bytes. Ruff e formatação passaram nos arquivos Python desse recorte. `GAP-MEGA-DRIVE-4-WAYPLAY` foi substituído por `GAP-MEGA-DRIVE-4-WAYPLAY-HARDWARE`. Não houve sonda no core instalado, commit, push, instalação nem autenticação. O digest do item não foi regravado.
+
+## 2026-12-15 — Botões do disco Famicom sem troca de CD
+
+O Mesen usa o botão L do controle 1 para inserir o próximo disco e o botão R para trocar o lado. O detalhe de um `.fds` solto e de um ZIP com um único disco publica esses dois nomes, com `discSwap` falso e sem ação `swapDisc`. Cartucho, ZIP de cartucho e caminho `.7z` não entram nessa lista; o 7z continua sendo lido só no lançamento. O arquivo ZIP não é reescrito.
+
+Três testes de `test_emulation_controller.py` passaram em 2,06 s. O state home pessoal ficou em 1 arquivo, 2 diretórios e 0 bytes. Ruff passou nos arquivos Python desse recorte. O painel QML acompanha o modelo e não foi executado neste recorte. `GAP-FAMICOM-DISK-SIDE-CONTROLS` permanece aberto. Não houve commit, push, instalação nem autenticação. O digest do item não foi regravado.
+
+## 2026-12-15 — Prazo por passo nos slots 7 e 8
+
+O cursor numerado usava um único prazo de 5 s para todos os passos. Cada passo espera duas respostas do canal. Nos slots 7 e 8 esse prazo acabava no meio da caminhada, o cursor ficava incerto e a rechecagem era recusada pelo adapter. Agora cada passo recebe os mesmos 5 s. A sessão gerenciada anexa `udp-commands.log` com o comando e o cursor, e a limpeza da sessão apaga esse arquivo. Um link no lugar do log não é seguido.
+
+A prova é o runner isolado de `test_session_peripherals.py`, sem RetroArch e sem UDP real. `GAP-GBA-NUMBERED-STATES` permanece aberto: falta a sessão observável. Uma resposta ausente ainda exige reabrir o jogo. Não houve commit, push, instalação nem autenticação. O digest do item não foi regravado.
+
+## 2026-12-15 — Saída de destaque do RetroFE
+
+O IR já traduzia `onHighlightExit`. O renderizador executava entrada, saída de tela e `highlightEnter`, e listava a saída de destaque como perda. Agora `playHighlight` toca `highlightExit` ao deixar o destaque. Se o mesmo elemento também declara `highlightEnter`, essa entrada começa quando a saída termina. `menuEnter` continua sem suporte.
+
+O harness `check_scene_esde_view.qml` passou no qmltestrunner offscreen, junto com as guardas de `test_scene_esde_view.py`: 5 testes em 5,10 s. O harness de prévia passou em 3,26 s. O state home pessoal ficou em 1 arquivo, 2 diretórios e 0 bytes. Eventos `menu*`, `game*` e `playlist*` seguem abertos. Não houve commit, push, instalação nem autenticação. O digest do item não foi regravado.
+
+## 2026-12-15 — Índice de letra do RetroFE
+
+O IR já traduzia `onMenuJumpEnter` e `onMenuJumpExit`. O renderizador listava esses eventos como perda. Agora eles acompanham o índice de letra que já existia: mostrar a letra toca a entrada e dispensar a letra toca a saída. Uma troca de letra recomeça a entrada. A saída do índice não entra em loop. `clearLetterIndex` continua sendo um reset imediato, sem timeline. `menuEnter` segue na lista de eventos sem suporte.
+
+O qmltestrunner offscreen registrou `test_menu_jump_plays_when_the_letter_index_appears`: 19 passed, 0 failed, 2490 ms. A prévia passou em 0,57 s. O state home pessoal ficou em 1 arquivo, 2 diretórios e 0 bytes. `menuEnter`, `menuExit`, `game*` e `playlist*` seguem abertos. Não houve commit, push, instalação nem autenticação. O digest do item não foi regravado.
+
+## 2026-12-15 — Entrada de jogo do RetroFE
+
+O IR já traduzia `onGameEnter`. O renderizador listava o evento como perda. A ação `play` já existia na cena e o shell continua dono do lançamento. Quando essa ação é aceita, os elementos que declaram `gameEnter` tocam a entrada a partir do valor exibido. Voltar não dispara essa entrada. Uma ação `play` desligada não anima. `gameExit` segue sem gatilho de retorno e permanece na lista de perdas, junto com `menuEnter`.
+
+O qmltestrunner offscreen registrou `test_game_enter_plays_when_play_is_accepted`: 20 passed, 0 failed, 1690 ms. A prévia passou em 0,53 s. O state home pessoal ficou em 1 arquivo, 2 diretórios e 0 bytes. `menuEnter`, `menuExit`, `gameExit` e `playlist*` seguem abertos. Não houve commit, push, instalação nem autenticação. O digest do item não foi regravado.
+
+## 2026-12-15 — Saída de jogo do RetroFE
+
+O IR já traduzia `onGameExit`. O renderizador só tocava a entrada quando a ação `play` era aceita. Agora, se esse `play` aconteceu, a mesma cena toca `gameExit` ao voltar a ficar visível. Esconder e mostrar a cena sem `play` não anima. A saída de jogo não entra em loop e não substitui a saída da view. A Jornada marca o retorno em `playCurrent` e, ao reaplicar o mesmo menu, chama `playGameReturn`. Trocar de menu continua na cópia de saída já existente.
+
+O qmltestrunner offscreen registrou `test_game_exit_plays_when_the_scene_returns`: 21 passed, 0 failed, 1870 ms. A prévia passou em 1,01 s. A Jornada focada passou 3 testes em 7,17 s. O state home pessoal ficou em 1 arquivo, 2 diretórios e 0 bytes. `menuEnter`, `menuExit` e `playlist*` seguem abertos. Não houve commit, push, instalação nem autenticação. O digest do item não foi regravado.
+
+## 2026-12-15 — Checkpoint da continuidade integral
+
+O checkout oficial permanece na branch `codex/product-recovery-2026-10-16`,
+HEAD `0e914255885774035f26b969d9d3f47f44f786c5`, 17 commits à frente de
+`c588cc2be5730d6497725893ae5baabffc9169f5`. O PR #269 está aberto em
+rascunho. A ponta de `main`, `c58195919b07a799c67ac716ceb9e3ca99ba3f12`,
+tem a mesma árvore da base comum `f461728515270adbb4dbe3a7f17bdf6bc826a1a0`.
+A divergência de ancestralidade segue preservada.
+
+O checkpoint privado em `build/agent-runs/steamzero-recovery-2026-12-15/`
+contém bundle incremental conferido pelo Git, patch binário dos 154 arquivos
+rastreados alterados e arquivo com os 131 novos. O patch passou na checagem
+reversa sem aplicação. O conteúdo, modos e SHA-256 do arquivo de novos
+foram confrontados com a árvore. `manifest.json` registra a árvore anterior
+às anotações deste fechamento. Para checar o ponto de recuperação, execute
+`git bundle verify build/agent-runs/steamzero-recovery-2026-12-15/continuity.bundle`.
+O pré-requisito do bundle é `c588cc2b`. O checkpoint está no mesmo host.
+
+Ruff, formatação, independência, fronteiras, lock de componentes e matriz
+passaram. A matriz oficial já confere com 179 ações publicadas, 64 plataformas,
+38 adaptadores e 41 cores exigidos, dos quais 17 têm instalador. Há 24
+plataformas com bloqueio por core e 198 propostas. O catálogo tem 122 itens
+(36 completos no próprio escopo, 72 parciais, 14 planejados), 18 no eixo de
+verificação em hardware e 13 `ready`. O `status-check` registrou 63 digests
+obsoletos. `scope-evidence.json` no checkpoint identifica as mudanças dentro
+de cada escopo e as evidências anteriores, preservadas para revalidação.
+
+O CI `46309784322` encerrou com sete jobs aprovados e falha no gate visual.
+O registro de 14/12 situa a primeira falha no clique de alinhamento do
+inspetor compacto. A correção local `95b04d6e` calcula rolagem na viewport,
+revela o botão ao focar e exige um ponto clicável no teste. Em 14/12,
+o ensaio local de Cena registrou cinco aprovados em 46,12 s. A captura
+histórica de 640×560 mostra o botão Adicionar clip com foco visível.
+A repetição atual ficou pendente por reserva de RAM de 4 GiB e paginação
+observada pelo Fôlego. O host tem Qt 6.12.0 e o Docker não tem a imagem
+canônica fixada pelo CI (Qt 6.11.2). Suíte integral, mypy, CI do HEAD
+local, instalação, rollback e nova prova física permanecem pendentes.
+A leitura do caminho `/opt/steamzero/current` não encontrou release ativa.
+
+Próxima entrega em `WS-2026-11-STUDIO-VISUAL-AUTHORING`: carregar
+`.steamzero-dev/env.sh` e consultar o Fôlego com
+`../Folego/.dev/venv-headless/bin/folego session capacity --ram-mib 768 --disk-mib 256 --destination "$PWD/build/agent-runs" --json`.
+Com margem aprovada, usar `session run` com as mesmas estimativas e
+`-- env -u PYTHONPATH .venv/bin/python tools/run_tests_isolated.py tests/integration/test_studio_scene_authoring_e2e.py -q --tb=short`.
+Em seguida, executar `-m visual --tb=short -q` na imagem canônica quando
+disponível e com preflight próprio. Revalidar os itens afetados por lote,
+revisar os arquivos novos antes do stage explícito e fechar os gates
+integrais antes de commitar e enviar a continuidade ao PR existente.
+
+## 2026-12-19 — Inspetor compacto e revalidação da continuidade
+
+Branch `codex/product-recovery-2026-10-16`, HEAD
+`0e914255885774035f26b969d9d3f47f44f786c5`, 17 commits locais além de
+`c588cc2be5730d6497725893ae5baabffc9169f5`. O PR #269 em rascunho tem
+sete checks verdes e o gate visual vermelho no run 46309784322. A árvore
+de main em c5819591 coincide com a base comum. Não há ancestralidade
+direta da ponta de main. Sem rebase ou alteração do índice.
+
+Entrada de 155 modificados e 131 novos. O bundle de 15/12 foi verificado
+e requer c588cc2b. Em `build/agent-runs/steamzero-recovery-2026-12-19/`,
+`tracked.patch` e `untracked.tar.gz` preservam a entrada. A saída fica em
+`final.patch`, com os mesmos novos e somas em `FINAL.sha256`. Conferir
+com `sha256sum -c build/agent-runs/steamzero-recovery-2026-12-19/FINAL.sha256`
+na raiz. Guardar até a recuperação externa verificada. Material privado no
+mesmo disco. O diretório contém os logs e a análise de escopos.
+
+A correção 95b04d6e já alcançava o alinhamento de texto. O novo caso de
+Editar efeitos falhou por foco fora da área visível. A rolagem agora
+acompanha o foco do inspetor após o layout e o redimensionamento.
+A primeira captura revelou recorte horizontal. Limitar a coluna à largura
+útil preservou os percentuais e o botão inteiro em 1024×560. A troca de
+modelos de capa e vídeo também produzia TypeError em SceneEsdeView.
+Os bindings toleram o intervalo sem dados e o teste recusa esses erros.
+Comparação visual em before-width.png e after-width.png. O aviso de
+tratamento não desenhado segue visível no backend de software.
+
+Qt 6.12.0 offscreen pelo Fôlego, um job com 768 MiB de RAM e 256 MiB
+de disco. Em focus-before.log, 1 falha e 4 aprovações. Em bounds3.log,
+5 aprovações em 45,53 s com clique, revisão salva e comparação do renderer.
+Também passaram autoria e contratos (80), armazenamento e composição
+(19 e 115), multidisco e prontidão (38), preservação e CLI (19), provedores
+e rede (194), FDS (3), cena ES-DE e painel (57). Estado XDG conferido.
+Matriz regenerada de 179 para 185 ações. Lock de componentes, Ruff,
+formatação, independência e fronteiras passaram.
+
+O mypy apontou três erros. A validação do 4-Way Play agora restringe
+a instância ao enum de Mega Drive. O job de preparação de Minecraft
+admite ausência quando o cliente está pronto. Após o ajuste passaram
+7 casos de controles incluindo os 3 de FDS, 16 casos de preparação e
+recuperação e duas rechecagens de 83 e 194 testes. Ruff e formatação
+dos adaptadores passaram. O Fôlego adiou a repetição do mypy por sdcc
+concorrente e a integral por concorrência, paginação e reserva de RAM.
+No Jupiter a reserva é 4096 MiB e o limite preventivo é 90 °C.
+Não houve intervenção em outros processos.
+
+Onze escopos unit revalidados. O status-check ainda acusa 53 digests
+(9 unit, 32 dev, 1 VM e 11 hardware). Em scope-evidence.json, cada item
+tem digest anterior e observado, interseção do escopo com a árvore local e
+referências de testes. Não renovar o restante sem as provas correspondentes.
+Sem novo commit, push, autenticação, instalação, boot ou rollback.
+Não foi encontrada release em /opt/steamzero/current.
+
+Retomar com `source .steamzero-dev/env.sh` e
+`rtk proxy ../Folego/.dev/venv-headless/bin/folego session capacity --ram-mib 1536 --disk-mib 512 --destination "$PWD/build/agent-runs" --json`.
+Com margem e sem concorrência, usar session run com as mesmas estimativas
+e `-- env -u PYTHONPATH .venv/bin/mypy src`. Depois validar Jornada,
+Launcher e Studio em conjunto, revalidar os escopos restantes e consultar
+capacidade para a integral (2048/4096 MiB). Para o visual, usar a imagem
+por digest do job qml-visual-linux em .github/workflows/ci.yml e o comando
+`.venv/bin/python tools/run_tests_isolated.py -m visual --tb=short -q`.
+Imagem ausente, Qt canônico 6.11.2. Fôlego informou rede sem isenção.
+Transferência manual acima de 70 MB. Provas de instalação, contas licenciadas,
+periféricos, hardware e boot permanecem abertas.
+
+Conferência final de custódia em 19/12. A lista dos 131 novos é a mesma,
+mas seis arquivos mudaram durante o trabalho. Para recuperar a saída,
+usar **final-untracked.tar.gz** junto de **final.patch** sobre o HEAD local.
+O arquivo untracked.tar.gz é exclusivamente a entrada. São 157 arquivos
+rastreados modificados na saída. Nenhum desses pacotes é backup externo.
+
+## 19–20/12/2026 — Continuidade serial, proteção de saves e regressões da Central
+
+Checkout único na branch codex/product-recovery-2026-10-16. Base local
+0e914255885774035f26b969d9d3f47f44f786c5, 17 commits além do SHA remoto
+c588cc2be5730d6497725893ae5baabffc9169f5. PR #269 aberto em rascunho,
+sete checks aprovados e visual QML reprovado no remoto (run 46309784322).
+O estado remoto não testa as edições locais. Entrada preservada, 157
+arquivos modificados e 131 novos. Saída com 175 modificados e 135 novos.
+Não substituir o checkout, não abrir autenticação, não usar privilégios.
+Nenhum commit de fechamento, push, release, instalação, rollback ou boot.
+
+### Alterações e contratos
+
+- O Launcher protege o progresso antes de carregar um save quando a
+  sessão oferece checkpoints. Verifica identidade, versão, publicação
+  e sessão novamente, recusa respostas atrasadas e pedidos repetidos
+  não repetem o efeito. O envio de LOAD_STATE_SLOT não confirma a carga.
+  O teste de Jornada exige operation-pending, diagnóstico de carga e
+  confirmed falso até existir prova do núcleo. Validar o resultado físico
+  no GBA autorizado com slots 7 e 8 continua pendente.
+- A descoberta de saves considera somente arquivos de slot, incluindo
+  a raiz do log. Recusa diretório ambíguo, link de backup e mudança de
+  arquivo durante seleção ou cópia. As provas usam fixtures. O Cinema
+  só monta a árvore de receita nativa quando ela está em uso.
+- A consulta da origem do emulador acompanha a observação de instalação
+  por thread na projeção. A fixture de 100 jogos fazia 202 comandos
+  Flatpak. Agora passa o limite original de quatro e reobserva no launch.
+  A BIOS pendente bloqueia antes de resolver a origem no lançamento.
+  Emulador externo não recebe a cópia automática.
+- Os manifestos Java e Bedrock têm apresentação e ícones originais
+  registrados e testados no Qt. O gerador de lock mudou somente os
+  dois hashes de manifesto. A auditoria classifica cinco métodos do
+  lifecycle. Os testes da Central entram pela plataforma em Emulação.
+- O inspetor reavalia o foco quando o conteúdo muda. O Studio sem projeto
+  apresenta a falha e permite repetir a conexão. A sonda passa o argumento
+  exigido pelo sinal MouseArea e restaura a aba antes dos cliques internos.
+  A Jornada move o foco da faixa de rotas para a lista de anos.
+  O runner trata SIGINT herdado como ignorado e restaura o handler anterior.
+- Dois testes vinculam o planejamento aos 64 manifestos e às 29 propostas
+  sem publicar disponibilidade no runtime. Catálogo e visões regenerados.
+
+### Evidência reproduzível e limites
+
+Jupiter, Fôlego gerenciado, uma carga por vez. Reserva de 4096 MiB de RAM,
+10 GiB além das saídas, temperatura preventiva de 90 °C e limites observados
+de 100/105 °C. Integral com estimativas de 2048/4096 MiB, sondagem em
+intervalos de aproximadamente 19 s, mínimo de MemAvailable observado
+5365524 KiB e máximo amostrado de 82 °C. O shell de monitoramento terminou
+antes do runner em duas execuções. O acompanhamento prosseguiu pelo PID
+e pelo relatório final do pytest. Uma tentativa da bateria de regressão foi
+encerrada via SIGTERM somente no próprio runner após detectar Gradle ativo.
+A nova execução terminou. Estado XDG antes e depois idêntico nos relatórios.
+
+- Integral anterior às correções finais, full.log, 7830 aprovados, 52 pulados,
+  19 falhas, 29 erros, 5 avisos, 3812,02 s. Não há integral verde posterior
+  nem medição nova de cobertura. Não somar baterias com escopos sobrepostos.
+- reg-b1.log e regression.xml, 108 módulos, 2443 aprovados e 48 pulados.
+  Quarenta e quatro casos de conformidade sem capability declarada e
+  quatro dependentes de Pasta ou Bubblewrap. ui-r1.log e ui-regression.xml,
+  25 aprovados. ctrl-3.log e control.xml, 34 aprovados em 1218,53 s,
+  incluindo os 29 erros originais, sem aumentar timeouts.
+- dev-d0.log e dev.xml, 97 módulos, 2053 aprovados e duas falhas nas
+  capturas compactas. O teste de autoria do Studio e as facetas passaram.
+  Os diffs inspecionados mostram diferenças nos glifos de ES-DE (4788
+  pixels) e RetroFE (6492 pixels). Qt local 6.12.0, FreeType 2.15.0 e
+  HarfBuzz 15.1.0 diferem do CI. Causa final em aberto. Não trocar goldens.
+- Sete testes de planejamento e experiências aprovados. Ruff check e format
+  verdes em 820 arquivos, mypy em 353, independence, boundaries, component-lock
+  e capability-matrix verdes. status-check reprovado somente pelos 17 digests
+  listados em scope-evidence.json. test_project_status.py teve 12 aprovações
+  e uma falha de consistência. Permanecem 12 escopos de hardware, um de VM,
+  três ligados às imagens de importação e o de governança. Provas anteriores
+  de instalação são históricas. Não foi identificada uma release current
+  neste host nem um rollback confirmado.
+- Checkpoint privado em build/agent-runs/steamzero-recovery-2026-12-19/retomada-2220.
+  Usar FINAL.sha256, final.patch, final-untracked.tar.gz e final-status.txt
+  desta pasta sobre o HEAD indicado. Não aplicar sobre o trabalho presente.
+  mapear arquivos pelos recibos mapping.json, devmap.json, regression.list
+  e dev.list. O checkpoint local não constitui backup externo.
+
+### Próxima execução
+
+Conferir primeiro os hashes com sha256sum -c FINAL.sha256 na pasta privada.
+Consultar Fôlego, PSI, swap, temperatura, armazenamento e concorrentes
+incluindo Gradle, cargo e sdcc. Conferir a imagem canônica com
+`docker image inspect ghcr.io/misael-art/steamzero-qml-visual@sha256:8b832ec124ae72aa59a4de3b5c00ccf3f03b41a7e688f45c10daf767290041cd`.
+Ausente na revisão final. A transferência excede 70 MB e a última consulta
+de rede retornou ok verdadeiro e exempt falso. Obter por via manual ou
+reavaliar a exceção imediatamente antes da transferência. No ambiente
+canônico conferir ci/qml-visual/environment.lock.json e executar
+`.venv/bin/python tools/run_tests_isolated.py -m visual --tb=short -q`
+pelo mecanismo gerenciado, com capacidade e reserva compatíveis. Revalidar
+cada item de VM e hardware com sua prova específica. Reexecutar o checkpoint
+integral após solucionar os bloqueios. Manter separados os commits de
+funcionalidade, integração compartilhada e documentação. Sem publicação
+ou aceites físicos até cumprir os gates e autorizações pertinentes.
+
+## 20/12/2026 — Recuperação serial, Studio e gates em fonte
+
+Branch `codex/product-recovery-2026-10-16`, base local `0e914255`.
+Preservados os incrementos encontrados no checkout. O executor usou a
+autorização de desenvolvimento e downloads, sem iniciar autenticação,
+instalação privilegiada, publicação, merge ou mudanças no boot.
+
+| Commit | Escopo recuperado |
+|---|---|
+| 93c74809 | Interrupção e restauração de SIGINT no runner isolado |
+| 635ddef8 | Inventário por pacote na construção e no gate visual |
+| cee4bb4a | Rede, arquivos, recuperação de transferências e rollback Flatpak |
+| 77bd9c2b | Contratos das experiências por plataforma |
+| 8d8370f3 | Slots, discos, sessões e controles do overlay |
+| 30bf9a9b | Favoritos Roblox e encaminhamento ao Sober |
+| 935d71f6 | Perfis Minecraft, sessões e recusa de abertura do Bedrock |
+| 8096609c | Integração de serviços, Central, Launcher e Studio com fonte canônica |
+
+[Prova do Studio e ambiente QML](09-operations/evidence/2026-12-20-qml/README.md).
+Nove comparações sem alteração de pixels, sem editar os goldens. O inspetor
+compacto, os cliques, o foco, a gravação e a reabertura passaram em Qt
+offscreen. Fôlego reservado por carga, uma por vez. A tentativa interrompida
+por pressão foi descartada. Os relatórios finais estão no diretório privado
+`build/agent-runs/steamzero-2026-12-20-visual`, arquivos
+`visual/build/allB.xml` e `visual/build/visualB.xml`.
+
+A integral com cobertura passou em 7.879 casos, com 71 pulados e 85,72%.
+O gate visual separado passou em 423 casos, com 19 pulados. No host, 18
+casos de RHI e áudio foram identificados no JUnit complementar e o módulo
+de enquadramento validou 512 combinações com PySide6. O transporte Bedrock
+passou em 11 casos com Pasta verificado e Bubblewrap, inclusive cinco pulados
+na imagem. As 47 demais ausências da integral correspondem a 44 contratos
+de emulador não aplicáveis e três casos sem acervo privado de referência.
+A única alteração de teste após os gates completos preservou a URL sintética
+com credenciais por composição e passou nos 20 casos de rede. Ruff, formato,
+mypy, independência, fronteiras, component-lock e matriz passaram.
+
+As 17 pendências de digest foram reconciliadas com provas por módulo.
+Os históricos de hardware e VM foram preservados. O código alterado não
+herda aprovação física. O catálogo mantém 122 itens, com 36 implementações
+completas no respectivo escopo, 72 parciais e 14 planejadas.
+
+O PR 269 permanece em rascunho no SHA remoto
+`c588cc2be5730d6497725893ae5baabffc9169f5`, com falha visual na revisão
+anterior. O push deste conjunto também acionaria a publicação de imagem no
+GHCR pelo workflow ativo `qml-visual-image.yml`. A restrição de publicação
+permanece vigente. Não houve push ou instalação. A cópia Git incremental
+local exige a base remota e não é backup externo.
+
+Retomada segura com `git status -sb` e `make status-check`. Resolver o
+bloqueio de publicação antes da sincronização e conferir o SHA e os checks
+no mesmo PR. No próximo aceite de sessão, medir o efeito real de
+`LOAD_STATE_SLOT` no RetroArch e conferir a recuperação do jogo. O recibo
+de envio do comando não comprova a restauração. Instalação, VM M10,
+hardware, boot e multiplayer real seguem com aceites independentes.
+
+### Adendo de 20/12 — custódia das evidências históricas
+
+Após c8d36552, a comparação do commit documental revelou 31 arquivos de
+12/12 que ainda não participavam da comparação do Git quando eram novos.
+Os itens Minecraft e Roblox agora incluem respectivamente 27 e 4 arquivos
+adicionais. Verificados os PNGs e textos e a atribuição dos 344 caminhos
+do conjunto acumulado desde a ponta remota. Zero caminhos sem responsável.
+O gate de status e os 13 testes do catálogo passaram. As imagens de 12/12
+permanecem históricas, sem promoção dos aceites.
+
+## 2026-12-20 · Studio, RetroArch e continuidade do PR 269
+
+Na linha codex/product-recovery-2026-10-16, origem local 8fda3886, PR 269 anteriormente em c588cc2b. O commit addb054c separou a validação da imagem no push da publicação manual. O 89bb8e84 validou a restauração real no RetroArch com núcleo instrumentado. O a18e16cc corrigiu o erro original do SQLite após contenção, com 22 testes focados. O a0a0ec77 integra ferramentas do Studio, reprodução e miniprévia. [Capturas e reprodução](09-operations/evidence/2026-12-20-studio-preview/README.md).
+
+Fôlego, um job, 1.560 MiB de RAM e 4.500 MiB de disco estimados para a integral. Runner isolado na imagem canônica, tests -q com cobertura, 7.880 aprovados, 72 pulados e três erros de setup no mesmo cenário interrompido pela pausa da sessão. Retomada do contêiner original a 28%. Os três casos de test_ui_control_identity.py passaram isolados em 117,78 s com o mesmo limite de 400 s. JUnit allD.xml e retryD.xml conferidos por identificador. Total combinado de 7.883 aprovados e 72 pulados. Cobertura de 85,7272%, acima de 85,7211%. Dos 442 casos visuais, 423 aprovados e 19 pulados na imagem. Ruff, formato, mypy, independência, fronteiras, component-lock, capability-matrix e status-check passaram. Nenhuma alteração de perfil pessoal, instalação, boot ou publicação de imagem. Próximo passo remoto pelo PR 269, com confirmação do SHA e dos checks antes de qualquer release.
+
+## 2026-12-20 · Reabertura do jogo e reprodução do ambiente QML
+
+Push de b37425f3 conferido no PR 269. Os oito jobs do [CI principal](https://github.com/Misael-art/steam-zero/actions/runs/50656907538) passaram. A [construção separada](https://github.com/Misael-art/steam-zero/actions/runs/50656903902) encontrou Qt 6.12.1 em repositórios móveis e foi recusada pelo lock. O commit e45025c1 recompõe a imagem a partir do digest do gate no push e mede novamente os pacotes e o binário. Atualização completa via despacho manual com validação obrigatória antes de publicação. BuildKit local sem rede na etapa de execução, 640 MiB de RAM previstos, lock aprovado e 14 testes de ambiente verdes. Sem alteração de referências visuais.
+
+O 7952953d confirmou três ciclos de saída, nova execução do RetroArch 1.22.2 e carga do slot 1 pelo adaptador. Núcleo de teste com contador e galeria redescoberta, sem acesso a jogos pessoais. O fe4d0885 tornou determinísticas duas condições de diagnóstico do Minecraft. A integral na imagem reconstruída terminou em 3.430,66 s com 7.885 aprovações, 72 pulos e zero erros. Runner isolado, Fôlego 1.560/4.500 MiB e um job. Cobertura bruta 85,72499%. Os dois testes adicionais de diagnóstico passaram, com 20,23% se medidos sozinhos no módulo, insuficiente para o limiar global. A medição combinada por coverage.py com as duas ramificações exercitadas foi 85,72720% sobre 67.120 instruções e 23.612 ramificações, igual à anterior. Ruff, formato, mypy, independência, fronteiras, component-lock, capability-matrix e status aprovados. Acompanhar os dois workflows na nova ponta do PR. Sem publicação de imagem, instalação ou ação de boot.
+
+## 2026-12-20 · Checkpoint de continuidade dos saves
+
+Na branch de continuidade sobre 50162e1f, o adaptador RetroArch passou a
+selecionar o primeiro slot ausente quando há lacunas. O teste cobre link
+quebrado, slot 31 existente, nova gravação e ausência de destino livre.
+O runner isolado aprovou 32 testes do adaptador e 7 da galeria e rota.
+Ruff e formato dos arquivos alterados, independência, fronteiras, component-lock,
+matriz e status passaram. Os digests compartilhados foram reconciliados para
+este delta, sem promoção de aceite físico. O PR 258 consta integrado em 19/10.
+
+O Fôlego recusou a integral de 1.560/4.500 MiB por RAM, paginação e histórico
+cheio. Integral e mypy ainda pendentes. Não houve commit, push, instalação,
+release ou mudança de boot. Reconsultar `folego session capacity` no ambiente
+estabelecido em AGENTS.md antes de executar os gates. Depois do fechamento,
+retomar a integração da seleção de checkpoint antes do lançamento.
+
+## Continuidade 20/12/2026 — adição de biblioteca
+
+A ação de adicionar biblioteca do Launcher abre o seletor de pasta da Central.
+A volta relê o catálogo, a busca, as rotas e as fontes públicas da Jornada.
+Índice ilegível conserva o catálogo anterior. Sete testes focados passaram,
+seguidos de três verificações da CLI e da recarga. Ruff e Qt 6 qmllint
+passaram, com avisos antigos do QML. A prova visual nativa permanece pendente.
+
+O Fôlego manteve a espera para os gates integrais por RAM, paginação e histórico
+de temporários. Nenhum commit, push, instalação ou alteração de boot ocorreu.
+
+## Continuidade 20/12/2026 — revisão de checkpoints
+
+A galeria passou a identificar revisões de arquivos com o mesmo horário.
+A restauração recusa a galeria desatualizada. A edição repetida de anotações
+foi corrigida com custódia privada e digest compatível com a escrita verificada.
+Os testes focados de revisão, migração e rota passaram. O primeiro teste revelou
+a falha de escrita; os resultados foram registrados na evidência de continuidade.
+A seleção antes do lançamento e o aceite do núcleo continuam pendentes.
+
+## Continuidade 20/12/2026 — temporários de testes
+
+A inspeção mostrou `/tmp` em tmpfs e `/var/tmp` em Btrfs. O runner agora
+aceita `STEAMZERO_TEST_TEMP_PARENT` para selecionar um pai em disco com
+raiz privada e caminho curto. Os primeiros testes pequenos usaram o padrão
+anterior. A execução seguinte em `/var/tmp` passou cinco casos após corrigir
+a fixture que verificava o padrão. Nenhum cache compartilhado foi removido.
+
+### 20/12/2026 — Retomada da galeria e resposta de restauração
+
+O adaptador compara a revisão completa ao aguardar uma gravação e mantém a
+compatibilidade desconhecida sem origem do núcleo registrada. Launcher e Jornada
+mantêm a galeria aberta após carga sem confirmação do núcleo. Passaram 34 testes
+do adaptador e sete casos de integração QML em execução serial. A prova de
+restauração na interface antes de lançar e os gates integrais permanecem pendentes.
+
+### 20/12/2026 — Salvar antes de sair
+
+O OSD oferece salvar em um slot livre antes de encerrar quando o adaptador
+permite. A ação exige confirmação e interrompe a sequência se a gravação falhar.
+A repetição do mesmo pedido não repete o efeito. Passaram os dois casos focados,
+o Ruff e o qmllint. A Jornada personalizada ainda usa a saída simples.
+
+A Jornada passou a oferecer a mesma opção de salvar e sair. O prazo limitado
+das operações de checkpoint considera a seleção de slots. Cinco casos focados
+passaram após corrigir uma referência de ação fora do escopo no refresh QML.
+
+### 20/12/2026 — Continuidade antes do lançamento
+
+O Launcher passou a oferecer a galeria antes de abrir o jogo e a selecionar
+o último checkpoint com revisão de núcleo correspondente. O controle verifica
+a sessão e a revisão antes de solicitar a carga. O OSD distingue solicitação,
+falha e cancelamento. A recuperação confirmada de backup copia para um slot
+livre e preserva os arquivos anteriores. A galeria ainda não enumera backups
+órfãos.
+
+Passaram 99 testes focados e um teste adicional da CLI. Ruff e qmllint passaram
+com avisos de acesso não qualificado no QML. A prova instrumentada real foi
+ampliada e ainda não executada. O Fôlego manteve a espera pelos gates integrais
+e pela prova real devido à pressão observada no host. Sem promoção de aceite
+instalado ou físico, commit ou push.
+
+A revisão de fronteiras encontrou operações de arquivo e processo fora das
+portas permitidas. A correção passou no gate de fronteiras. A rodada final
+passou em 104 testes focados.
+
+### 20/12/2026 — Biblioteca e continuidade
+
+A varredura retorna uma tarefa cancelável e preserva o cache anterior em caso
+de cancelamento ou mudança das raízes. A Central acompanha a conclusão.
+Derivados passam a registrar origem e hashes e podem ser movidos em grupo
+à quarentena após confirmação, com rollback. Pacotes Vita existentes podem
+ser vinculados após comparação integral com a origem. Backups órfãos também
+aparecem na galeria de checkpoints.
+
+Passaram 44 testes focados de biblioteca e derivados, 52 da Central com QML
+offscreen e uma rodada anterior de 60 casos. Fronteiras, independência,
+component-lock e matriz de capacidades passaram. O Fôlego manteve a espera
+pela suíte integral e pela prova instrumentada real devido à pressão do host.
+Aceite instalado e físico seguem pendentes. Sem commit, push ou instalação.
+
+### 20/12/2026 — Paginação de superfícies
+
+Galeria e OSD preservam o foco entre páginas. O contrato de checkpoints
+aceita os slots distintos de 0 a 999 e rejeita duplicatas para novas gravações.
+A prévia informa a paginação e valida assets de bezel em cada página.
+
+Passaram 34 testes de contrato e QML, 80 testes de estados e periféricos e
+3 casos de integração QML do menu. A autoria livre completa e os testes
+físicos permanecem pendentes. O Fôlego manteve a espera pelos gates integrais.
+
+### 20/12/2026 — Ações em camadas de texto
+
+Corrigida a duplicação de eventos ao habilitar cliques em textos com ação.
+Duas camadas vinculadas ao mesmo checkpoint preservam identidade e acompanham
+o estado compartilhado. Os dois testes focados passaram, incluindo a suíte
+QML do renderizador. A autoria integral no Studio e o aceite instalado seguem
+pendentes.
+
+### 20/12/2026 — Raízes registradas indisponíveis
+
+A varredura preserva jogos de raízes registradas que ficaram inacessíveis.
+Os jogos ficam bloqueados até a reconexão e nova varredura. A remoção explícita
+do registro continua removendo a entrada na próxima varredura. A rodada de
+18 testes focados passou. A prova com unidade externa real segue pendente.
+
+O reparo da projeção preserva os registros da unidade desconectada. A rodada
+focada verificou a aplicação do reparo e a reconexão.
+
+## 2026-12-22 · Retomada da candidata de continuidade
+
+A candidata local de 20/12, sem commit sobre `50162e1f`, foi preservada e
+validada. A bateria focada dos arquivos de teste alterados passou em 402
+casos e expôs uma regressão determinística: o catálogo do Launcher esperava
+o callback de lançamento por compartilhar o lock da sessão. O catálogo agora
+tem um lock próprio. A prova real instrumentada do RetroArch 1.22.2 passou
+depois que o fixture declarou o arquivo de informações do núcleo. Sem esse
+arquivo, o `GET_STATUS` deixa o frontend sem resposta. A retomada inicial
+agora exige o arquivo, e o Continuar do Launcher explica a indisponibilidade.
+Passaram 69 e 131 casos focados, Ruff, formatação, qmllint, fronteiras,
+independência, component-lock, matriz e status.
+
+O Fôlego manteve `wait` por histórico de temporários cheio. A retenção oficial
+recusou a operação por propriedade de consumidores desconhecida. A integral e
+o mypy locais foram delegados ao CI da branch. Não houve instalação, release,
+alteração de boot ou do Fôlego. Evidência:
+`docs/09-operations/evidence/2026-12-20-continuity/README.md`.
+
+## 2026-12-22 · Adicionar arquivo individual e correções do CI
+
+A Central registra um arquivo de jogo no lugar, com a plataforma da página.
+O original não é copiado nem movido. A varredura, o reparo, a indisponibilidade
+e o lançamento usam as mesmas regras das pastas, e a remoção da biblioteca
+não apaga o arquivo. O CI do checkpoint expôs evidência sem item responsável
+e dois erros de mypy. As suítes locais expuseram duas regressões da candidata
+na varredura em segundo plano. Todos foram corrigidos com testes focados.
+O job de wheel segue bloqueado pela GHSA-rr9w-vmjp-9cg9 do Pillow 13.0.0,
+ainda sem versão corrigida. Integral local e mypy local continuam adiados
+pelo Fôlego; o CI da branch é o gate integral desta rodada.
+
+## 2026-12-22 · Miniaturas e saves do jogo
+
+A galeria anterior ao lançamento mostra as miniaturas dos checkpoints. Os saves
+`.srm` e `.rtc` do jogo ganharam cópia verificada antes de cada lançamento pelo
+RetroArch, listagem na galeria e restauração confirmada e reversível pelo
+Launcher. A prova real com núcleo instrumentado comprovou a miniatura, a
+gravação da SRAM sob o sinal de saída e o carregamento do save restaurado.
+487 casos passaram. Mypy e integral locais seguem adiados pelo Fôlego.
+
+## 2026-12-22 · Qualquer controle navega o Launcher
+
+O Launcher passou a aceitar qualquer gamepad Linux sem configuração. Os botões
+seguem a posição SDL e viram as teclas já tratadas pela interface, por um
+teclado uinput privado ativo só com a janela em primeiro plano e sem Steam
+Input. O catálogo do EmuAtlas identifica o modelo pelos padrões e mostra a
+ilustração e os símbolos certos dos botões. A prova com controle virtual no
+kernel passou. O teste de perda de dono foi alinhado à abertura da Central pela
+ação vazia. A aceitação com controles físicos segue pendente.
+
+## 2026-12-23 · Etapas da preparação no Launcher
+
+A prontidão passou a mostrar o que o lançamento usará e onde ele para:
+arquivo, emulador, plataforma, mídia, configuração, BIOS, execução e núcleo,
+vindos do mesmo preflight do lançamento. A etapa bloqueada diz como resolver,
+e a página do jogo oferece Resolver na Central por teclado, controle e toque.
+Os testes focados e as harnesses QML passaram. Não houve prova com jogo real,
+porque a biblioteca deste host está vazia.
+
+## 2026-12-23 · Prospecção de experiências Roblox
+
+O diálogo do Roblox abre com listas públicas: mais jogadas agora, mais bem
+avaliadas, populares e para jogar com amigos, com ícones, jogadores e
+aprovação. As listas ficam em cache e funcionam offline. Enter abre a
+experiência, F favorita, e os favoritos ganham o nome público. A prova real
+leu 4 listas de 24 itens em 2,3 s. A abertura no Sober segue dependendo do
+login do responsável.
+
+## 2026-12-23 · Entrada de jogadores e tela dividida
+
+Durante um jogo compatível, um controle livre que se conecta ou aperta Start
+vê um aviso por cima do jogo, sem tirar o foco. Um novo Start adiciona o
+jogador. No Minecraft Java, o Launcher escolhe o próximo perfil da mesma versão
+e entra com aquele controle; o KWin divide a tela até quatro. O catálogo por
+sistema registra mecanismo, limite e o que falta para Game Boy, GBA, DS, PSP,
+Neo Geo Pocket, Vita, PocketStation e Roblox. A abertura de instâncias de
+emulador por jogador fica para o próximo lote.
+
+## 2026-12-23 · PSP em grupo
+
+Jogos de PSP no PPSSPP Flatpak oferecem Jogar em grupo. Cada jogador tem uma
+janela com o próprio controle e uma pasta própria, ligadas pelo ad hoc local do
+PPSSPP; o ini do usuário não é alterado e os saves do Jogador 1 continuam no
+cartão normal. A prova real abriu 2 e 4 janelas do PPSSPP com controles
+virtuais, numeradas corretamente e encaixadas em metades e quartos, sem
+processos restantes. Falta uma partida com jogo legítimo.
+
+## 2026-12-23 · DS em grupo: bloqueio do melonDS 1.1
+
+A leitura do código do melonDS 1.1 mostrou que o multijogador local exige as
+janelas no mesmo processo, criadas apenas pelo menu do emulador e sem carregar
+o jogo; não há opção de linha de comando para isso nem para o modo LAN. O
+catálogo do DS passou a dizer esse motivo. Nada foi instalado nem automatizado.
+
+## 2026-12-23 · Game Boy e Color em dupla
+
+O núcleo TGB Dual foi instalado pelo fluxo governado, a partir do zip nightly
+travado por hash, com a correção dos saves do modo link. Num jogo de Game Boy
+ou Color jogado sozinho, um segundo controle que aperta Start vê o aviso para
+salvar no jogo. No Start seguinte, o jogo fecha pela saída normal e reabre com
+dois Game Boys ligados lado a lado. O Jogador 1 leva o próprio save, com cópia
+de segurança na ida e na volta; o Jogador 2 tem save próprio. A prova real com
+o homebrew µCity (GPL) abriu a dupla em 320×144 e gravou os dois saves, sem
+tocar nas pastas reais do RetroArch. O fechamento do PSP em grupo passou a usar
+o mesmo caminho, que alcança o emulador dentro do sandbox do Flatpak. Falta
+validar com controles físicos no Launcher instalado.
+
+## 2026-12-23 · Game Boy Advance em grupo de até quatro
+
+O mGBA entrou na Central pela série 0.11 em desenvolvimento, por escolha do
+usuário: só ela abre uma janela ligada pelo cabo para cada jogo passado ao
+emulador. O AppImage tem hash calculado localmente e travado. Num jogo de GBA
+jogado sozinho, um segundo controle que aperta Start vê o aviso para salvar no
+jogo; o Start seguinte reabre o jogo no mGBA com dois GBAs ligados, cada um na
+sua metade da tela. Os jogadores 3 e 4 entram do mesmo modo, e a página do jogo
+abre o grupo direto com os controles conectados. A prova real com o demo MIT
+`LinkCable_basic.gba` encaixou 2, 3 e 4 janelas sem sobreposição em duas
+execuções. Três correções vieram da prova: o mGBA travava num aviso de arquivo
+temporário quando faltava a pasta de cheats; o processo do AppImage se chama
+`AppRun`; e o fechamento esperava o prazo inteiro por processos já encerrados e
+não recolhidos. Faltam os controles físicos no Launcher instalado e uma troca
+de dados pelo cabo dentro de um jogo. O pin falha fechado quando o mGBA
+publicar um build novo, até ser revisto.
+
+## 2026-12-23 · Núcleo mGBA para o GBA solo
+
+O núcleo mGBA do RetroArch dependia do pacote de 274 MB, que exige download
+manual. Como no TGB Dual, ele passou para o zip nightly de um núcleo só
+(512 KB, versão `0.11-199-0756cfb`), com hash travado, e foi instalado e
+verificado pela Central. O RetroArch abriu o demo MIT com esse núcleo numa
+configuração isolada, sem mexer nos saves reais. Com isso o GBA solo deixa de
+travar na falta do núcleo; o lançamento pelo Launcher e a entrada do segundo
+jogador ficam para o teste manual.

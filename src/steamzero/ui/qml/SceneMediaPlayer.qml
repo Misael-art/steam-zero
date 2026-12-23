@@ -17,6 +17,7 @@ Item {
     readonly property bool playing: player.playbackState === MediaPlayer.PlayingState
     readonly property bool hasAudio: player.hasAudio
     readonly property bool hasVideo: player.hasVideo
+    readonly property bool finished: player.mediaStatus === MediaPlayer.EndOfMedia
     readonly property bool audioOutputAvailable: devices.audioOutputs.length > 0
     readonly property string audioState: !hasAudio ? "absent" : muted || volume <= 0 ? "muted"
         : !audioOutputAvailable ? "unavailable" : playing ? "submitted" : "idle"
@@ -38,7 +39,11 @@ Item {
         if (_completed && active && source.toString() !== "") player.play()
     }
     function stop() { player.stop(); decodedFrames = 0 }
-    onSourceChanged: { decodedFrames = 0; if (_completed) restart() }
+    onSourceChanged: {
+        stop()
+        // Wait for MediaPlayer.source to follow the outer binding before play().
+        if (_completed) Qt.callLater(root.restart)
+    }
     onActiveChanged: if (_completed) restart()
     Component.onCompleted: { _completed = true; restart() }
     Component.onDestruction: if (player) player.stop()
@@ -49,7 +54,7 @@ Item {
         id: player
         source: root.source
         loops: root.loops
-        audioOutput: sound
+        audioOutput: root.audioOutputAvailable ? sound : null
         videoOutput: output
     }
     VideoOutput { id: output; anchors.fill: parent; fillMode: root.fillMode }

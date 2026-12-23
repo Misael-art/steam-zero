@@ -268,6 +268,8 @@ Item {
             waitIdle("platforms")
             mouseClick(byName(journey, "journeyRoute_platforms-years"))
             waitIdle("years")
+            tryVerify(() => byName(journey, "journeyResultList").activeFocus,
+                      2000, "Ao sair da rota, o foco deve acompanhar a lista de anos.")
             compare(journey.view.filters.platformId, "nes-famicom")
             compare(titles(), ["1987", "1986", "Desconhecido"])
             showMeta(0, "1 jogo")

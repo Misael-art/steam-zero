@@ -37,6 +37,11 @@ Registrado em `environment.lock.json` e verificado na entrada do gate.
 Divergência reprova **antes** de renderizar, em vez de virar diferença de pixel
 sem causa aparente.
 
+Na raiz do checkout dentro da imagem, execute
+`python tools/check_qml_environment.py /opt/steamzero-visual/environment.txt`.
+Cada pacote precisa aparecer uma única vez com a versão exata. O verificador
+também compara a versão, o caminho e o SHA-256 declarados para o executável QML.
+
 | componente | versão |
 |---|---|
 | Qt runtime | 6.11.2 |
@@ -46,7 +51,7 @@ sem causa aparente.
 | fontconfig | 2:2.18.3-2 |
 | freetype2 | 2.14.3-1 |
 | harfbuzz | 14.4.0-1 |
-| Python | 3.14.6-1 |
+| Python | 3.14.7-1 |
 
 A fonte **não** vem da imagem: vem de `tests/fixtures/fonts/`, e o harness isola
 o fontconfig nela. A imagem não precisa ter fonte nenhuma instalada — e não tem,
@@ -62,7 +67,15 @@ deve reprovar a construção da imagem, não virar um teste pulado.
 gh workflow run qml-visual-image.yml
 ```
 
-O workflow constrói, publica em `ghcr.io/misael-art/steamzero-qml-visual` e
+No push, o BuildKit usa como base o digest de `qml-visual-linux` em
+`.github/workflows/ci.yml`. Um digest ausente, duplicado ou malformado interrompe
+o build. A etapa final mede novamente o executável e os pacotes dentro da
+imagem e confere o inventário com o lock, sem login nem publicação.
+
+No despacho manual, a etapa `refresh` parte da base Manjaro e executa a
+atualização completa. A mesma verificação bloqueia publicação se as versões
+mudarem. Revise qualquer atualização de ambiente antes do despacho.
+Somente após a conferência, o workflow publica em `ghcr.io/misael-art/steamzero-qml-visual` e
 imprime o digest. Fixe-o em `.github/workflows/ci.yml`, no job
 `qml-visual-linux`. **Nunca referencie por tag** — tag é mutável, e a autoridade
 do gate é o digest.

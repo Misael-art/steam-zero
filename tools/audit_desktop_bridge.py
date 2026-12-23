@@ -44,6 +44,23 @@ class SurfaceDecision:
 # público ao lifecycle sem classificá-lo faz o gate acusar ``unclassified``.
 # Não há descoberta otimista de endpoint a partir do nome do método.
 LIFECYCLE_SURFACES: dict[str, SurfaceDecision] = {
+    "external_emulator": SurfaceDecision(
+        "service-internal", ("component.status",), "origem observada sem expor caminhos"
+    ),
+    "require_managed_emulator_action": SurfaceDecision(
+        "service-internal",
+        ("component.plan", "component.apply"),
+        "proteção de instalações externas",
+    ),
+    "open_minecraft_profile": SurfaceDecision(
+        "bridge-now", ("minecraft.profile.open",), "abre o perfil selecionado"
+    ),
+    "minecraft_flatpak": SurfaceDecision(
+        "service-internal", ("minecraft.profile.prepare",), "resolve o executor da edição"
+    ),
+    "minecraft_profile_launch": SurfaceDecision(
+        "service-internal", ("minecraft.profile.open",), "resolve o comando do perfil"
+    ),
     "status": SurfaceDecision("bridge-now", ("component.status",), "consulta segura por id"),
     "status_all": SurfaceDecision("bridge-now", ("component.list",), "lista sanitizada"),
     "verify": SurfaceDecision("read-only", ("component.verify",), "verificação sem efeito"),

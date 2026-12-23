@@ -12,6 +12,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, cast
+from unittest.mock import Mock
 
 import pytest
 
@@ -29,6 +30,39 @@ from steamzero.core import paths
 from steamzero.core.errors import SteamZeroError
 from steamzero.core.session_state import SESSION_OWNER
 from steamzero.core.state import StateStore
+from steamzero.domain.nes_famicom import MesenHdPack
+
+
+def test_remote_save_waits_for_the_bounded_slot_selection_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    timeouts: list[float] = []
+
+    class UnavailableSocket:
+        def __enter__(self) -> UnavailableSocket:
+            return self
+
+        def __exit__(self, *_args: object) -> None:
+            pass
+
+        def settimeout(self, value: float) -> None:
+            timeouts.append(value)
+
+        def connect(self, _path: str) -> None:
+            raise OSError("unavailable")
+
+    monkeypatch.setattr(session_control.socket, "socket", lambda *_args: UnavailableSocket())
+    control = session_control.RemoteSessionControl(
+        tmp_path / "control.sock",
+        "session",
+        "game",
+        lambda _game: {"gameId": "game", "sessionId": "session", "state": "running"},
+    )
+    with pytest.raises(RuntimeError, match="não respondeu"):
+        control.save_state(31)
+    with pytest.raises(RuntimeError, match="não respondeu"):
+        control.load_state(0)
+    assert timeouts == [session_control.SAVE_CONTROL_TIMEOUT_SECONDS, 1.0]
 
 
 def _start_ticks(pid: int) -> int:
@@ -59,6 +93,36 @@ def _seed_session(
             start_ticks=process_start_ticks,
         )
     return session_id, game_id
+
+
+def test_checkpoint_time_excludes_suspended_intervals(tmp_path: Path) -> None:
+    database = tmp_path / "state.db"
+    session_id, game_id = _seed_session(database)
+    clock = iter((20.0, 50.0, 65.0))
+    recorded: list[tuple[int, int]] = []
+
+    class Peripheral:
+        def save_state(self, slot: int) -> None:
+            assert slot == 3
+
+    owner = SessionControlOwner(
+        session_id,
+        game_id,
+        os.getpid(),
+        _start_ticks(os.getpid()),
+        store_factory=lambda: StateStore(database),
+        read_start_ticks=_start_ticks,
+        read_process_group_identity=lambda pid: (pid, pid),
+        signal_process=lambda *_: None,
+        peripheral_control=cast(SessionPeripheralControl, Peripheral()),
+        checkpoint_recorded=lambda slot, seconds: recorded.append((slot, seconds)),
+        started_monotonic=10.0,
+        monotonic=lambda: next(clock),
+    )
+    owner.suspend()
+    owner.resume()
+    owner.save_state(3)
+    assert recorded == [(3, 25)]
 
 
 def _process_state(pid: int) -> str | None:
@@ -100,6 +164,12 @@ def test_remote_control_uses_owner_transitions_and_never_signals_from_ui(tmp_pat
     database = tmp_path / "state.db"
     session_id, game_id = _seed_session(database)
     observed_signals: list[tuple[int, int]] = []
+    profile_requests: list[MesenHdPack | None] = []
+
+    def profile(mode: MesenHdPack | None) -> dict[str, Any]:
+        profile_requests.append(mode)
+        return {"selected": (mode or MesenHdPack.INHERIT).value, "applyMode": "next-launch"}
+
     owner = SessionControlOwner(
         session_id,
         game_id,
@@ -109,6 +179,7 @@ def test_remote_control_uses_owner_transitions_and_never_signals_from_ui(tmp_pat
         read_start_ticks=_start_ticks,
         read_process_group_identity=lambda pid: (pid, pid),
         signal_process=lambda pid, signum: observed_signals.append((pid, signum)),
+        hd_pack_profile=profile,
     )
     socket_root = tmp_path.parent
     server = SessionControlServer(owner, control_path(session_id, root=socket_root))
@@ -128,6 +199,14 @@ def test_remote_control_uses_owner_transitions_and_never_signals_from_ui(tmp_pat
         )
 
         paused = overlay.dispatch(game_id, session_id, "pause")
+        assert remote.hd_pack_profile()["selected"] == "inherit"
+        assert remote.hd_pack_profile(MesenHdPack.ENHANCED) == {
+            "selected": "enhanced",
+            "applyMode": "next-launch",
+        }
+        assert profile_requests == [None, MesenHdPack.ENHANCED]
+        assert observed_signals == [(os.getpid(), signal.SIGSTOP)]
+        assert remote.current is not None and remote.current.state == "suspended"
         resumed = overlay.dispatch(game_id, session_id, "pause")
         exit_pending = overlay.dispatch(game_id, session_id, "exit", confirmed=True)
         duplicate_exit = overlay.dispatch(game_id, session_id, "exit", confirmed=True)
@@ -290,6 +369,38 @@ def test_remote_control_projects_complete_session_peripherals(tmp_path: Path) ->
         data = remote.list_peripherals()
         assert data["selectedBezel"] == "aura-default"
         assert data["bezels"][0]["assetUrl"] == "asset://bezels/aura-bezel.svg"
+    finally:
+        server.close()
+
+
+def test_remote_gallery_accepts_all_bounded_checkpoint_entries(tmp_path: Path) -> None:
+    database = tmp_path / "state.db"
+    session_id, game_id = _seed_session(database)
+    peripheral = Mock()
+    peripheral.list_save_states.return_value = {
+        "state": "ready",
+        "entries": [{"slot": slot, "note": "x" * 500} for slot in range(32)],
+    }
+    owner = SessionControlOwner(
+        session_id,
+        game_id,
+        os.getpid(),
+        _start_ticks(os.getpid()),
+        store_factory=lambda: StateStore(database),
+        read_start_ticks=_start_ticks,
+        peripheral_control=peripheral,
+    )
+    server = SessionControlServer(owner, control_path(session_id, root=tmp_path.parent))
+    server.start()
+    try:
+        remote = resolve_remote_session_control(
+            session_id,
+            game_id,
+            observe=lambda requested: observe_game_session(database, requested),
+            root=tmp_path.parent,
+        )
+        assert remote is not None
+        assert len(remote.list_save_states()["entries"]) == 32
     finally:
         server.close()
 
@@ -834,3 +945,17 @@ def test_unresolvable_state_path_does_not_destroy_the_refusal(tmp_path: Path) ->
     assert result["accepted"] is False
     assert result["diagnostic"] == "AURA-SESSION-CONTROL-FAILED-003"
     assert "written" not in result
+
+
+def test_the_running_session_is_read_only_and_rejects_a_reused_pid(tmp_path: Path) -> None:
+    from steamzero.adapters.launcher_session import running_game_session
+
+    database = tmp_path / "state.db"
+    assert running_game_session(database) is None  # never creates the database
+    assert not database.exists()
+    session_id, game_id = _seed_session(database)
+    assert running_game_session(database) == (game_id, session_id)
+
+    stale = tmp_path / "stale.db"
+    _seed_session(stale, start_ticks=_start_ticks(os.getpid()) + 1)
+    assert running_game_session(stale) is None

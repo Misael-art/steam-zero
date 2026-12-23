@@ -58,6 +58,19 @@ Main {
         function() {
             editor = find(window.contentItem, "themeEditorPanel")
             check(editor !== null, "painel do editor ausente na Central")
+            window.sectionIndex = window.sectionIndexOf("themes")
+        },
+        function() {
+            const tabs = find(window.contentItem, "themeTabs")
+            const workspaceTabs = find(editor, "studioWorkspaceTabs")
+            check(tabs.currentItem.objectName === "themeStudioTab" && editor.studioWorkspace,
+                  "Temas deve abrir no Studio visual")
+            check(workspaceTabs.visible && workspaceTabs.currentItem.objectName === "studioScenesTab",
+                  "Cenas e projetos deve ser a primeira tela do Studio")
+            workspaceTabs.currentIndex = 1
+        },
+        function() {
+            check(editor.journeyPanelControl.visible, "Jornadas deve estar acessível pelo Studio")
             openDirty()
             window.sectionIndex = 0
             window.close()
@@ -66,6 +79,8 @@ Main {
             check(window.visible === true, "janela fechou com rascunho sem perguntar")
             check(window.sectionIndex === window.sectionIndexOf("themes"),
                   "fechar com rascunho precisa levar ao editor")
+            check(find(window.contentItem, "themeTabs").currentItem.objectName === "themeEditorTab",
+                  "confirmar saída deve exibir Editar aparência")
             check(editor.draftExitDialogOpen === true, "diálogo de saída não abriu")
             const keep = find(window.Overlay.overlay, "themeEditorDraftContinue")
             check(keep !== null, "Continuar editando ausente")

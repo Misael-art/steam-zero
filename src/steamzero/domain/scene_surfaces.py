@@ -22,6 +22,7 @@ DIAG_SURFACE_ERROR = "THEME-SURFACE-ERROR-003"
 DIAG_SURFACE_PROGRESS = "THEME-SURFACE-PROGRESS-004"
 DIAG_SURFACE_WIDGET = "THEME-SURFACE-WIDGET-005"
 DIAG_SURFACE_BEZEL = "THEME-SURFACE-BEZEL-006"
+DIAG_SURFACE_PAGINATION = "THEME-SURFACE-PAGINATION-007"
 MAX_COMPONENTS = 16
 MAX_ITEMS = 32
 SEMANTIC_SLOTS = (
@@ -67,6 +68,7 @@ OSD_ITEMS = frozenset(
     {
         "mute",
         "screenshot",
+        "record-video",
         "saveState",
         "loadState",
         "listSaveStates",
@@ -422,6 +424,9 @@ class ResolvedSurface:
     filled_segments: int = 0
     sweep: float = 0.0
     label: str = ""
+    page_index: int = 0
+    page_count: int = 1
+    total_count: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -437,6 +442,15 @@ class ResolvedSurface:
             "filledSegments": self.filled_segments,
             "sweep": self.sweep,
             "label": self.label,
+            **(
+                {
+                    "pageIndex": self.page_index,
+                    "pageCount": self.page_count,
+                    "totalCount": self.total_count,
+                }
+                if self.kind in {"saveGallery", "bezel"}
+                else {}
+            ),
         }
 
 
@@ -574,6 +588,7 @@ def _gallery_entries(
     read_model: Mapping[str, Any],
     slot: str,
     diagnostics: list[SurfaceDiagnostic],
+    offset: int = 0,
 ) -> tuple[Mapping[str, Any], ...]:
     if component.source is None:
         diagnostics.append(
@@ -593,7 +608,7 @@ def _gallery_entries(
         )
         return ()
     entries: list[dict[str, Any]] = []
-    for index, raw in enumerate(source[: component.max_items]):
+    for index, raw in enumerate(source[offset : offset + component.max_items], start=offset):
         if not isinstance(raw, Mapping):
             continue
         has_thumb = raw.get("hasThumbnail") is True
@@ -624,6 +639,7 @@ def _bezel_entries(
     read_model: Mapping[str, Any],
     slot: str,
     diagnostics: list[SurfaceDiagnostic],
+    offset: int = 0,
 ) -> tuple[Mapping[str, Any], ...]:
     """Project only compatible logical asset URIs published by the session adapter."""
     source = _read_path(read_model, component.source or "")
@@ -638,7 +654,7 @@ def _bezel_entries(
         )
         return ()
     entries: list[dict[str, Any]] = []
-    for raw in source[:MAX_ITEMS]:
+    for raw in source[offset : offset + component.max_items]:
         if not isinstance(raw, Mapping):
             continue
         identity = raw.get("id")
@@ -702,6 +718,8 @@ def _default_component(slot: str) -> SurfaceComponent:
 def resolve_scene_surfaces(
     raw_book: Mapping[str, Any] | SurfaceBook,
     read_model: Mapping[str, Any],
+    *,
+    pages: Mapping[str, int] | None = None,
 ) -> SurfaceResolution:
     book = raw_book if isinstance(raw_book, SurfaceBook) else SurfaceBook.from_dict(raw_book)
     diagnostics: list[SurfaceDiagnostic] = []
@@ -725,6 +743,22 @@ def resolve_scene_surfaces(
         filled_segments = 0
         sweep = 0.0
         label = ""
+        page_index, page_count, total_count = 0, 1, 0
+        if component.kind in {"saveGallery", "bezel"} and component.source:
+            source = _read_path(read_model, component.source)
+            total_count = len(source) if isinstance(source, list) else 0
+            page_count = max(1, math.ceil(total_count / component.max_items))
+            requested = (pages or {}).get(slot_name, 0)
+            page_index = min(page_count - 1, max(0, requested)) if type(requested) is int else 0
+            if page_count > 1:
+                diagnostics.append(
+                    SurfaceDiagnostic(
+                        code=DIAG_SURFACE_PAGINATION,
+                        slot=slot_name,
+                        reason=f"{total_count} entradas em {page_count} páginas",
+                        fallback="paginate",
+                    )
+                )
         if component.kind in WIDGET_KINDS:
             label = _widget_label(component, read_model, slot_name, diagnostics)
         elif component.kind == "progressBar":
@@ -736,9 +770,13 @@ def resolve_scene_surfaces(
                 sweep = round(progress * 360.0, 2)
             label = _counter_label(component, read_model, slot_name, diagnostics)
         elif component.kind == "saveGallery":
-            entries = _gallery_entries(component, read_model, slot_name, diagnostics)
+            entries = _gallery_entries(
+                component, read_model, slot_name, diagnostics, page_index * component.max_items
+            )
         elif component.kind == "bezel":
-            entries = _bezel_entries(component, read_model, slot_name, diagnostics)
+            entries = _bezel_entries(
+                component, read_model, slot_name, diagnostics, page_index * component.max_items
+            )
         elif component.kind == "osd":
             items = component.items
             progress = _progress_for(component, read_model)
@@ -767,5 +805,8 @@ def resolve_scene_surfaces(
             filled_segments=filled_segments,
             sweep=sweep,
             label=label,
+            page_index=page_index,
+            page_count=page_count,
+            total_count=total_count,
         )
     return SurfaceResolution(slots=slots, diagnostics=tuple(diagnostics))

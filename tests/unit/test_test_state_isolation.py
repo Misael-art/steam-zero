@@ -141,6 +141,7 @@ def test_isolated_environment_overrides_all_vars(tmp_path: Path) -> None:
 def test_short_temp_parent_avoids_deep_desktop_tmpdir(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.delenv("STEAMZERO_TEST_TEMP_PARENT", raising=False)
     monkeypatch.setattr(run_tests_isolated.tempfile, "gettempdir", lambda: "/deep/session/tmp")
     assert run_tests_isolated._short_temp_parent() == str(Path(os.sep) / "tmp")
 
@@ -1114,3 +1115,29 @@ def test_cast_engine_tests_restore_the_callers_signal_handlers() -> None:
         [sys.executable, "-c", code], cwd=project, capture_output=True, text=True, timeout=30
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr
+
+
+def test_runner_handles_inherited_ignored_interrupt(monkeypatch: pytest.MonkeyPatch) -> None:
+    def check_handler(argv: list[str]) -> int:
+        assert signal.getsignal(signal.SIGINT) is signal.default_int_handler
+        return 0
+
+    monkeypatch.setattr(run_tests_isolated, "run_pytest", check_handler)
+    previous = signal.signal(signal.SIGINT, signal.SIG_IGN)
+    try:
+        assert run_tests_isolated.main([]) == 0
+        assert signal.getsignal(signal.SIGINT) == signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
+def test_short_temp_parent_accepts_explicit_private_root_parent(tmp_path: Path) -> None:
+    assert run_tests_isolated._short_temp_parent(
+        {"STEAMZERO_TEST_TEMP_PARENT": str(tmp_path)}
+    ) == str(tmp_path)
+    with pytest.raises(ValueError, match="STEAMZERO_TEST_TEMP_PARENT"):
+        run_tests_isolated._short_temp_parent({"STEAMZERO_TEST_TEMP_PARENT": "relative"})
+    with pytest.raises(ValueError, match="STEAMZERO_TEST_TEMP_PARENT"):
+        run_tests_isolated._short_temp_parent(
+            {"STEAMZERO_TEST_TEMP_PARENT": str(tmp_path / "missing")}
+        )

@@ -92,9 +92,15 @@ Domínios (Fase 1):
   desktop reset          aplica apenas um plano safe confirmado
   desktop recover        restaura snapshot de operação interrompida
   desktop keyboard       abre o primeiro teclado virtual funcional
-  desktop ui             abre a central Qt/QML opcional
+  desktop open           abre o SteamZero conforme a preferência da Jornada
+  desktop ui             abre diretamente a central Qt/QML opcional
   emulation workspace    read model da central de emulação Switch
   emulation launch       abre um jogo escaneado (--game-id ID)
+  emulation checkpoints  consulta checkpoints antes de abrir o jogo (--game-id ID)
+  emulation recover-checkpoint  recupera backup em slot livre com confirmação
+  emulation restore-native-save restaura backup do save do jogo com confirmação
+  emulation group-target        valida um jogo de PSP para jogar em grupo
+  emulation link-target         valida um jogo de Game Boy para a dupla com cabo link
   cloud list             lista serviços declarados e estado local
   cloud launch           abre URL allowlisted (--platform ID)
   cloud plan             revisa publicação dos atalhos Steam
@@ -1292,7 +1298,14 @@ def _cmd_desktop_ui(_args: list[str], correlation_id: str) -> tuple[dict[str, An
     from steamzero.adapters.desktop_ui import launch_desktop_ui
 
     with _desktop_coordinator() as coordinator:
-        returncode = launch_desktop_ui(coordinator)
+        if (
+            len(_args) == 2
+            and _args[0] == "--section"
+            and _args[1] in {"cast", "library-add", "emulators"}
+        ):
+            returncode = launch_desktop_ui(coordinator, section=_args[1])
+        else:
+            returncode = launch_desktop_ui(coordinator)
     state = "ok" if returncode == 0 else "failed"
     return (
         build_envelope(
@@ -1304,6 +1317,39 @@ def _cmd_desktop_ui(_args: list[str], correlation_id: str) -> tuple[dict[str, An
         ),
         EXIT_OK if returncode == 0 else EXIT_FAILURE,
     )
+
+
+def _cmd_desktop_open(args: list[str], correlation_id: str) -> tuple[dict[str, Any], int]:
+    from steamzero.core import paths
+    from steamzero.domain.experience_journey import JourneyStore
+    from steamzero.launcher.app import main as launch
+
+    logger = log.get_logger(correlation_id=correlation_id)
+    try:
+        _, launch_on_start = JourneyStore(paths.data_home() / "journeys").active_selection()
+    except (OSError, ValueError) as exc:
+        logger.warning("desktop.open.invalid-journey", detail=str(exc))
+        launch_on_start = False
+    if launch_on_start:
+        try:
+            status = launch(["--desktop-return", "open"])
+        except (OSError, SteamZeroError) as exc:
+            logger.warning("desktop.open.launcher-unavailable", detail=str(exc))
+        else:
+            if status == 0:
+                return (
+                    build_envelope(
+                        "desktop",
+                        "open",
+                        status="ok",
+                        data={"returnCode": 0},
+                        correlation_id=correlation_id,
+                    ),
+                    EXIT_OK,
+                )
+    result, code = _cmd_desktop_ui(args, correlation_id)
+    result["action"] = "open"
+    return result, code
 
 
 def _cmd_emulation_workspace(_args: list[str], correlation_id: str) -> tuple[dict[str, Any], int]:
@@ -1357,6 +1403,9 @@ def _cmd_emulation_launch(args: list[str], correlation_id: str) -> tuple[dict[st
     if game_id is None:
         raise SteamZeroError("E-API-SCHEMA", detail="use --game-id <id>")
     bezel_resource = _flag_value(args, "--bezel-resource")
+    checkpoint_id = _flag_value(args, "--checkpoint-id")
+    if args.count("--checkpoint-id") > 1 or ("--checkpoint-id" in args and checkpoint_id is None):
+        raise SteamZeroError("E-API-SCHEMA", detail="checkpoint-id inválido")
     launch_request_id = _flag_value(args, "--launch-request-id")
     if args.count("--launch-request-id") > 1 or (
         "--launch-request-id" in args
@@ -1370,6 +1419,8 @@ def _cmd_emulation_launch(args: list[str], correlation_id: str) -> tuple[dict[st
             options["bezel_resource"] = bezel_resource
         if launch_request_id is not None:
             options["launch_request_id"] = launch_request_id
+        if checkpoint_id is not None:
+            options["checkpoint_id"] = checkpoint_id
         data = controller.launch_game(game_id, **options)
     finally:
         close = getattr(controller, "close", None)
@@ -1411,6 +1462,96 @@ def _cmd_emulation_readiness(args: list[str], correlation_id: str) -> tuple[dict
         ),
         EXIT_OK,
     )
+
+
+def _cmd_emulation_checkpoints(args: list[str], correlation_id: str) -> tuple[dict[str, Any], int]:
+    from steamzero.adapters.emulation import EmulationController
+
+    game_id = _flag_value(args, "--game-id")
+    if game_id is None:
+        raise SteamZeroError("E-API-SCHEMA", detail="use --game-id <id>")
+    controller = EmulationController()
+    try:
+        data = controller.checkpoint_gallery(game_id)
+    finally:
+        controller.close()
+    return build_envelope(
+        "emulation", "checkpoints", status="ok", data=data, correlation_id=correlation_id
+    ), EXIT_OK
+
+
+def _cmd_emulation_recover_checkpoint(
+    args: list[str], correlation_id: str
+) -> tuple[dict[str, Any], int]:
+    from steamzero.adapters.emulation import EmulationController
+
+    game_id = _flag_value(args, "--game-id")
+    checkpoint_id = _flag_value(args, "--checkpoint-id")
+    backup_revision = _flag_value(args, "--backup-revision")
+    if not game_id or not checkpoint_id or not backup_revision or args.count("--confirm") != 1:
+        raise SteamZeroError("E-API-SCHEMA", detail="informe o checkpoint, o backup e --confirm")
+    controller = EmulationController()
+    try:
+        data = controller.recover_checkpoint_backup(
+            game_id, checkpoint_id, backup_revision, confirmed=True
+        )
+    finally:
+        controller.close()
+    return build_envelope(
+        "emulation", "recover-checkpoint", status="ok", data=data, correlation_id=correlation_id
+    ), EXIT_OK
+
+
+def _cmd_emulation_group_target(args: list[str], correlation_id: str) -> tuple[dict[str, Any], int]:
+    from steamzero.adapters.emulation import EmulationController
+
+    game_id = _flag_value(args, "--game-id")
+    if game_id is None:
+        raise SteamZeroError("E-API-SCHEMA", detail="use --game-id <id>")
+    controller = EmulationController()
+    try:
+        data = controller.group_play_target(game_id)
+    finally:
+        controller.close()
+    return build_envelope(
+        "emulation", "group-target", status="ok", data=data, correlation_id=correlation_id
+    ), EXIT_OK
+
+
+def _cmd_emulation_link_target(args: list[str], correlation_id: str) -> tuple[dict[str, Any], int]:
+    from steamzero.adapters.emulation import EmulationController
+
+    game_id = _flag_value(args, "--game-id")
+    if game_id is None:
+        raise SteamZeroError("E-API-SCHEMA", detail="use --game-id <id>")
+    controller = EmulationController()
+    try:
+        data = controller.link_play_target(game_id)
+    finally:
+        controller.close()
+    return build_envelope(
+        "emulation", "link-target", status="ok", data=data, correlation_id=correlation_id
+    ), EXIT_OK
+
+
+def _cmd_emulation_restore_native_save(
+    args: list[str], correlation_id: str
+) -> tuple[dict[str, Any], int]:
+    from steamzero.adapters.emulation import EmulationController
+
+    game_id = _flag_value(args, "--game-id")
+    save_key = _flag_value(args, "--save-key")
+    backup_id = _flag_value(args, "--backup-id")
+    if not game_id or not save_key or not backup_id or args.count("--confirm") != 1:
+        raise SteamZeroError("E-API-SCHEMA", detail="informe o save, o backup e --confirm")
+    controller = EmulationController()
+    try:
+        data = controller.restore_native_save(game_id, save_key, backup_id, confirmed=True)
+    finally:
+        controller.close()
+    return build_envelope(
+        "emulation", "restore-native-save", status="ok", data=data, correlation_id=correlation_id
+    ), EXIT_OK
 
 
 def _cmd_emulation_prepare(args: list[str], correlation_id: str) -> tuple[dict[str, Any], int]:
@@ -2173,9 +2314,15 @@ HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("desktop", "recover"): _cmd_desktop_recover,
     ("desktop", "keyboard"): _cmd_desktop_keyboard,
     ("desktop", "ui"): _cmd_desktop_ui,
+    ("desktop", "open"): _cmd_desktop_open,
     ("emulation", "workspace"): _cmd_emulation_workspace,
     ("emulation", "launch"): _cmd_emulation_launch,
     ("emulation", "readiness"): _cmd_emulation_readiness,
+    ("emulation", "checkpoints"): _cmd_emulation_checkpoints,
+    ("emulation", "recover-checkpoint"): _cmd_emulation_recover_checkpoint,
+    ("emulation", "restore-native-save"): _cmd_emulation_restore_native_save,
+    ("emulation", "group-target"): _cmd_emulation_group_target,
+    ("emulation", "link-target"): _cmd_emulation_link_target,
     ("emulation", "prepare"): _cmd_emulation_prepare,
     ("cloud", "list"): _cmd_cloud_list,
     ("cloud", "launch"): _cmd_cloud_launch,

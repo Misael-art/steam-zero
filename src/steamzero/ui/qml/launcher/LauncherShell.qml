@@ -148,6 +148,9 @@ Item {
     property string exitFocus: ""
 
     signal launchRequested(string gameId, string focusId)
+    signal checkpointsRequested(string gameId)
+    signal continueCheckpointRequested(string gameId)
+    signal groupPlayRequested(string gameId)
     signal searchRequested()
     signal actionRequested(string actionId)
     signal feedbackRequested(string kind)
@@ -372,6 +375,12 @@ Item {
         onActivated: function(actionId) {
             if (actionId === "play")
                 shell.launchFocused()
+            else if (actionId === "checkpoints" && shell.gamePage)
+                shell.checkpointsRequested(shell.gamePage.gameId)
+            else if (actionId === "continueCheckpoint" && shell.gamePage)
+                shell.continueCheckpointRequested(shell.gamePage.gameId)
+            else if (actionId === "groupPlay" && shell.gamePage)
+                shell.groupPlayRequested(shell.gamePage.gameId)
         }
         onBackRequested: shell.back()
     }

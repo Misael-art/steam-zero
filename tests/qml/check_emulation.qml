@@ -68,6 +68,28 @@ Window {
         return null
     }
 
+    function visibleTexts(item) {
+        const texts = []
+        const nodes = allChildren(item, [])
+        for (let index = 0; index < nodes.length; index++) {
+            const node = nodes[index]
+            if (typeof node.text === "string" && node.visible)
+                texts.push(node.text)
+        }
+        return texts
+    }
+
+    function imageSources(item) {
+        const sources = []
+        const nodes = allChildren(item, [])
+        for (let index = 0; index < nodes.length; index++) {
+            const node = nodes[index]
+            if (node.fillMode === Image.PreserveAspectFit && node.source)
+                sources.push(String(node.source))
+        }
+        return sources
+    }
+
     function testHierarchy() {
         const object = makePage({
             "platforms": [{
@@ -203,6 +225,211 @@ Window {
         object.selectGame(object.games[1])
         check(object.gameMetadataRows().length === 0, "jogo sem metadado não inventa linhas")
         check(object.gameMetadata().state === "empty", "ausência de metadado é estado vazio explícito")
+        object.destroy()
+    }
+
+    function testAtari2600SettingsAreScopedToTheCart() {
+        const object = makePage({
+            "platforms": [{
+                "id": "atari-classics", "name": "Atari", "state": "ready",
+                "selectedScope": "game", "selectedArea": "overview",
+                "readiness": {"percent": 100, "title": "Pronto", "blockers": []},
+                "emulators": [{"id": "retroarch", "name": "RetroArch", "state": "ready"}],
+                "games": [
+                    {"id": "2600", "name": "Cartucho 2600", "path": "/roms/cart.a26",
+                     "stellaPresentation": {"selected": "pal", "choices": [{"id": "pal", "label": "PAL"}]},
+                     "stellaControllers": {"ports": ["inherit", "inherit"], "choices": [
+                         {"id": "inherit", "label": "Usar configuração do RetroArch"},
+                         {"id": "paddles", "label": "Paddles"}
+                     ]}},
+                    {"id": "7800", "name": "Cartucho 7800", "path": "/roms/cart.a78"}
+                ]
+            }]
+        })
+        if (!object)
+            return
+        let action = null
+        object.actionRequested.connect(function(request) { action = request })
+        object.syncPublishedSelection()
+        object.selectGame(object.games[0])
+        object.gameDetailsOpen = true
+        const presentation = itemWithObjectName(object, "gameAtariPresentation", false)
+        const port = itemWithObjectName(object, "gameAtariDevice2", false)
+        const save = itemWithObjectName(object, "gameAtariDeviceSave2", false)
+        check(!!presentation && presentation.currentValue === "pal", "cartucho deve ler preset salvo")
+        check(!!port && !!save, "as duas portas emuladas devem ter controles próprios")
+        if (port && save) {
+            port.currentIndex = 1
+            check(save.enabled, "um controle novo deve poder ser salvo")
+            save.clicked()
+            check(action?.id === "game.atari-controller.set" && action.gameId === "2600"
+                  && action.port === 2 && action.controllerId === "paddles",
+                  "a alteração deve manter o jogo e a porta selecionados")
+        }
+        object.selectGame(object.games[1])
+        check(!itemWithObjectName(object, "gameAtariPresentation", false), "Atari 7800 não usa preferências Stella")
+        object.destroy()
+    }
+
+    function testGameBoyDisplayKeepsChoicesPerCartridge() {
+        const object = makePage({
+            "platforms": [{
+                "id": "nintendo-handheld", "name": "Portáteis Nintendo", "state": "ready",
+                "selectedScope": "game", "selectedArea": "overview",
+                "readiness": {"percent": 100, "title": "Pronto", "blockers": []},
+                "emulators": [{"id": "retroarch", "name": "RetroArch", "state": "ready"}],
+                "games": [
+                    {"id": "cart-gb", "name": "Cartucho de demonstração", "path": "/roms/cart.gb",
+                     "gameBoyDisplay": {"selected": "original", "choices": [
+                         {"id": "original", "label": "Game Boy original"},
+                         {"id": "sgb-border", "label": "Super Game Boy · com borda"}
+                     ]}},
+                    {"id": "cart-gbc", "name": "Cartucho Color", "path": "/roms/cart.gbc",
+                     "gameBoyDisplay": {"selected": "color", "choices": [
+                         {"id": "color", "label": "Game Boy Color"}
+                     ]}}
+                ]
+            }]
+        })
+        if (!object)
+            return
+        let action = null
+        object.actionRequested.connect(function(request) { action = request })
+        object.syncPublishedSelection()
+        object.selectGame(object.games[0])
+        object.gameDetailsOpen = true
+        const display = itemWithObjectName(object, "gameGameBoyDisplay", false)
+        const save = itemWithObjectName(object, "gameConsolePresentationSave", false)
+        check(!!display && display.currentValue === "original", "o Game Boy deve ler o modelo salvo")
+        if (display && save) {
+            check(!save.enabled, "o modelo já salvo não deve oferecer outro salvamento")
+            display.currentIndex = display.indexOfValue("sgb-border")
+            check(save.enabled, "escolher a borda deve habilitar o salvamento")
+            save.clicked()
+            check(action?.id === "game.game-boy-display.set" && action.gameId === "cart-gb"
+                  && action.presentationId === "sgb-border", "a escolha deve vincular o cartucho Game Boy")
+            object.selectGame(object.games[1])
+            check(display.currentValue === "color" && display.indexOfValue("sgb-border") === -1,
+                  "o Game Boy Color deve reabrir seu modelo sem herdar a borda do outro cartucho")
+            check(!save.enabled, "trocar de cartucho não deve criar uma alteração pendente")
+        } else {
+            check(false, "o Game Boy deve mostrar seleção e botão de salvamento")
+        }
+        object.destroy()
+    }
+
+    function testNesHdPackKeepsItsCartridgeAndExplainsNextLaunch() {
+        const choices = [
+            {"id": "inherit", "label": "Usar configuração do RetroArch"},
+            {"id": "original", "label": "Original"},
+            {"id": "enhanced", "label": "HD Pack"}
+        ]
+        const originalUrl = String(Qt.resolvedUrl("../../src/steamzero/ui/assets/steamzero-mark.png"))
+        const enhancedUrl = String(Qt.resolvedUrl("../../src/steamzero/ui/assets/cemu.png"))
+        const object = makePage({
+            "platforms": [{
+                "id": "nes-famicom", "name": "NES / Famicom", "state": "ready",
+                "selectedScope": "game", "selectedArea": "overview",
+                "readiness": {"percent": 100, "title": "Pronto", "blockers": []},
+                "emulators": [{"id": "retroarch", "name": "RetroArch", "state": "ready"}],
+                "games": [
+                    {"id": "nes-ready", "name": "Cartucho com pacote", "path": "/roms/ready.nes",
+                     "mesenHdPack": {"selected": "original", "choices": choices, "state": "ready",
+                      "comparison": {"frames": "unavailable", "liveReload": false,
+                       "reason": "O jogo em execução não é recarregado."}}},
+                    {"id": "nes-missing", "name": "Cartucho sem pacote", "path": "/roms/missing.nes",
+                     "mesenHdPack": {"selected": "enhanced", "choices": choices, "state": "missing"}},
+                    {"id": "nes-observed", "name": "Cartucho com quadros", "path": "/roms/observed.nes",
+                     "mesenHdPack": {"selected": "original", "choices": choices, "state": "ready",
+                      "comparison": {"liveReload": false,
+                       "reason": "Quadros observados em lançamentos anteriores. O jogo em execução não é recarregado.",
+                       "frames": [
+                           {"id": "original", "width": 256, "height": 240, "imageUrl": originalUrl,
+                            "source": "observed-launch"},
+                           {"id": "enhanced", "width": 512, "height": 480, "imageUrl": enhancedUrl,
+                            "source": "observed-launch"}
+                       ]}}}
+                ]
+            }]
+        })
+        if (!object)
+            return
+        let action = null
+        object.actionRequested.connect(function(request) { action = request })
+        object.syncPublishedSelection()
+        object.selectGame(object.games[0])
+        object.gameDetailsOpen = true
+        const mode = itemWithObjectName(object, "gameNesHdPack", false)
+        const save = itemWithObjectName(object, "gameNesHdPackSave", false)
+        check(!!mode && !!save, "o NES deve mostrar o seletor de HD Pack por cartucho")
+        if (mode && save) {
+            check(mode.currentValue === "original" && !save.enabled,
+                  "o seletor deve ler o perfil salvo")
+            const comparison = itemWithObjectName(object, "gameNesHdPackComparison", false)
+            check(!!comparison && comparison.visible
+                  && comparison.text.indexOf("não é recarregado") >= 0,
+                  "a comparação deve explicar que o jogo em execução não muda")
+            const originalPane = itemWithObjectName(object, "gameNesHdPackFrame-original", true)
+            const enhancedPane = itemWithObjectName(object, "gameNesHdPackFrame-enhanced", true)
+            check(!!originalPane && !!enhancedPane,
+                  "os dois painéis de quadro precisam aparecer sem captura")
+            check(visibleTexts(originalPane).indexOf("Sem captura observada") >= 0
+                  && visibleTexts(enhancedPane).indexOf("Sem captura observada") >= 0,
+                  "sem par observado, cada painel diz que a captura não foi observada")
+            check(imageSources(originalPane).length === 0 && imageSources(enhancedPane).length === 0,
+                  "sem URI, o painel não abre uma imagem")
+            mode.currentIndex = mode.indexOfValue("enhanced")
+            check(save.enabled && save.text.indexOf("próximo lançamento") >= 0,
+                  "o botão deve explicar quando a escolha entra em vigor")
+            save.clicked()
+            check(action?.id === "game.nes-hd-pack.set" && action.gameId === "nes-ready"
+                  && action.presentationId === "enhanced", "o pedido deve identificar o cartucho e a opção")
+            object.selectGame(object.games[1])
+            check(!save.enabled && mode.currentValue === "enhanced",
+                  "o pacote removido deve continuar identificado sem aceitar nova aplicação")
+            mode.currentIndex = mode.indexOfValue("original")
+            check(save.enabled, "o jogador deve conseguir voltar ao modo original")
+            object.selectGame(object.games[2])
+            check(comparison.text.indexOf("lançamentos anteriores") >= 0,
+                  "os quadros observados continuam valendo só no próximo lançamento")
+            const observedOriginal = itemWithObjectName(object, "gameNesHdPackFrame-original", true)
+            const observedEnhanced = itemWithObjectName(object, "gameNesHdPackFrame-enhanced", true)
+            const originalSources = imageSources(observedOriginal)
+            const enhancedSources = imageSources(observedEnhanced)
+            check(!!observedOriginal && !!observedEnhanced
+                  && originalSources.length === 1 && originalSources[0].indexOf("steamzero-mark.png") >= 0
+                  && enhancedSources.length === 1 && enhancedSources[0].indexOf("cemu.png") >= 0,
+                  "cada painel mostra a captura do próprio modo")
+            check(!!observedOriginal && !!observedEnhanced
+                  && visibleTexts(observedOriginal).indexOf("Sem captura observada") < 0
+                  && visibleTexts(observedEnhanced).indexOf("Sem captura observada") < 0
+                  && visibleTexts(observedOriginal.parent).indexOf("256×240") >= 0
+                  && visibleTexts(observedEnhanced.parent).indexOf("512×480") >= 0,
+                  "as dimensões observadas substituem o aviso de captura ausente")
+        }
+        object.destroy()
+    }
+
+    function testSnesAudioReportsObservedTrackCount() {
+        const object = makePage({
+            "platforms": [{
+                "id": "snes", "name": "Super Nintendo", "state": "ready",
+                "selectedScope": "game", "selectedArea": "overview",
+                "readiness": {"percent": 100, "title": "Pronto", "blockers": []},
+                "emulators": [],
+                "games": [{
+                    "id": "snes-demo", "name": "Cartucho", "path": "/roms/cart.sfc",
+                    "snesMsuAudio": {"state": "detected", "trackCount": 2, "invalidTrackCount": 0}
+                }]
+            }]
+        })
+        if (!object)
+            return
+        object.syncPublishedSelection()
+        object.selectGame(object.games[0])
+        object.gameDetailsOpen = true
+        const label = itemWithObjectName(object, "gameSnesMsuAudio", false)
+        check(!!label && label.text.indexOf("2 faixa") === 0, "o SNES deve informar o total de faixas observadas")
         object.destroy()
     }
 
@@ -439,13 +666,19 @@ Window {
         }, true)
         if (!object)
             return
-        check(object.platformChoices.length === 2,
-              "gestão global deve ser seletor separado das plataformas técnicas")
+        check(object.platformChoices.length === 4
+              && object.platformChoices[2].id === "minecraft"
+              && object.platformChoices[3].id === "roblox",
+              "o seletor inclui Minecraft e Roblox depois das plataformas técnicas")
         check(object.globalManagement.technicalPlatformCount === 36
               && object.globalManagement.editorialDestinationCount === 37,
               "contagens técnica e editorial devem permanecer distintas")
+        check(object.openServicePlatform("roblox") && object.servicePlatformId === "roblox"
+              && !object.globalManagementActive,
+              "Roblox abre pelo seletor sem entrar no catálogo técnico")
         object.openPlatformFromGlobal("arcade")
-        check(!object.globalManagementActive && object.selectedPlatform.id === "arcade",
+        check(!object.servicePlatformActive && !object.globalManagementActive
+              && object.selectedPlatform.id === "arcade",
               "abrir card global deve entrar apenas no escopo da plataforma")
         object.destroy()
     }
@@ -652,10 +885,8 @@ Window {
             }]
         }
         const object = makePage(payload, true)
-        if (!object) {
-            Qt.exit(failures === 0 ? 0 : firstFailure)
+        if (!object)
             return
-        }
         object.emulation = {
             "globalManagement": {
                 "id": "emulation-global",
@@ -692,9 +923,6 @@ Window {
         check(itemWithObjectName(object, "emulation.platform.gamecube.secondary", false) === null,
               "após instalar, a ação secundária deve desaparecer")
         object.destroy()
-        if (failures === 0)
-            console.log("PASS: hierarquia, fallback seguro e contrato de áreas")
-        Qt.exit(failures === 0 ? 0 : firstFailure)
     }
 
     function testPublishedPrimaryAndPlatformArtwork() {
@@ -1223,31 +1451,52 @@ Window {
     }
 
     Timer {
-        interval: 100
+        // Wait for deferred destruction of each fixture before creating the next one.
+        interval: 1
+        repeat: true
         running: true
+        readonly property int splitIndex: 13
+        readonly property bool firstBatch: Qt.application.arguments.includes("--emulation-suite=1")
+        readonly property bool secondBatch: Qt.application.arguments.includes("--emulation-suite=2")
+        property int nextCase: secondBatch ? splitIndex : 0
+        readonly property var cases: [
+            testHierarchy,
+            testSafeFallback,
+            testManifestDrivenPlatformSelection,
+            testInstalledViewportAndContrastRegressions,
+            testGameDataPanelShowsDescriptiveFieldsWithSource,
+            testAtari2600SettingsAreScopedToTheCart,
+            testGameBoyDisplayKeepsChoicesPerCartridge,
+            testNesHdPackKeepsItsCartridgeAndExplainsNextLaunch,
+            testSnesAudioReportsObservedTrackCount,
+            testPlatformPickerKeepsSelectionAcrossRefresh,
+            testGameContentFollowsPlatformManifest,
+            testGlobalManagementOpensPlatformWithoutCreatingAnotherTechnicalId,
+            testGlobalInstallPanelHelpers,
+            testPlatformCardJourney,
+            testEmulatorRepairRowDispatchesRepairAction,
+            testPublishedPrimaryAndPlatformArtwork,
+            testApplicableRequirements,
+            testBackendArea,
+            testGameLibraryJourney,
+            testEmulatorMaintenanceListsEveryManagedEmulator,
+            testLibraryRootManagementIsScrollableAndTouchSafe,
+            testResponsiveProfiles,
+            testPublishedStateFixtures,
+            testRemoteExtrasCatalogPresentation,
+            testLargeLibraryUsesBoundedWindow,
+            testPlatformCardTransitionAfterInstall
+        ]
         onTriggered: {
-            testHierarchy()
-            testSafeFallback()
-            testManifestDrivenPlatformSelection()
-            testInstalledViewportAndContrastRegressions()
-            testGameDataPanelShowsDescriptiveFieldsWithSource()
-            testPlatformPickerKeepsSelectionAcrossRefresh()
-            testGameContentFollowsPlatformManifest()
-            testGlobalManagementOpensPlatformWithoutCreatingAnotherTechnicalId()
-            testGlobalInstallPanelHelpers()
-            testPlatformCardJourney()
-            testEmulatorRepairRowDispatchesRepairAction()
-            testPublishedPrimaryAndPlatformArtwork()
-            testApplicableRequirements()
-            testBackendArea()
-            testGameLibraryJourney()
-            testEmulatorMaintenanceListsEveryManagedEmulator()
-            testLibraryRootManagementIsScrollableAndTouchSafe()
-            testResponsiveProfiles()
-            testPublishedStateFixtures()
-            testRemoteExtrasCatalogPresentation()
-            testLargeLibraryUsesBoundedWindow()
-            testPlatformCardTransitionAfterInstall()
+            if (nextCase < (firstBatch ? splitIndex : cases.length)) {
+                const runCase = cases[nextCase++]
+                runCase()
+                return
+            }
+            stop()
+            if (failures === 0)
+                console.log("PASS: hierarquia, fallback seguro e contrato de áreas")
+            Qt.exit(failures === 0 ? 0 : firstFailure)
         }
     }
 }

@@ -62,12 +62,21 @@ class EmulatorFacts:
     installed: bool = False
     version: str | None = None
     reason: str | None = None
+    deployment_state: str | None = None
+    deployment_origin: str | None = None
+    status_label: str | None = None
 
 
 #: Como a UI deve ler cada combinação. A distinção entre "não instalado" e
 #: "não instalável" importa: a primeira é um convite, a segunda é um impedimento
 #: que precisa dizer sua causa.
 def _emulator_state(facts: EmulatorFacts) -> tuple[str, str, str]:
+    if (facts.deployment_state or "").startswith("external-"):
+        return (
+            "ready" if facts.installed else "attention",
+            facts.status_label or "Origem externa",
+            "installed" if facts.installed else "unverified",
+        )
     if facts.installed:
         return "ready", "Instalado", "installed"
     if facts.installable:
@@ -263,7 +272,7 @@ def compose_platform(
             "state": state,
             "statusLabel": status_label,
             "installState": install_state,
-            "sourceState": "verified" if facts.installable else "unverified",
+            "sourceState": "verified" if facts.installable or facts.installed else "unverified",
             "installable": facts.installable,
             "capabilities": [],
             "adapterId": adapter_id,
@@ -271,6 +280,9 @@ def compose_platform(
             "role": emulator["role"],
             "reason": facts.reason,
         }
+        if facts.deployment_state:
+            row["deploymentState"] = facts.deployment_state
+            row["deploymentOrigin"] = facts.deployment_origin
         if facts.icon_asset:
             row["iconAsset"] = facts.icon_asset
         if facts.version:
@@ -343,7 +355,14 @@ def compose_platform(
         # Há emuladores declarados, mas nenhum runtime instalado. A plataforma
         # precisa continuar explicando o bloqueio mesmo depois de publicar o
         # estado explícito de ``primaryEmulator`` como ``none``.
-        launch_reason = "o emulador desta plataforma não está instalado"
+        launch_reason = next(
+            (
+                str(row["reason"])
+                for row in rows
+                if str(row.get("deploymentState", "")).startswith("external-") and row["reason"]
+            ),
+            "o emulador desta plataforma não está instalado",
+        )
 
     payload["emulators"] = rows
     payload["launchable"] = launchable

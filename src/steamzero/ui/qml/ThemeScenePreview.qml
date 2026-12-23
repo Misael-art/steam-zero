@@ -28,6 +28,7 @@ Item {
     // diagnóstico. Os mesmos dados e o mesmo SceneEsdeView são usados; só o
     // chrome de seleção e fidelidade fica fora do caminho visual.
     property bool immersive: false
+    property bool mediaMuted: true
 
     property var rendered: null
     // Um consumidor de Jornada pode fornecer o read model já filtrado pela
@@ -271,6 +272,7 @@ Item {
                 visible: preview.currentView !== null
                 viewData: preview.currentView ? preview.currentView : ({"id": "", "elements": []})
                 runtimeModel: preview.runtimeModel
+                mediaMuted: preview.mediaMuted
                 interactive: true
                 focusColor: preview.focusColor
                 reducedMotion: preview.reducedMotion

@@ -56,6 +56,9 @@ def test_projects_rich_roles_and_numbered_screenshots_deterministically(tmp_path
         "logo": root / "masters" / "ps4" / "logo" / "logo.png",
         "marquee": root / "masters" / "ps4" / "marquee" / "marquee.png",
         "video": root / "masters" / "ps4" / "video" / "intro.mp4",
+        "flyer": root / "masters" / "ps4" / "flyer" / "art.png",
+        "cartridge": root / "masters" / "ps4" / "cartridge" / "cart.png",
+        "spin": root / "masters" / "ps4" / "spin" / "spine.png",
     }
     for path in files.values():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -78,6 +81,9 @@ def test_projects_rich_roles_and_numbered_screenshots_deterministically(tmp_path
                     "marquee": "masters/ps4/marquee/marquee.png",
                     "fanart": "masters/ps4/fanart/fanart.jpg",
                     "box2d": "masters/ps4/box2d/cover.png",
+                    "flyer": "masters/ps4/flyer/art.png",
+                    "cartridge": "masters/ps4/cartridge/cart.png",
+                    "spin": "masters/ps4/spin/spine.png",
                 },
             }
         ],
@@ -95,6 +101,9 @@ def test_projects_rich_roles_and_numbered_screenshots_deterministically(tmp_path
     assert projected["logoUrl"] == f"file://{files['logo']}"
     assert projected["marqueeUrl"] == f"file://{files['marquee']}"
     assert projected["videoUrl"] == f"file://{files['video']}"
+    assert projected["flyerUrl"] == f"file://{files['flyer']}"
+    assert projected["cartridgeUrl"] == f"file://{files['cartridge']}"
+    assert projected["spinUrl"] == f"file://{files['spin']}"
 
 
 def test_rejects_paths_outside_managed_root_and_symlinks(tmp_path: Path) -> None:

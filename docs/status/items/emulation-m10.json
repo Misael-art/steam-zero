@@ -6,15 +6,15 @@
   "domain": "emulation",
   "implementation": "partial",
   "integration": "feature-branch",
-  "verification": "vm",
+  "verification": "dev",
   "operation": "degraded",
-  "distribution": "installed",
+  "distribution": "not-packaged",
   "scopePaths": [
     "src/steamzero/adapters/flatpak.py",
     "tests/integration/test_vm_harness.py",
     "tools/vm_harness"
   ],
-  "scopeDigest": "8645c30bd52dea7e735f3482ea7636b879bf73b1cd7be80630dcc3d170da46d7",
+  "scopeDigest": "44f448406c421f29ef3390f435d96d34f4e5342888a28dfdddd61cc36423b7df",
   "dependsOn": [],
   "knownGaps": [
     "DEBT-A7",
@@ -26,6 +26,12 @@
     "Falha de rede ou bootstrap preserva payload estruturado para diagnostico."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "tests/integration/test_vm_harness.py",
+      "command": "19–20/12/2026, fonte sobre 0e914255. Flatpak mudou o diagnóstico de implantação, a transferência e a custódia do rollback. tools/run_tests_isolated.py tests/integration/test_flatpak_executor.py tests/integration/test_vm_harness.py tests/unit/test_flatpak.py -q (módulos verificados em lotes, resultados JUnit sem duplicatas). 90 aprovados, 0 pulados nos módulos relacionados. Sem promoção de aceite instalado.",
+      "result": "passed"
+    },
     {
       "kind": "vm",
       "reference": "docs/WORKLOG.md",
@@ -43,12 +49,18 @@
       "reference": "tests/integration/test_vm_harness.py",
       "command": ".venv/bin/python tools/run_tests_isolated.py tests/unit/test_flatpak.py tests/integration/test_flatpak_executor.py tests/integration/test_vm_harness.py -q (80 passed)",
       "result": "passed"
+    },
+    {
+      "kind": "test",
+      "reference": "tests/unit/test_flatpak.py",
+      "command": "146 testes focados com runner isolado e executor simulado, sem instalar emuladores.",
+      "result": "passed"
     }
   ],
-  "nextAction": "Escrever o autoconfig gerenciado do RetroArch a partir da traducao RetroPad (resolver indice contra o pad real, arquivo com marcador, nunca editar o retroarch.cfg do usuario) e provar install/verify/rollback de um emulador no host.",
+  "nextAction": "Reexecutar o protocolo M10 em VM autorizada com o Flatpak atualizado e comprovar restauração Btrfs. Escrever o autoconfig gerenciado do RetroArch a partir da traducao RetroPad (resolver indice contra o pad real, arquivo com marcador, nunca editar o retroarch.cfg do usuario) e provar install/verify/rollback de um emulador no host.",
   "activeWorkstreams": [
     "WS-2026-08-M10"
   ],
-  "updatedAt": "2026-08-27",
-  "notes": "ATENCAO ao ler o eixo vm: o ciclo r25 foi executado ANTES das mudancas de src/steamzero/adapters/flatpak.py trazidas pelo porte v2 (roteamento por servico transitorio, cancelamento e diagnostico de rede). O harness M10 nao roda nesta maquina, entao a re-prova possivel hoje foi a suite de flatpak/executor/harness (80 passed, 2026-08-24), que mostra ausencia de regressao de contrato mas NAO substitui um ciclo de VM. Re-executar r25 continua sendo pre-requisito para manter a alegacao vm. A certificacao M10 nao e declarada ate tres ciclos de cada emulador e restore Btrfs confirmado. Certificacao VM COMPLETA no commit 586ed7c: RetroArch, PCSX2 e PPSSPP com minimal + 3 ciclos full e restore btrfs SIM em todas (indice docs/diagnostics/INDEX-M10.md); DEBT-A7 encerrada. Operacao 'degraded' e nao 'blocked' porque o ciclo esta provado em VM e o codigo esta na 0.1.0a44-07802589e985 instalada; o que falta e a convergencia do daemon e a certificacao fisica, ambas do operador. Distribuicao 'installed': o codigo deste item esta na release 0.1.0a44-07802589e985, instalada no host em 2026-08-11 (RELEASE-LEDGER, ancestralidade do commit 07802589e985 conferida). NAO e 'certified': a certificacao fisica segue adiada e a tag v0.1.0a44 nao foi publicada — tag e a afirmacao de que os gates fisicos passaram. A convergencia do daemon ainda depende de acao do operador (steamzero-host converge)."
+  "updatedAt": "2026-12-20",
+  "notes": "ATENCAO ao ler o eixo vm: o ciclo r25 foi executado ANTES das mudancas de src/steamzero/adapters/flatpak.py trazidas pelo porte v2 (roteamento por servico transitorio, cancelamento e diagnostico de rede). O harness M10 nao roda nesta maquina, entao a re-prova possivel hoje foi a suite de flatpak/executor/harness (80 passed, 2026-08-24), que mostra ausencia de regressao de contrato mas NAO substitui um ciclo de VM. Re-executar r25 continua sendo pre-requisito para manter a alegacao vm. A certificacao M10 nao e declarada ate tres ciclos de cada emulador e restore Btrfs confirmado. Certificacao VM COMPLETA no commit 586ed7c: RetroArch, PCSX2 e PPSSPP com minimal + 3 ciclos full e restore btrfs SIM em todas (indice docs/diagnostics/INDEX-M10.md); DEBT-A7 encerrada. Operacao 'degraded' e nao 'blocked' porque o ciclo esta provado em VM e o codigo esta na 0.1.0a44-07802589e985 instalada; o que falta e a convergencia do daemon e a certificacao fisica, ambas do operador. Distribuicao 'installed': o codigo deste item esta na release 0.1.0a44-07802589e985, instalada no host em 2026-08-11 (RELEASE-LEDGER, ancestralidade do commit 07802589e985 conferida). NAO e 'certified': a certificacao fisica segue adiada e a tag v0.1.0a44 nao foi publicada — tag e a afirmacao de que os gates fisicos passaram. A convergencia do daemon ainda depende de acao do operador (steamzero-host converge). | A provisão oficial recusa um novo deployment quando o mesmo ID Flatpak consta em qualquer escopo ou quando a consulta não responde. O provisionamento inicial segue disponível.\n20/12/2026. Escopo anterior 3354d441fd255376f69bf9e8bd9bac7df82544d23a19a07688fd64388321ca37, verificação vm, operação degraded, distribuição installed. Esta revisão mudou código funcional. Os aceites e os registros físicos anteriores continuam preservados e não certificam o novo código."
 }

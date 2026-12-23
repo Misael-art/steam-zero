@@ -5,8 +5,12 @@
 from __future__ import annotations
 
 import builtins
+import fcntl
+import os
+import stat
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from typing import Any, Protocol
 
 from steamzero.adapters.flatpak import flatpak_operation_observer
@@ -46,6 +50,26 @@ _TRACE_PARAM_KEYS = (
     "sourceRevision",
     "artifactDigest",
 )
+
+
+@contextmanager
+def _component_worker_slot(store: StateStore, *, wait: bool) -> Iterator[bool]:
+    """Keep recovery and workers mutually exclusive across the desktop and Launcher."""
+    path = store.path.parent / ".component-worker.lock"
+    flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    fd = os.open(path, flags, 0o600)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            raise SteamZeroError("E-STATE-INTEGRITY", detail="Reserva de componentes inválida.")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+        else:
+            yield True
+    finally:
+        os.close(fd)
 
 
 class ComponentJobService:
@@ -107,8 +131,9 @@ class ComponentJobService:
             return None
         return self._view(job)
 
-    def list(self) -> list[dict[str, Any]]:
-        self._ensure_recovered()
+    def list(self, *, recover: bool = True) -> list[dict[str, Any]]:
+        if recover:
+            self._ensure_recovered()
         with self._store_factory() as store:
             store.migrate()
             jobs = [job for job in JobManager(store).list_jobs() if job.type == _JOB_TYPE]
@@ -130,7 +155,15 @@ class ComponentJobService:
             job = manager.get(job_id)
             if job is None or job.type != _JOB_TYPE:
                 raise SteamZeroError("E-API-SCHEMA", detail=f"job inexistente: {job_id}")
-            cancelled = manager.cancel(job_id)
+            if job.state in {"running", "cancelling"}:
+                with _component_worker_slot(store, wait=False) as available:
+                    if not available:
+                        raise SteamZeroError(
+                            "E-TX-LOCKED", detail="Esta tarefa está ativa em outro processo."
+                        )
+                    cancelled = manager.cancel(job_id)
+            else:
+                cancelled = manager.cancel(job_id)
             if cancelled.state == "cancelled":
                 self._lifecycle_factory(store)._abort_apply(str(cancelled.params["planId"]))
             return self._view(cancelled)
@@ -177,14 +210,19 @@ class ComponentJobService:
         with self._recovery_lock:
             if self._recovered:
                 return []
-            with self._store_factory() as store:
+            with (
+                self._store_factory() as store,
+                _component_worker_slot(store, wait=False) as acquired,
+            ):
+                if not acquired:
+                    return []
                 store.migrate()
                 manager = JobManager(store)
                 lifecycle = self._lifecycle_factory(store)
                 lifecycle.recover()
                 active = [
                     job
-                    for job in manager.list_jobs(states=["running", "cancelling"])
+                    for job in manager.list_jobs(states=["running", "cancelling", "interrupted"])
                     if job.type == _JOB_TYPE
                 ]
                 committed_job_ids = {
@@ -192,8 +230,17 @@ class ComponentJobService:
                     for job in active
                     if lifecycle._apply_status(str(job.params["planId"])) == "applied"
                 }
+                resumable_job_ids = {
+                    job.id
+                    for job in active
+                    if job.params.get("adapterId") in {"minecraft-java", "minecraft-bedrock"}
+                    and job.params.get("action") == "install"
+                    and job.params.get("executor") == "flatpak"
+                }
                 recovered = manager.recover(
-                    job_types={_JOB_TYPE}, completed_job_ids=committed_job_ids
+                    job_types={_JOB_TYPE},
+                    completed_job_ids=committed_job_ids,
+                    resumable_job_ids=resumable_job_ids,
                 )
                 for job in recovered:
                     if job.state in {"cancelled", "rolled-back", "rollback-failed"}:
@@ -231,7 +278,7 @@ class ComponentJobService:
             thread.start()
 
     def _run_background(self, job_id: str) -> None:
-        with self._store_factory() as store:
+        with self._store_factory() as store, _component_worker_slot(store, wait=True):
             store.migrate()
             manager = JobManager(store)
             manager.register(_JOB_TYPE, self._handler(self._lifecycle_factory(store)))
@@ -310,6 +357,7 @@ class ComponentJobService:
                     flatpak_operation_observer(
                         progress=flatpak_progress,
                         cancel_check=context.safepoint,
+                        retry_downloads=adapter_id in {"minecraft-java", "minecraft-bedrock"},
                     ),
                 ):
                     legacy_token = job.params.get("confirmToken")
@@ -318,7 +366,12 @@ class ComponentJobService:
                     else:
                         result = lifecycle._apply_validated(plan_id)
             except SteamZeroError as exc:
-                if exc.operation_id:
+                # Flatpak already restored its deployment in its own journal.
+                flatpak_restored = executor == "flatpak" and exc.code in {
+                    "E-NET-OFFLINE",
+                    "E-NET-TIMEOUT",
+                }
+                if exc.operation_id and not flatpak_restored:
                     # Jobs own rollback/recovery for the transaction. Preserve
                     # the id before raising so JobManager can reconcile the
                     # same journal and the public task view can link to it.
@@ -389,14 +442,28 @@ class ComponentJobService:
             "paused": "queued",
             "running": "running",
             "cancelling": "running",
+            "failed": "running",
             "rolling-back": "running",
             "interrupted": "running",
             "completed": "succeeded",
             "cancelled": "cancelled",
-            "failed": "failed",
             "rolled-back": "failed",
             "rollback-failed": "failed",
         }.get(job.state, "failed")
+        diagnostics = [
+            checkpoint
+            for checkpoint in job.checkpoints
+            if isinstance(checkpoint, dict) and checkpoint.get("kind") == "component-diagnostic"
+        ]
+        operation_id = job.operation_id
+        if operation_id is None:
+            for checkpoint in reversed(diagnostics):
+                failure = checkpoint.get("failure")
+                if isinstance(failure, dict) and isinstance(
+                    identifier := failure.get("operationId"), str
+                ):
+                    operation_id = identifier
+                    break
         return {
             "jobId": job.id,
             "correlationId": job.correlation_id,
@@ -405,7 +472,7 @@ class ComponentJobService:
             "rawState": job.state,
             "priority": job.priority,
             "planId": job.params.get("planId"),
-            "operationId": job.operation_id,
+            "operationId": operation_id,
             "adapterId": job.params.get("adapterId"),
             "action": job.params.get("action"),
             "executor": job.params.get("executor"),
@@ -419,11 +486,7 @@ class ComponentJobService:
             "progress": job.progress,
             "errorCode": job.error_code,
             "result": job.result,
-            "diagnostics": [
-                checkpoint
-                for checkpoint in job.checkpoints
-                if isinstance(checkpoint, dict) and checkpoint.get("kind") == "component-diagnostic"
-            ],
+            "diagnostics": diagnostics,
             "canCancel": job.state in {"queued", "blocked", "paused", "running"},
             "canRetry": job.state in {"cancelled", "rolled-back", "rollback-failed"},
             "createdAt": job.created_at,
