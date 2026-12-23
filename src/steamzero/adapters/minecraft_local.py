@@ -319,6 +319,8 @@ class MinecraftLocal:
                             client.launch.relay.guide_supported if client.launch.relay else None
                         ),
                         "controlMode": client.control_mode,
+                        # The controller board identity, so a join prompt skips seats in use.
+                        "deviceId": client.launch.device_id,
                         "controlModes": [
                             mode
                             for mode in client.launch.control_modes()

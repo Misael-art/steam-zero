@@ -741,6 +741,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from steamzero.adapters.controller_board import ControllerBoard
     from steamzero.adapters.gamepad_navigation import GamepadNavigator
     from steamzero.adapters.roblox_discovery import RobloxDiscovery
+    from steamzero.adapters.split_play import SplitPlayService
 
     # Any gamepad navigates the Launcher; STEAMZERO_GAMEPAD_NAVIGATION=0 turns it off.
     navigator = (
@@ -1058,6 +1059,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             snapshot = updated
 
     library_opener = None if args.isolated_library else LibraryAddOpener()
+    minecraft_journey = (
+        None if args.isolated_library else MinecraftJourney(persist_preparations=True)
+    )
+    # A second controller can join a running split-capable game from its Start button.
+    split_play = (
+        None
+        if args.isolated_library or os.environ.get("STEAMZERO_SPLIT_PLAY") == "0"
+        else SplitPlayService(minecraft=minecraft_journey)
+    )
     central_opener = None if args.isolated_library else LibraryAddOpener("emulators")
     bridge = LauncherBridge(
         sections=sections,
@@ -1098,11 +1108,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         library_window_open=library_opener.is_open if library_opener is not None else None,
         refresh_library=refresh_catalog,
         hd_pack_profile=hd_pack_profile,
-        minecraft=None if args.isolated_library else MinecraftJourney(persist_preparations=True),
+        minecraft=minecraft_journey,
         roblox=None if args.isolated_library else RobloxFavorites(discovery=RobloxDiscovery.host()),
     )
     if navigator is not None:
         navigator.start()
+    if split_play is not None:
+        split_play.start()
     try:
         if args.desktop_return is not None:
             return launch_launcher_ui(bridge, desktop_return=args.desktop_return)
@@ -1110,6 +1122,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     finally:
         if navigator is not None:
             navigator.close()
+        if split_play is not None:
+            split_play.close()
 
 
 if __name__ == "__main__":  # pragma: no cover - entry point

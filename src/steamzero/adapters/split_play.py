@@ -1,0 +1,310 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 SteamZero contributors
+"""Let more players join a running game: notice, invitation, join and tiles.
+
+A controller that connects, or presses Start, during a split-capable game is
+invited with a banner over the game. Pressing Start again asks the game's
+mechanism to add a player with that controller; the mechanism opens the new
+window and the screen is tiled for two, three or four players. A controller
+that disconnects frees its seat. The coordinator never closes or signals a
+game window itself.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections.abc import Callable
+from typing import Any, Protocol
+
+from steamzero.core.errors import SteamZeroError
+from steamzero.domain.split_play import JoinFlow
+
+NOTICE_SECONDS = 4.0
+_log = logging.getLogger(__name__)
+
+
+class SplitBackend(Protocol):
+    """One running game that can add and remove players."""
+
+    def limit(self) -> int: ...
+
+    def players(self) -> list[str | None]: ...
+
+    def join(self, device: str) -> None: ...
+
+    def leave(self, device: str) -> None: ...
+
+
+class SplitCoordinator:
+    """Drive the join flow for the backend of the game being played."""
+
+    def __init__(
+        self,
+        *,
+        show: Callable[[dict[str, object] | None], None],
+        clock: Callable[[], float] = time.monotonic,
+        run: Callable[[Callable[[], None]], None] | None = None,
+    ) -> None:
+        self._show = show
+        self._clock = clock
+        self._run = run or (lambda task: threading.Thread(target=task, daemon=True).start())
+        self._lock = threading.Lock()
+        self._backend: SplitBackend | None = None
+        self._flow: JoinFlow | None = None
+        self._message: tuple[dict[str, object], float] | None = None
+
+    def attach(self, backend: SplitBackend | None) -> None:
+        """Follow a new game, or none; the seats are read from the backend."""
+        with self._lock:
+            if backend is self._backend:
+                return
+            self._backend = backend
+            self._flow = None
+            if backend is not None:
+                players = backend.players()
+                self._flow = JoinFlow(players[0] if players else None, backend.limit())
+                self._flow.players = list(players) or [None]
+            self._message = None
+        self._refresh()
+
+    @property
+    def playing(self) -> list[str]:
+        with self._lock:
+            return [device for device in (self._flow.players if self._flow else []) if device]
+
+    def event(self, device: str, kind: str) -> None:
+        with self._lock:
+            flow, backend = self._flow, self._backend
+            if flow is None or backend is None:
+                return
+            now = self._clock()
+            requested = None
+            if kind == "connected":
+                flow.connected(device, now)
+            elif kind == "start":
+                if device not in flow.players and flow.count >= flow.limit:
+                    self._message = (flow.full_notice(), now + NOTICE_SECONDS)
+                requested = flow.start_pressed(device, now)
+            elif kind == "disconnected":
+                seat = flow.disconnected(device)
+                if seat is not None:
+                    self._message = (
+                        {"kind": "left", "player": seat, "text": f"O Jogador {seat} saiu."},
+                        now + NOTICE_SECONDS,
+                    )
+                    self._run(lambda: self._leave(backend, device))
+        if requested is not None:
+            self._run(lambda: self._join(backend, flow, requested))
+        self._refresh()
+
+    def _join(self, backend: SplitBackend, flow: JoinFlow, device: str) -> None:
+        try:
+            backend.join(device)
+        except (SteamZeroError, OSError, ValueError) as exc:
+            detail = exc.detail if isinstance(exc, SteamZeroError) else str(exc)
+            with self._lock:
+                flow.join_failed(device)
+                self._message = (
+                    {
+                        "kind": "full",
+                        "player": flow.count + 1,
+                        "text": f"Não foi possível adicionar o Jogador {flow.count + 1}. "
+                        f"{detail or ''}".strip(),
+                    },
+                    self._clock() + NOTICE_SECONDS * 2,
+                )
+        else:
+            with self._lock:
+                seat = flow.joined(device)
+                self._message = (
+                    {"kind": "joining", "player": seat, "text": f"Jogador {seat} entrou!"},
+                    self._clock() + NOTICE_SECONDS,
+                )
+        self._refresh()
+
+    @staticmethod
+    def _leave(backend: SplitBackend, device: str) -> None:
+        try:
+            backend.leave(device)
+        except (SteamZeroError, OSError, ValueError):
+            return
+
+    def tick(self) -> None:
+        """Expire banners; call periodically from the owner loop."""
+        self._refresh()
+
+    def notice(self) -> dict[str, object] | None:
+        with self._lock:
+            now = self._clock()
+            if self._flow is None:
+                return None
+            live = self._flow.notice(now)
+            if live is not None and live.get("kind") == "joining":
+                return live
+            if self._message is not None and now < self._message[1]:
+                return self._message[0]
+            return live
+
+    def _refresh(self) -> None:
+        self._show(self.notice())
+
+
+class MinecraftSplitBackend:
+    """Add a Java player with the next profile prepared for the match version."""
+
+    def __init__(self, journey: Any) -> None:
+        self._journey = journey
+        self._devices: dict[str, str] = {}
+
+    def _world(self) -> dict[str, Any]:
+        world = self._journey.local_view(include_avatars=False)
+        return world if isinstance(world, dict) else {}
+
+    def limit(self) -> int:
+        world = self._world()
+        value = world.get("maxPlayers")
+        return value if type(value) is int and value > 0 else 1
+
+    def players(self) -> list[str | None]:
+        world = self._world()
+        seats: list[str | None] = []
+        for player in world.get("players") or []:
+            if not isinstance(player, dict):
+                continue
+            device = player.get("deviceId")
+            profile = player.get("profileId")
+            seats.append(
+                device
+                if isinstance(device, str)
+                else next((d for d, p in self._devices.items() if p == profile), None)
+            )
+        return seats or [None]
+
+    def join(self, device: str) -> None:
+        world = self._world()
+        if world.get("state") != "running" or world.get("componentId") != "minecraft-java":
+            raise SteamZeroError("E-TX-STALE-PLAN", detail="A partida local não está em andamento.")
+        playing = {
+            player.get("profileId")
+            for player in world.get("players") or []
+            if isinstance(player, dict)
+        }
+        version = world.get("version")
+        edition = next(
+            (row for row in self._journey.view()["editions"] if row.get("id") == "minecraft-java"),
+            None,
+        )
+        for summary in edition.get("profiles", []) if edition else []:
+            profile_id = summary.get("id")
+            if not isinstance(profile_id, str) or profile_id in playing:
+                continue
+            view = self._journey.profile_view("minecraft-java", profile_id)
+            instance = next(
+                (
+                    row["instance"]
+                    for row in view.get("localInstances", [])
+                    if row.get("version") == version
+                ),
+                None,
+            )
+            if instance is None:
+                continue
+            self._journey.request(
+                {
+                    "action": "controls",
+                    "componentId": "minecraft-java",
+                    "profileId": profile_id,
+                    "controls": {"mode": "gamepad", "deviceId": device},
+                }
+            )
+            self._journey.request(
+                {
+                    "action": "local-join",
+                    "componentId": "minecraft-java",
+                    "profileId": profile_id,
+                    "instance": instance,
+                    "sessionId": world.get("sessionId"),
+                }
+            )
+            self._devices[device] = profile_id
+            return
+        raise SteamZeroError(
+            "E-CONTENT-INCOMPLETE",
+            detail=f"Prepare outro perfil de Minecraft com a versão {version} na Central.",
+        )
+
+    def leave(self, device: str) -> None:
+        profile_id = self._devices.pop(device, None)
+        world = self._world()
+        if profile_id is None or not isinstance(world.get("sessionId"), str):
+            return
+        self._journey.request(
+            {
+                "action": "local-leave",
+                "componentId": "minecraft-java",
+                "profileId": profile_id,
+                "sessionId": world["sessionId"],
+            }
+        )
+
+
+class SplitPlayService:
+    """Follow the running game and keep the watcher, banner and tiles in step."""
+
+    def __init__(
+        self,
+        *,
+        minecraft: Any | None,
+        watcher_factory: Callable[[Callable[[str, str], None]], Any] | None = None,
+        notice: Any | None = None,
+        interval: float = 1.0,
+    ) -> None:
+        from steamzero.adapters.player_join import JoinWatcher
+        from steamzero.adapters.session_notice import SessionNotice
+
+        self._notice = notice if notice is not None else SessionNotice()
+        self.coordinator = SplitCoordinator(show=self._notice.show)
+        self._watcher = (watcher_factory or JoinWatcher)(self.coordinator.event)
+        self._minecraft = MinecraftSplitBackend(minecraft) if minecraft is not None else None
+        self._interval = interval
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def _backend(self) -> SplitBackend | None:
+        if self._minecraft is None:
+            return None
+        try:
+            world = self._minecraft._world()
+        except (OSError, SteamZeroError):
+            return None
+        running = world.get("state") == "running" and world.get("componentId") == "minecraft-java"
+        return self._minecraft if running else None
+
+    def step(self) -> None:
+        backend = self._backend()
+        self.coordinator.attach(backend)
+        self._watcher.set_active(backend is not None)
+        self._watcher.set_playing(self.coordinator.playing)
+        self.coordinator.tick()
+
+    def start(self) -> None:
+        if self._thread is None:
+            self._watcher.start()
+            self._thread = threading.Thread(target=self._run, name="split-play", daemon=True)
+            self._thread.start()
+
+    def _run(self) -> None:
+        while not self._stop.wait(self._interval):
+            try:
+                self.step()
+            except Exception:  # the Launcher must outlive a failed observation
+                _log.warning("observação da tela dividida falhou", exc_info=True)
+
+    def close(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(2)
+        self._watcher.close()
+        self._notice.close()

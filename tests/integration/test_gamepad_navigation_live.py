@@ -129,3 +129,59 @@ def test_virtual_gamepad_moves_and_confirms_through_the_launcher_keyboard() -> N
             navigator.close()
         fcntl.ioctl(pad, nav.UI_DEV_DESTROY)
         os.close(pad)
+
+
+@pytest.mark.skipif(os.getenv("SZ_UINPUT_PROBE") != "1", reason="Requires /dev/uinput access")
+def test_virtual_controller_is_noticed_and_its_start_invites_a_second_player() -> None:
+    from steamzero.adapters.player_join import JoinWatcher
+    from steamzero.adapters.split_play import SplitCoordinator
+
+    shown: list[object] = []
+    joined: list[str] = []
+
+    class Backend:
+        def limit(self) -> int:
+            return 2
+
+        def players(self) -> list[str | None]:
+            return ["host-not-a-probe"]
+
+        def join(self, device: str) -> None:
+            joined.append(device)
+
+        def leave(self, device: str) -> None:
+            pass
+
+    coordinator = SplitCoordinator(show=shown.append, run=lambda task: task())
+    coordinator.attach(Backend())
+
+    def probe_only():
+        pads, _steam = nav.discover_gamepads()
+        return [item for item in pads if item.name == PROBE_NAME], False
+
+    watcher = JoinWatcher(coordinator.event, discover=probe_only)
+    watcher.set_active(True)
+    watcher.step(timeout=0)  # the first scan learns the controllers already present
+    pad = _create_probe_pad()
+    try:
+        _node_named(PROBE_NAME)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not (shown and shown[-1]):
+            time.sleep(0.2)
+            watcher._last_scan = float("-inf")
+            watcher.step(timeout=0)
+        assert shown[-1] and shown[-1]["kind"] == "invite"
+        for _press in range(2):
+            _write(pad, nav.EV_KEY, nav.BTN_START, 1)
+            _write(pad, nav.EV_KEY, nav.BTN_START, 0)
+            end = time.monotonic() + 2
+            count = len(shown)
+            while time.monotonic() < end and len(shown) == count:
+                watcher.step(timeout=0.05)
+        print(f"notices={[item and item['text'] for item in shown]}")
+        assert len(joined) == 1
+        assert shown[-1]["text"] == "Jogador 2 entrou!"
+    finally:
+        watcher.close()
+        fcntl.ioctl(pad, nav.UI_DEV_DESTROY)
+        os.close(pad)
