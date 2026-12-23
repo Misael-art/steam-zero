@@ -45,7 +45,7 @@
     "tests/integration/test_qml_visual_capture.py",
     "tests/unit/test_library_added_files.py"
   ],
-  "scopeDigest": "cd20b0c3ce208b24dd8566aa2823ce9fed777f0310b4d0b3a4606a06e1953dd3",
+  "scopeDigest": "041f9c5dfef176fe7cc9bfa3199509e0ab7b52a37bc30a6c4308fd2ec9e5b111",
   "dependsOn": [],
   "activeWorkstreams": [
     "WS-2026-09-LIBRARY-GOVERNED-MANAGEMENT"
@@ -71,6 +71,12 @@
     "Arquivo que nenhuma varredura reivindica e contabilizado como incompativel ou ignorado, nunca sumindo sem diagnostico."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão, nome do emulador lido da apresentação do manifesto e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

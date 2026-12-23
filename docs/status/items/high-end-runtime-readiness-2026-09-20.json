@@ -16,7 +16,7 @@
     "tests/unit/test_emulation_runtime_remediation.py",
     "docs/09-operations/evidence/2026-09-20-high-end-runtime-readiness"
   ],
-  "scopeDigest": "86f4ca37a1b675abce09a55d17d42afb75f5468921eb9ccd250341d24a099710",
+  "scopeDigest": "e3efdc3636a614d514e26473ea6b27b47665086c25097c0586b798f18243331e",
   "dependsOn": [
     "SZ-PLATFORM-PS4-CATALOG",
     "SZ-PLATFORM-PS5-CATALOG",
@@ -39,6 +39,12 @@
     "Cada bloqueio físico remanescente tem evidência read-only e próxima ação explícita, sem mutação do host."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão, nome do emulador lido da apresentação do manifesto e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

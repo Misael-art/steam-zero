@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "bf4633722877a3c82229783a29c501ec398e6d38eab06aacdf8a6e50f11b2a55",
+  "scopeDigest": "26ad7eb994e282866fe4a2568da9beae3c29375b71877fc065477cfb82775b54",
   "scopePaths": [
     "src/steamzero/cli/main.py",
     "src/steamzero/adapters/emulation.py",
@@ -135,6 +135,12 @@
     "Dar Play em tema importado deve executar seus recursos pelo motor SteamZero; executar RetroFE/ES-DE externo ou mostrar composição reduzida não certifica reprodução integral."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão, nome do emulador lido da apresentação do manifesto e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",

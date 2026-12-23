@@ -40,7 +40,7 @@
     "tests/qml/launcher/check_launcher_session_osd.qml",
     "tests/unit/test_nes_famicom.py"
   ],
-  "scopeDigest": "9e05db0e52d6a31cef7a96a9b121bb2c23b179a965ea106d8c3130e039f3362c",
+  "scopeDigest": "c62fc6758ad1adf58c5ac791b7ead8d4edc10c68825cd4e38f5384c4f53299ce",
   "dependsOn": [
     "SZ-FAMICOM-DISK-EXPERIENCE"
   ],
@@ -58,6 +58,12 @@
     "Provar controle, mira em jogos compatíveis, composição e retorno no Steam Deck."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão, nome do emulador lido da apresentação do manifesto e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",

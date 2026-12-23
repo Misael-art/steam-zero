@@ -21,7 +21,7 @@
     "tests/unit/test_core_net.py",
     "tests/unit/test_media_multiprovider.py"
   ],
-  "scopeDigest": "b6aa90b1e00356f8319fdc405a93ae56572b3a8569def1a3b4aac719230bd60e",
+  "scopeDigest": "6b10e327173bbf05447f9260eff3851e68d05d9abe1eb3c45ea84d51426ae44d",
   "dependsOn": [
     "SZ-MEDIA-SCRAPING"
   ],
@@ -32,6 +32,12 @@
     "HTTP 403 do ScreenScraper é classificado pelo corpo sanitizado sem persistir corpo, URL ou credencial."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão, nome do emulador lido da apresentação do manifesto e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

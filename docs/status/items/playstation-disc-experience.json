@@ -14,7 +14,7 @@
     "src/steamzero/adapters/emulation.py",
     "tests/unit/test_emulation_controller.py"
   ],
-  "scopeDigest": "6683ea7e815016572215223173d950968af7cea7ac956a0e1f544d0d7cc900cf",
+  "scopeDigest": "921de37d3802581c5f7780fe51052a4cde49f7e5ef72fceb9c40c41c5c15bbac",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -29,6 +29,12 @@
     "Validar BIOS, seleção de disco, persistência e retorno em sessão real."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão, nome do emulador lido da apresentação do manifesto e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

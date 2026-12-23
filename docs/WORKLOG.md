@@ -21076,3 +21076,12 @@ Input. O catálogo do EmuAtlas identifica o modelo pelos padrões e mostra a
 ilustração e os símbolos certos dos botões. A prova com controle virtual no
 kernel passou. O teste de perda de dono foi alinhado à abertura da Central pela
 ação vazia. A aceitação com controles físicos segue pendente.
+
+## 2026-12-23 · Etapas da preparação no Launcher
+
+A prontidão passou a mostrar o que o lançamento usará e onde ele para:
+arquivo, emulador, plataforma, mídia, configuração, BIOS, execução e núcleo,
+vindos do mesmo preflight do lançamento. A etapa bloqueada diz como resolver,
+e a página do jogo oferece Resolver na Central por teclado, controle e toque.
+Os testes focados e as harnesses QML passaram. Não houve prova com jogo real,
+porque a biblioteca deste host está vazia.

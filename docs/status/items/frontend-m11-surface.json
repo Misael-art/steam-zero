@@ -9,7 +9,7 @@
   "verification": "unit",
   "operation": "unknown",
   "distribution": "not-packaged",
-  "scopeDigest": "798dd74c96c0fa81e6c9b459ba1aacfbe8c97bb360d566c174f3637ae0168f08",
+  "scopeDigest": "1be7e45b19ea40420d9b89fa65d2e039bf238731ffada7310d982ddab91debb1",
   "scopePaths": [
     "src/steamzero/cli/main.py",
     "src/steamzero/service/methods.py",
@@ -28,6 +28,12 @@
     "Falha de smoke dispara rollback automatico."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
@@ -73,6 +79,6 @@
   ],
   "nextAction": "Cobrir cli/main.py e service/methods.py por itens agregadores de diretorio na etapa de catalogo; este item responde apenas pela superficie frontends dentro deles.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-22",
+  "updatedAt": "2026-12-23",
   "notes": "Cherry-picks f4a81d1/c6c2712/67ceab0 na harmonizacao a45. ATENCAO: cli/main.py e service/methods.py sao superficies COMPARTILHADAS; este item as lista para que nao fiquem sem dono, mas responde so pelo comando/metodos frontends. A cobertura por diretorio entra com os itens agregadores do catalogo. Promovido a 'integrated' em 2026-08-11: a PR #65 foi mesclada na main (63963d5f8633, squash) e todos os caminhos de scopePaths existem naquele commit — verificado por ancestralidade, nao pelo relatorio do merge."
 }

@@ -37,6 +37,12 @@
   "evidence": [
     {
       "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão, nome do emulador lido da apresentação do manifesto e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
       "command": "22/12/2026: miniaturas na galeria anterior ao lançamento e saves do jogo com cópia verificada, listagem e restauração reversível. 487 casos e a prova real instrumentada do RetroArch 1.22.2 passaram. Integral e mypy pelo CI; release instalada e aceite físico pendentes.",
       "result": "passed"
@@ -137,5 +143,5 @@
     "WS-2026-12-ATARI-2600-EXPERIENCE"
   ],
   "notes": "A escolha usa os recursos fornecidos pelo Stella Libretro. Os tipos de controle não alteram a atribuição de jogadores do host. No teste headless, o log inicial ainda mostra o controle do banco de cartuchos; ele não prova entrada física nem o keypad em gameplay.",
-  "scopeDigest": "cd93a339ae2b9d1570cccef58f8be9715d4023447cbaeb962b82614a1129b93c"
+  "scopeDigest": "aee870668b7fff6f430b4bc8628158117c2cbce447d1b086a6ba7561ee05f490"
 }

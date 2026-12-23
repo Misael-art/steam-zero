@@ -13,7 +13,7 @@
     "src/steamzero/adapters/emulation.py",
     "tests/integration/test_emulation_storage_management.py"
   ],
-  "scopeDigest": "6bbad5c7092f0b4a7e2ecd7e19b63279962955e71dc3cbc707085d857e12ab90",
+  "scopeDigest": "3066d18b7aad54497e3408aa874c6bc6ec66225939057d7d093c89283b713922",
   "dependsOn": [
     "SZ-EMULATION-STORAGE-READMODEL"
   ],
@@ -30,6 +30,12 @@
     "A operação deixa evidência de plano, confirmação, rollback e arquivos preservados."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão, nome do emulador lido da apresentação do manifesto e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

@@ -13,7 +13,7 @@
     "src/steamzero/adapters/emulation.py",
     "tests/integration/test_emulation_platform_scope.py"
   ],
-  "scopeDigest": "e395ff7984b42bd96e39d414d44d29f9ef89380a8828742c3a1ca24ff708ef3a",
+  "scopeDigest": "220f442468ddb219b5e8003ec47327dc9dbcf7e21f569c293649521d5f26897a",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL"
   ],
@@ -29,6 +29,12 @@
     "Uma biblioteca mista mantém os arquivos de outras plataformas intactos e fora do fluxo do Switch."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão, nome do emulador lido da apresentação do manifesto e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",

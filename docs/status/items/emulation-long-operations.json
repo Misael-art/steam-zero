@@ -33,7 +33,7 @@
     "docs/09-operations/evidence/2026-08-25-degraded-detail",
     "docs/09-operations/evidence/2026-08-25-melonds-smoke-install-fisico"
   ],
-  "scopeDigest": "7a70071bc4f5bad538c0dace52ad5d9aef4b43de9db1f4e50223a92e001a6497",
+  "scopeDigest": "108b0f9a8e1aa349b71cc8ddf3f31f8f9cc9989029abb6521827893371052392",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -45,6 +45,12 @@
     "Cada dimensao da matriz e cobrada apenas de quem declara a capability correspondente no manifesto."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
+      "command": "23/12/2026: etapas do preflight publicadas na prontidão e Resolver na Central no Launcher. 344 casos de controlador, Launcher, prontidão e CLI e 84 casos QML passaram. Sem prova com jogo real.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-20-continuity/README.md",
@@ -200,6 +206,6 @@
   "activeWorkstreams": [
     "WS-2026-08-EMULATION-LONG-OPERATIONS"
   ],
-  "updatedAt": "2026-12-22",
+  "updatedAt": "2026-12-23",
   "notes": "A release 0.1.0a46-73dd7f5ad3c1 confirmou limite explícito de 1 900 s, execução persistida e rollback sem deployment parcial. A validação do Cemu revelou primeiro AF_NETLINK bloqueado pela unit; a release 0.1.0a46-2bfa55f05007 corrigiu essa allowlist e expôs a segunda fronteira: submontagens protegidas em /proc impedem Bubblewrap de montar a procfs do Flatpak. A release 0.1.0a46-54f2fc4da9b7 executa somente argv Flatpak validados num serviço transitório do user manager, mantendo o daemon endurecido: Cemu e RPCS3 chegaram a committed com rollback disponível. Flycast não aceita --version, mas a release 0.1.0a46-bd598c516bce substituiu esse smoke por leitura do commit Flatpak fixado e o instalou com sucesso. melonDS revelou o mesmo contrato inválido; a transação foi revertida sem deployment parcial. Reconciliacao 2026-08-24: o porte v2 alterou flatpak.py, lifecycle.py, cli/main.py e install_host.py dentro deste escopo, e a re-execucao das evidencias mostrou UMA reprovacao real (contrato do plano v3). O digest foi renovado com esse resultado registrado como 'failed', nao para silenciar o gate. 2026-08-24: matriz local fechada nos 33. Seis causas reais removidas e DUAS retificacoes minhas: o update de core era defeito de produto e nao de fixture, e o sunshine nao era anomalia e sim componente de streaming cobrado por capacidades que declara nao ter. 2026-08-25: matriz FISICA fechada na release 2.0.0rc1-92d91d631b80, o que promoveu verification de dev para hw e operation de blocked para degraded. Degradado e nao pronto porque o smoke flatpak-info do melonDS continua pendente de install fisico; a promocao cobre a causa registrada em componente degradado, nao o item inteiro. Nao ha captura de GUI: o campo detail nao e renderizado em superficie QML alguma, entao a unica superficie observavel desta correcao e o CLI, e os PNGs sao renderizacoes de stdout real, nao capturas de tela. 2026-08-25: install fisico do melonDS na release instalada fechou a ultima pendencia que mantinha operation=degraded; job rodou no daemon com allowlist de rede (b34213d) e o verify flatpak-info conferiu o commit fixado. Promocao de degraded para ready cobre este item; dolphin/retroarch continuam 'degraded' COM causa registrada e sao trabalho proprio de update, nao reabertura deste. Recuperacao26/10: harness compartilhado de core_service recebeu isolamento explicito da fixture; evidencias fisicas anteriores permanecem historicas. Fonte candidata e teste do servidor privado nao promovem nova instalacao/hardware."
 }
