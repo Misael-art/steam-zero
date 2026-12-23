@@ -20,7 +20,8 @@
     "src/steamzero/adapters/psp_split.py",
     "tests/unit/test_psp_split.py",
     "tests/integration/test_psp_group_live.py",
-    "docs/09-operations/evidence/2026-12-23-psp-group"
+    "docs/09-operations/evidence/2026-12-23-psp-group",
+    "docs/09-operations/evidence/2026-12-23-ds-group"
   ],
   "dependsOn": [
     "SZ-MINECRAFT-PLATFORM",
@@ -36,6 +37,12 @@
   "evidence": [
     {
       "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-ds-group/README.md",
+      "command": "23/12/2026: pesquisa do melonDS 1.1 para DS em grupo e texto do catálogo atualizado; sem mudança de comportamento.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
       "command": "23/12/2026: PSP em grupo no PPSSPP Flatpak com prova real de 2 e 4 janelas isoladas e encaixadas.",
       "result": "passed"
@@ -47,9 +54,9 @@
       "result": "passed"
     }
   ],
-  "nextAction": "PSP em grupo entregue em 23/12/2026 com prova real de 2 e 4 janelas do PPSSPP. Jogar uma partida ad hoc com jogo legítimo, validar com controles físicos e seguir para o melonDS (DS). Abrir uma instância por jogador com controle isolado nos emuladores, começando por PPSSPP (ad hoc) e melonDS (rede local), e validar o Minecraft com dois controles físicos numa partida licenciada.",
+  "nextAction": "DS bloqueado pelo melonDS 1.1: a segunda janela só nasce pelo menu, sem carregar o jogo, e não há comando externo. Decidir entre pedir a opção ao melonDS e seguir pelo Game Boy com o núcleo TGB Dual. PSP em grupo entregue em 23/12/2026 com prova real de 2 e 4 janelas do PPSSPP. Jogar uma partida ad hoc com jogo legítimo, validar com controles físicos e seguir para o melonDS (DS). Abrir uma instância por jogador com controle isolado nos emuladores, começando por PPSSPP (ad hoc) e melonDS (rede local), e validar o Minecraft com dois controles físicos numa partida licenciada.",
   "activeWorkstreams": [],
   "updatedAt": "2026-12-23",
   "notes": "Minecraft Java e PSP (PPSSPP Flatpak) têm mecanismo ligado; os demais sistemas do catálogo ainda não.",
-  "scopeDigest": "80acd02ffb53ac9ebddb11fff127621d75fc41c7f1a78b32990da85891908104"
+  "scopeDigest": "77e593292e31a6ce62321ed4d824e22e4b82a9402bf5d11f16dbfc851c2602e3"
 }

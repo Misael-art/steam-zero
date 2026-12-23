@@ -117,7 +117,7 @@ onde uma alegacao nao tem evidencia que a sustente.
 | SZ-ROBLOX-FAVORITES | 23 | 53 | 44 | dev |  |
 | SZ-SHARPEMU-COMPONENT-SMOKE-CONTRACT | 3 | 3 | 3 | unit |  |
 | SZ-SNES-MSU-EXPERIENCE | 5 | 13 | 13 | dev |  |
-| SZ-SPLIT-PLAY | 12 | 2 | 2 | dev |  |
+| SZ-SPLIT-PLAY | 13 | 3 | 3 | dev |  |
 | SZ-STUDIO-VISUAL-AUTHORING | 115 | 62 | 62 | dev |  |
 | SZ-SYSTEM-DIAGNOSTICS-GUIDANCE | 5 | 14 | 9 | dev |  |
 | SZ-TEST-STATE-ISOLATION | 4 | 11 | 10 | dev |  |

@@ -21113,3 +21113,10 @@ PPSSPP; o ini do usuário não é alterado e os saves do Jogador 1 continuam no
 cartão normal. A prova real abriu 2 e 4 janelas do PPSSPP com controles
 virtuais, numeradas corretamente e encaixadas em metades e quartos, sem
 processos restantes. Falta uma partida com jogo legítimo.
+
+## 2026-12-23 · DS em grupo: bloqueio do melonDS 1.1
+
+A leitura do código do melonDS 1.1 mostrou que o multijogador local exige as
+janelas no mesmo processo, criadas apenas pelo menu do emulador e sem carregar
+o jogo; não há opção de linha de comando para isso nem para o modo LAN. O
+catálogo do DS passou a dizer esse motivo. Nada foi instalado nem automatizado.

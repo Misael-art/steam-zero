@@ -90,8 +90,8 @@ PROFILES: dict[str, SplitProfile] = {
             4,
             "needs-component",
             "melonDS",
-            "O melonDS instalado liga instâncias pela rede local; a abertura automática "
-            "das instâncias ainda não foi validada.",
+            "O melonDS 1.1 só cria a segunda janela pelo próprio menu e sem carregar o jogo; "
+            "não há comando externo para abri-la automaticamente.",
         ),
         SplitProfile(
             "psp",
