@@ -18,7 +18,7 @@
     "src/steamzero/ui/qml/Main.qml",
     "tests/unit/test_emulation_controller.py"
   ],
-  "scopeDigest": "3a82cae46119a83a70781c396ec675e46962388d7a1ea92128c4e774af1f6939",
+  "scopeDigest": "0d6b5f954c981cb19568f31ccba66e1e4d99e90129b5f23a29a924bafb95d1b4",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -32,6 +32,12 @@
     "Validar pixels da persistência LCD, bezel e link em runtime compatível."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
+      "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
@@ -131,6 +137,6 @@
   ],
   "nextAction": "Provar pixels de LCD e bezel e verificar runtime para link. Continuar nos sistemas seguintes da fila.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-22",
+  "updatedAt": "2026-12-23",
   "notes": "Área expandida é experimental e pode expor bordas que cartuchos não desenham integralmente."
 }

@@ -15,7 +15,7 @@
     "tests/unit/test_multidisc_materializer.py",
     "docs/09-operations/evidence/2026-09-20-multidisc-materialization-ingestion"
   ],
-  "scopeDigest": "198e83e9d4252ac79a48d1f6140065177c1cca6a9c0755534d98b36f2f4090d2",
+  "scopeDigest": "905b4f381a5c2209ecba726fb662e1156b123f8ce6a298041ff4c3d496f86ae8",
   "dependsOn": [
     "SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION",
     "SZ-LIBRARY-CANONICAL"
@@ -34,6 +34,12 @@
     "RAR/7z são classificados com backend explícito; sem backend seguro disponível o estado é acionável e não é promovido a jogo lançável."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
+      "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
@@ -147,6 +153,6 @@
     "WS-2026-09-MULTIDISC-MATERIALIZATION-INGESTION"
   ],
   "nextAction": "Promover uma release governada e executar a prova física de materialização, lançamento M3U e retorno; exercitar também archive.materialize para PS4/PS5; manter X68000 em contrato pendente.",
-  "updatedAt": "2026-12-22",
+  "updatedAt": "2026-12-23",
   "notes": "A playlist Amiga observada no host é preservada como evidência externa desta frente; não será sobrescrita nem usada para alegar gameplay da release ativa. A integração atual expõe archives extract-only como archive-needs-extraction, oferece o job assíncrono archive.materialize com staging/rollback e faz refresh do catálogo após publicação atômica. A suíte integral da integração excedeu o timeout operacional de cinco minutos; os testes focados passaram."
 }

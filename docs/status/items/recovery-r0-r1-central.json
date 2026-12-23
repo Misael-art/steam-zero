@@ -21,7 +21,7 @@
     "tests/integration/test_emulation_platform_scope.py",
     "tests/unit/test_launch_sony_nintendo.py"
   ],
-  "scopeDigest": "8e347d1e05c0321dbdc0f28b4e001f8c0f2d2e54bf2ef7d083590c6951bd9dc7",
+  "scopeDigest": "79f2adc84073918ce2d9daec5f385d94f88f7c51dbd501525cde8a792f613872",
   "dependsOn": [
     "SZ-EMULATION-PLATFORM-SCOPE",
     "SZ-EMULATION-PLATFORM-CONTEXT",
@@ -40,6 +40,12 @@
     "Candidata commitada passa gates e main/CI, instalação governada e prova real desktop/viewport Deck preservando dados."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
+      "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
@@ -247,6 +253,6 @@
   ],
   "nextAction": "R0/R1 fechado em 2026-10-21 na release 2.0.0rc1-3f87657c0a6c. Pendentes fora do fechamento: suite integral local (memoria do host; CI remoto verde), hardware Deck, gameplay e acoes com daemon. Proximo lote: R2.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-22",
+  "updatedAt": "2026-12-23",
   "notes": "R0/R1 original integrado via PR #259/#258 em 356ec8f7c5d345abdee80c2ef385ed94ce8a1ae6; CI PR/push main verde. Defeito de performance identificado antes da ativação: 1145 jogos excediam 120 s. Reparo em cbcdf3e3cc0be75499b45272b20a0bf16503ae82, medido em 13,725 s na fonte. Checkpoint local final: 6425 não visuais + 394 visuais sobre fonte idêntica, 47 skips; cobertura combinada 85,49% >= baseline 85,47%, estado real sem delta e gates estáticos/status verdes. A integral bruta 36 permanece falha por ambiente/status, com 25 retestes e conjunto não visual completo posteriormente aprovados; tentativa 40 interrompida antes do reboot, 41 concluída. Sem instalação, gameplay, PNG funcional ou ativação de rollback novos. Release ativa conhecida 2.0.0rc1-1470cf48bf7d; revalidar antes de instalar. Eixos de aceite preservados. Push/integração governada e instalação autorizados; publicação pública não autorizada. 2026-10-21: fechamento instalado. Verificacao 'dev' e nao 'hw': prova em host notebook real a 1280x800 fisico, sem hardware Deck; operacao 'degraded' porque acoes do backend nao foram exercitadas (perfil sem daemon). Residuais de 63 corrigidos em 1f97956d; ScrollViews de temas ficam com a frente de temas."
 }

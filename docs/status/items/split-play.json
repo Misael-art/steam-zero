@@ -16,7 +16,11 @@
     "src/steamzero/adapters/session_notice.py",
     "src/steamzero/ui/session_notice_overlay.py",
     "tests/unit/test_split_play.py",
-    "docs/09-operations/evidence/2026-12-23-split-play"
+    "docs/09-operations/evidence/2026-12-23-split-play",
+    "src/steamzero/adapters/psp_split.py",
+    "tests/unit/test_psp_split.py",
+    "tests/integration/test_psp_group_live.py",
+    "docs/09-operations/evidence/2026-12-23-psp-group"
   ],
   "dependsOn": [
     "SZ-MINECRAFT-PLATFORM",
@@ -32,14 +36,20 @@
   "evidence": [
     {
       "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
+      "command": "23/12/2026: PSP em grupo no PPSSPP Flatpak com prova real de 2 e 4 janelas isoladas e encaixadas.",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-split-play/README.md",
       "command": "23/12/2026: domínio, observador, aviso e coordenador com o Minecraft Java. Testes unitários, prova com controle virtual no kernel e abertura do aviso no KDE Wayland passaram.",
       "result": "passed"
     }
   ],
-  "nextAction": "Abrir uma instância por jogador com controle isolado nos emuladores, começando por PPSSPP (ad hoc) e melonDS (rede local), e validar o Minecraft com dois controles físicos numa partida licenciada.",
+  "nextAction": "PSP em grupo entregue em 23/12/2026 com prova real de 2 e 4 janelas do PPSSPP. Jogar uma partida ad hoc com jogo legítimo, validar com controles físicos e seguir para o melonDS (DS). Abrir uma instância por jogador com controle isolado nos emuladores, começando por PPSSPP (ad hoc) e melonDS (rede local), e validar o Minecraft com dois controles físicos numa partida licenciada.",
   "activeWorkstreams": [],
   "updatedAt": "2026-12-23",
-  "notes": "O catálogo não habilita capacidades: só o Minecraft Java tem mecanismo ligado nesta entrega.",
-  "scopeDigest": "638f15a647401184753d9840cfd6e17b287890844f6ac2644de7abfab7b07f9b"
+  "notes": "Minecraft Java e PSP (PPSSPP Flatpak) têm mecanismo ligado; os demais sistemas do catálogo ainda não.",
+  "scopeDigest": "80acd02ffb53ac9ebddb11fff127621d75fc41c7f1a78b32990da85891908104"
 }

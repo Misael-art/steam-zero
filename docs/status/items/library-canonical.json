@@ -45,7 +45,7 @@
     "tests/integration/test_qml_visual_capture.py",
     "tests/unit/test_library_added_files.py"
   ],
-  "scopeDigest": "25059692bf8c42bdf538587c17a129367c7a5d59803d273777dd054b91b34921",
+  "scopeDigest": "bf8a97f5a57ea83ebfc81cf443a050c95d1d08ccc081b5c99baa1b00f8a70500",
   "dependsOn": [],
   "activeWorkstreams": [
     "WS-2026-09-LIBRARY-GOVERNED-MANAGEMENT"
@@ -71,6 +71,12 @@
     "Arquivo que nenhuma varredura reivindica e contabilizado como incompativel ou ignorado, nunca sumindo sem diagnostico."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
+      "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-roblox-discovery/README.md",

@@ -31,7 +31,7 @@
     "tests/integration/test_gamepad_navigation_live.py",
     "docs/09-operations/evidence/2026-12-22-gamepad-navigation"
   ],
-  "scopeDigest": "50e1a0156eae12d0218148078d3730a7789934c44e1cb08d22052b0bf4122baf",
+  "scopeDigest": "1a4e9e0ad1953dc81595918c6cde4b330269a728649cbb3ab190d40b5f5b01b8",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -44,6 +44,12 @@
     "Qualquer gamepad navega o Launcher sem configuração, só com a janela em primeiro plano, sem duplicar o Steam Input, e a legenda mostra o modelo e os botões do controle em uso."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
+      "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-split-play/README.md",

@@ -21104,3 +21104,12 @@ e entra com aquele controle; o KWin divide a tela até quatro. O catálogo por
 sistema registra mecanismo, limite e o que falta para Game Boy, GBA, DS, PSP,
 Neo Geo Pocket, Vita, PocketStation e Roblox. A abertura de instâncias de
 emulador por jogador fica para o próximo lote.
+
+## 2026-12-23 · PSP em grupo
+
+Jogos de PSP no PPSSPP Flatpak oferecem Jogar em grupo. Cada jogador tem uma
+janela com o próprio controle e uma pasta própria, ligadas pelo ad hoc local do
+PPSSPP; o ini do usuário não é alterado e os saves do Jogador 1 continuam no
+cartão normal. A prova real abriu 2 e 4 janelas do PPSSPP com controles
+virtuais, numeradas corretamente e encaixadas em metades e quartos, sem
+processos restantes. Falta uma partida com jogo legítimo.

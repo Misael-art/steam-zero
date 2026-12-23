@@ -18,7 +18,7 @@
     "src/steamzero/ui/qml/Main.qml",
     "tests/unit/test_emulation_controller.py"
   ],
-  "scopeDigest": "ad7f8a8884f326551bbdc2f4e25ff867602bde5c71123eb17b898eee2db0cf5d",
+  "scopeDigest": "d27860fb0a9a292a854c6c6f428958e786a43bc095e52e87e124bf4b07fd0c58",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -32,6 +32,12 @@
     "Confirmar um jogo compatível reage à luz escolhida e revalidar os slots de save."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
+      "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
@@ -137,6 +143,6 @@
   ],
   "nextAction": "Provar sensor em cartucho compatível. Repetir os slots 7 e 8 numa sessão RetroArch observável; a fonte já separa o prazo de cada passo e grava udp-commands.log. O efeito no núcleo continua em aberto.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-22",
+  "updatedAt": "2026-12-23",
   "notes": "O teste de lançamento e opções não comprova mudança de luminância em jogo. O teste em fonte dos saves numerados teve respostas instáveis do canal UDP no ambiente headless atual. Em 2026-12-15 o prazo deixou de ser um único intervalo de 5 s para a caminhada inteira. Uma falha de resposta ainda deixa o cursor incerto até reabrir o jogo. GAP-GBA-NUMBERED-STATES permanece aberto."
 }
