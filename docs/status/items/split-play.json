@@ -49,7 +49,7 @@
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gba-group/README.md",
-      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5505 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "command": "23/12/2026: gba-group.sh com o mGBA instalado pela Central: 2, 3 e 4 janelas encaixadas (1 passed); testes unitários de GBA, Game Boy, PSP e encaixe sob LANG=C (159 passed)",
       "result": "passed"
     },
     {
@@ -81,5 +81,5 @@
   "activeWorkstreams": [],
   "updatedAt": "2026-12-23",
   "notes": "Minecraft Java, PSP (PPSSPP Flatpak), Game Boy/Color (TGB Dual no RetroArch Flatpak) e Game Boy Advance (mGBA 0.11) têm mecanismo ligado; os demais sistemas do catálogo ainda não.",
-  "scopeDigest": "2008b79a6e62924eaa0b78d038774eb384c42e2a7bd35da404a3956ba65b61be"
+  "scopeDigest": "221d5489e3af7fa74acb68591e92b342b0e8cef8ec582c49892703550e3a65ee"
 }

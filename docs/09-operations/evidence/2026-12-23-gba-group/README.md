@@ -64,14 +64,16 @@ jogador começar do save do jogo. O idioma do mGBA segue o sistema.
 - Jogo: `LinkCable_basic.gba` da biblioteca gba-link-connection v8.0.5, de
   afska (licença MIT), release oficial do GitHub. 39.832 bytes, sha256
   `5bf4d103898ac37105787973aaea4e2b5a62973875bcd0edba4658785cd5525b`. O
-  arquivo ficou só no scratchpad da sessão.
+  arquivo fica fora do Git, em `build/test-games/gba/`, para o teste
+  manual.
 - Comando, na raiz do repositório:
   `docs/09-operations/evidence/2026-12-23-gba-group/gba-group.sh LinkCable_basic.gba <mGBA>`.
   O script roda `tests/integration/test_gba_group_live.py` na sessão KDE
   Wayland do usuário. Do KWin, a prova lê apenas as janelas da classe mGBA.
-- Resultado (duas execuções com o AppImage baixado, idêntico por hash ao
-  instalado pela Central; a prova com o caminho instalado não foi rodada),
-  `1 passed` em ambas:
+- Resultado: `1 passed` nas três execuções. As duas primeiras usaram o
+  AppImage baixado (mesmo hash do instalado); a terceira, o `payload`
+  instalado pela Central, numa tela de 2560 px de largura, com metades de
+  1280 × 1040 e grade 2×2 de 1280 × 520. Medidas das duas primeiras:
   - 2 jogadores: `(0, 0, 474, 553)` e `(474, 0, 474, 553)`, lado a lado;
   - 3 jogadores: o Jogador 1 à esquerda e os outros dois empilhados à
     direita;
