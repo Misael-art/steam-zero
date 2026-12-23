@@ -22,8 +22,14 @@ UI_SET_ABSBIT = nav._ioc(1, ord("U"), 103, 4)
 UI_ABS_SETUP = nav._ioc(1, ord("U"), 4, 28)
 
 
-def _create_probe_pad() -> int:
+UI_SET_PHYS = nav._ioc(1, ord("U"), 108, 8)
+
+
+def _create_probe_pad(phys: str = "") -> int:
     fd = os.open("/dev/uinput", os.O_WRONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    if phys:
+        # Identical virtual pads differ only by their physical location.
+        fcntl.ioctl(fd, UI_SET_PHYS, phys.encode() + b"\0")
     fcntl.ioctl(fd, nav.UI_SET_EVBIT, nav.EV_KEY)
     fcntl.ioctl(fd, nav.UI_SET_EVBIT, nav.EV_ABS)
     for key in (nav.BTN_SOUTH, nav.BTN_EAST, nav.BTN_NORTH, nav.BTN_START, nav.BTN_SELECT):

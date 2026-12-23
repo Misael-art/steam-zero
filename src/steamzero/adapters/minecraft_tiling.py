@@ -140,7 +140,10 @@ class KWinTiling:
         enabled: bool,
         runner: Runner = run_command,
         display_environment: Mapping[str, str] | None = None,
+        window_pattern: str | None = None,
     ) -> None:
+        # Other games are matched by process tree and this application class pattern.
+        self._window_pattern = window_pattern
         self._environment = os.environ.copy()
         self._explicit_display = display_environment is not None
         if display_environment is not None:
@@ -455,6 +458,12 @@ class KWinTiling:
             focus = (
                 f"keepMinecraftKeyboardFocus(workspace, {json.dumps(keyboard)}, "
                 f"{json.dumps(gamepads)});\n"
+            )
+        if self._window_pattern is not None:
+            pattern = json.dumps(self._window_pattern)
+            return self._evaluate(
+                f"const panes = {invocation};\n"
+                f"tilesOwned(workspace, KWin.MaximizeArea, panes[0], panes[1], {pattern});\n"
             )
         return self._evaluate(
             f"const panes = {invocation};\n"

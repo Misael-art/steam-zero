@@ -375,6 +375,19 @@ class MinecraftInputs:
             return True
         return False
 
+    def isolated_gamepad(self, identity: str) -> PreparedInput:
+        """Expose only this controller to a Flatpak client, reserved by a lock.
+
+        The flags hide every input device; the wrapper then binds this
+        controller's own nodes, so another player's pad never reaches it.
+        """
+        if not _DEVICE_ID.fullmatch(identity):
+            raise SteamZeroError("E-API-SCHEMA", detail="Controle inválido.")
+        device = next((row for row in self._devices() if row["id"] == identity), None)
+        if device is None:
+            raise SteamZeroError("E-COMPONENT-DEGRADED", detail="O controle não está conectado.")
+        return self._prepare_gamepad(identity, device.get("nodes", ()))
+
     def _prepare_gamepad(self, identity: str, names: Sequence[str]) -> PreparedInput:
         bwrap, flock = self._which("bwrap"), self._which("flock")
         if bwrap is None or flock is None:

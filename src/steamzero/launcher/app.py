@@ -495,6 +495,15 @@ class LaunchRouter:
     def restore_native_save(self, game_id: str, save_key: str, backup_id: str) -> Mapping[str, Any]:
         return restore_native_save_backup(self._executable(), game_id, save_key, backup_id)
 
+    def group_target(self, game_id: str) -> Mapping[str, Any]:
+        """Validate a PSP game for group play through the product."""
+        if self._kinds.get(game_id, "emulation") != "emulation":
+            raise ValueError("jogo indisponível em grupo")
+        data = query_product(self._executable(), "group-target", game_id, timeout=20)
+        if data is None or data.get("gameId") != game_id:
+            raise ValueError("Confira o jogo e o PPSSPP na Central antes de jogar em grupo.")
+        return data
+
     def prepare(self, game_id: str) -> Mapping[str, Any]:
         """Prepara o jogo (extrai archive) pelo produto; sem iniciar nada."""
         data = query_product(self._executable(), "prepare", game_id, timeout=3600)
@@ -741,7 +750,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from steamzero.adapters.controller_board import ControllerBoard
     from steamzero.adapters.gamepad_navigation import GamepadNavigator
     from steamzero.adapters.roblox_discovery import RobloxDiscovery
-    from steamzero.adapters.split_play import SplitPlayService
+    from steamzero.adapters.split_play import PspGroupPlay, SplitPlayService
 
     # Any gamepad navigates the Launcher; STEAMZERO_GAMEPAD_NAVIGATION=0 turns it off.
     navigator = (
@@ -1055,6 +1064,11 @@ def main(argv: Sequence[str] | None = None) -> int:
                 checkpoint_game_ids=tuple(
                     game.id for game in updated.catalog if game.kind == "emulation"
                 ),
+                group_game_ids=tuple(
+                    game.id
+                    for game in updated.catalog
+                    if game.kind == "emulation" and game.platform == "playstation-portable"
+                ),
             )
             snapshot = updated
 
@@ -1063,10 +1077,28 @@ def main(argv: Sequence[str] | None = None) -> int:
         None if args.isolated_library else MinecraftJourney(persist_preparations=True)
     )
     # A second controller can join a running split-capable game from its Start button.
+    split_enabled = not args.isolated_library and os.environ.get("STEAMZERO_SPLIT_PLAY") != "0"
+    controller_board = ControllerBoard.host()
+
+    def group_host_device() -> str | None:
+        # The controller that pressed Play leads; otherwise the board's player 1.
+        if navigator is not None:
+            last = navigator.status().get("lastControllerId")
+            if isinstance(last, str):
+                return last
+        seated = [row for row in controller_board.view()["devices"] if row.get("player") == 1]
+        return str(seated[0]["id"]) if seated else None
+
+    psp_group = (
+        PspGroupPlay(
+            target=router.group_target,
+            host_device=group_host_device,
+        )
+        if split_enabled
+        else None
+    )
     split_play = (
-        None
-        if args.isolated_library or os.environ.get("STEAMZERO_SPLIT_PLAY") == "0"
-        else SplitPlayService(minecraft=minecraft_journey)
+        SplitPlayService(minecraft=minecraft_journey, psp=psp_group) if split_enabled else None
     )
     central_opener = None if args.isolated_library else LibraryAddOpener("emulators")
     bridge = LauncherBridge(
@@ -1100,8 +1132,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         },
         journey_runtime=journey_runtime,
         journey_diagnostic=journey_diagnostic,
-        controllers=ControllerBoard.host(),
+        controllers=controller_board,
         gamepad_navigator=navigator,
+        group_play=psp_group.start if psp_group is not None else None,
+        group_active=(lambda: psp_group.active) if psp_group is not None else None,
+        group_game_ids=tuple(
+            game.id
+            for game in catalog
+            if game.kind == "emulation" and game.platform == "playstation-portable"
+        ),
         open_transmission=None if args.isolated_library else transmission_settings_opener(),
         open_library=library_opener,
         open_central=central_opener,
@@ -1124,6 +1163,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             navigator.close()
         if split_play is not None:
             split_play.close()
+        if psp_group is not None:
+            psp_group.close()
 
 
 if __name__ == "__main__":  # pragma: no cover - entry point

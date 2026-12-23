@@ -1946,6 +1946,35 @@ class EmulationController:
         vault.restore(game_id, save, backup_id)
         return {"gameId": game_id, "saveKey": save_key, "backupId": backup_id}
 
+    def group_play_target(self, game_id: str) -> dict[str, Any]:
+        """What the Launcher needs to open a PSP group: the game file and installation.
+
+        The same preflight as a normal launch validates the game; only the PPSSPP
+        Flatpak links instances on this machine.
+        """
+        preflight = self._launch_preflight(game_id)
+        if (
+            preflight["platform_id"] != "playstation-portable"
+            or preflight["emulator_id"] != "ppsspp"
+            or preflight["source_type"] not in _FLATPAK_RUNTIMES
+            or preflight["flatpak_ref"] != "org.ppsspp.PPSSPP"
+        ):
+            raise SteamZeroError(
+                "E-CONTENT-UNSUPPORTED",
+                detail="Jogar em grupo está disponível para PSP com o PPSSPP Flatpak.",
+            )
+        with self._store_factory() as store:
+            store.migrate()
+            if store.active_game_sessions(SESSION_OWNER):
+                raise SteamZeroError(
+                    "E-CONTENT-BUSY", detail="Feche o jogo em andamento antes de jogar em grupo."
+                )
+        return {
+            "gameId": game_id,
+            "rom": str(preflight["rom"]),
+            "scope": "--system" if preflight["source_type"] == "flatpak-system" else "--user",
+        }
+
     def checkpoint_gallery(self, game_id: str) -> dict[str, Any]:
         """Read the selected game's checkpoints without starting an emulator."""
         preflight = self._launch_preflight(game_id)

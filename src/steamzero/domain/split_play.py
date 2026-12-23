@@ -98,10 +98,9 @@ PROFILES: dict[str, SplitProfile] = {
             "PlayStation Portable",
             "ad-hoc",
             4,
-            "needs-component",
+            "available",
             "PPSSPP",
-            "O PPSSPP instalado liga instâncias pelo modo ad hoc local; a abertura "
-            "automática das instâncias ainda não foi validada.",
+            "Use Jogar em grupo na página do jogo; cada jogador usa o próprio controle.",
         ),
         SplitProfile(
             "ngp",

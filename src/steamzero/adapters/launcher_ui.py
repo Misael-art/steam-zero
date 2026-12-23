@@ -246,6 +246,7 @@ class _Handler(BaseHTTPRequestHandler):
             "/journey/event",
             "/controllers",
             "/input/focus",
+            "/split/start",
             "/library/open",
             "/central/open",
             "/library/refresh",
@@ -282,6 +283,10 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/checkpoints/recover":
             status, result = self._bridge.recover_checkpoint(payload)
+            self._send(status, result)
+            return
+        if self.path == "/split/start":
+            status, result = self._bridge.start_group(payload)
             self._send(status, result)
             return
         if self.path == "/input/focus":
@@ -627,6 +632,9 @@ class LauncherBridge:
         readiness_observer: Callable[[str], Mapping[str, Any]] | None = None,
         controllers: ControllerBoard | None = None,
         gamepad_navigator: Any | None = None,
+        group_play: Callable[[str], Mapping[str, Any]] | None = None,
+        group_active: Callable[[], bool] | None = None,
+        group_game_ids: Sequence[str] = (),
         open_transmission: Callable[[], None] | None = None,
         open_library: Callable[[], None] | None = None,
         open_central: Callable[[], None] | None = None,
@@ -638,6 +646,9 @@ class LauncherBridge:
     ) -> None:
         self.controllers = controllers
         self._gamepad_navigator = gamepad_navigator
+        self._group_play = group_play
+        self._group_active = group_active
+        self._group_game_ids = frozenset(group_game_ids)
         self.minecraft = minecraft
         self.roblox = roblox
         self._open_transmission = open_transmission
@@ -757,6 +768,8 @@ class LauncherBridge:
                             "id": item,
                             "checkpointBrowser": self._checkpoints is not None
                             and item in self._checkpoint_game_ids,
+                            "groupPlay": self._group_play is not None
+                            and item in self._group_game_ids,
                             "title": self._display_title(item),
                             "titleVariants": list(self._variants_for(item)),
                             "coverUrl": self._covers.get(item)
@@ -1638,6 +1651,27 @@ class LauncherBridge:
                 self._backup_results.pop(next(iter(self._backup_results)))
             return status, result
 
+    def start_group(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        """Open a group game; more players join with Start on their controllers."""
+        game = payload.get("gameId")
+        if set(payload) != {"gameId"} or not isinstance(game, str):
+            return 400, {"error": "Pedido de jogo em grupo inválido."}
+        if (
+            self._group_play is None
+            or game not in self._game_ids
+            or game not in self._group_game_ids
+        ):
+            return 409, {"error": "Este jogo não pode ser jogado em grupo."}
+        with self._session_lock:
+            if self._pending_game is not None:
+                return 409, {"error": "Feche o jogo em andamento antes de jogar em grupo."}
+        try:
+            return 200, dict(self._group_play(game))
+        except SteamZeroError as exc:
+            return 409, {"error": _public_reason(exc.detail or exc.code)}
+        except (OSError, ValueError):
+            return 503, {"error": "O jogo em grupo não pôde ser aberto."}
+
     def input_focus(self, payload: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
         """Heartbeat of the Launcher window; answers with the controller in use."""
         if set(payload) != {"active"} or type(payload.get("active")) is not bool:
@@ -1647,7 +1681,9 @@ class LauncherBridge:
             return 200, {"navigation": {"state": "unavailable", "reason": ""}, "controller": None}
         with self._session_lock:
             # A game owns the screen until its session is confirmed closed.
-            blocked = self._pending_game is not None
+            blocked = self._pending_game is not None or (
+                self._group_active is not None and self._group_active()
+            )
         navigator.heartbeat(payload["active"], blocked=blocked)
         status = dict(navigator.status())
         board = self.controllers
@@ -2082,6 +2118,7 @@ class LauncherBridge:
         variants: Mapping[str, Sequence[str]],
         summary: Mapping[str, Any],
         checkpoint_game_ids: Sequence[str] | None = None,
+        group_game_ids: Sequence[str] | None = None,
     ) -> None:
         """Substitui o catálogo publicado depois de reler a biblioteca canônica."""
         with self._session_lock, self._catalog_lock:
@@ -2089,6 +2126,8 @@ class LauncherBridge:
             self._game_ids = frozenset(game for section in sections for game in section.items)
             if checkpoint_game_ids is not None:
                 self._checkpoint_game_ids = frozenset(checkpoint_game_ids)
+            if group_game_ids is not None:
+                self._group_game_ids = frozenset(group_game_ids)
             self._titles = dict(titles)
             self._covers = dict(covers)
             self._metadata = {key: dict(value) for key, value in metadata.items()}

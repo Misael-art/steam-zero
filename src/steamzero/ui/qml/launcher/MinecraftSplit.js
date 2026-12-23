@@ -31,11 +31,28 @@ function slotBounds(area, count, slot) {
     }
 }
 
+// A window of another owned game: its process tree and application class.
+function ownedWindow(window, allowedPids, appPattern) {
+    const app = (String(window.resourceClass) + " " + String(window.resourceName)).toLowerCase()
+    return allowedPids.indexOf(Number(window.pid)) >= 0
+        && window.normalWindow && !window.minimized && !window.hiddenByShowDesktop
+        && new RegExp(appPattern).test(app)
+}
+
+function tilesOwned(workspace, areaType, panes, expandSingle, appPattern) {
+    tilesWindows(workspace, areaType, panes, expandSingle,
+        (window, pids) => ownedWindow(window, pids, appPattern))
+}
+
 function tilesMinecraft(workspace, areaType, panes, expandSingle) {
+    tilesWindows(workspace, areaType, panes, expandSingle, gameWindow)
+}
+
+function tilesWindows(workspace, areaType, panes, expandSingle, matches) {
     const windows = workspace.windowList().filter(window => visibleOnMinecraftDesktop(workspace, window))
     const claimed = []
     for (const pids of panes) {
-        const candidates = windows.filter(window => gameWindow(window, pids))
+        const candidates = windows.filter(window => matches(window, pids))
         if (candidates.length !== 1 || claimed.includes(candidates[0]))
             return
         claimed.push(candidates[0])

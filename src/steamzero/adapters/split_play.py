@@ -16,6 +16,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any, Protocol
 
 from steamzero.core.errors import SteamZeroError
@@ -250,6 +251,64 @@ class MinecraftSplitBackend:
         )
 
 
+class PspGroupPlay:
+    """The Launcher's PSP group: opened from the game page, joined by Start."""
+
+    def __init__(
+        self,
+        *,
+        target: Callable[[str], Any],
+        host_device: Callable[[], str | None],
+        session_factory: Callable[[Path, str], Any] | None = None,
+    ) -> None:
+        self._target = target
+        self._host_device = host_device
+        self._session_factory = session_factory or _psp_session
+        self._lock = threading.Lock()
+        self.session: Any | None = None
+
+    @property
+    def active(self) -> bool:
+        with self._lock:
+            return self.session is not None and self.session.alive
+
+    def start(self, game_id: str) -> dict[str, Any]:
+        with self._lock:
+            if self.session is not None and self.session.alive:
+                raise SteamZeroError("E-TX-LOCKED", detail="Já há um jogo em grupo aberto.")
+            device = self._host_device()
+            if not device:
+                raise SteamZeroError(
+                    "E-COMPONENT-DEGRADED",
+                    detail="Conecte um controle: cada jogador usa o próprio controle.",
+                )
+            target = self._target(game_id)
+            rom = target.get("rom") if isinstance(target, dict) else None
+            if not isinstance(rom, str) or not rom:
+                raise SteamZeroError("E-CONTENT-UNSUPPORTED", detail="Jogo indisponível em grupo.")
+            session = self._session_factory(Path(rom), str(target.get("scope") or "--user"))
+            session.start(device)
+            self.session = session
+            return {"state": "running", "gameId": game_id, "players": 1}
+
+    def close(self) -> None:
+        with self._lock:
+            if self.session is not None:
+                self.session.close()
+                self.session = None
+
+
+def _psp_session(rom: Path, scope: str) -> Any:
+    from steamzero.adapters.minecraft_tiling import KWinTiling
+    from steamzero.adapters.psp_split import WINDOW_PATTERN, PspGroupSession
+
+    return PspGroupSession(
+        rom,
+        tiling=KWinTiling(enabled=True, window_pattern=WINDOW_PATTERN),
+        flatpak_scope=scope,
+    )
+
+
 class SplitPlayService:
     """Follow the running game and keep the watcher, banner and tiles in step."""
 
@@ -257,6 +316,7 @@ class SplitPlayService:
         self,
         *,
         minecraft: Any | None,
+        psp: PspGroupPlay | None = None,
         watcher_factory: Callable[[Callable[[str, str], None]], Any] | None = None,
         notice: Any | None = None,
         interval: float = 1.0,
@@ -268,11 +328,17 @@ class SplitPlayService:
         self.coordinator = SplitCoordinator(show=self._notice.show)
         self._watcher = (watcher_factory or JoinWatcher)(self.coordinator.event)
         self._minecraft = MinecraftSplitBackend(minecraft) if minecraft is not None else None
+        self._psp = psp
         self._interval = interval
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
     def _backend(self) -> SplitBackend | None:
+        psp = self._psp.session if self._psp is not None else None
+        if psp is not None and psp.alive:
+            psp.sync()
+            backend: SplitBackend = psp
+            return backend
         if self._minecraft is None:
             return None
         try:

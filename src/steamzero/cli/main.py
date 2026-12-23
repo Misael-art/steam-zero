@@ -99,6 +99,7 @@ Domínios (Fase 1):
   emulation checkpoints  consulta checkpoints antes de abrir o jogo (--game-id ID)
   emulation recover-checkpoint  recupera backup em slot livre com confirmação
   emulation restore-native-save restaura backup do save do jogo com confirmação
+  emulation group-target        valida um jogo de PSP para jogar em grupo
   cloud list             lista serviços declarados e estado local
   cloud launch           abre URL allowlisted (--platform ID)
   cloud plan             revisa publicação dos atalhos Steam
@@ -1500,6 +1501,22 @@ def _cmd_emulation_recover_checkpoint(
     ), EXIT_OK
 
 
+def _cmd_emulation_group_target(args: list[str], correlation_id: str) -> tuple[dict[str, Any], int]:
+    from steamzero.adapters.emulation import EmulationController
+
+    game_id = _flag_value(args, "--game-id")
+    if game_id is None:
+        raise SteamZeroError("E-API-SCHEMA", detail="use --game-id <id>")
+    controller = EmulationController()
+    try:
+        data = controller.group_play_target(game_id)
+    finally:
+        controller.close()
+    return build_envelope(
+        "emulation", "group-target", status="ok", data=data, correlation_id=correlation_id
+    ), EXIT_OK
+
+
 def _cmd_emulation_restore_native_save(
     args: list[str], correlation_id: str
 ) -> tuple[dict[str, Any], int]:
@@ -2287,6 +2304,7 @@ HANDLERS: dict[tuple[str, str | None], Handler] = {
     ("emulation", "checkpoints"): _cmd_emulation_checkpoints,
     ("emulation", "recover-checkpoint"): _cmd_emulation_recover_checkpoint,
     ("emulation", "restore-native-save"): _cmd_emulation_restore_native_save,
+    ("emulation", "group-target"): _cmd_emulation_group_target,
     ("emulation", "prepare"): _cmd_emulation_prepare,
     ("cloud", "list"): _cmd_cloud_list,
     ("cloud", "launch"): _cmd_cloud_launch,

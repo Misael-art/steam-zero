@@ -1150,6 +1150,8 @@ Window {
         if (path.startsWith("/checkpoints?")) return 25000
         // O checkpoint pode atravessar 31 slots com até cinco segundos por passo.
         if (path === "/checkpoints/native/restore") return 130000
+        // The product validates the game before the first window opens.
+        if (path === "/split/start") return 40000
         if (body && (path === "/checkpoints/recover" || (path === "/session/action"
                 && ["saveState", "newCheckpoint", "resumeCheckpoint", "loadState", "saveAndExit"]
                     .includes(body.actionId))
@@ -1313,7 +1315,11 @@ Window {
                         {"id": "play", "focusId": "action:play",
                          "label": qsTr("Jogar %1").arg(String(item.title || item.id)),
                          "enabled": true, "reason": ""}
-                    ].concat(item.checkpointBrowser === true ? [
+                    ].concat(item.groupPlay === true ? [
+                        // Each player brings a controller; Start on another one joins.
+                        {"id": "groupPlay", "focusId": "action:groupPlay",
+                         "label": qsTr("Jogar em grupo (até 4)"), "enabled": true, "reason": ""}
+                    ] : []).concat(item.checkpointBrowser === true ? [
                         {"id": "continueCheckpoint", "focusId": "action:continueCheckpoint",
                          "label": qsTr("Continuar último checkpoint"), "enabled": true, "reason": ""},
                         {"id": "checkpoints", "focusId": "action:checkpoints",
@@ -1380,6 +1386,23 @@ Window {
 
     function _retry() {
         root._start()
+    }
+
+    property bool groupPlayPending: false
+    function startGroupPlay(gameId) {
+        if (root.groupPlayPending) return
+        root.groupPlayPending = true
+        root.libraryOpenError = ""
+        root._request("POST", "/split/start", {"gameId": gameId}, function(status, text) {
+            root.groupPlayPending = false
+            if (status === 200) return
+            let message = qsTr("Não foi possível abrir o jogo em grupo.")
+            try {
+                const result = JSON.parse(text)
+                if (typeof result.error === "string") message = result.error
+            } catch (error) {}
+            root.libraryOpenError = message
+        })
     }
 
     function openLibrary() {
@@ -1689,6 +1712,7 @@ Window {
                 onExitRequested: Qt.quit()
                 onCheckpointsRequested: function(gameId) { root.openCheckpointBrowser(gameId) }
                 onContinueCheckpointRequested: function(gameId) { root.openCheckpointBrowser(gameId, true) }
+                onGroupPlayRequested: function(gameId) { root.startGroupPlay(gameId) }
                 onLaunchRequested: function(gameId, focusId) {
                     const generation = ++root.launchGeneration
                     const correlated = root.model.launchCorrelation
