@@ -28,7 +28,7 @@
     "tests/unit/test_component_jobs.py",
     "tests/unit/test_launcher_ui_backend.py"
   ],
-  "scopeDigest": "709e03ddb89751373c43a2977de77f9e41528f693a6615065d54d6471f0d8d06",
+  "scopeDigest": "843574c1c1b178cd19e8d1d430ea9b3fbaa75628e1399618c738738538b6dd51",
   "dependsOn": [
     "SZ-AURA-CINEMA-COMPLETION",
     "SZ-AURA-SAVE-STATE-GALLERY",
@@ -50,6 +50,12 @@
     "Save-state e troca de disco continuam declarados somente quando o adapter concreto fornece a capacidade; fallback não inventa sucesso."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

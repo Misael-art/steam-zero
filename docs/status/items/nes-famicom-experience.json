@@ -40,7 +40,7 @@
     "tests/qml/launcher/check_launcher_session_osd.qml",
     "tests/unit/test_nes_famicom.py"
   ],
-  "scopeDigest": "e4d7152a3d2d96c3bb30c0a4fd3f2a10f634340c6a706beff474d9256ebb8f73",
+  "scopeDigest": "e530e608b980ce699160ebd6aed1e9847e405e3b209fe180526101e3974c56c1",
   "dependsOn": [
     "SZ-FAMICOM-DISK-EXPERIENCE"
   ],
@@ -58,6 +58,12 @@
     "Provar controle, mira em jogos compatíveis, composição e retorno no Steam Deck."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

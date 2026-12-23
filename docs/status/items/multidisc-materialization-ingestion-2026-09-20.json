@@ -15,7 +15,7 @@
     "tests/unit/test_multidisc_materializer.py",
     "docs/09-operations/evidence/2026-09-20-multidisc-materialization-ingestion"
   ],
-  "scopeDigest": "905b4f381a5c2209ecba726fb662e1156b123f8ce6a298041ff4c3d496f86ae8",
+  "scopeDigest": "32fe8cec191f58ef162adaf840a87ae5619603ea21c231c46feef2d8284ddb36",
   "dependsOn": [
     "SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION",
     "SZ-LIBRARY-CANONICAL"
@@ -34,6 +34,12 @@
     "RAR/7z são classificados com backend explícito; sem backend seguro disponível o estado é acionável e não é promovido a jogo lançável."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

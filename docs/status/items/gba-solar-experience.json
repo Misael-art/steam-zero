@@ -18,7 +18,7 @@
     "src/steamzero/ui/qml/Main.qml",
     "tests/unit/test_emulation_controller.py"
   ],
-  "scopeDigest": "d27860fb0a9a292a854c6c6f428958e786a43bc095e52e87e124bf4b07fd0c58",
+  "scopeDigest": "43f4bda44c5c609064ae19be089d6dad99e7827275f55d3bb4d76cb8c4d7e5a2",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -32,6 +32,12 @@
     "Confirmar um jogo compatível reage à luz escolhida e revalidar os slots de save."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

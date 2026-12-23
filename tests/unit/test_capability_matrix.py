@@ -54,7 +54,7 @@ def test_core_providers_require_a_pinned_executor() -> None:
     registry = AdapterRegistry.bundled()
     manifests = registry.list()
     routes = capability_matrix.lifecycle.routes_for(registry)
-    assert len([manifest for manifest in manifests if manifest.kind == "core"]) == 17
+    assert len([manifest for manifest in manifests if manifest.kind == "core"]) == 18
     assert capability_matrix._core_providers(manifests, routes) == {
         manifest.core.id
         for manifest in manifests

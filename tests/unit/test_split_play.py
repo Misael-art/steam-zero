@@ -243,3 +243,120 @@ def test_watcher_reports_new_controllers_and_start_only_for_free_ones() -> None:
     watcher.close()
     for _read_end, write_end in pipes.values():
         os.close(write_end)
+
+
+class _Pair:
+    def __init__(self) -> None:
+        self.devices: list[str] = []
+        self.alive = False
+        self.closed = False
+
+    def start(self, devices: list[str]) -> None:
+        self.devices = devices
+        self.alive = True
+
+    def limit(self) -> int:
+        return 2
+
+    def players(self) -> list[str | None]:
+        return list(self.devices)
+
+    def join(self, device: str) -> None:
+        raise SteamZeroError("E-TX-LOCKED", detail="O cabo link liga dois jogadores.")
+
+    def leave(self, device: str) -> None:
+        return None
+
+    def close(self) -> None:
+        self.closed = True
+        self.alive = False
+
+
+def _game_boy(
+    *, running: tuple[str, str] | None = ("pocket", "S1"), ends: bool = True
+) -> tuple[Any, dict[str, Any]]:
+    from steamzero.adapters.split_play import GbLinkPlay
+
+    calls: dict[str, Any] = {"targets": [], "ended": [], "pairs": []}
+    state = {"running": running, "host": "pad1"}
+
+    def target(game_id: str) -> dict[str, Any]:
+        calls["targets"].append(game_id)
+        if game_id != "pocket":
+            raise ValueError("não é Game Boy")
+        return {"gameId": game_id, "rom": "/games/Pocket.gbc", "scope": "--user"}
+
+    def end_solo(game_id: str, session_id: str) -> bool:
+        calls["ended"].append((game_id, session_id))
+        state["running"] = None
+        return ends
+
+    def factory(rom: Path, game_id: str, scope: str) -> _Pair:
+        pair = _Pair()
+        calls["pairs"].append((rom, game_id, scope, pair))
+        return pair
+
+    play = GbLinkPlay(
+        running=lambda: state["running"],
+        target=target,
+        end_solo=end_solo,
+        host_device=lambda: state["host"],
+        session_factory=factory,
+    )
+    calls["state"] = state
+    return play, calls
+
+
+def test_a_second_controller_reopens_a_solo_game_boy_as_a_linked_pair() -> None:
+    play, calls = _game_boy()
+    shown: list[dict[str, Any] | None] = []
+    clock = [0.0]
+    coordinator = SplitCoordinator(
+        show=shown.append, clock=lambda: clock[0], run=lambda task: task()
+    )
+    solo = play.backend()
+    assert solo is play.backend()  # the same session keeps the same backend
+    assert calls["targets"] == ["pocket"]
+    coordinator.attach(solo)
+    assert coordinator.playing == ["pad1"]
+    coordinator.event("pad2", "start")
+    assert "Salve no jogo e pressione Start" in shown[-1]["text"]
+    # Saving in the game takes a while: the invitation waits for it.
+    clock[0] += 30
+    coordinator.event("pad2", "start")
+    assert calls["ended"] == [("pocket", "S1")]
+    [(rom, game_id, scope, pair)] = calls["pairs"]
+    assert (rom, game_id, scope) == (Path("/games/Pocket.gbc"), "pocket", "--user")
+    assert pair.devices == ["pad1", "pad2"]
+    assert shown[-1]["text"] == "Jogador 2 entrou!"
+    # The running pair is now the backend; a third controller is told the limit.
+    assert play.backend() is pair
+    coordinator.attach(play.backend())
+    coordinator.event("pad3", "start")
+    assert shown[-1]["text"] == "Este jogo permite até 2 jogadores."
+    play.close()
+    assert pair.closed and play.backend() is None
+
+
+def test_the_pair_is_not_offered_for_other_games_or_without_player_ones_controller() -> None:
+    play, calls = _game_boy(running=("snes-game", "S2"))
+    assert play.backend() is None
+    assert play.backend() is None
+    assert calls["targets"] == ["snes-game"]  # asked once per session
+
+    play, calls = _game_boy()
+    calls["state"]["host"] = None
+    assert play.backend() is None
+    assert calls["targets"] == []
+
+
+def test_a_solo_game_that_does_not_close_keeps_playing_alone() -> None:
+    play, calls = _game_boy(ends=False)
+    shown: list[dict[str, Any] | None] = []
+    coordinator = SplitCoordinator(show=shown.append, clock=lambda: 0.0, run=lambda task: task())
+    coordinator.attach(play.backend())
+    coordinator.event("pad2", "start")
+    coordinator.event("pad2", "start")
+    assert "continua com um jogador" in shown[-1]["text"]
+    assert calls["pairs"] == []
+    assert coordinator.playing == ["pad1"]

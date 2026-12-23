@@ -21,17 +21,15 @@ import io
 import os
 import re
 import shutil
-import signal
 import subprocess
 import threading
-import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from steamzero.adapters.launcher_process import spawn_supervised, terminate_child
-from steamzero.adapters.minecraft_tiling import _child_tree
+from steamzero.adapters.launcher_process import spawn_supervised
+from steamzero.adapters.sandboxed_process import stop_sandboxed
 from steamzero.core import fs, paths
 from steamzero.core.errors import SteamZeroError
 from steamzero.domain.split_play import MAX_PLAYERS
@@ -316,28 +314,5 @@ def seat_directories(root: Path) -> Sequence[Path]:
 
 
 def _stop_seat(seat: _Seat, *, grace: float = 4.0) -> None:
-    """Ask the seat's PPSSPP to quit, then end the supervised wrapper.
-
-    The Flatpak sandbox runs in a session of its own, so signalling the
-    wrapper's group would leave PPSSPP behind. Only descendants of the seat's
-    own process are signalled.
-    """
-    tree = _child_tree(seat.process.pid) if seat.process.poll() is None else ()
-    games = []
-    for pid in tree:
-        try:
-            name = (Path("/proc") / str(pid) / "comm").read_text(encoding="utf-8").strip()
-        except OSError:
-            continue
-        if name.startswith("PPSSPP"):
-            games.append(pid)
-    for pid in games:
-        try:
-            os.kill(pid, signal.SIGTERM)
-        except ProcessLookupError:
-            continue
-    deadline = time.monotonic() + grace
-    while games and time.monotonic() < deadline:
-        games = [pid for pid in games if Path(f"/proc/{pid}").exists()]
-        time.sleep(0.1)
-    terminate_child(seat.process, grace_seconds=1.0)
+    """Ask the seat's PPSSPP to quit, then end the supervised wrapper."""
+    stop_sandboxed(seat.process, ("ppsspp",), grace=grace)

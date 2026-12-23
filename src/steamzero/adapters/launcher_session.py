@@ -117,3 +117,30 @@ def observe_game_session(
             if isinstance(flags, dict) and flags.get("hdPackNextLaunch") is True:
                 result["hdPackNextLaunch"] = True
     return result
+
+
+def running_game_session(database: Path) -> tuple[str, str] | None:
+    """The game and session the lifecycle owner records as running, read-only.
+
+    The row is then checked by ``observe_game_session``, which rejects a
+    recorded process that is gone or whose PID was reused.
+    """
+    try:
+        connection = sqlite3.connect(
+            database.absolute().as_uri() + "?mode=ro", uri=True, timeout=0.2
+        )
+        try:
+            row = connection.execute(
+                "SELECT game_id,id FROM game_session WHERE owner=? AND state='running' "
+                "ORDER BY updated_at DESC,id DESC LIMIT 1",
+                (SESSION_OWNER,),
+            ).fetchone()
+        finally:
+            connection.close()
+    except (sqlite3.Error, OSError, ValueError):
+        return None
+    if row is None:
+        return None
+    game_id, session_id = str(row[0]), str(row[1])
+    observed = observe_game_session(database, game_id, session_id=session_id)
+    return (game_id, session_id) if observed.get("state") == "running" else None

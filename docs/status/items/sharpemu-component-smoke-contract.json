@@ -14,7 +14,7 @@
     "src/steamzero/adapters/component-lock.json",
     "tests/unit/test_sharpemu_verify_contract.py"
   ],
-  "scopeDigest": "5b20a5abfedc9d7dff9cb62c102734b8ee193b80a014271341f8e25303c2eb40",
+  "scopeDigest": "4e9f8576b32df9c2969fee60b7b977823dcb561ba25e317e765cbf030a507080",
   "dependsOn": [
     "SZ-PLATFORM-PS5-CATALOG",
     "SZ-COMPONENT-LIFECYCLE"
@@ -28,6 +28,12 @@
     "A prova física só é promovida após componente instalado, dump legal lançado e PNG capturado."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_sharpemu_verify_contract.py",
@@ -51,6 +57,6 @@
   "activeWorkstreams": [
     "WS-2026-09-SHARPEMU-COMPONENT-SMOKE"
   ],
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-23",
   "notes": "O asset oficial retorna Usage: SharpEmu com exit code 1 para --help. O apply anterior fez rollback com E-TX-VERIFY-FAILED porque o manifesto aceitava somente 0."
 }

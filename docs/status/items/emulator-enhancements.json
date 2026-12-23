@@ -25,7 +25,7 @@
     "src/steamzero/adapters/cheats",
     "docs/diagnostics/evidence/SZ-EMULATION-ENHANCEMENTS"
   ],
-  "scopeDigest": "5e9b9653b0f7787ec5a8fb4df394b713c72675081c5e72a24e8a15049b523e46",
+  "scopeDigest": "1f70521ae3cf0d1213a609ac1931f79cae897484b2acd7e280f8ee425c5a82ee",
   "dependsOn": [
     "SZ-EMULATION-M10"
   ],
@@ -39,6 +39,12 @@
     "Nenhuma segunda implementação de identidade de ROM, resolução de emulador, escrita de config, rollback ou store de preferências."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

@@ -14,7 +14,7 @@
     "src/steamzero/adapters/emulation.py",
     "tests/unit/test_emulation_controller.py"
   ],
-  "scopeDigest": "01c9ee4ea9451b0513b0d7d9db8446dc97b057d0c320a8f2d0589c55867f9c5e",
+  "scopeDigest": "c9460b11bdf068bce2723415ca934b612fc8fe50ee5650d6e70d4645ff3da8df",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -29,6 +29,12 @@
     "Validar BIOS, seleção de disco, persistência e retorno em sessão real."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

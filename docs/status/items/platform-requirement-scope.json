@@ -18,7 +18,7 @@
     "src/steamzero/schemas/platform-manifest-v1.schema.json",
     "tests/unit/test_platform_requirements.py"
   ],
-  "scopeDigest": "6fc3151bebfe1d9f8b4c615791dd5625259a4e900ed8d07352227c5377c2ab3b",
+  "scopeDigest": "776106d661a8dafaec8b57639a4d6e8caac9d4c868dafa4e15fc5c8581f5dded",
   "dependsOn": [
     "SZ-AGG-PLATFORM-MANIFESTS"
   ],
@@ -34,6 +34,12 @@
     "O estado não verificado de PS3 não é apresentado como pronto nem como ausente."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

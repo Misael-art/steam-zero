@@ -16,7 +16,7 @@
     "tests/unit/test_emulation_controller.py",
     "tests/qml/check_emulation.qml"
   ],
-  "scopeDigest": "9be9244a75d294fb19e2e0bfe1bf1095b224c725ab655f4ec1a6eb2c16ee5a2d",
+  "scopeDigest": "280026cda061b579de4487997c2c27bd3e060091183c3c117a4428d33e7e9a50",
   "dependsOn": [
     "SZ-EXPERIENCE-PLATFORM-CATALOG"
   ],
@@ -30,6 +30,12 @@
     "Provar a reprodução pelo Snes9x no perfil real e tratar patches, versões e formatos de pacote."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

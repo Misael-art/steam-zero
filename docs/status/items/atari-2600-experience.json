@@ -37,6 +37,12 @@
   "evidence": [
     {
       "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
       "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
       "result": "passed"
@@ -149,5 +155,5 @@
     "WS-2026-12-ATARI-2600-EXPERIENCE"
   ],
   "notes": "A escolha usa os recursos fornecidos pelo Stella Libretro. Os tipos de controle não alteram a atribuição de jogadores do host. No teste headless, o log inicial ainda mostra o controle do banco de cartuchos; ele não prova entrada física nem o keypad em gameplay.",
-  "scopeDigest": "8856d4e209fc27fdbd66a11f1f9f664d9abfa6885315bd5b1f1566888b19beaf"
+  "scopeDigest": "3b0babc82afcdbdc56249aaba3048b5119cb3d96184e5e9b0d553cb69b35f400"
 }

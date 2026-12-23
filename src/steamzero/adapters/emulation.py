@@ -1762,9 +1762,11 @@ class EmulationController:
             }
         return {"playable": True, "code": "", "reason": "", "steps": trace.public(None)}
 
-    def _emulator_label(self, emulator_id: str) -> str:
+    @staticmethod
+    def _emulator_label(emulator_id: str) -> str:
+        # Display only: the bundled names, cached, never a second installability check.
         try:
-            presentation = self._registry_factory().get(emulator_id).presentation
+            presentation = AdapterRegistry.bundled().get(emulator_id).presentation
         except (SteamZeroError, KeyError, OSError):
             return emulator_id
         return str(presentation.display_name)[:60] if presentation else emulator_id
@@ -1972,6 +1974,38 @@ class EmulationController:
         return {
             "gameId": game_id,
             "rom": str(preflight["rom"]),
+            "scope": "--system" if preflight["source_type"] == "flatpak-system" else "--user",
+        }
+
+    def link_play_target(self, game_id: str) -> dict[str, Any]:
+        """A Game Boy or Color game two players can link: the file and installation.
+
+        The same preflight as a normal launch validates the game. TGB Dual links
+        two Game Boys in the RetroArch Flatpak; Advance games are not included.
+        """
+        from steamzero.adapters.gb_link import LINK_SUFFIXES, tgbdual_core
+
+        preflight = self._launch_preflight(game_id)
+        rom = preflight["rom"]
+        if (
+            preflight["platform_id"] != "nintendo-handheld"
+            or preflight["emulator_id"] != "retroarch"
+            or preflight["source_type"] not in _FLATPAK_RUNTIMES
+            or preflight["flatpak_ref"] != "org.libretro.RetroArch"
+            or not isinstance(rom, Path)
+            or rom.suffix.lower() not in LINK_SUFFIXES
+        ):
+            raise SteamZeroError(
+                "E-CONTENT-UNSUPPORTED",
+                detail="A dupla com cabo link está disponível para Game Boy e Game Boy Color.",
+            )
+        if not tgbdual_core().is_file():
+            raise SteamZeroError(
+                "E-COMPONENT-DEGRADED", detail="Instale o núcleo TGB Dual na Central."
+            )
+        return {
+            "gameId": game_id,
+            "rom": str(rom),
             "scope": "--system" if preflight["source_type"] == "flatpak-system" else "--user",
         }
 

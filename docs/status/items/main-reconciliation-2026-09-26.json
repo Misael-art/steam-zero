@@ -26,7 +26,7 @@
     "docs/status/workstreams/main-reconciliation-2026-09-26.json",
     "docs/WORKLOG.md"
   ],
-  "scopeDigest": "c5419825baa78e94cb5b6cfc294533cfeccfb7b471ddadbea4422d9ddefbf7e2",
+  "scopeDigest": "46e9dea7d28216e82cdffdd9ea12ccb06e71e5b1b8a8ca3d0ed2e8b883b28809",
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL",
     "SZ-MULTIDISC-DESCRIPTOR-RECONCILIATION",
@@ -47,6 +47,12 @@
     "Os diretórios de worktree são removidos somente após cada tip e cada alteração local relevante ter referência de recuperação verificável; conteúdo sem revisão de mérito não é integrado por arrasto."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

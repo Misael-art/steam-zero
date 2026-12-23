@@ -31,6 +31,12 @@
   "evidence": [
     {
       "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
       "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
       "result": "passed"
@@ -147,5 +153,5 @@
   "nextAction": "Os botões L e R do controle 1 aparecem no detalhe do disco solto e do ZIP. A inserção e a troca efetivas continuam dependentes de BIOS e disco próprios. O 7z não é lido na lista da biblioteca.",
   "activeWorkstreams": [],
   "notes": "Valida FDS direto, materializado ou identificado pela lista de membros. Um contêiner conta como disco só quando há um único .fds não vazio e nenhum cartucho; a função não extrai. O 7z usa o mesmo leitor no lançamento e não é aberto ao montar a lista. O Mesen exige disksys.rom. No controle 1, L insere o próximo disco e R troca o lado. O detalhe só nomeia esses botões: discSwap fica falso e nenhuma ação swapDisc é publicada. O efeito na partida continua sem prova.",
-  "scopeDigest": "7eb4738e8fd7d453b93cc67102c3f36515f1db94b7a10979aef0e5d00a9cc0be"
+  "scopeDigest": "847017fde0eed33d5f33d0adc3d3f68de37369c7a833746caa96438e090e87c2"
 }

@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "not-packaged",
-  "scopeDigest": "ff2f178d2d2f3c96988fe5bed93dbb7e19a6f5d5671203afde1701a6e96c07a9",
+  "scopeDigest": "0b4507a7bc849f1a4fd3aa9aeeaf5151aa120ce934b5191595b17f222202367d",
   "scopePaths": [
     "src/steamzero/schemas/experience-journey-v3.schema.json",
     "src/steamzero/domain/scene_authoring.py",
@@ -133,6 +133,12 @@
     "A biblioteca agrupa por categoria e a camada pode ser inserida fixa ou vinculada ao jogo, à plataforma ou à hora local, com original de reserva e edição posterior no inspetor."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

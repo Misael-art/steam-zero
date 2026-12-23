@@ -21,6 +21,7 @@ import shutil
 import stat
 import sys
 import threading
+import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -504,6 +505,15 @@ class LaunchRouter:
             raise ValueError("Confira o jogo e o PPSSPP na Central antes de jogar em grupo.")
         return data
 
+    def link_target(self, game_id: str) -> Mapping[str, Any]:
+        """Validate a Game Boy game for the linked pair through the product."""
+        if self._kinds.get(game_id, "emulation") != "emulation":
+            raise ValueError("jogo indisponível em dupla")
+        data = query_product(self._executable(), "link-target", game_id, timeout=20)
+        if data is None or data.get("gameId") != game_id:
+            raise ValueError("Confira o jogo e o núcleo TGB Dual na Central.")
+        return data
+
     def prepare(self, game_id: str) -> Mapping[str, Any]:
         """Prepara o jogo (extrai archive) pelo produto; sem iniciar nada."""
         data = query_product(self._executable(), "prepare", game_id, timeout=3600)
@@ -749,8 +759,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     from steamzero.adapters.controller_board import ControllerBoard
     from steamzero.adapters.gamepad_navigation import GamepadNavigator
+    from steamzero.adapters.launcher_session import observe_game_session, running_game_session
     from steamzero.adapters.roblox_discovery import RobloxDiscovery
-    from steamzero.adapters.split_play import PspGroupPlay, SplitPlayService
+    from steamzero.adapters.split_play import GbLinkPlay, PspGroupPlay, SplitPlayService
 
     # Any gamepad navigates the Launcher; STEAMZERO_GAMEPAD_NAVIGATION=0 turns it off.
     navigator = (
@@ -1089,6 +1100,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         seated = [row for row in controller_board.view()["devices"] if row.get("player") == 1]
         return str(seated[0]["id"]) if seated else None
 
+    def end_solo_session(game_id: str, session_id: str) -> bool:
+        # The session's own exit lets the emulator write the game's save first.
+        if session_overlay is None:
+            return False
+        result = session_overlay.dispatch(game_id, session_id, "exit", confirmed=True).to_dict()
+        if result.get("accepted") is not True:
+            return False
+        deadline = time.monotonic() + 20.0
+        while time.monotonic() < deadline:
+            observed = observe_game_session(paths.state_db(), game_id, session_id=session_id)
+            if observed.get("state") in {"closed", "failed"}:
+                return True
+            time.sleep(0.25)
+        return False
+
     psp_group = (
         PspGroupPlay(
             target=router.group_target,
@@ -1097,8 +1123,20 @@ def main(argv: Sequence[str] | None = None) -> int:
         if split_enabled
         else None
     )
+    game_boy_pair = (
+        GbLinkPlay(
+            running=lambda: running_game_session(paths.state_db()),
+            target=router.link_target,
+            end_solo=end_solo_session,
+            host_device=group_host_device,
+        )
+        if split_enabled and session_overlay is not None
+        else None
+    )
     split_play = (
-        SplitPlayService(minecraft=minecraft_journey, psp=psp_group) if split_enabled else None
+        SplitPlayService(minecraft=minecraft_journey, psp=psp_group, game_boy=game_boy_pair)
+        if split_enabled
+        else None
     )
     central_opener = None if args.isolated_library else LibraryAddOpener("emulators")
     bridge = LauncherBridge(
@@ -1165,6 +1203,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             split_play.close()
         if psp_group is not None:
             psp_group.close()
+        if game_boy_pair is not None:
+            game_boy_pair.close()
 
 
 if __name__ == "__main__":  # pragma: no cover - entry point

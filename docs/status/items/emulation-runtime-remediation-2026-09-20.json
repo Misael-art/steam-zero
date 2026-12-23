@@ -22,7 +22,7 @@
     "tests/unit/test_emulation_controller.py",
     "tests/integration/test_component_lifecycle.py"
   ],
-  "scopeDigest": "45329e203915570f1b65ff5cdc2c1aee3e6d2ab006e74129720c4c7b8505b0d6",
+  "scopeDigest": "228309cae58358e94d154c16481918744d89e5cc8fa8424a23a8fd55a7981da3",
   "dependsOn": [
     "SZ-EMULATION-REAL-DUMP-VALIDATION",
     "SZ-COMPONENT-LIFECYCLE",
@@ -42,6 +42,12 @@
     "Uma origem externa observada impede duplicação e recebe lançamento apenas com contrato de execução conhecido."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

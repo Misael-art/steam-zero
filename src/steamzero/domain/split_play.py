@@ -61,18 +61,20 @@ PROFILES: dict[str, SplitProfile] = {
             "Game Boy",
             "link-cable",
             2,
-            "needs-component",
+            "available",
             "RetroArch · TGB Dual",
-            "Instale o núcleo TGB Dual: ele liga dois Game Boys numa só janela dividida.",
+            "Com o núcleo TGB Dual da Central, o segundo controle aperta Start e o jogo "
+            "reabre com dois Game Boys ligados lado a lado.",
         ),
         SplitProfile(
             "gbc",
             "Game Boy Color",
             "link-cable",
             2,
-            "needs-component",
+            "available",
             "RetroArch · TGB Dual",
-            "Instale o núcleo TGB Dual: ele liga dois Game Boys numa só janela dividida.",
+            "Com o núcleo TGB Dual da Central, o segundo controle aperta Start e o jogo "
+            "reabre com dois Game Boys ligados lado a lado.",
         ),
         SplitProfile(
             "gba",
@@ -200,8 +202,19 @@ class JoinFlow:
     its seat; the remaining players keep theirs.
     """
 
-    def __init__(self, host_device: str | None, limit: int) -> None:
+    def __init__(
+        self,
+        host_device: str | None,
+        limit: int,
+        *,
+        invite_text: str = "Jogador {player} detectado. Pressione Start para entrar.",
+        joining_text: str = "Preparando a tela para o Jogador {player}…",
+        invite_seconds: float = INVITE_SECONDS,
+    ) -> None:
         self.limit = max(1, min(MAX_PLAYERS, limit))
+        self._invite_text = invite_text
+        self._joining_text = joining_text
+        self._invite_seconds = invite_seconds
         self.players: list[str | None] = [host_device]
         self._invite: _Invite | None = None
         self._joining: str | None = None
@@ -215,20 +228,20 @@ class JoinFlow:
             return {
                 "kind": "joining",
                 "player": self.count + 1,
-                "text": f"Preparando a tela para o Jogador {self.count + 1}…",
+                "text": self._joining_text.format(player=self.count + 1),
             }
         if self._invite is not None and now < self._invite.deadline:
             return {
                 "kind": "invite",
                 "player": self.count + 1,
-                "text": f"Jogador {self.count + 1} detectado. Pressione Start para entrar.",
+                "text": self._invite_text.format(player=self.count + 1),
             }
         return None
 
     def connected(self, device: str, now: float) -> None:
         """A controller plugged in during the game is invited right away."""
         if device not in self.players and self._joining is None and self.count < self.limit:
-            self._invite = _Invite(device, now + INVITE_SECONDS)
+            self._invite = _Invite(device, now + self._invite_seconds)
 
     def start_pressed(self, device: str, now: float) -> str | None:
         """Return the device that asked to join, or None while only invited."""
@@ -244,7 +257,7 @@ class JoinFlow:
             self._invite = None
             self._joining = device
             return device
-        self._invite = _Invite(device, now + INVITE_SECONDS)
+        self._invite = _Invite(device, now + self._invite_seconds)
         return None
 
     def full_notice(self) -> dict[str, object]:

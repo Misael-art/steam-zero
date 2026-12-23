@@ -49,6 +49,12 @@
   "evidence": [
     {
       "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
+    {
+      "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",
       "command": "23/12/2026: PSP em grupo no Launcher (PPSSPP Flatpak), encaixe por processo no KWin e isolamento de controle reutilizado. 13 testes de grupo, 342 casos do Launcher, CLI e Minecraft e prova real de 2 e 4 janelas passaram.",
       "result": "passed"
@@ -370,5 +376,5 @@
   "activeWorkstreams": [],
   "updatedAt": "2026-12-23",
   "notes": "Sober ausente nos escopos usuário e sistema do Deck. Links públicos por lugar são encaminhados ao Sober Flatpak detectado no escopo correto. Links de compartilhamento usam a página oficial. A operação não exige alterar a associação geral do desktop. A tentativa de abrir uma experiência numérica encaminha para o navegador se o sistema recusar iniciar o processo do cliente. O texto do Launcher diferencia o fallback de um pedido enviado ao cliente. O nome Abre direto depende de confirmação do jogo real. O Launcher observa a saída inicial do processo por até 500 ms. Se a abertura for recusada nesse intervalo ou o cliente ficar indisponível entre a listagem e a abertura, usa a página pública quando houver navegador. O início do processo ainda significa pedido enviado. A instalação Sober continua ausente em ambos os escopos verificados. A abertura usa a arquitetura e a branch do ref detectado, junto com o escopo de instalação. O Flatpak 1.18.4 deste Deck recebeu o comando completo e informou ausência do ref Sober. As consultas por usuário e sistema também indicaram ausência do aplicativo. Links públicos de campanha do Creator Hub em /join e ExperienceAffiliate preservam o endereço da campanha. O navegador recebe o link quando solicitado e o Launcher não o converte em destino numérico. A entrada direta pelo cliente segue sem prova. Quando o Sober recebe uma tentativa e o launcher identifica o deployment, o jogador pode registrar se entrou na experiência certa sem passar pelo seletor. A confirmação fica salva no estado privado do usuário para aquele favorito e escopo, arquitetura, branch e commit Flatpak. A alternativa Abrir página continua disponível. Os testes usam um cliente simulado. A entrada em jogo no Sober real continua pendente. Favoritos ExperienceDetails já salvos podem tentar o cliente pela URI do aplicativo publicada no redirecionamento do Roblox. A página pública permanece disponível. O rótulo Abre direto segue condicionado à confirmação em jogo.",
-  "scopeDigest": "c9b063a9a2efa6bb2f1934e4ae8b685921e848f85434fc12b613969fa2b5819b"
+  "scopeDigest": "adce1d01a0f6ac2f18917c4432fb9edb53ddf71ad072995f1b2f146cf25d7e40"
 }

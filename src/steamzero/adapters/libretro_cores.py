@@ -225,11 +225,19 @@ class LibretroCoreExecutor:
         artifact = self._artifacts.fetch(source)
         if crypto.digest_bytes(artifact).hexdigest != source.sha256:
             raise SteamZeroError("E-SUPPLY-CHECKSUM", detail="arquivo de cores diverge do pin")
-        expected_name = _ARCHIVE_PREFIX + f"{core_id}_libretro.so"
+        single_core = (source.url or "").endswith(f"/{core_id}_libretro.so.zip")
+        expected_name = (
+            f"{core_id}_libretro.so" if single_core else _ARCHIVE_PREFIX + f"{core_id}_libretro.so"
+        )
         stage = self._extraction_stage(manifest, source)
         fs.ensure_dir(stage)
         try:
-            payload = self._archive_reader(artifact, expected_name)
+            # The Buildbot also publishes one core per zip; both are pinned by digest.
+            payload = (
+                _extract_zip_member(artifact, expected_name)
+                if single_core
+                else self._archive_reader(artifact, expected_name)
+            )
         except SteamZeroError:
             raise
         except (OSError, ValueError) as exc:
@@ -367,6 +375,23 @@ class LibretroCoreExecutor:
             "version": source.version,
             "manifestHash": manifest.manifest_hash,
         }
+
+
+def _extract_zip_member(artifact: bytes, expected_name: str) -> bytes:
+    """Read the single declared core from a Buildbot core zip."""
+    import io
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(artifact)) as bundle:
+            if bundle.namelist() != [expected_name]:
+                raise ValueError("o zip do core deve conter somente o core declarado")
+            info = bundle.getinfo(expected_name)
+            if info.file_size > _MAX_CORE_BYTES:
+                raise ValueError("core excede o limite de tamanho")
+            return bundle.read(expected_name)
+    except zipfile.BadZipFile as exc:
+        raise ValueError(f"zip do core inválido: {exc}") from exc
 
 
 def _default_core_root() -> Path:

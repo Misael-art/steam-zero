@@ -23,6 +23,7 @@ from steamzero.core.errors import SteamZeroError
 from steamzero.domain.split_play import JoinFlow
 
 NOTICE_SECONDS = 4.0
+GB_INVITE_SECONDS = 45.0  # time to save in the game before pressing Start again
 _log = logging.getLogger(__name__)
 
 
@@ -65,7 +66,12 @@ class SplitCoordinator:
             self._flow = None
             if backend is not None:
                 players = backend.players()
-                self._flow = JoinFlow(players[0] if players else None, backend.limit())
+                texts = getattr(backend, "join_texts", None)
+                self._flow = JoinFlow(
+                    players[0] if players else None,
+                    backend.limit(),
+                    **(texts() if callable(texts) else {}),
+                )
                 self._flow.players = list(players) or [None]
             self._message = None
         self._refresh()
@@ -298,6 +304,117 @@ class PspGroupPlay:
                 self.session = None
 
 
+class _SoloGameBoy:
+    """A Game Boy played alone that a second controller reopens as a linked pair."""
+
+    def __init__(self, owner: GbLinkPlay, game_id: str, session_id: str) -> None:
+        self._owner = owner
+        self.game_id = game_id
+        self.session_id = session_id
+
+    def limit(self) -> int:
+        return 2
+
+    def players(self) -> list[str | None]:
+        return [self._owner.host_device()]
+
+    def join_texts(self) -> dict[str, Any]:
+        return {
+            "invite_text": "Jogador {player} detectado. Salve no jogo e pressione Start: "
+            "o jogo reabre com dois Game Boys ligados.",
+            "joining_text": "Fechando com o save e reabrindo em dupla…",
+            "invite_seconds": GB_INVITE_SECONDS,
+        }
+
+    def join(self, device: str) -> None:
+        self._owner.reopen(self, device)
+
+    def leave(self, device: str) -> None:
+        return None
+
+
+class GbLinkPlay:
+    """Game Boy and Color in pairs: the solo game closes with its save and reopens linked.
+
+    Only the game's own save goes along; the player saves in the game before
+    pressing Start again. Closing goes through the session's normal exit, which
+    lets RetroArch write the save.
+    """
+
+    def __init__(
+        self,
+        *,
+        running: Callable[[], tuple[str, str] | None],
+        target: Callable[[str], Any],
+        end_solo: Callable[[str, str], bool],
+        host_device: Callable[[], str | None],
+        session_factory: Callable[[Path, str, str], Any] | None = None,
+    ) -> None:
+        self._running = running
+        self._target = target
+        self._end_solo = end_solo
+        self.host_device = host_device
+        self._session_factory = session_factory or _gb_session
+        self._lock = threading.Lock()
+        self._solo: _SoloGameBoy | None = None
+        self._refused: str | None = None
+        self.session: Any | None = None
+
+    def backend(self) -> SplitBackend | None:
+        with self._lock:
+            pair = self.session
+        if pair is not None:
+            if pair.alive:
+                backend: SplitBackend = pair
+                return backend
+            with self._lock:
+                self.session = None
+        running = self._running()
+        if running is None or not self.host_device():
+            # Without player 1's controller its own Start (often Pause) could reopen the game.
+            self._solo = None
+            return None
+        game_id, session_id = running
+        if self._solo is not None and self._solo.session_id == session_id:
+            return self._solo
+        if self._refused == session_id:
+            return None
+        try:
+            self._target(game_id)
+        except (SteamZeroError, OSError, ValueError):
+            self._refused = session_id  # not a Game Boy pair; ask once per session
+            return None
+        self._solo = _SoloGameBoy(self, game_id, session_id)
+        return self._solo
+
+    def reopen(self, solo: _SoloGameBoy, device: str) -> None:
+        target = self._target(solo.game_id)
+        rom = target.get("rom") if isinstance(target, dict) else None
+        if not isinstance(rom, str) or not rom:
+            raise SteamZeroError("E-CONTENT-UNSUPPORTED", detail="Jogo indisponível em dupla.")
+        if not self._end_solo(solo.game_id, solo.session_id):
+            raise SteamZeroError(
+                "E-COMPONENT-DEGRADED", detail="O jogo não fechou; ele continua com um jogador."
+            )
+        session = self._session_factory(Path(rom), solo.game_id, str(target.get("scope")))
+        session.start([self.host_device() or "", device])
+        with self._lock:
+            self.session = session
+            self._solo = None
+
+    def close(self) -> None:
+        with self._lock:
+            pair, self.session = self.session, None
+        if pair is not None:
+            pair.close()
+
+
+def _gb_session(rom: Path, game_id: str, scope: str) -> Any:
+    from steamzero.adapters.gb_link import link_session
+
+    return link_session(rom, game_id, scope if scope in {"--user", "--system"} else "--user")
+
+
 def _psp_session(rom: Path, scope: str) -> Any:
     from steamzero.adapters.minecraft_tiling import KWinTiling
     from steamzero.adapters.psp_split import WINDOW_PATTERN, PspGroupSession
@@ -317,6 +434,7 @@ class SplitPlayService:
         *,
         minecraft: Any | None,
         psp: PspGroupPlay | None = None,
+        game_boy: GbLinkPlay | None = None,
         watcher_factory: Callable[[Callable[[str, str], None]], Any] | None = None,
         notice: Any | None = None,
         interval: float = 1.0,
@@ -329,6 +447,7 @@ class SplitPlayService:
         self._watcher = (watcher_factory or JoinWatcher)(self.coordinator.event)
         self._minecraft = MinecraftSplitBackend(minecraft) if minecraft is not None else None
         self._psp = psp
+        self._game_boy = game_boy
         self._interval = interval
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -339,6 +458,9 @@ class SplitPlayService:
             psp.sync()
             backend: SplitBackend = psp
             return backend
+        game_boy = self._game_boy.backend() if self._game_boy is not None else None
+        if game_boy is not None:
+            return game_boy
         if self._minecraft is None:
             return None
         try:

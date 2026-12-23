@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "4c706f7f90dd878ce31dbc901b355d5120e5d244bcbeac053c6c5b8e731fb3e1",
+  "scopeDigest": "b44db69ae4f4f50265c98af99b15023cf8cbea562cc26826dd4f857577ae6c36",
   "scopePaths": [
     "src/steamzero/domain/session_overlay.py",
     "tests/unit/test_session_overlay.py",
@@ -61,6 +61,12 @@
     "Pause, OSD, save-state gallery e retorno seguro só são promovidos após adapter, integração e evidência física."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

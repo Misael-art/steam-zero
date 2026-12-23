@@ -945,3 +945,17 @@ def test_unresolvable_state_path_does_not_destroy_the_refusal(tmp_path: Path) ->
     assert result["accepted"] is False
     assert result["diagnostic"] == "AURA-SESSION-CONTROL-FAILED-003"
     assert "written" not in result
+
+
+def test_the_running_session_is_read_only_and_rejects_a_reused_pid(tmp_path: Path) -> None:
+    from steamzero.adapters.launcher_session import running_game_session
+
+    database = tmp_path / "state.db"
+    assert running_game_session(database) is None  # never creates the database
+    assert not database.exists()
+    session_id, game_id = _seed_session(database)
+    assert running_game_session(database) == (game_id, session_id)
+
+    stale = tmp_path / "stale.db"
+    _seed_session(stale, start_ticks=_start_ticks(os.getpid()) + 1)
+    assert running_game_session(stale) is None

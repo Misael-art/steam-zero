@@ -15,12 +15,12 @@ host, que vive nos relatórios de certificação.
 
 | dimensão | valor |
 |---|---|
-| adapters declarados | 38 |
-| adapters instaláveis pelo lifecycle | 38 de 38 |
+| adapters declarados | 39 |
+| adapters instaláveis pelo lifecycle | 39 de 39 |
 | plataformas declaradas | 64 |
 | plataformas com bloqueio | 24 de 64 |
 | cores libretro exigidos | 41 |
-| cores libretro com instalador | 17 |
+| cores libretro com instalador | 18 |
 | ações de UI publicadas | 185 |
 | ações declaradas indisponíveis | 6 |
 
@@ -54,6 +54,7 @@ Capacidade declarada no manifesto não implica execução verificada: a coluna
 | libretro-puae | core | archive | não | libretro | sim | 7 | — |
 | libretro-snes9x | core | archive | não | libretro | sim | 7 | — |
 | libretro-stella | core | archive | não | libretro | sim | 7 | — |
+| libretro-tgbdual | core | archive | não | libretro | sim | 7 | — |
 | libretro-vice-x64 | core | archive | não | libretro | sim | 7 | — |
 | melonds | emulator | flatpak | não | flatpak | sim | 10 | — |
 | minecraft-bedrock | frontend | flatpak | não | flatpak | sim | 7 | — |
@@ -172,7 +173,7 @@ obrigatória, fica sem executor ou mantém fonte EOL.
 
 ## Cores libretro exigidos
 
-41 cores são exigidos pelos perfis de lançamento e 17 têm adapter, hash de conteúdo e executor.
+41 cores são exigidos pelos perfis de lançamento e 18 têm adapter, hash de conteúdo e executor.
 
 `81`, `applewin`, `beebem`, `beetle_sgx`, `bluemsx`, `fake08`, `fbneo`, `freechaf`, `freeintv`, `fuse`, `genesis_plus_gx`, `gw`, `hatari`, `mednafen_ngp`, `mednafen_pce`, `mednafen_saturn`, `mednafen_vb`, `mednafen_wswan`, `mesen`, `mgba`, `mupen64plus_next`, `neocd`, `np2kai`, `o2em`, `opera`, `potator`, `prboom`, `puae`, `px68k`, `quasi88`, `sameduck`, `snes9x`, `stella`, `theodore`, `ti99`, `tic80`, `tyrquake`, `vecx`, `vice_x64`, `wasm4`, `xroar`
 

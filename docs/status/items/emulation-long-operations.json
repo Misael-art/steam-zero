@@ -33,7 +33,7 @@
     "docs/09-operations/evidence/2026-08-25-degraded-detail",
     "docs/09-operations/evidence/2026-08-25-melonds-smoke-install-fisico"
   ],
-  "scopeDigest": "0bb9f48ccfffb1f882a69abe765481cf8100559e485f56c5703bb87185007589",
+  "scopeDigest": "c22fb06c48a2abb8a012fa7159037b159dcf42eb70c4f2e12fdd5b02620ec07f",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -45,6 +45,12 @@
     "Cada dimensao da matriz e cobrada apenas de quem declara a capability correspondente no manifesto."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

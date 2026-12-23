@@ -21120,3 +21120,16 @@ A leitura do código do melonDS 1.1 mostrou que o multijogador local exige as
 janelas no mesmo processo, criadas apenas pelo menu do emulador e sem carregar
 o jogo; não há opção de linha de comando para isso nem para o modo LAN. O
 catálogo do DS passou a dizer esse motivo. Nada foi instalado nem automatizado.
+
+## 2026-12-23 · Game Boy e Color em dupla
+
+O núcleo TGB Dual foi instalado pelo fluxo governado, a partir do zip nightly
+travado por hash, com a correção dos saves do modo link. Num jogo de Game Boy
+ou Color jogado sozinho, um segundo controle que aperta Start vê o aviso para
+salvar no jogo. No Start seguinte, o jogo fecha pela saída normal e reabre com
+dois Game Boys ligados lado a lado. O Jogador 1 leva o próprio save, com cópia
+de segurança na ida e na volta; o Jogador 2 tem save próprio. A prova real com
+o homebrew µCity (GPL) abriu a dupla em 320×144 e gravou os dois saves, sem
+tocar nas pastas reais do RetroArch. O fechamento do PSP em grupo passou a usar
+o mesmo caminho, que alcança o emulador dentro do sandbox do Flatpak. Falta
+validar com controles físicos no Launcher instalado.

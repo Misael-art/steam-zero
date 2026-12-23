@@ -16,7 +16,7 @@
     "tests/unit/test_capability_matrix.py",
     "docs/01-product/CAPABILITY-MATRIX.md"
   ],
-  "scopeDigest": "1df8a05a90135959bcfdec24dffda55b429037e0f95da08adfd1d9c130028ff4",
+  "scopeDigest": "6f712fb2d10a23d67b24cc78e75fb6fcaa81788b879430bee97cb222f06a3382",
   "dependsOn": [
     "SZ-AGG-PLATFORM-MANIFESTS",
     "SZ-PLATFORM-REQUIREMENT-SCOPE"
@@ -32,6 +32,12 @@
     "Nenhum runtime Vita3K é prometido sem adapter e fonte verificáveis."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_capability_matrix.py",
@@ -113,6 +119,6 @@
   ],
   "nextAction": "G56 está fechada: seis Vita visíveis no workspace real. Não declarar lançamento suportado enquanto Vita3K runtime/adapter não estiver instalado e testado. Implementar G58 para derivados em gestão universal e validar relatedContent/quarentena sem tocar originais; depois validar adapter/store de requisitos.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-23",
   "notes": "Este recorte torna a plataforma observável e catalogável. Não equivale a suporte de execução: ainda falta adapter, store de firmware e validação física. Completada em 2026-09-02: a plataforma estava catalogada sem emulador (`emulators: []`) e com a arte do PSP, violando dois contratos — a Vita apareceria na UI sem poder lancar nada e com o logo errado, pior que a lacuna que substituiu. Agora declara `vita3k` como primary, com AppImage x86_64 fixado pelo SHA-256 publicado na API do GitHub (verificado: o upstream NAO publica no Flathub). Arte propria em `assets/playstation-vita.svg`, no mesmo estilo autoral dos outros 26 (nenhum asset do projeto e logo oficial: marca registrada nao e redistribuivel sob GPL). Perfil de controle `vita-handheld` proprio, com analogico direito — reusar o do PSP declararia controle que o aparelho nao tem. Lockfile de componente e matriz de capacidades regravados; denominadores 15->16 ativos e 47->46 bloqueadas. NAO instalado no host. 2026-09-03: scopeDigest renovado por documento GERADO (CAPABILITY-MATRIX.md) apos a rota theme.scene.render entrar no contrato, em WS-2026-09-CENA-ESDE. Regerado pela ferramenta, nao editado a mao. 2026-10-03: digest renovado somente porque a matriz gerada agora inclui 14 ações da bridge Journey Studio, sem mudança na cobertura operacional da plataforma Vita.\n20/12/2026. Escopo anterior 6f1f780034e4cc29ab23b9b74ece628798292344173dc6362848d4d10d0b5f8a, verificação hw, operação degraded, distribuição installed. Alteração compartilhada. O nível histórico se refere apenas ao comportamento já exercitado. Sem nova prova física."
 }

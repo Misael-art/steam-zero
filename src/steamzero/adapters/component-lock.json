@@ -255,6 +255,17 @@
       }
     },
     {
+      "id": "libretro-tgbdual",
+      "manifestHash": "a96b2bc8fc778d9571a9544f9c27910147474b678ac65833b1c5d182a5bbe4f7",
+      "source": {
+        "type": "archive",
+        "version": "v0.8.3-0392c9c",
+        "priority": 1,
+        "url": "https://buildbot.libretro.com/nightly/linux/x86_64/latest/tgbdual_libretro.so.zip",
+        "sha256": "161cb557bf5292cf4c9cc37d9ab3cbc00dfbaf60d6e027aebe73eb8cfdad48a8"
+      }
+    },
+    {
       "id": "libretro-vice-x64",
       "manifestHash": "6df7fd81170715f92f036d6256e0cd12dce5a1481763c8824d53e5c60eb34579",
       "source": {

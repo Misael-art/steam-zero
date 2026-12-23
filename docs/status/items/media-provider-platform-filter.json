@@ -21,7 +21,7 @@
     "tests/unit/test_core_net.py",
     "tests/unit/test_media_multiprovider.py"
   ],
-  "scopeDigest": "697441fb573618db1fb7c9f9cb48b39d92b479f587652fc64acdeb2fa4b6815b",
+  "scopeDigest": "5ea6af634c09e89b78081bf5e1f40406c492b8bb8bd2d68633425eb72ed86320",
   "dependsOn": [
     "SZ-MEDIA-SCRAPING"
   ],
@@ -32,6 +32,12 @@
     "HTTP 403 do ScreenScraper é classificado pelo corpo sanitizado sem persistir corpo, URL ou credencial."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-psp-group/README.md",

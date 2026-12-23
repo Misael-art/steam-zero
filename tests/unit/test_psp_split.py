@@ -103,7 +103,9 @@ def _session(tmp_path: Path, **extra: Any) -> tuple[PspGroupSession, list[_Proce
 def test_each_player_gets_an_isolated_window_and_seat(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(psp_split, "terminate_child", lambda process, **_k: process.wait())
+    monkeypatch.setattr(
+        psp_split, "stop_sandboxed", lambda process, _names, **_k: process.wait() is not None
+    )
     memstick = tmp_path / "memstick" / "PSP" / "SYSTEM"
     memstick.mkdir(parents=True)
     (memstick / "ppsspp.ini").write_text("[Graphics]\nInternalResolution = 2\n")

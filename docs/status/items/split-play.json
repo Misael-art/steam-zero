@@ -22,7 +22,11 @@
     "tests/integration/test_psp_group_live.py",
     "docs/09-operations/evidence/2026-12-23-psp-group",
     "docs/09-operations/evidence/2026-12-23-ds-group",
-    "docs/09-operations/evidence/2026-12-23-gb-link"
+    "docs/09-operations/evidence/2026-12-23-gb-link",
+    "src/steamzero/adapters/gb_link.py",
+    "src/steamzero/adapters/sandboxed_process.py",
+    "tests/unit/test_gb_link.py",
+    "tests/integration/test_gb_link_live.py"
   ],
   "dependsOn": [
     "SZ-MINECRAFT-PLATFORM",
@@ -39,7 +43,7 @@
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
-      "command": "23/12/2026: pesquisa do TGB Dual e da obtenção do núcleo; sem mudança de comportamento.",
+      "command": "STEAMZERO_TEST_TEMP_PARENT=/var/tmp python tools/run_tests_isolated.py tests/unit -q (5493 passed; test_service_core passa com o temporário padrão: caminho AF_UNIX longo em /var/tmp)",
       "result": "passed"
     },
     {
@@ -61,9 +65,9 @@
       "result": "passed"
     }
   ],
-  "nextAction": "Game Boy em dupla aguarda a forma de obter o TGB Dual: pacote estável de 274 MB por download manual, ou núcleo nightly de 47 KB com a correção dos saves do modo link. DS bloqueado pelo melonDS 1.1: a segunda janela só nasce pelo menu, sem carregar o jogo, e não há comando externo. Decidir entre pedir a opção ao melonDS e seguir pelo Game Boy com o núcleo TGB Dual. PSP em grupo entregue em 23/12/2026 com prova real de 2 e 4 janelas do PPSSPP. Jogar uma partida ad hoc com jogo legítimo, validar com controles físicos e seguir para o melonDS (DS). Abrir uma instância por jogador com controle isolado nos emuladores, começando por PPSSPP (ad hoc) e melonDS (rede local), e validar o Minecraft com dois controles físicos numa partida licenciada.",
+  "nextAction": "Game Boy e Color em dupla entregues em 23/12/2026: TGB Dual instalado pelo fluxo governado e prova real com µCity (GPL) gravando os dois saves. Validar o aviso e a reabertura com dois controles físicos no Launcher instalado e uma troca pelo cabo num jogo com modo link. DS segue bloqueado pelo melonDS 1.1: a segunda janela só nasce pelo menu, sem carregar o jogo, e não há comando externo. PSP em grupo entregue com prova real de 2 e 4 janelas do PPSSPP; falta uma partida ad hoc com jogo legítimo e controles físicos. Seguir para GBA (mGBA ausente) e validar o Minecraft com dois controles físicos numa partida licenciada.",
   "activeWorkstreams": [],
   "updatedAt": "2026-12-23",
-  "notes": "Minecraft Java e PSP (PPSSPP Flatpak) têm mecanismo ligado; os demais sistemas do catálogo ainda não.",
-  "scopeDigest": "0f87405ff2389035f9a3ad1e03049db61e53ab00905bfac828e7e0da4a4f231a"
+  "notes": "Minecraft Java, PSP (PPSSPP Flatpak) e Game Boy/Color (TGB Dual no RetroArch Flatpak) têm mecanismo ligado; os demais sistemas do catálogo ainda não.",
+  "scopeDigest": "95b4ac29d4000f6a71ababff3486451cb4efabd8751e546dcf7ef7767579d98c"
 }
