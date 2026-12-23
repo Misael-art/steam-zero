@@ -105,7 +105,7 @@
     "tools/ui_dialog_probe.qml",
     "tools/ui_scenario_fixtures.py"
   ],
-  "scopeDigest": "feb54351d018bda27998649aacc759e137e537968a51371a86bf9baa76305ecf",
+  "scopeDigest": "980f590d442c021839bdeb1048cfaffee1340060a273c5fc10b531014020cca3",
   "dependsOn": [],
   "knownGaps": [
     "GAP-UI-LIVE-LAUNCHER-ROUTING",
@@ -153,6 +153,12 @@
     "O primeiro alvo acionavel da Home cabe inteiro na dobra no pior caso alcancavel: faixa de fase, banner e cartao do mesmo codigo de falha somados, em 100 % e na escala de 150 %. Quem duplica o anuncio se curva (forma compacta com a prosa atras do Ver detalhes); conteudo nao e cortado nem apagado."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-split-play/README.md",
+      "command": "23/12/2026: entrada de jogadores pelo Start com aviso sobre o jogo e Minecraft Java ligado; correção do teste exato da rota /roblox. Testes focados, prova com controle virtual e abertura do aviso passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-roblox-discovery/README.md",

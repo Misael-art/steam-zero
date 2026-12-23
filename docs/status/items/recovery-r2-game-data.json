@@ -36,7 +36,7 @@
     "docs/09-operations/evidence/2026-10-23-r2-launcher-data",
     "tests/integration/test_game_metadata_migration_recovery.py"
   ],
-  "scopeDigest": "09f4ace23ac8224270069631d8a30c5aab2589a7331d0fc0f7618412cb40b8d9",
+  "scopeDigest": "62ad8b05baa36709435b40b336c75c0bcbe2908219d6d3196cbf3eb129820e46",
   "dependsOn": [
     "SZ-MEDIA-SCRAPING",
     "SZ-AURA-METADATA",
@@ -57,6 +57,12 @@
     "Prova com provedor remoto real registrada separada dos fixtures quando houver credencial."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-split-play/README.md",
+      "command": "23/12/2026: entrada de jogadores pelo Start com aviso sobre o jogo e Minecraft Java ligado; correção do teste exato da rota /roblox. Testes focados, prova com controle virtual e abertura do aviso passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-roblox-discovery/README.md",

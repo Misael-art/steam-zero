@@ -28,7 +28,7 @@
     "tests/unit/test_component_jobs.py",
     "tests/unit/test_launcher_ui_backend.py"
   ],
-  "scopeDigest": "6cebd7ca0abba479698f0e9923602ab44a33e74438877e665b7022e281f52473",
+  "scopeDigest": "8c46099bf7a3f4f501df2c3957185a53ff3026a70f8a7f681c47144d76c9714f",
   "dependsOn": [
     "SZ-AURA-CINEMA-COMPLETION",
     "SZ-AURA-SAVE-STATE-GALLERY",
@@ -50,6 +50,12 @@
     "Save-state e troca de disco continuam declarados somente quando o adapter concreto fornece a capacidade; fallback não inventa sucesso."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-split-play/README.md",
+      "command": "23/12/2026: entrada de jogadores pelo Start com aviso sobre o jogo e Minecraft Java ligado; correção do teste exato da rota /roblox. Testes focados, prova com controle virtual e abertura do aviso passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-roblox-discovery/README.md",

@@ -31,7 +31,7 @@
     "tests/integration/test_gamepad_navigation_live.py",
     "docs/09-operations/evidence/2026-12-22-gamepad-navigation"
   ],
-  "scopeDigest": "1eb87fe4b781d5fa6eda7fcdb773567690dd5f41a6add0fe7a07ea0f2d82a3b9",
+  "scopeDigest": "50e1a0156eae12d0218148078d3730a7789934c44e1cb08d22052b0bf4122baf",
   "dependsOn": [],
   "knownGaps": [],
   "acceptanceCriteria": [
@@ -44,6 +44,12 @@
     "Qualquer gamepad navega o Launcher sem configuração, só com a janela em primeiro plano, sem duplicar o Steam Input, e a legenda mostra o modelo e os botões do controle em uso."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-split-play/README.md",
+      "command": "23/12/2026: entrada de jogadores pelo Start com aviso sobre o jogo e Minecraft Java ligado; correção do teste exato da rota /roblox. Testes focados, prova com controle virtual e abertura do aviso passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-22-gamepad-navigation/README.md",
@@ -133,6 +139,6 @@
   "activeWorkstreams": [
     "WS-2026-08-CONTROLS-INPUT-PROFILES"
   ],
-  "updatedAt": "2026-12-22",
+  "updatedAt": "2026-12-23",
   "notes": "Item criado em 2026-08-24 porque a capacidade chegou pelo porte (72d4553, ec93214, 6024639, 972b8f1, bcda98c, a0f153c, f8d2fe2, 94db78f, 47fc0a8, 2114389, bf9e620, f47ce42) e os arquivos estavam apenas sob os agregadores SZ-AGG-DOMAIN, SZ-AGG-ADAPTERS e SZ-AGG-INPUT-PROFILES, contra a regra do AGENTS.md secao 2 de que toda capacidade tem item proprio. O eixo operacional e 'unknown': as provas existentes sao de unidade e de harness QML, nenhuma contra um controle fisico. Atualização em fonte em 2026-12-01. Trocas em emulador já aberto e leitura da porta efetiva ainda não foram integradas. A reserva por USB do RetroArch não distingue controles com o mesmo VID/PID. Outros emuladores continuam com seus adaptadores atuais.\n20/12/2026. Escopo anterior fa5d361762b2f09a94822d0026b82822b21810647c6ca179cb49be9a731ec24e, verificação hw, operação unknown, distribuição not-packaged. Esta revisão mudou código funcional. Os aceites e os registros físicos anteriores continuam preservados e não certificam o novo código."
 }

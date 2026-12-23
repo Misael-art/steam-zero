@@ -9,7 +9,7 @@
   "verification": "dev",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "3414e0cf57ef555632fd3983190b5aa4090cdc10b05acac6bc377fe36c37573b",
+  "scopeDigest": "ecbda715e7283ed0d3b21e77575e6ebc0256c42833c7bf49d94aa64c92e1b94f",
   "scopePaths": [
     "src/steamzero/cli/main.py",
     "src/steamzero/adapters/emulation.py",
@@ -135,6 +135,12 @@
     "Dar Play em tema importado deve executar seus recursos pelo motor SteamZero; executar RetroFE/ES-DE externo ou mostrar composição reduzida não certifica reprodução integral."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-split-play/README.md",
+      "command": "23/12/2026: entrada de jogadores pelo Start com aviso sobre o jogo e Minecraft Java ligado; correção do teste exato da rota /roblox. Testes focados, prova com controle virtual e abertura do aviso passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-roblox-discovery/README.md",

@@ -21094,3 +21094,13 @@ aprovação. As listas ficam em cache e funcionam offline. Enter abre a
 experiência, F favorita, e os favoritos ganham o nome público. A prova real
 leu 4 listas de 24 itens em 2,3 s. A abertura no Sober segue dependendo do
 login do responsável.
+
+## 2026-12-23 · Entrada de jogadores e tela dividida
+
+Durante um jogo compatível, um controle livre que se conecta ou aperta Start
+vê um aviso por cima do jogo, sem tirar o foco. Um novo Start adiciona o
+jogador. No Minecraft Java, o Launcher escolhe o próximo perfil da mesma versão
+e entra com aquele controle; o KWin divide a tela até quatro. O catálogo por
+sistema registra mecanismo, limite e o que falta para Game Boy, GBA, DS, PSP,
+Neo Geo Pocket, Vita, PocketStation e Roblox. A abertura de instâncias de
+emulador por jogador fica para o próximo lote.

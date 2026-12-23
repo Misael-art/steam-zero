@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "kind": "project-item",
+  "id": "SZ-SPLIT-PLAY",
+  "title": "Tela dividida com entrada de jogadores pelo Start",
+  "domain": "platform",
+  "implementation": "partial",
+  "integration": "feature-branch",
+  "verification": "dev",
+  "operation": "unknown",
+  "distribution": "not-packaged",
+  "scopePaths": [
+    "src/steamzero/domain/split_play.py",
+    "src/steamzero/adapters/split_play.py",
+    "src/steamzero/adapters/player_join.py",
+    "src/steamzero/adapters/session_notice.py",
+    "src/steamzero/ui/session_notice_overlay.py",
+    "tests/unit/test_split_play.py",
+    "docs/09-operations/evidence/2026-12-23-split-play"
+  ],
+  "dependsOn": [
+    "SZ-MINECRAFT-PLATFORM",
+    "SZ-CONTROLS-INPUT-PROFILES"
+  ],
+  "knownGaps": [],
+  "acceptanceCriteria": [
+    "Durante um jogo compatível, um controle livre que se conecta ou aperta Start vê o aviso do próximo jogador sem tirar o foco do jogo.",
+    "Um novo Start adiciona o jogador com aquele controle, e a tela se divide para 2, 3 ou 4 jogadores dentro do limite do jogo.",
+    "Um controle desconectado libera a vaga sem encerrar os demais jogadores.",
+    "Cada sistema declara o mecanismo de ligação, o limite e o que falta; duas cópias sem troca de dados não contam como ligação."
+  ],
+  "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-split-play/README.md",
+      "command": "23/12/2026: domínio, observador, aviso e coordenador com o Minecraft Java. Testes unitários, prova com controle virtual no kernel e abertura do aviso no KDE Wayland passaram.",
+      "result": "passed"
+    }
+  ],
+  "nextAction": "Abrir uma instância por jogador com controle isolado nos emuladores, começando por PPSSPP (ad hoc) e melonDS (rede local), e validar o Minecraft com dois controles físicos numa partida licenciada.",
+  "activeWorkstreams": [],
+  "updatedAt": "2026-12-23",
+  "notes": "O catálogo não habilita capacidades: só o Minecraft Java tem mecanismo ligado nesta entrega.",
+  "scopeDigest": "638f15a647401184753d9840cfd6e17b287890844f6ac2644de7abfab7b07f9b"
+}
