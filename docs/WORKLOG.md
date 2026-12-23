@@ -21085,3 +21085,12 @@ vindos do mesmo preflight do lançamento. A etapa bloqueada diz como resolver,
 e a página do jogo oferece Resolver na Central por teclado, controle e toque.
 Os testes focados e as harnesses QML passaram. Não houve prova com jogo real,
 porque a biblioteca deste host está vazia.
+
+## 2026-12-23 · Prospecção de experiências Roblox
+
+O diálogo do Roblox abre com listas públicas: mais jogadas agora, mais bem
+avaliadas, populares e para jogar com amigos, com ícones, jogadores e
+aprovação. As listas ficam em cache e funcionam offline. Enter abre a
+experiência, F favorita, e os favoritos ganham o nome público. A prova real
+leu 4 listas de 24 itens em 2,3 s. A abertura no Sober segue dependendo do
+login do responsável.

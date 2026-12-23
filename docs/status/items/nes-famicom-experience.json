@@ -40,7 +40,7 @@
     "tests/qml/launcher/check_launcher_session_osd.qml",
     "tests/unit/test_nes_famicom.py"
   ],
-  "scopeDigest": "c62fc6758ad1adf58c5ac791b7ead8d4edc10c68825cd4e38f5384c4f53299ce",
+  "scopeDigest": "1bdd475379b65e25d0a71cb63eb734641be7349a88df43ff5694f07b0a8dee80",
   "dependsOn": [
     "SZ-FAMICOM-DISK-EXPERIENCE"
   ],
@@ -58,6 +58,12 @@
     "Provar controle, mira em jogos compatíveis, composição e retorno no Steam Deck."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-roblox-discovery/README.md",
+      "command": "23/12/2026: listas públicas do Roblox pela porta core.net, com cache e modo offline no Launcher. 37 testes de descoberta e favoritos, duas harnesses QML e prova real de leitura passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
@@ -247,6 +253,6 @@
   ],
   "nextAction": "Os painéis de pausa e da Central foram provados em Qt offscreen em 2026-12-14, inclusive o par observado. O domínio não lê pixels. Provar a captura real no RetroArch sem recarregar o core. Zapper e a troca de lado do Famicom Disk System continuam dependentes de conteúdo próprio.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-22",
+  "updatedAt": "2026-12-23",
   "notes": "O HD Pack entra no próximo lançamento com opções temporárias. O perfil publica as linhas mesen_hdpacks de Original e HD Pack e mantém liveReload falso: o jogo em execução não é recarregado. Um par de quadros só substitui frames=unavailable quando os dois modos trazem source=observed-launch, dimensões, SHA-256 distintos e uma URI aceita por public_media_uri. A função não abre o arquivo nem confirma que o RetroArch o gravou. Pausa, Central e a prévia do Studio desenham os dois painéis; sem par, o texto é Sem captura observada. O perfil cobre pacotes gráficos locais sem patch ou áudio. Para ZIP/7z, o Mesen procura a pasta pelo nome do arquivo externo. O Studio posiciona a ação do menu de sessão; o seletor grava a preferência. O RetroArch 1.22.2 deste host não exporta SET_CORE_OPTION e a prova headless não confirmou GET_STATUS na porta de comandos. GAP-NES-HD-PACK-LIVE continua aberto. Os comandos de mídia do Famicom Disk System têm aceite próprio."
 }

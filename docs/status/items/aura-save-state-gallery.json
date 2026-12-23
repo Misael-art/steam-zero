@@ -37,7 +37,7 @@
     "src/steamzero/adapters/native_saves.py",
     "tests/unit/test_native_saves.py"
   ],
-  "scopeDigest": "9bb342f708f031af39596d01aebfdbd3845fd78447004ce56952370990b2591d",
+  "scopeDigest": "03132cbf5eb2775e68f8f03d8297e07b082b689f1a468d9c88dc9b3259674c64",
   "dependsOn": [
     "SZ-AURA-SESSION-OSD",
     "SZ-AURA-LAUNCHER"
@@ -51,6 +51,12 @@
     "Backup e restauração permanecem responsabilidade do adapter concreto e só são promovidos após prova física instalada."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-roblox-discovery/README.md",
+      "command": "23/12/2026: listas públicas do Roblox pela porta core.net, com cache e modo offline no Launcher. 37 testes de descoberta e favoritos, duas harnesses QML e prova real de leitura passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",

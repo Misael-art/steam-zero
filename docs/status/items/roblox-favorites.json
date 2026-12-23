@@ -28,7 +28,11 @@
     "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/02-sober-antes-da-atualizacao.png",
     "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/03-sober-depois-da-atualizacao.png",
     "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/04-sober-link-compartilhado.png",
-    "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/README.md"
+    "docs/09-operations/evidence/2026-12-12-roblox-sober-qa/README.md",
+    "src/steamzero/adapters/roblox_discovery.py",
+    "tests/unit/test_roblox_discovery.py",
+    "tests/qml/launcher/check_launcher_roblox_discovery.qml",
+    "docs/09-operations/evidence/2026-12-23-roblox-discovery"
   ],
   "dependsOn": [
     "SZ-LIBRARY-CANONICAL"
@@ -39,9 +43,16 @@
   "acceptanceCriteria": [
     "Salvar e remover links públicos de experiências como favoritos na coleção canônica do Launcher.",
     "Oferecer Abrir página mesmo sem cliente e uma tentativa no Sober Flatpak quando houver uma instalação detectada.",
-    "Comprovar no cliente existente que o link abre a experiência correta sem seletor, antes de apresentar Abre direto."
+    "Comprovar no cliente existente que o link abre a experiência correta sem seletor, antes de apresentar Abre direto.",
+    "O diálogo abre com listas públicas (mais jogadas, mais bem avaliadas, populares e para jogar com amigos), funciona offline com a última cópia e permite abrir ou favoritar sem colar link."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-roblox-discovery/README.md",
+      "command": "23/12/2026: listas públicas do Roblox pela porta core.net, com cache e modo offline no Launcher. 37 testes de descoberta e favoritos, duas harnesses QML e prova real de leitura passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",
@@ -343,9 +354,9 @@
       "result": "passed"
     }
   ],
-  "nextAction": "Após o responsável aceitar os termos do Sober e preparar uma sessão de teste autorizada, verificar no Launcher a entrada real de um favorito com ID de lugar e de outro com link ExperienceDetails. Registrar a versão e se cada tentativa entra na experiência certa sem passar pelo seletor. Repetir Abrir página para ExperienceDetails com autenticação autorizada, após o redirecionamento público ao login. Quando houver entrada direta, reabrir o Launcher para recuperar a tentativa antes de confirmar e verificar a persistência por favorito. A invalidade da tentativa anterior após atualização com o processo antigo aberto foi confirmada até a tela de termos. Repetir após a entrada real na experiência. Repetir a confirmação com a versão instalada em execução. Confirmar com o Sober fechado e com ele já aberto. Interromper a sessão entre o pedido e a confirmação para validar a recusa.",
+  "nextAction": "Listas públicas de experiências entregues em 23/12/2026 com prova real de leitura. Após o responsável aceitar os termos do Sober e preparar uma sessão de teste autorizada, verificar no Launcher a entrada real de um favorito com ID de lugar e de outro com link ExperienceDetails. Registrar a versão e se cada tentativa entra na experiência certa sem passar pelo seletor. Repetir Abrir página para ExperienceDetails com autenticação autorizada, após o redirecionamento público ao login. Quando houver entrada direta, reabrir o Launcher para recuperar a tentativa antes de confirmar e verificar a persistência por favorito. A invalidade da tentativa anterior após atualização com o processo antigo aberto foi confirmada até a tela de termos. Repetir após a entrada real na experiência. Repetir a confirmação com a versão instalada em execução. Confirmar com o Sober fechado e com ele já aberto. Interromper a sessão entre o pedido e a confirmação para validar a recusa.",
   "activeWorkstreams": [],
   "updatedAt": "2026-12-23",
   "notes": "Sober ausente nos escopos usuário e sistema do Deck. Links públicos por lugar são encaminhados ao Sober Flatpak detectado no escopo correto. Links de compartilhamento usam a página oficial. A operação não exige alterar a associação geral do desktop. A tentativa de abrir uma experiência numérica encaminha para o navegador se o sistema recusar iniciar o processo do cliente. O texto do Launcher diferencia o fallback de um pedido enviado ao cliente. O nome Abre direto depende de confirmação do jogo real. O Launcher observa a saída inicial do processo por até 500 ms. Se a abertura for recusada nesse intervalo ou o cliente ficar indisponível entre a listagem e a abertura, usa a página pública quando houver navegador. O início do processo ainda significa pedido enviado. A instalação Sober continua ausente em ambos os escopos verificados. A abertura usa a arquitetura e a branch do ref detectado, junto com o escopo de instalação. O Flatpak 1.18.4 deste Deck recebeu o comando completo e informou ausência do ref Sober. As consultas por usuário e sistema também indicaram ausência do aplicativo. Links públicos de campanha do Creator Hub em /join e ExperienceAffiliate preservam o endereço da campanha. O navegador recebe o link quando solicitado e o Launcher não o converte em destino numérico. A entrada direta pelo cliente segue sem prova. Quando o Sober recebe uma tentativa e o launcher identifica o deployment, o jogador pode registrar se entrou na experiência certa sem passar pelo seletor. A confirmação fica salva no estado privado do usuário para aquele favorito e escopo, arquitetura, branch e commit Flatpak. A alternativa Abrir página continua disponível. Os testes usam um cliente simulado. A entrada em jogo no Sober real continua pendente. Favoritos ExperienceDetails já salvos podem tentar o cliente pela URI do aplicativo publicada no redirecionamento do Roblox. A página pública permanece disponível. O rótulo Abre direto segue condicionado à confirmação em jogo.",
-  "scopeDigest": "180e5aed85f93c3ec2996aa9cfc7562b65b9a2acd69a471cdbe4554ce1b43272"
+  "scopeDigest": "9f9a2515a0ce5c32172429b181102eb3568e74ec8478df0bd4a88df9c9a1f5fd"
 }

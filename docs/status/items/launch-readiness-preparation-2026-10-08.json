@@ -31,7 +31,7 @@
     "tests/unit/test_emulation_runtime_remediation.py",
     "docs/09-operations/evidence/2026-12-23-launch-readiness-steps"
   ],
-  "scopeDigest": "ab859f20ebb46df540b73c21bf52190e350e78376004c3b539158576ab748ac1",
+  "scopeDigest": "25326601791425d438bc18459186ee4234fdf940f4f5a51ea4619c57788c2ab4",
   "dependsOn": [],
   "knownGaps": [
     "GAP-LAUNCH-READINESS-INSTALLED-PROOF"
@@ -44,6 +44,12 @@
     "O cartão mostra o estado antes do gesto e a preparação tem progresso visível."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-roblox-discovery/README.md",
+      "command": "23/12/2026: listas públicas do Roblox pela porta core.net, com cache e modo offline no Launcher. 37 testes de descoberta e favoritos, duas harnesses QML e prova real de leitura passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-launch-readiness-steps/README.md",

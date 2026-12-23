@@ -9,7 +9,7 @@
   "verification": "unit",
   "operation": "degraded",
   "distribution": "installed",
-  "scopeDigest": "691cb6ffb5beb8377cb5d443892f2afbcfa179983bb7bdba68c0ed98454cebb8",
+  "scopeDigest": "83bdf9dbd7de34f7168fdcb6c21bc4462385e1e79b592318e97dcccb30416a5b",
   "scopePaths": [
     "src/steamzero/domain/default_theme.py",
     "src/steamzero/domain/theme_preferences.py",
@@ -34,6 +34,12 @@
     "Nenhuma evidencia deste item pode ser usada para declarar o AURA Launcher implementado ou instalado."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-roblox-discovery/README.md",
+      "command": "23/12/2026: listas públicas do Roblox pela porta core.net, com cache e modo offline no Launcher. 37 testes de descoberta e favoritos, duas harnesses QML e prova real de leitura passaram.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "tests/unit/test_default_theme.py",
@@ -139,6 +145,6 @@
   ],
   "nextAction": "A nova árvore corrigida passou na integral instrumentada de 2026-10-05 (6675 passed, 47 skipped, 0 failed); a atribuição do state guard ficou degradada devido a escritor externo pré-existente. Manter GAP-AURA-UI-CENTRAL-LOADING-6-VS-5 aberto e o log 04 como vermelho histórico sem causa. O passe não promove AURA Launcher, Theme Engine ou Theme Studio nem substitui validação física.",
   "activeWorkstreams": [],
-  "updatedAt": "2026-12-20",
+  "updatedAt": "2026-12-23",
   "notes": "Renomeado de SZ-THEME-AURA para eliminar ambiguidade. AURA UI e o tema/sistema visual instalado na central; nao e a experiencia fullscreen de biblioteca. O digest foi renovado porque o escopo compartilhado de temas recebeu a fixture de layouts; testes AURA e QML permaneceram verdes, sem promocao de estado. Nao ha certificacao visual/hardware deste item. Digest renovado porque o harness QML compartilhado passou a exercitar o caminho avancado de midia (--steamzero-qtquick-effects); nenhum estado do AURA UI foi promovido. Digest renovado por mudança compartilhada de reconciliação do catálogo; nenhuma capacidade visual foi promovida. Ativação do tema já ativo agora é no-op informativo, sem plano, confirmação ou emissão de E-THEME-ACTIVE. A prova física do editor e do ciclo alternativo pertence ao SZ-UI-DESKTOP-AUDIT; ela não certifica AURA UI, AURA Launcher, Theme Engine ou Theme Studio.\n02/11/2026: lote serial de consumidores/recuperação validado por182 focados e integral7260passed/48skipped/22warnings/3310,94s; cobertura85,75618340013686%>=85,74876854203798%.3747 arquivos congelados e estado pessoal inalterados;172 casos críticos passam sem skips. Recibo studio-native-context.json explicita uma aresta incidental perdida em301módulos inalterados, sem regressão agregada. Eixos/aceites específicos anteriores preservados; pacote não editable deste delta ainda pendente."
 }
