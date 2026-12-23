@@ -3428,7 +3428,14 @@ def test_launcher_uses_saved_profiles_destinations_and_favorites_over_its_bridge
         model = _call(url, bridge.token, "/model")[1]
         assert model["minecraftAvailable"] is True
         assert model["robloxFavoritesAvailable"] is True
-        assert _call(url, bridge.token, "/roblox") == (200, {"favorites": [], "canOpenPage": False})
+        assert _call(url, bridge.token, "/roblox") == (
+            200,
+            {
+                "favorites": [],
+                "canOpenPage": False,
+                "discovery": {"state": "unavailable", "shelves": []},
+            },
+        )
         status, catalog = _call(url, bridge.token, "/minecraft")
         assert status == 200
         assert [edition["id"] for edition in catalog["editions"]] == [JAVA, ANDROID]
