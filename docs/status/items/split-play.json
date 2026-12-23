@@ -21,7 +21,8 @@
     "tests/unit/test_psp_split.py",
     "tests/integration/test_psp_group_live.py",
     "docs/09-operations/evidence/2026-12-23-psp-group",
-    "docs/09-operations/evidence/2026-12-23-ds-group"
+    "docs/09-operations/evidence/2026-12-23-ds-group",
+    "docs/09-operations/evidence/2026-12-23-gb-link"
   ],
   "dependsOn": [
     "SZ-MINECRAFT-PLATFORM",
@@ -35,6 +36,12 @@
     "Cada sistema declara o mecanismo de ligação, o limite e o que falta; duas cópias sem troca de dados não contam como ligação."
   ],
   "evidence": [
+    {
+      "kind": "test",
+      "reference": "docs/09-operations/evidence/2026-12-23-gb-link/README.md",
+      "command": "23/12/2026: pesquisa do TGB Dual e da obtenção do núcleo; sem mudança de comportamento.",
+      "result": "passed"
+    },
     {
       "kind": "test",
       "reference": "docs/09-operations/evidence/2026-12-23-ds-group/README.md",
@@ -54,9 +61,9 @@
       "result": "passed"
     }
   ],
-  "nextAction": "DS bloqueado pelo melonDS 1.1: a segunda janela só nasce pelo menu, sem carregar o jogo, e não há comando externo. Decidir entre pedir a opção ao melonDS e seguir pelo Game Boy com o núcleo TGB Dual. PSP em grupo entregue em 23/12/2026 com prova real de 2 e 4 janelas do PPSSPP. Jogar uma partida ad hoc com jogo legítimo, validar com controles físicos e seguir para o melonDS (DS). Abrir uma instância por jogador com controle isolado nos emuladores, começando por PPSSPP (ad hoc) e melonDS (rede local), e validar o Minecraft com dois controles físicos numa partida licenciada.",
+  "nextAction": "Game Boy em dupla aguarda a forma de obter o TGB Dual: pacote estável de 274 MB por download manual, ou núcleo nightly de 47 KB com a correção dos saves do modo link. DS bloqueado pelo melonDS 1.1: a segunda janela só nasce pelo menu, sem carregar o jogo, e não há comando externo. Decidir entre pedir a opção ao melonDS e seguir pelo Game Boy com o núcleo TGB Dual. PSP em grupo entregue em 23/12/2026 com prova real de 2 e 4 janelas do PPSSPP. Jogar uma partida ad hoc com jogo legítimo, validar com controles físicos e seguir para o melonDS (DS). Abrir uma instância por jogador com controle isolado nos emuladores, começando por PPSSPP (ad hoc) e melonDS (rede local), e validar o Minecraft com dois controles físicos numa partida licenciada.",
   "activeWorkstreams": [],
   "updatedAt": "2026-12-23",
   "notes": "Minecraft Java e PSP (PPSSPP Flatpak) têm mecanismo ligado; os demais sistemas do catálogo ainda não.",
-  "scopeDigest": "77e593292e31a6ce62321ed4d824e22e4b82a9402bf5d11f16dbfc851c2602e3"
+  "scopeDigest": "0f87405ff2389035f9a3ad1e03049db61e53ab00905bfac828e7e0da4a4f231a"
 }
